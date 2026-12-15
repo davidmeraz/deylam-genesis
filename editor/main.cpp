@@ -1,3 +1,5 @@
+#include "motionpanel.h"
+#include "motion.h"
 #include "celestialpanel.h"
 #include "atelierpanel.h"
 #include "atelier.h"
@@ -34,6 +36,8 @@ class Studio : public QMainWindow {
     Qt::DockWidgetArea defaultCorner = Qt::BottomDockWidgetArea;
     IdentityPanel *identity;
     QAction *identityMode, *strandsMode;
+    QAction *motionMode;
+    MotionPanel *motion;
     QAction *celestialMode;
     CelestialPanel *celestial;
     QAction *atelierMode;
@@ -103,20 +107,23 @@ class Studio : public QMainWindow {
     void sync() {
         busy = true;
         if (s.edit) {
-            v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode =
-                v->sculptMode = false;
+            v->motionMode = v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode =
+                v->anatomyMode = v->sculptMode = false;
             v->topologyMode = v->drawing = false;
         }
         if (!v->topologyMode || s.selection.object < 0 || !s.active().visible)
             v->drawing = false;
         if (!v->drawing)
             v->corners = {};
-        auto area = (v->celestialMode || v->atelierMode || v->strandsMode || v->identityMode) &&
-                            dockWidgetArea(properties) == Qt::RightDockWidgetArea
-                        ? Qt::RightDockWidgetArea
-                        : defaultCorner;
+        auto area =
+            (v->motionMode || v->celestialMode || v->atelierMode || v->strandsMode || v->identityMode) &&
+                    dockWidgetArea(properties) == Qt::RightDockWidgetArea
+                ? Qt::RightDockWidgetArea
+                : defaultCorner;
         if (corner(Qt::BottomRightCorner) != area)
             setCorner(Qt::BottomRightCorner, area);
+        motionMode->setChecked(v->motionMode);
+        motion->sync();
         celestialMode->setChecked(v->celestialMode);
         if (v->celestialMode)
             celestial->sync();
@@ -136,22 +143,24 @@ class Studio : public QMainWindow {
         if (v->topologyMode)
             topology->sync();
         sculpt->setChecked(v->sculptMode);
-        inspector->setCurrentIndex(v->celestialMode  ? 7
-                                   : v->atelierMode  ? 6
-                                   : v->strandsMode  ? 5
-                                   : v->identityMode ? 4
-                                   : v->anatomyMode  ? 3
-                                   : v->topologyMode ? 2
-                                   : v->sculptMode   ? 1
-                                                     : 0);
-        properties->setWindowTitle(v->celestialMode  ? "Celestial"
-                                   : v->atelierMode  ? "Vestuario"
-                                   : v->strandsMode  ? "Cabello"
-                                   : v->identityMode ? "Identidad"
-                                   : v->anatomyMode  ? "Anatomía"
-                                   : v->topologyMode ? "Topología"
-                                   : v->sculptMode   ? "Pinceles"
-                                                     : "Transformación");
+        inspector->setCurrentIndex(v->motionMode      ? 8
+                                   : v->celestialMode ? 7
+                                   : v->atelierMode   ? 6
+                                   : v->strandsMode   ? 5
+                                   : v->identityMode  ? 4
+                                   : v->anatomyMode   ? 3
+                                   : v->topologyMode  ? 2
+                                   : v->sculptMode    ? 1
+                                                      : 0);
+        properties->setWindowTitle(v->motionMode      ? "Motion"
+                                   : v->celestialMode ? "Celestial"
+                                   : v->atelierMode   ? "Vestuario"
+                                   : v->strandsMode   ? "Cabello"
+                                   : v->identityMode  ? "Identidad"
+                                   : v->anatomyMode   ? "Anatomía"
+                                   : v->topologyMode  ? "Topología"
+                                   : v->sculptMode    ? "Pinceles"
+                                                      : "Transformación");
         brushes->sync();
         setWindowTitle(
             QString("%1%2  —  Deylam Genesis  " GENESIS_VERSION)
@@ -197,15 +206,16 @@ class Studio : public QMainWindow {
         stats->setText(
             QString(
                 "   %1    ·    %2 objetos    |    %3 vértices    |    %4 caras    |    %5 seleccionados")
-                .arg(v->celestialMode  ? "Celestial"
-                     : v->atelierMode  ? "Vestuario"
-                     : v->strandsMode  ? "Cabello"
-                     : v->identityMode ? "Identidad"
-                     : v->anatomyMode  ? "Anatomía"
-                     : v->topologyMode ? "Topología"
-                     : v->sculptMode   ? "Escultura"
-                     : s.edit          ? "Edición"
-                                       : "Objeto")
+                .arg(v->motionMode      ? "Motion"
+                     : v->celestialMode ? "Celestial"
+                     : v->atelierMode   ? "Vestuario"
+                     : v->strandsMode   ? "Cabello"
+                     : v->identityMode  ? "Identidad"
+                     : v->anatomyMode   ? "Anatomía"
+                     : v->topologyMode  ? "Topología"
+                     : v->sculptMode    ? "Escultura"
+                     : s.edit           ? "Edición"
+                                        : "Objeto")
                 .arg(s.meshes.size())
                 .arg(j["vertices"].toInt())
                 .arg(j["faces"].toInt())
@@ -237,6 +247,31 @@ class Studio : public QMainWindow {
             s.frame(j.value("activeOnly").toBool(false));
             v->refresh(false);
             return {};
+        }
+        if (c == "motion.mode") {
+            v->showBones = j.value("bones").toBool(false);
+            v->setMotion(j.value("enabled").toBool(true));
+            return {};
+        }
+        if (c == "motion.play") {
+            bool play = j.value("enabled").toBool(true);
+            require(!play || (duration(s.motion) > 0 && motionReady(s)),
+                    "Crea un clip antes de reproducir");
+            if (play && !v->motionMode)
+                v->setMotion(true);
+            motion->play(play);
+            return {};
+        }
+        if (c == "motion.stats" || c == "motion.export")
+            return execute(s, j);
+        if (c == "motion.seek") {
+            auto result = execute(s, j);
+            if (!v->motionMode)
+                v->setMotion(true);
+            motion->play(false);
+            motion->timeline();
+            v->updatePose();
+            return result;
         }
         if (c == "celestial.mode") {
             v->setCelestial(j.value("enabled").toBool(true));
@@ -282,8 +317,10 @@ class Studio : public QMainWindow {
                 return {};
             s = c == "project.open" ? load(file) : Scene{};
             v->topologyMode = v->drawing = false;
-            v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode =
-                v->sculptMode = false;
+            v->motionMode = v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode =
+                v->anatomyMode = v->sculptMode = false;
+            v->motionMode = duration(s.motion) > 0 && motionReady(s);
+            v->showBones = false;
             history = {};
             path = file;
             dirty = false;
@@ -342,22 +379,22 @@ class Studio : public QMainWindow {
             next.edit = false;
             v->sculptMode = v->drawing = v->topologyMode = false;
             v->anatomyMode = true;
-            v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = false;
+            v->motionMode = v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = false;
             v->corners = {};
         }
         if (c == "identity.create") {
-            v->celestialMode = v->atelierMode = v->strandsMode = false;
+            v->motionMode = v->celestialMode = v->atelierMode = v->strandsMode = false;
             v->identityMode = true;
             v->anatomyMode = v->sculptMode = v->drawing = v->topologyMode = false;
         }
         if (c == "strands.create") {
-            v->celestialMode = v->atelierMode = false;
+            v->motionMode = v->celestialMode = v->atelierMode = false;
             v->strandsMode = true;
             v->showGuide = !automation;
             v->identityMode = v->anatomyMode = v->sculptMode = v->drawing = v->topologyMode = false;
         }
         if (c == "atelier.create") {
-            v->celestialMode = false;
+            v->motionMode = v->celestialMode = false;
             v->atelierMode = true;
             v->strandsMode = v->identityMode = v->anatomyMode = v->sculptMode = v->drawing =
                 v->topologyMode = false;
@@ -369,7 +406,15 @@ class Studio : public QMainWindow {
         v->missing.clear();
         for (auto i : result.value("unmatched").toArray())
             v->missing.insert(i.toInt());
+        if (c == "motion.create") {
+            s.edit = false;
+            v->motionMode = true;
+            v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode =
+                v->sculptMode = v->drawing = v->topologyMode = false;
+            v->corners = {};
+        }
         if (c == "celestial.apply") {
+            v->motionMode = false;
             v->celestialMode = true;
             v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode = v->sculptMode =
                 v->drawing = v->topologyMode = false;
@@ -582,6 +627,15 @@ class Studio : public QMainWindow {
         celestialMode->setToolTip("Materiales y sombreado anime (C)");
         celestialMode->setCheckable(true);
         bar->addAction(celestialMode);
+        motionMode = tools->addAction("Motion", [this] {
+            v->setMotion(!v->motionMode);
+            properties->show();
+            properties->raise();
+            v->requestActivate();
+        });
+        motionMode->setToolTip("Esqueleto y animación (M)");
+        motionMode->setCheckable(true);
+        bar->addAction(motionMode);
         QStringList labels = {"Frontal", "Lateral", "Trasera", "Superior", "Perspectiva"};
         int idx = 0;
         for (QString side : QStringList{"front", "side", "back", "top", "orbit"})
@@ -818,6 +872,12 @@ class Studio : public QMainWindow {
         lightScroll->setFrameShape(QFrame::NoFrame);
         lightScroll->setWidget(celestial);
         inspector->addWidget(lightScroll);
+        motion = new MotionPanel(*v, [this](J j) { return dispatch(j); });
+        auto *motionScroll = new QScrollArea;
+        motionScroll->setWidgetResizable(true);
+        motionScroll->setFrameShape(QFrame::NoFrame);
+        motionScroll->setWidget(motion);
+        inspector->addWidget(motionScroll);
         properties = dock("Transformación", inspector, Qt::RightDockWidgetArea);
         auto *refs = new QWidget;
         auto *gridLayout = new QGridLayout(refs);

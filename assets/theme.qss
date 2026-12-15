@@ -36,3 +36,8 @@ QWidget#lightTab {background:#21212b;}
 #celestial QPushButton, #celestial QTabBar::tab, #celestial QComboBox {padding:5px 6px;font-size:12px;}
 #celestial QSpinBox {padding:3px;}
 #celestial QLabel {font-size:12px;}
+QWidget#motionTab {background:#21212b;}
+#motion QPushButton, #motion QTabBar::tab, #motion QComboBox {padding:5px 6px;font-size:12px;}
+#motion QSpinBox {padding:4px;font-size:12px;}
+#motion QLabel {font-size:12px;}
+#motion QPushButton#play {background:#534281;border-color:#9272d9;}
