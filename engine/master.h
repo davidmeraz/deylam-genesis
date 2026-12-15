@@ -1,7 +1,7 @@
 #pragma once
 #include "scene.h"
 namespace deylam {
-Mesh bodyMaster(bool female);
+Mesh bodyMaster(bool female, bool blank = false);
 enum class Zone { Other, Torso, Leg, Arm };
 struct BodyPatch {
     Zone zone = Zone::Other;

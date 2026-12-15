@@ -3,6 +3,7 @@
 #include "identity.h"
 #include "anatomy.h"
 #include "master.h"
+#include "sculpt.h"
 namespace deylam {
 bool currentMaster(const Scene &s) {
     auto &a = s.anatomy;
@@ -180,8 +181,45 @@ void evaluateBody(Scene &s, J params) {
         }
     }
 }
+// Remove only the built-in nose and orbital relief, preserving hand-sculpted offsets.
+static QList<V> neutralOffset(bool female) {
+    auto points = bodyMaster(female, true).points;
+    auto detailed = bodyMaster(female).points;
+    for (int i = 0; i < points.size(); ++i)
+        points[i] -= detailed[i];
+    return points;
+}
+Scene bodyStudy(const Scene &source) {
+    require(nativeBody(source) && currentMaster(source), "Se necesita una base nativa vinculada");
+    Scene study = source;
+    truncateParts(study, 1);
+    auto &a = study.anatomy;
+    a.identity = {};
+    a.hair = {};
+    a.outfit = {};
+    study.selection = {0, {}};
+    study.meshes[0].visible = true;
+    study.meshes[0].color = QColor("#b4b4b4");
+    static const auto male = neutralOffset(false), female = neutralOffset(true);
+    const auto &offset = a.profile == "female" ? female : male;
+    auto &points = a.rest[0];
+    if (points.size() == offset.size())
+        for (int i = 0; i < points.size(); ++i)
+            if (!offset[i].isNull())
+                points[i] += offset[i] * (a.height / 1.8f);
+    evaluateBody(study, a.params);
+    return study;
+}
 J anatomyCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
+    if (cmd == "anatomy.sculpt") {
+        Scene study = bodyStudy(s);
+        auto before = study.active();
+        auto result = sculptCommand(study.active(), j, s.sym);
+        if (result["modified"].toInt())
+            applyBodyStroke(s, before, study.active());
+        return result;
+    }
     if (cmd == "anatomy.create") {
         require(s.meshes.empty(), "Crea un proyecto vacío para añadir una base");
         auto profile = j["profile"].toString();

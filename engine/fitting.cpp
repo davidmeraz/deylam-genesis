@@ -338,6 +338,23 @@ bool improves(const J &before, const J &after) {
     return gain > .05;
 }
 } // namespace
+void applyBodyStroke(Scene &s, const Mesh &before, const Mesh &after) {
+    require(nativeBody(s) && currentMaster(s) && s.meshes.first().transform.matrix().isIdentity() &&
+                before.points.size() == s.meshes.first().points.size() &&
+                before.faces == s.meshes.first().faces && safe(before, after, s.anatomy.height),
+            "Trazo inválido o pliegue excesivo. Reduce la intensidad");
+    QList<V> delta;
+    delta.reserve(before.points.size());
+    for (int i = 0; i < before.points.size(); ++i)
+        delta << after.points[i] - before.points[i];
+    Scene next = s;
+    deform(next, delta, 1);
+    require(safe(s.meshes.first(), next.meshes.first(), s.anatomy.height),
+            "El trazo invierte la superficie del personaje. Reduce la intensidad");
+    followBody(s, next);
+    require(currentMaster(next), "Se perdió el vínculo anatómico");
+    s = std::move(next);
+}
 J refineSilhouette(Scene &s, const J &j) {
     require(nativeBody(s) && currentMaster(s) && s.meshes.first().visible &&
                 s.meshes.first().transform.matrix().isIdentity(),

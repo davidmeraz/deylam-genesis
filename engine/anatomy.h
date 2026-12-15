@@ -15,6 +15,9 @@ inline constexpr Morph controls[] = {
     {"depth", "Profundidad", 80, 120, 1, " %"}};
 V bodyLandmark(const Anatomy &, V);
 bool currentMaster(const Scene &);
+// Temporary surface for framing, ray hits, strokes and silhouette measurement.
+Scene bodyStudy(const Scene &);
+void applyBodyStroke(Scene &, const Mesh &before, const Mesh &after);
 J anatomyCommand(Scene &, const J &);
 void checkProportions(const J &);
 } // namespace deylam

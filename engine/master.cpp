@@ -10,7 +10,7 @@ struct Section {
 };
 class Cage {
     Mesh m;
-    bool female;
+    bool female, blank;
     QList<BodyPatch> *patches;
     BodyPatch patch;
     int point(V v) {
@@ -216,7 +216,8 @@ class Cage {
     }
 
   public:
-    explicit Cage(bool f, QList<BodyPatch> *p = nullptr) : female(f), patches(p) {}
+    explicit Cage(bool f, QList<BodyPatch> *p = nullptr, bool plain = false)
+        : female(f), blank(plain), patches(p) {}
     Mesh generate() {
         m.name = "Body";
         m.parent = "Genesis";
@@ -261,7 +262,7 @@ class Cage {
                     if (z > 0)
                         forward += std::exp(-cord * cord * 48) * std::array<float, 5>{2, 4, 5, 4, 2}[k];
                 }
-                if (row >= 24 && row <= 28 && z > 0) {
+                if (!blank && row >= 24 && row <= 28 && z > 0) {
                     forward += std::array<float, 5>{1, 6, 16, 8, 2}[row - 24] * std::exp(-x * x * 55);
                     if (row == 27)
                         forward -= 6 * std::exp(-std::pow((std::abs(x) - .41f) * 5, 2));
@@ -343,9 +344,9 @@ const QList<BodyPatch> &bodyPatches() {
     }();
     return patches;
 }
-Mesh bodyMaster(bool female) {
+Mesh bodyMaster(bool female, bool blank) {
     Scene tmp;
-    tmp.append(Cage(female).generate());
+    tmp.append(Cage(female, nullptr, blank).generate());
     execute(tmp, {{"command", "topology.subdivide"}, {"levels", 1}});
     Mesh m = tmp.active();
     float hi = -1e6f, lo = 1e6f;
