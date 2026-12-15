@@ -1,3 +1,4 @@
+#include "atelier.h"
 #include "strands.h"
 #include "identity.h"
 #include "scene.h"
@@ -138,6 +139,8 @@ void save(const Scene &s, QString path, QImage preview) {
         put("preview.png", png(preview.scaledToWidth(480)));
     const auto &a = s.anatomy;
     if (currentMaster(s)) {
+        if (!a.outfit.empty())
+            put("anatomy/atelier.json", json(a.outfit));
         if (!a.hair.locks.empty())
             put("anatomy/strands.json", json(hairData(a.hair)));
         put("anatomy/profile.json", json({{"profile", a.profile},
@@ -281,6 +284,13 @@ Scene load(QString path) {
                         "Mechón inválido");
             }
         }
+        if (files.contains("anatomy/atelier.json")) {
+            a.outfit = get("anatomy/atelier");
+            checkOutfit(a.outfit);
+            const int first = wardrobeStart(s);
+            require(nativeBody(s) && first < bodyParts, "Vestuario incompleto");
+            bodyParts = first;
+        }
         if (config.contains("identity")) {
             require(config["identity"].isObject(), "Identidad inválida");
             a.identity = config["identity"].toObject();
@@ -291,7 +301,7 @@ Scene load(QString path) {
                     require(s.meshes[i].name.startsWith("Face."), "Pieza facial inválida");
             }
         }
-        require(a.hair.locks.empty() || !a.identity.isEmpty() || bodyParts == 1,
+        require((a.hair.locks.empty() && a.outfit.empty()) || !a.identity.isEmpty() || bodyParts == 1,
                 "Base de cabello inválida");
         a.origin = vec(config["origin"]);
         a.height = config["height"].toDouble();
