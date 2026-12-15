@@ -12,7 +12,7 @@ class AnatomyPanel : public QWidget {
     View &view;
     std::function<bool(J)> dispatch;
     QLabel *status, *review;
-    QComboBox *level, *region, *armTest;
+    QComboBox *level, *region, *armTest, *legTest;
     QCheckBox *heat;
     QPushButton *clearLayer;
     QWidget *workspace;

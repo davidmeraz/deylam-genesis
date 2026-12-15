@@ -487,7 +487,18 @@ int main(int argc, char **argv) {
                 return 106;
             previous = current;
         }
-        test->setCurrentIndex(0);
+        auto *legs = panel.findChild<QComboBox *>("legTest");
+        if (!legs || legs->count() != legTests.size())
+            return 111;
+        for (int i = 1; i < legs->count(); ++i) {
+            legs->setCurrentIndex(i);
+            auto current = visibleBody(grab());
+            if (current.isNull() || current == previous || v.legTest != i || test->currentIndex() ||
+                v.armTest)
+                return 112;
+            previous = current;
+        }
+        legs->setCurrentIndex(0);
         if (visibleBody(grab()) != visibleBody(isolated) ||
             motionData(s.motion) != motionData(prior.motion) || changes.cursor != historySize)
             return 107;
@@ -504,9 +515,13 @@ int main(int argc, char **argv) {
         if (v.sculptRegion != "feet")
             return 104;
         region->setCurrentIndex(0);
+        legs->setCurrentIndex(1);
         test->setCurrentIndex(4);
+        if (v.legTest || legs->currentIndex())
+            return 113;
+        legs->setCurrentIndex(5);
         v.setSculpt(true);
-        if (v.armTest != 0)
+        if (v.armTest || v.legTest)
             return 108;
         v.brush = Brush::Inflate;
         v.radius = 24;

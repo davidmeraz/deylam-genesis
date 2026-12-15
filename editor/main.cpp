@@ -82,6 +82,7 @@ class Studio : public QMainWindow {
                      {"workspace", v->workspace()},
                      {"bodyPose", v->posedBody()},
                      {"armTest", armTests.at(v->armTest)},
+                     {"legTest", legTests.at(v->legTest)},
                      {"reliefMap", v->reliefMap},
                      {"region", v->sculptRegion},
                      {"hideHair", v->hideHair}};
@@ -130,11 +131,13 @@ class Studio : public QMainWindow {
                 if (args.contains("hideHair"))
                     v->hideHair = args["hideHair"].toBool();
                 if (args.contains("bodyPose")) {
-                    v->armTest = 0;
+                    v->armTest = v->legTest = 0;
                     v->bodyPose = args["bodyPose"].toBool();
                 }
-                if (args.contains("armTest"))
-                    v->armTest = armTests.indexOf(args["armTest"].toString());
+                if (args.contains("armTest") || args.contains("legTest")) {
+                    v->armTest = armTests.indexOf(args.value("armTest").toString("normal"));
+                    v->legTest = legTests.indexOf(args.value("legTest").toString("normal"));
+                }
                 if (args.value("region").toString("current") != "current") {
                     s.cam = next.cam;
                     s.quad = next.quad;
@@ -404,7 +407,7 @@ class Studio : public QMainWindow {
         v->showBones = false;
         v->sculptRegion = "all";
         v->reliefMap = false;
-        v->armTest = 0;
+        v->armTest = v->legTest = 0;
         v->hideHair = v->bodyPose = v->bodyOverlay = false;
         history = {};
         path = file;

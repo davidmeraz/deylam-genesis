@@ -104,18 +104,39 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
                         "cancela la prueba.");
     actions->addWidget(armTest, 5, 0, 1, 2);
     connect(armTest, &QComboBox::currentIndexChanged, this, [this](int index) {
+        view.legTest = 0;
         view.armTest = index;
+        view.refresh();
+        sync();
+    });
+    for (QString key : {"pelvis", "legs"}) {
+        auto *button = new QPushButton(key == "legs" ? "Piernas" : "Pelvis");
+        button->setToolTip(key == "legs" ? "Encuadrar ambas piernas"
+                                         : "Encuadrar la pelvis y los glúteos");
+        actions->addWidget(button, 6, key == "legs");
+        connect(button, &QPushButton::clicked, this,
+                [this, key] { dispatch({{"command", "celestial.frame"}, {"region", key}}); });
+    }
+    legTest = new QComboBox;
+    legTest->setObjectName("legTest");
+    legTest->addItems({"Sin prueba de piernas", "Paso izquierdo", "Paso derecho",
+                       "Elevar rodilla izquierda", "Elevar rodilla derecha", "Sentadilla"});
+    legTest->setToolTip("Vista temporal. Sustituye la prueba de brazos y conserva el clip original.");
+    actions->addWidget(legTest, 7, 0, 1, 2);
+    connect(legTest, &QComboBox::currentIndexChanged, this, [this](int index) {
+        view.armTest = 0;
+        view.legTest = index;
         view.refresh();
         sync();
     });
     auto *toggle = new QPushButton("Pulido anatómico");
     toggle->setCheckable(true);
     toggle->setObjectName("polishTools");
-    actions->addWidget(toggle, 6, 0, 1, 2);
+    actions->addWidget(toggle, 8, 0, 1, 2);
     auto *tools = new QWidget;
     tools->hide();
     connect(toggle, &QPushButton::toggled, tools, &QWidget::setVisible);
-    actions->addWidget(tools, 7, 0, 1, 2);
+    actions->addWidget(tools, 9, 0, 1, 2);
     auto *panel = new QGridLayout(tools);
     panel->setContentsMargins(0, 0, 0, 0);
     level = new QComboBox;
@@ -135,9 +156,27 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     });
     region = new QComboBox;
     region->setObjectName("bodyRegion");
-    region->addItems({"Todo el cuerpo", "Cuello", "Hombros y clavículas", "Pecho", "Espalda", "Abdomen",
-                      "Pelvis", "Brazos", "Piernas", "Manos", "Pies", "Cabeza", "Deltoides", "Axilas",
-                      "Clavículas", "Trapecios", "Base del cuello"});
+    region->addItems({"Todo el cuerpo",
+                      "Cuello",
+                      "Hombros y clavículas",
+                      "Pecho",
+                      "Espalda",
+                      "Abdomen",
+                      "Pelvis",
+                      "Brazos",
+                      "Piernas",
+                      "Manos",
+                      "Pies",
+                      "Cabeza",
+                      "Deltoides",
+                      "Axilas",
+                      "Clavículas",
+                      "Trapecios",
+                      "Base del cuello",
+                      "Glúteos",
+                      "Muslos",
+                      "Rodillas",
+                      "Pantorrillas"});
     region->setToolTip("Esta zona también limita los pinceles al pulsar B.");
     panel->addWidget(region, 1, 0, 1, 2);
     heat = new QCheckBox("Relieve · naranja + / azul −");
@@ -307,7 +346,9 @@ void AnatomyPanel::sync() {
     workspace->setVisible(view.bodyMode && !s.meshes.empty());
     QSignalBlocker blockTest(armTest);
     armTest->setCurrentIndex(view.armTest);
-    pose->setEnabled(duration(s.motion) > 0 && !view.armTest);
+    QSignalBlocker blockLegs(legTest);
+    legTest->setCurrentIndex(view.legTest);
+    pose->setEnabled(duration(s.motion) > 0 && !view.armTest && !view.legTest);
     pose->setChecked(view.bodyPose && pose->isEnabled());
     overlay->setChecked(view.bodyOverlay);
     bool ready = currentMaster(s);

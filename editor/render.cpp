@@ -320,9 +320,9 @@ struct Renderer : QVulkanWindowRenderer {
         QList<Vertex> lines, points;
         vertices.clear();
         clip.clear();
-        if (w->armTest && motionReady(s)) {
+        if ((w->armTest || w->legTest) && motionReady(s)) {
             rig = skeleton(s);
-            clip.append(armTestPose(rig, w->armTest));
+            clip.append(w->legTest ? legTestPose(rig, w->legTest) : armTestPose(rig, w->armTest));
         } else if ((w->motionMode || w->posedBody()) && duration(s.motion) && motionReady(s)) {
             rig = skeleton(s);
             clip = sampleClip(rig, s.motion);
@@ -490,7 +490,9 @@ struct Renderer : QVulkanWindowRenderer {
             p.setFont(QFont("Sans Serif", 9, QFont::DemiBold));
             p.setPen(QColor("#d6d3ed"));
             p.drawText(rect.left() + 17, rect.top() + 26,
-                       pane.label + (w->armTest ? "   ·   Prueba de brazos" : ""));
+                       pane.label + (w->armTest   ? "   ·   Prueba de brazos"
+                                     : w->legTest ? "   ·   Prueba de piernas"
+                                                  : ""));
             w->paintTopology(p, pane);
             if (w->strandsMode)
                 w->paintGuide(p, pane);

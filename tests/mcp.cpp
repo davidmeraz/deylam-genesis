@@ -126,6 +126,20 @@ int main(int argc, char **argv) {
             auto rest = document.anatomy.rest;
             CHECK(request("polish", {{"region", "neckBase"}, {"definition", 40}})["isError"] == false);
             CHECK(document.anatomy.rest == rest && commits == 5);
+            CHECK(request("view", {{"workspace", "body"},
+                                   {"legTest", "squat"},
+                                   {"armTest", "down"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "face"}, {"legTest", "liftRight"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "body"},
+                                   {"region", "pelvis"},
+                                   {"legTest", "squat"}})["isError"] == false);
+            auto hipHeight = document.cam.target.y();
+            CHECK(request("view", {{"workspace", "body"},
+                                   {"region", "legs"},
+                                   {"legTest", "strideRight"}})["isError"] == false);
+            CHECK(commits == 7 && document.cam.target.y() < hipHeight);
+            CHECK(request("polish", {{"region", "glutes"}, {"preview", true}})["isError"] == false);
+            CHECK(document.anatomy.rest == rest);
         }
         for (auto &name : plateNames)
             CHECK(plate(name == "side").save(dir.filePath(name + ".png")));

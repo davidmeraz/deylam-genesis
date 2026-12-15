@@ -117,6 +117,9 @@ A tools(bool attached) {
              {"workspace", J{{"type", "string"},
                              {"enum", A{"body", "face", "hair", "expression", "outfit", "material",
                                         "rig", "animation", "preview"}}}},
+             {"legTest", J{{"type", "string"},
+                           {"enum", A::fromStringList(legTests)},
+                           {"description", "Prueba temporal en Cuerpo. normal restaura la vista."}}},
              {"armTest", J{{"type", "string"},
                            {"enum", A::fromStringList(armTests)},
                            {"description", "Prueba temporal en Cuerpo. normal restaura la vista."}}},
@@ -125,7 +128,8 @@ A tools(bool attached) {
                 {"description", "Mostrar la pose del clip en Cuerpo. Escultura usa reposo"}}},
              {"hideHair", J{{"type", "boolean"}, {"description", "Ocultar el pelo solo en el visor"}}},
              {"region", J{{"type", "string"},
-                          {"enum", A{"current", "full", "portrait", "face", "shoulders", "neckBase"}}}},
+                          {"enum", A{"current", "full", "portrait", "face", "shoulders", "neckBase",
+                                     "pelvis", "legs"}}}},
              {"view", J{{"type", "string"}, {"enum", A{"front", "side", "back", "top", "orbit"}}}}});
     }
     return list;
@@ -173,10 +177,13 @@ class Session {
             return execute(scene, args);
         }
         if (name == "genesis_view") {
-            if (args.value("armTest").toString("normal") != "normal") {
+            bool arms = args.value("armTest").toString("normal") != "normal";
+            bool legs = args.value("legTest").toString("normal") != "normal";
+            require(!arms || !legs, "Elige una sola prueba de pose");
+            if (arms || legs) {
                 auto current = editor.status ? editor.status()["workspace"].toString() : QString{};
                 require(args.value("workspace").toString(current) == "body" && motionReady(scene),
-                        "Abre Cuerpo con una base nativa para probar los brazos");
+                        "Abre Cuerpo con una base nativa para probar una pose");
             }
             auto region = args.value("region").toString("current");
             if (region == "face")
@@ -389,6 +396,7 @@ class Session {
                     auto state = editor.status();
                     data["workspace"] = state["workspace"];
                     data["armTest"] = state["armTest"];
+                    data["legTest"] = state["legTest"];
                     data["view"] = state["view"];
                 }
                 if (publish && (refined || name == "genesis_open" || name == "genesis_fit" ||
