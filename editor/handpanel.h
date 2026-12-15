@@ -10,8 +10,9 @@ class QPushButton;
 class QSlider;
 namespace deylam {
 class HandPlate;
-class HandPanel : public QWidget {
+class LimbPanel : public QWidget {
     View &view;
+    View::LimbStudy &study;
     std::function<bool(J)> dispatch;
     QComboBox *pose, *level, *zone;
     QCheckBox *heat, *overlay;
@@ -40,7 +41,7 @@ class HandPanel : public QWidget {
 
   public:
     QWidget *reference;
-    HandPanel(View &, std::function<bool(J)>);
+    LimbPanel(View &, std::function<bool(J)>, bool feet = false);
     void project(QString);
     void sync();
     Comparison compare(bool show);

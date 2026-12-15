@@ -383,9 +383,7 @@ struct Renderer : QVulkanWindowRenderer {
             QList<float> relief;
             if (w->bodyMode && w->reliefMap) {
                 relief = surfaceRelief(m);
-                auto mask = w->hand.active ? handMask(m, w->scene.anatomy.detailLevel, w->sculptRegion,
-                                                      w->hand.left, false)
-                                           : bodyMask(m, w->scene.anatomy.detailLevel, w->sculptRegion);
+                auto mask = w->sculptMask(m, false);
                 for (int j = 0; j < relief.size(); ++j)
                     relief[j] *= mask[j] * 1000;
             }
@@ -408,10 +406,10 @@ struct Renderer : QVulkanWindowRenderer {
                     points.append({v.p, {}, V(.89, .76, 1)});
             }
             for (auto &f : m.faces) {
-                // Isolate the selected hand when looking down the arm from the fingertips.
-                if (w->hand.active && w->hand.volume && !w->sculptMode &&
+                // Exclude geometry that would occlude a local camera.
+                if ((w->foot.active || (w->hand.active && w->hand.volume && !w->sculptMode)) &&
                     std::any_of(f.begin(), f.end(),
-                                [&](int j) { return w->hand.geometry.indices.at(j) < 0; }))
+                                [&](int j) { return w->limb().geometry.indices.at(j) < 0; }))
                     continue;
                 if (s.style != "wire")
                     for (int j = 2; j < f.size(); j++)
@@ -463,12 +461,12 @@ struct Renderer : QVulkanWindowRenderer {
             auto r = s.refs.value(pane.side);
             if ((w->strandsMode || w->identityMode) && !w->comparePlates)
                 r = {};
-            if (w->hand.active) {
-                int n = w->hand.names().indexOf(pane.side);
-                r = (n >= 0 && w->hand.superimpose()) ? w->hand.reference(n) : Reference{};
+            if (w->limb().active) {
+                int n = w->limb().names().indexOf(pane.side);
+                r = (n >= 0 && w->limb().superimpose()) ? w->limb().reference(n) : Reference{};
                 if (n >= 0) {
-                    r.anchor = w->hand.frame(n).center;
-                    r.height = w->hand.frame(n).span;
+                    r.anchor = w->limb().frame(n).center;
+                    r.height = w->limb().frame(n).span;
                 }
             } else if (w->bodyMode) {
                 r = w->bodyOverlay ? s.refs.value(bodyReferencePrefix(s) + pane.side) : Reference{};
@@ -488,8 +486,8 @@ struct Renderer : QVulkanWindowRenderer {
                 p.drawImage(QRectF(cx - b / 2, cy - h / 2, b, h), r.image);
                 p.setOpacity(1);
             }
-            if (w->hand.active) {
-                auto &hand = w->hand;
+            if (w->limb().active) {
+                auto &hand = w->limb();
                 if (hand.volume && hand.showSlice && !w->stroke) {
                     auto project = [&](QPointF position) {
                         auto a = pane.vp.map(hand.geometry.world(position, hand.distance()));
@@ -506,7 +504,7 @@ struct Renderer : QVulkanWindowRenderer {
                 }
                 p.setPen(QPen(QColor("#ff725b"), 2));
                 p.setBrush(QColor(255, 85, 61, 42));
-                for (auto point : w->hand.markers) {
+                for (auto point : w->limb().markers) {
                     auto a = pane.vp.map(point);
                     p.drawEllipse(QPointF(rect.center().x() + a.x() * rect.width() / 2,
                                           rect.center().y() - a.y() * rect.height() / 2),
@@ -646,7 +644,7 @@ struct Renderer : QVulkanWindowRenderer {
                 bool edgeOn = pane.vp(3, 3) == 1.f &&
                               qAbs(QVector3D::crossProduct(pane.right, pane.up).y()) < 1e-5;
                 int skip = i == 1 && edgeOn ? gridCount : 0;
-                if (i == 1 && (clean() || w->hand.active))
+                if (i == 1 && (clean() || w->limb().active))
                     skip = helpers;
                 auto mat = w->clipCorrectionMatrix() * pane.vp;
                 if (i == 0 && celestial()) {

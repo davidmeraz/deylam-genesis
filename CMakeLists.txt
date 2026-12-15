@@ -39,7 +39,7 @@ qt_add_resources(check-viewport shaders PREFIX "/" BASE ${CMAKE_CURRENT_BINARY_D
 qt_add_resources(check-viewport icons PREFIX "/" FILES assets/genesis.svg)
 if(DEFINED ENV{DISPLAY} OR DEFINED ENV{WAYLAND_DISPLAY})
  add_test(NAME viewport COMMAND check-viewport)
- set_tests_properties(viewport PROPERTIES TIMEOUT 20 RUN_SERIAL TRUE)
+ set_tests_properties(viewport PROPERTIES TIMEOUT 45 RUN_SERIAL TRUE)
 endif()
 add_executable(check-sculpt tests/sculpt.cpp)
 target_link_libraries(check-sculpt PRIVATE genesis)

@@ -4,6 +4,7 @@
 #include <QElapsedTimer>
 #include "sculpt.h"
 #include "handvolume.h"
+#include "feet.h"
 #include <memory>
 namespace deylam {
 struct Pane {
@@ -12,6 +13,7 @@ struct Pane {
     QString label, side;
     V right, up;
     float pixel;
+    QList<int> subset;
 };
 SurfaceHit surface(const Scene &, const Pane &, QPointF, int skip = -1);
 class View : public QVulkanWindow {
@@ -20,7 +22,8 @@ class View : public QVulkanWindow {
     int revision = 1, geom = 1, frames = 0;
     bool anatomyMode = false, measurements = true;
     bool bodyMode = false, expressionMode = false, bodyPose = false, bodyOverlay = false;
-    struct HandStudy {
+    struct LimbStudy {
+        bool feet = false;
         bool active = false, left = false, overlay = false, quad = false;
         int angle = 0;
         Camera camera;
@@ -32,20 +35,27 @@ class View : public QVulkanWindow {
         HandSection slice;
         std::array<std::array<Reference, 4>, 2> photos;
         float distance() const { return geometry.length * percent / 100; }
-        const QStringList &names() const { return volume ? volumeViews : handViews; }
+        const QStringList &names() const {
+            if (feet)
+                return volume ? footVolumeViews : footViews;
+            return volume ? volumeViews : handViews;
+        }
         const HandFrame &frame(int i) const { return volume ? geometry.cameras[i] : frames[i]; }
         Reference &reference(int i) { return volume ? photos[left][i] : refs[i]; }
         bool &superimpose() { return volume ? volumeOverlay : overlay; }
         QList<V> markers;
         QString previousMask;
         bool previousPose = false, previousRelief = false;
-    } hand;
-    void focusHand(int angle);
-    void setHandVolume(bool enabled, int angle);
-    void leaveHands();
+    } hand, foot{true};
+    LimbStudy &limb() { return foot.active ? foot : hand; }
+    const LimbStudy &limb() const { return foot.active ? foot : hand; }
+    QList<float> sculptMask(const Mesh &mesh, bool mirror) const;
+    void focusLimb(int angle);
+    void setLimbVolume(bool enabled, int angle);
+    void leaveLimb();
     int armTest = 0, legTest = 0;
     bool posedBody() const {
-        return !hand.active && bodyMode && anatomyMode && bodyPose && !armTest && !legTest;
+        return !limb().active && bodyMode && anatomyMode && bodyPose && !armTest && !legTest;
     }
     // Track an extremity while switching between rest, clip and temporary tests.
     void followLimb(const QString &region);

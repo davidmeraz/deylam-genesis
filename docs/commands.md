@@ -70,6 +70,7 @@ Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin
 | name o workspace | Panel y vista |
 |---|---|
 | body | Cuerpo nativo aislado en gris y controles de anatomía |
+| feet | Pie activo, cuatro siluetas y cuatro cámaras de volumen, escultura local y pruebas de tobillo |
 | hands | Mano derecha o izquierda, referencias locales, pruebas de pose y pinceles por dedo |
 | face | Identidad con pestaña Rostro y cabello oculto |
 | hair | Cabello y guías |
@@ -95,6 +96,16 @@ Ejemplo de consola para una escena vacía. El destino del GLB debe ser una ruta 
 `anatomy.sculpt` usa los parámetros de `sculpt.dab` sobre la superficie corporal neutra en reposo. Requiere una base nativa vinculada con transformación identidad. Ignora la pieza seleccionada. Si la deformación invierte triángulos o los distorsiona demasiado, se descarta el trazo. Reduce la intensidad en ese caso. Los pinceles del espacio Cuerpo siguen este mismo flujo. La escultura directa con `sculpt.dab` sigue editando una malla individual.
 
 Con `bodyOnly` se exporta una única malla estática en reposo. En consola se admiten OBJ y GLB. Este selector es incompatible con `activeOnly` y `wardrobeOnly`. La exportación general y el guardado del proyecto siguen incluyendo el resto de las piezas.
+
+### Taller de pies
+
+Abre `{"command":"workspace.set","name":"feet"}` con un cuerpo nativo vinculado. En el editor, `{"command":"feet.compare","show":true}` compara el pie activo con la lámina externa `referencia/Pies.png`. También se puede cargar desde el panel. Las cuatro columnas representan el pie izquierdo en orden de empeine, planta, perfil interno y perfil externo. Usa fondo uniforme, márgenes y dedos orientados hacia arriba, arriba, derecha e izquierda respectivamente. La alineación automática usa la longitud en reposo. Imagen, posición, escala y opacidad duran la sesión.
+
+En MCP conectado, usa `genesis_view` con `{"workspace":"feet","footSide":"left","footView":"sole","footOverlay":true,"legTest":"normal"}`. Elige `left` o `right`. Las vistas de silueta son `instep`, `sole`, `medial` y `lateral`. Pide `genesis_compare` con `{"feet":true,"show":true}` para recibir los PNG en ese orden, el lado, la pose, el nivel y los recuentos de intersección y unión por vista. Un dibujo vacío genera un aviso y se omite su PNG. La puntuación mide solo la silueta visible del pie aislado, incluido el tobillo. La alineación y la pose afectan al resultado.
+
+Para medir volumen, llama a `genesis_view` con `{"workspace":"feet","footSide":"left","footView":"outerOblique","footSlice":67}`. Las cámaras de volumen son `innerOblique`, `outerOblique`, `toeFront` y `heelBack`. El corte acepta un entero del 5 al 98, como porcentaje de la longitud en reposo desde el talón. El resultado `footSection` y el estado `editor.footSection` incluyen `percent`, `distanceMm`, `empty` y, si hay intersección, `widthMm` y `depthMm`. El corte mide todos los contornos incluidos en ese plano. Cada cámara de volumen admite una guía manual por lado.
+
+En consola, `{"command":"anatomy.footCheck","side":"left","pose":"ankleFlex"}` informa de pares de triángulos cruzados en `crossings` y hasta 256 posiciones en `markers`. Se excluyen caras con vértices compartidos y contactos coplanares. Usa `{"command":"anatomy.footRepair","side":"left","pose":"ankleFlex"}` para intentar reducirlos. Solo se mueven vértices afectados del lado indicado, hasta 1,5 mm. Se comprueban todas las otras poses antes de aceptar el cambio. Consulta `applied` y, si aparece, `blockedBy`. Las pruebas de `pose` y `legTest` son `normal`, `strideLeft`, `strideRight`, `liftLeft`, `liftRight`, `squat`, `ankleFlex` y `ankleExtend`. Estas pruebas conservan las claves del clip.
 
 ### Taller de manos
 

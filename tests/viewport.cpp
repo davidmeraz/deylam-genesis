@@ -569,7 +569,7 @@ int main(int argc, char **argv) {
             return 91;
         auto savedCamera = s.cam;
         v.setWorkspace("hands");
-        HandPanel hands(v, [&](J command) {
+        LimbPanel hands(v, [&](J command) {
             auto result = execute(s, command);
             hands.report(result, false);
             return true;
@@ -596,13 +596,13 @@ int main(int argc, char **argv) {
             volumeFrame == grab())
             return 136;
         baseline->setCurrentIndex(1);
-        v.focusHand(2);
+        v.focusLimb(2);
         if (v.panes().first().side != "fingertips" || volumeFrame == grab())
             return 137;
         v.hand.quad = true;
         if (v.panes().size() != 4 || v.panes()[1].side != "palmLittle")
             return 138;
-        v.setHandVolume(false, 0);
+        v.setLimbVolume(false, 0);
         hands.sync();
         if (!v.hand.geometry.indices.empty() || v.panes().first().side != "dorsal")
             return 139;
@@ -637,13 +637,13 @@ int main(int argc, char **argv) {
         if (v.hand.refs[3].image == sheet || hands.compare(true).images.size() != 4 || v.hand.volume ||
             !compareHand->isChecked())
             return 140;
-        v.focusHand(0);
+        v.focusLimb(0);
         auto *handPose = hands.findChild<QComboBox *>("handPose");
         auto *audit = hands.findChild<QPushButton *>("checkHand");
         if (!handPose || !audit)
             return 121;
         auto back = grab();
-        v.focusHand(1);
+        v.focusLimb(1);
         if (back == grab())
             return 122;
         if (handPose->count() != handTests.size())
@@ -662,7 +662,7 @@ int main(int argc, char **argv) {
         v.hand.quad = true;
         if (v.panes().size() != 4 || v.panes()[3].side != "little")
             return 124;
-        v.focusHand(0);
+        v.focusLimb(0);
         v.setSculpt(true);
         if (v.armTest || v.workspace() != "hands" || v.sculptRegion != "hands")
             return 125;
@@ -679,6 +679,68 @@ int main(int argc, char **argv) {
             changes.cursor != historySize)
             return 127;
         std::cout << "OK Hand workspace, local cameras, tests and masked stroke cancellation\n";
+        LimbPanel feet(
+            v,
+            [&](J command) {
+                feet.report(execute(s, command), false);
+                return true;
+            },
+            true);
+        std::unique_ptr<QWidget> footGuide(feet.reference);
+        feet.project(temp.filePath("sample.dgen"));
+        v.setWorkspace("feet");
+        feet.sync();
+        auto *scoreFoot = footGuide->findChild<QPushButton *>("compareFoot");
+        auto *footPose = feet.findChild<QComboBox *>("footPose");
+        auto *footZone = feet.findChild<QComboBox *>("footZone");
+        auto *volumeFoot = footGuide->findChild<QPushButton *>("volumeFoot");
+        auto *footCut = footGuide->findChild<QSlider *>("footSlice");
+        if (v.workspace() != "feet" || !v.foot.left || v.hand.active || v.sculptRegion != "feet" ||
+            !scoreFoot || scoreFoot->isEnabled() || !footPose || !footZone || !volumeFoot || !footCut)
+            return 150;
+        if (!sheet.save(temp.filePath("referencia/Pies.png")))
+            return 151;
+        feet.project(temp.filePath("sample.dgen"));
+        feet.sync();
+        auto footComparison = feet.compare(true);
+        if (!scoreFoot->isEnabled() || footComparison.images.size() != 4 ||
+            footComparison.report["side"] != "left")
+            return 152;
+        auto instep = grab();
+        v.focusLimb(1);
+        if (instep == grab() || v.panes().first().side != "sole")
+            return 153;
+        footPose->setCurrentIndex(6);
+        if (v.legTest != 6 || feet.compare(false).report["pose"] != "ankleFlex")
+            return 154;
+        volumeFoot->click();
+        footCut->setValue(67);
+        if (!v.foot.volume || v.foot.slice.lines.empty() || v.foot.percent != 67 ||
+            v.panes().first().side != "outerOblique")
+            return 155;
+        v.foot.quad = true;
+        if (v.panes().size() != 4 || v.panes().last().side != "heelBack")
+            return 156;
+        v.setLimbVolume(false, 1);
+        footZone->setCurrentIndex(3);
+        v.setSculpt(true);
+        if (v.legTest || v.sculptRegion != "arch" || v.workspace() != "feet")
+            return 157;
+        QTest::mousePress(&v, Qt::LeftButton, {}, middle);
+        if (!v.stroke)
+            return 158;
+        QTest::keyClick(&v, Qt::Key_Escape);
+        QTest::mouseRelease(&v, Qt::LeftButton, {}, middle);
+        v.setSculpt(false);
+        v.setWorkspace("hands");
+        if (v.foot.active || !v.hand.active || v.sculptRegion != "hands" ||
+            v.hand.refs[0].image.isNull())
+            return 159;
+        v.setWorkspace("body");
+        if (v.sculptRegion != "all" || s.cam.target != savedCamera.target ||
+            s.anatomy.rest != prior.anatomy.rest || changes.cursor != historySize)
+            return 160;
+        std::cout << "OK Foot workspace, references, cuts, isolated brush and pose reset\n";
         v.setWorkspace("preview");
         if (v.hideHair || v.bodyMode || v.display().meshes.size() != prior.meshes.size() ||
             isolated == grab())

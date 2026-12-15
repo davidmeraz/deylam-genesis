@@ -10,7 +10,15 @@ SurfaceHit surface(const Scene &s, const Pane &p, QPointF pos, int skip) {
     float y = 1 - 2 * (pos.y() - rect.y()) / rect.height();
     auto inv = p.vp.inverted();
     auto o = inv.map(V(x, y, -1));
-    return trace(s, o, (inv.map(V(x, y, 1)) - o).normalized(), skip);
+    return trace(s, o, (inv.map(V(x, y, 1)) - o).normalized(), skip, p.subset);
+}
+QList<float> View::sculptMask(const Mesh &mesh, bool mirror) const {
+    int level = scene.anatomy.detailLevel;
+    if (foot.active)
+        return footMask(mesh, level, sculptRegion, foot.left, mirror);
+    if (hand.active)
+        return handMask(mesh, level, sculptRegion, hand.left, mirror);
+    return bodyMask(mesh, level, sculptRegion);
 }
 void View::setSculpt(bool enabled) {
     finish(false);
@@ -46,10 +54,8 @@ void View::startStroke(Qt::KeyboardModifiers mods) {
     if (bodyMode)
         strokeOrigin = body.active();
     QList<float> mask;
-    if (hand.active)
-        mask = handMask(strokeOrigin, scene.anatomy.detailLevel, sculptRegion, hand.left, scene.sym);
-    else if (bodyMode && sculptRegion != "all")
-        mask = bodyMask(strokeOrigin, scene.anatomy.detailLevel, sculptRegion);
+    if (bodyMode && sculptRegion != "all")
+        mask = sculptMask(strokeOrigin, scene.sym);
     stroke = std::make_unique<Sculpt>(display().active(), std::move(mask));
     dab = {};
     dab.brush = mods & Qt::ShiftModifier ? Brush::Smooth : brush;

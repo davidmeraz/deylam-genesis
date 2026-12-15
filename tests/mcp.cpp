@@ -72,6 +72,13 @@ int main(int argc, char **argv) {
                     result.images[name] = editor.capture();
                 return result;
             };
+            editor.compareFeet = [&](bool) {
+                Comparison result;
+                result.report = {{"side", "left"}};
+                for (auto name : {"instep", "sole", "medial", "lateral"})
+                    result.images[name] = editor.capture();
+                return result;
+            };
             editor.turntable = [&](const Scene *) { return QList<QImage>(8, editor.capture()); };
             auto endpoint = editorSession(dir.path(), editor);
             auto client = mcpSession(dir.path(), {}, endpoint);
@@ -90,6 +97,10 @@ int main(int argc, char **argv) {
             CHECK(request("edit", {{"commands", A{J{{"command", "anatomy.create"},
                                                     {"profile", "male"}}}}})["isError"] == false);
             CHECK(commits == 1 && !document.meshes.empty());
+            auto feet = request("compare", {{"feet", true}});
+            CHECK(feet["content"].toArray().size() == 5 &&
+                  feet["structuredContent"].toObject()["side"] == "left");
+            CHECK(request("compare", {{"feet", true}, {"hands", true}})["isError"] == true);
             auto hand = request("compare", {{"hands", true}, {"show", true}});
             CHECK(hand["structuredContent"].toObject()["side"] == "right" &&
                   hand["content"].toArray().size() == 5 && handShown && commits == 1);
@@ -181,6 +192,18 @@ int main(int argc, char **argv) {
                                    {"handSlice", 32}})["isError"] == true);
             CHECK(request("view", {{"workspace", "body"}, {"handSlice", 32}})["isError"] == true);
             CHECK(request("view", {{"workspace", "hands"}, {"handSlice", 100}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "feet"},
+                                   {"footView", "sole"},
+                                   {"footSide", "left"},
+                                   {"legTest", "ankleFlex"}})["isError"] == false);
+            CHECK(request("view", {{"workspace", "feet"},
+                                   {"footView", "heelBack"},
+                                   {"footSlice", 65}})["isError"] == false);
+            CHECK(request("view",
+                          {{"workspace", "feet"}, {"footView", "sole"}, {"footSlice", 65}})["isError"] ==
+                  true);
+            CHECK(request("view", {{"workspace", "feet"}, {"armTest", "grip"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "hands"}, {"footView", "sole"}})["isError"] == true);
             CHECK(request("diagnose", {{"region", "fingers"}})["isError"] == false);
             CHECK(request("polish",
                           {{"region", "forefeet"}, {"definition", 25}, {"preview", true}})["isError"] ==

@@ -7,18 +7,18 @@ const QStringList zones{"hands", "wrists", "fingers", "thumbs", "index", "middle
 const QStringList captions{"Dorso", "Palma", "Perfil del pulgar", "Perfil del meñique"};
 } // namespace
 class HandPlate : public QWidget {
-    View &view;
+    View::LimbStudy &study;
 
   public:
     HandSection baseline;
     QString baselineName;
     QImage difference;
     QString notice;
-    HandPlate(View &v) : view(v) { setMinimumSize(200, 160); }
+    HandPlate(View::LimbStudy &v) : study(v) { setMinimumSize(200, 160); }
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.fillRect(rect(), QColor("#1b1c25"));
-        if (view.hand.volume) {
+        if (study.volume) {
             plot(p);
             return;
         }
@@ -26,10 +26,13 @@ class HandPlate : public QWidget {
             p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap, notice);
             return;
         }
-        auto image = difference.isNull() ? view.hand.reference(view.hand.angle).image : difference;
+        auto image = difference.isNull() ? study.reference(study.angle).image : difference;
         if (image.isNull()) {
             p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap,
-                       "Abre una lámina horizontal con dorso, palma y los dos perfiles.");
+                       study.feet
+                           ? "Abre una lámina del pie izquierdo con cuatro vistas en fila. Empeine y "
+                             "planta con los dedos hacia arriba, perfil interno y perfil externo."
+                           : "Abre una lámina horizontal con dorso, palma y los dos perfiles.");
             return;
         }
         auto size = image.size().scaled(width() - 12, height() - 12, Qt::KeepAspectRatio);
@@ -41,10 +44,10 @@ class HandPlate : public QWidget {
 
   private:
     void plot(QPainter &p) {
-        const auto &slice = view.hand.slice;
+        const auto &slice = study.slice;
         if (slice.lines.empty()) {
             p.drawText(rect().adjusted(15, 0, -15, 0), Qt::AlignCenter | Qt::TextWordWrap,
-                       "El corte no toca la mano en esta pose. Acércalo a la muñeca.");
+                       "El corte no toca la malla en esta pose. Ajusta su posición.");
             return;
         }
         auto bounds = slice.bounds;
@@ -55,7 +58,7 @@ class HandPlate : public QWidget {
                                       chart.height() / std::max(1., bounds.height()));
         p.setPen(QColor("#c7c6d8"));
         p.drawText(rect().adjusted(0, 8, 0, 0), Qt::AlignHCenter | Qt::AlignTop,
-                   "Dorso   ·   cuadrícula de 10 mm");
+                   study.feet ? "Empeine   ·   cuadrícula de 10 mm" : "Dorso   ·   cuadrícula de 10 mm");
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
         p.setClipRect(chart);
@@ -78,9 +81,10 @@ class HandPlate : public QWidget {
         trace(baseline, other, 4);
         trace(slice, active, 1.9);
         p.restore();
-        p.drawText(13, height() - 63, "Pulgar");
-        p.drawText(0, height() - 81, width(), 24, Qt::AlignCenter, "Palma");
-        p.drawText(0, height() - 81, width() - 13, 24, Qt::AlignRight | Qt::AlignVCenter, "Meñique");
+        p.drawText(13, height() - 63, study.feet ? "Interior" : "Pulgar");
+        p.drawText(0, height() - 81, width(), 24, Qt::AlignCenter, study.feet ? "Planta" : "Palma");
+        p.drawText(0, height() - 81, width() - 13, 24, Qt::AlignRight | Qt::AlignVCenter,
+                   study.feet ? "Exterior" : "Meñique");
         auto dimensions = [&](const HandSection &section, QString name, QColor color, int y) {
             p.setPen(color);
             p.drawText(13, y, name);
@@ -92,12 +96,16 @@ class HandPlate : public QWidget {
                                                        .replace('.', ',');
             p.drawText(0, y - 17, width() - 13, 23, Qt::AlignVCenter | Qt::AlignRight, size);
         };
-        dimensions(slice, view.hand.left ? "Izquierda" : "Derecha", active, height() - 35);
+        dimensions(slice,
+                   study.feet ? (study.left ? "Izquierdo" : "Derecho")
+                              : (study.left ? "Izquierda" : "Derecha"),
+                   active, height() - 35);
         if (!baselineName.isEmpty())
             dimensions(baseline, baselineName, other, height() - 12);
     }
 };
-HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
+LimbPanel::LimbPanel(View &v, std::function<bool(J)> fn, bool feet)
+    : view(v), study(feet ? v.foot : v.hand), dispatch(std::move(fn)) {
     setObjectName("handTools");
     auto *layout = new QVBoxLayout(this);
     layout->setSpacing(8);
@@ -106,51 +114,61 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
         label->setObjectName("handTitle");
         layout->addWidget(label);
     };
-    title("Mano activa");
+    title(feet ? "Pie activo" : "Mano activa");
     auto *row = new QHBoxLayout;
     layout->addLayout(row);
-    for (auto text : {"Derecha", "Izquierda"}) {
+    for (auto text : feet ? QStringList{"Derecho", "Izquierdo"} : QStringList{"Derecha", "Izquierda"}) {
         auto *b = new QPushButton(text);
         b->setCheckable(true);
         row->addWidget(b);
         bool left = !sides.empty();
         sides << b;
         connect(b, &QPushButton::clicked, this, [this, left] {
-            view.hand.left = left;
-            view.focusHand(view.hand.angle);
+            study.left = left;
+            view.focusLimb(study.angle);
             view.changed();
         });
     }
     pose = new QComboBox;
-    pose->setObjectName("handPose");
-    pose->addItems({"Reposo", "Dedos abiertos", "Agarre", "Flexión de muñeca", "Extensión de muñeca",
-                    "Oposición del pulgar", "Pinza pulgar–índice"});
+    pose->setObjectName(feet ? "footPose" : "handPose");
+    if (feet)
+        pose->addItems({"Reposo", "Paso izquierdo", "Paso derecho", "Elevar izquierda", "Elevar derecha",
+                        "Sentadilla", "Flexión del tobillo", "Extensión del tobillo"});
+    else
+        pose->addItems({"Reposo", "Dedos abiertos", "Agarre", "Flexión de muñeca", "Extensión de muñeca",
+                        "Oposición del pulgar", "Pinza pulgar–índice"});
     layout->addWidget(pose);
     connect(pose, &QComboBox::currentIndexChanged, this, [this](int i) {
-        view.armTest = armTests.indexOf(handTests.at(i));
+        if (study.feet)
+            view.legTest = i;
+        else
+            view.armTest = armTests.indexOf(handTests.at(i));
         view.changed();
     });
-    auto *frame = new QPushButton("Centrar mano   ·   F");
+    auto *frame = new QPushButton(feet ? "Centrar pie   ·   F" : "Centrar mano   ·   F");
     layout->addWidget(frame);
     connect(frame, &QPushButton::clicked, this, [this] {
-        view.focusHand(view.hand.angle);
+        view.focusLimb(study.angle);
         sync();
     });
     title("Deformaciones");
     auto *check = new QPushButton("Revisar cruces");
-    check->setObjectName("checkHand");
+    check->setObjectName(feet ? "checkFoot" : "checkHand");
     repair = new QPushButton("Corregir cruces");
-    repair->setObjectName("repairHand");
+    repair->setObjectName(feet ? "repairFoot" : "repairHand");
     for (auto *button : {check, repair}) {
         layout->addWidget(button);
         connect(button, &QPushButton::clicked, this, [this, button] {
-            dispatch({{"command", button == repair ? "anatomy.handRepair" : "anatomy.handCheck"},
-                      {"side", view.hand.left ? "left" : "right"},
-                      {"pose", armTests.at(view.armTest)}});
+            dispatch({{"command", study.feet
+                                      ? (button == repair ? "anatomy.footRepair" : "anatomy.footCheck")
+                                      : (button == repair ? "anatomy.handRepair" : "anatomy.handCheck")},
+                      {"side", study.left ? "left" : "right"},
+                      {"pose", study.feet ? legTests.at(view.legTest) : armTests.at(view.armTest)}});
         });
     }
-    repair->setToolTip("Corrige solo la mano activa si disminuyen los cruces sin empeorar las demás "
-                       "pruebas. Ctrl+Z para deshacer.");
+    repair->setToolTip(
+        "Corrige solo la extremidad activa si disminuyen los cruces sin empeorar las demás "
+        "pruebas. Ctrl+Z para deshacer.");
     result = new QLabel;
     result->setWordWrap(true);
     result->setObjectName("sub");
@@ -164,12 +182,16 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
             sync();
     });
     zone = new QComboBox;
-    zone->setObjectName("handZone");
-    zone->addItems(
-        {"Mano completa", "Muñeca", "Cuatro dedos", "Pulgar", "Índice", "Medio", "Anular", "Meñique"});
+    zone->setObjectName(feet ? "footZone" : "handZone");
+    if (feet)
+        zone->addItems({"Pie completo", "Tobillo", "Talón", "Arco plantar", "Empeine", "Antepié",
+                        "Dedos", "Dedo gordo", "Meñique"});
+    else
+        zone->addItems({"Mano completa", "Muñeca", "Cuatro dedos", "Pulgar", "Índice", "Medio", "Anular",
+                        "Meñique"});
     layout->addWidget(zone);
     connect(zone, &QComboBox::currentIndexChanged, this, [this](int i) {
-        view.sculptRegion = zones.at(i);
+        view.sculptRegion = (study.feet ? footZones : zones).at(i);
         view.refresh();
         sync();
     });
@@ -188,7 +210,7 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
         view.requestActivate();
     });
     auto *hint = new QLabel("Shift suaviza el trazo. Usa B para volver a las pruebas. La simetría X del "
-                            "pincel aplica el trazo a ambas manos.");
+                            "pincel aplica el trazo a ambos lados.");
     hint->setWordWrap(true);
     hint->setObjectName("sub");
     layout->addWidget(hint);
@@ -201,9 +223,9 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     auto *group = new QButtonGroup(this);
     original = new QPushButton("Referencia");
     compareButton = new QPushButton("Comparar");
-    compareButton->setObjectName("compareHand");
+    compareButton->setObjectName(feet ? "compareFoot" : "compareHand");
     volumeButton = new QPushButton("Volumen");
-    volumeButton->setObjectName("volumeHand");
+    volumeButton->setObjectName(feet ? "volumeFoot" : "volumeHand");
     for (auto *button : {original, compareButton, volumeButton}) {
         button->setCheckable(true);
         group->addButton(button);
@@ -212,21 +234,21 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     original->setChecked(true);
     connect(group, &QButtonGroup::buttonClicked, this, [this](QAbstractButton *button) {
         bool volume = button == volumeButton;
-        if (volume != view.hand.volume)
-            view.setHandVolume(volume, volume ? 3 : 1);
+        if (volume != study.volume)
+            view.setLimbVolume(volume, study.feet ? (volume ? 1 : 0) : (volume ? 3 : 1));
         updatePlate();
     });
     guide->addLayout(tabs);
     auto *buttons = new QGridLayout;
     guide->addLayout(buttons);
-    for (const auto &name : captions) {
+    for (const auto &name : feet ? footLabels : captions) {
         int i = angles.size();
         auto *b = new QPushButton(name);
         b->setCheckable(true);
         angles << b;
         buttons->addWidget(b, i / 2, i % 2);
         connect(b, &QPushButton::clicked, this, [this, i] {
-            view.focusHand(i);
+            view.focusLimb(i);
             updatePlate();
             view.requestActivate();
         });
@@ -238,13 +260,15 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     position->setAlignment(Qt::AlignCenter);
     tools->addWidget(position);
     slicePosition = new QSlider(Qt::Horizontal);
-    slicePosition->setObjectName("handSlice");
+    slicePosition->setObjectName(feet ? "footSlice" : "handSlice");
     slicePosition->setRange(5, 98);
-    slicePosition->setToolTip("Distancia desde la muñeca en porcentaje de la longitud hasta la punta "
-                              "del dedo medio en reposo.");
+    slicePosition->setToolTip(
+        feet ? "Distancia desde el talón en porcentaje de la longitud del pie en reposo."
+             : "Distancia desde la muñeca en porcentaje de la longitud hasta la punta "
+               "del dedo medio en reposo.");
     tools->addWidget(slicePosition);
     connect(slicePosition, &QSlider::valueChanged, this, [this](int value) {
-        auto &hand = view.hand;
+        auto &hand = study;
         hand.percent = value;
         hand.slice = hand.geometry.active.section(hand.distance());
         updateSection();
@@ -252,26 +276,32 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     });
     auto *presets = new QHBoxLayout;
     tools->addLayout(presets);
-    for (auto [label, value] : {std::pair{"Base", 14}, std::pair{"Palma", 33}, std::pair{"Nudillos", 52},
-                                std::pair{"Dedos", 72}}) {
+    using Presets = QList<QPair<QString, int>>;
+    auto cuts = feet ? Presets{{"Talón", 15}, {"Arco", 42}, {"Antepié", 67}, {"Dedos", 88}}
+                     : Presets{{"Base", 14}, {"Palma", 33}, {"Nudillos", 52}, {"Dedos", 72}};
+    for (auto [label, value] : cuts) {
         auto *button = new QPushButton(label);
         presets->addWidget(button);
         connect(button, &QPushButton::clicked, this, [this, value] { slicePosition->setValue(value); });
     }
     baseline = new QComboBox;
-    baseline->setObjectName("handBaseline");
-    baseline->addItems({"Comparar con la otra mano reflejada", "Comparar con la misma mano en reposo",
-                        "Solo mano activa"});
+    baseline->setObjectName(feet ? "footBaseline" : "handBaseline");
+    if (feet)
+        baseline->addItems({"Comparar con el otro pie reflejado", "Comparar con el mismo pie en reposo",
+                            "Solo pie activo"});
+    else
+        baseline->addItems({"Comparar con la otra mano reflejada",
+                            "Comparar con la misma mano en reposo", "Solo mano activa"});
     tools->addWidget(baseline);
     connect(baseline, &QComboBox::currentIndexChanged, this, [this] { updateSection(); });
     auto *show = new QCheckBox("Marcar corte en el modelo");
     show->setChecked(true);
     tools->addWidget(show);
     connect(show, &QCheckBox::toggled, this, [this](bool on) {
-        view.hand.showSlice = on;
+        study.showSlice = on;
         view.refresh(false);
     });
-    auto *units = new QLabel("Ancho × profundidad del corte completo");
+    auto *units = new QLabel("Ancho × grosor del corte completo");
     units->setAlignment(Qt::AlignCenter);
     units->setObjectName("sub");
     tools->addWidget(units);
@@ -279,10 +309,13 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     summary = new QLabel;
     summary->setObjectName("handScore");
     summary->setAlignment(Qt::AlignCenter);
-    summary->setToolTip("Intersección sobre unión de las siluetas por encima de la muñeca. La pose "
-                        "también afecta al resultado.");
+    summary->setToolTip(
+        feet ? "Intersección sobre unión de las siluetas del pie hasta el tobillo. La pose y la "
+               "alineación influyen en el resultado."
+             : "Intersección sobre unión de las siluetas por encima de la muñeca. La pose "
+               "también afecta al resultado.");
     guide->addWidget(summary);
-    picture = new HandPlate(view);
+    picture = new HandPlate(study);
     guide->addWidget(picture, 1);
     legend = new QLabel("<span style='color:#2cd5c1'>■ Solo modelo</span> &nbsp; "
                         "<span style='color:#ff7768'>■ Solo referencia</span>");
@@ -294,7 +327,7 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     delay.setSingleShot(true);
     delay.setInterval(160);
     connect(&delay, &QTimer::timeout, this, [this] {
-        if (!view.hand.active || !compareButton->isChecked())
+        if (!study.active || !compareButton->isChecked())
             return;
         if (view.stroke) {
             delay.start();
@@ -315,18 +348,21 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     overlay = new QCheckBox("Superponer");
     options->addWidget(overlay);
     connect(overlay, &QCheckBox::clicked, this, [this](bool on) {
-        view.hand.superimpose() = on;
-        if (on && view.hand.camera.side == "orbit")
-            view.focusHand(view.hand.angle);
+        study.superimpose() = on;
+        if (on && study.camera.side == "orbit")
+            view.focusLimb(study.angle);
         view.refresh(false);
     });
     open = new QPushButton("Abrir lámina…");
     options->addWidget(open);
     connect(open, &QPushButton::clicked, this, [this] {
-        auto &hand = view.hand;
-        auto path = QFileDialog::getOpenFileName(
-            this, hand.volume ? "Imagen de este ángulo y esta mano" : "Dorso, palma y perfiles", {},
-            "Imágenes (*.png *.jpg *.jpeg)");
+        auto &hand = study;
+        auto path =
+            QFileDialog::getOpenFileName(this,
+                                         hand.volume  ? "Imagen del ángulo activo"
+                                         : study.feet ? "Pie izquierdo · Empeine, planta y perfiles"
+                                                      : "Dorso, palma y perfiles",
+                                         {}, "Imágenes (*.png *.jpg *.jpeg)");
         if (path.isEmpty())
             return;
         if (!hand.volume) {
@@ -340,7 +376,7 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
         }
         hand.reference(hand.angle) = Reference{image};
         hand.volumeOverlay = true;
-        view.focusHand(hand.angle);
+        view.focusLimb(hand.angle);
         updatePlate();
     });
     alignment = new QWidget;
@@ -350,12 +386,12 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     for (QString label : {"Opacidad", "Escala", "Pos. X", "Pos. Y"}) {
         int i = adjustments.size();
         auto *slider = new QSlider(Qt::Horizontal);
-        slider->setRange(i == 0 ? 0 : i == 1 ? 50 : -35, i == 0 ? 100 : i == 1 ? 160 : 35);
+        slider->setRange(i == 0 ? 0 : i == 1 ? (feet ? 20 : 50) : -35, i == 0 ? 100 : i == 1 ? 160 : 35);
         adjustments << slider;
         grid->addWidget(new QLabel(label), i, 0);
         grid->addWidget(slider, i, 1);
         connect(slider, &QSlider::valueChanged, this, [this, i](int n) {
-            auto &ref = view.hand.reference(view.hand.angle);
+            auto &ref = study.reference(study.angle);
             *std::array{&ref.opacity, &ref.scale, &ref.x, &ref.y}[i] = n * .01f;
             view.refresh(false);
             if (i != 0)
@@ -365,39 +401,44 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     auto *reset = new QPushButton("Restablecer alineación");
     grid->addWidget(reset, 4, 0, 1, 2);
     connect(reset, &QPushButton::clicked, this, [this] {
-        auto &r = view.hand.reference(view.hand.angle);
+        auto &r = study.reference(study.angle);
         r = Reference{r.image};
-        if (!view.hand.volume)
-            align(view.hand.angle);
+        if (!study.volume)
+            align(study.angle);
         updatePlate();
         schedule();
         view.refresh(false);
     });
 }
-void HandPanel::project(QString file) {
+void LimbPanel::project(QString file) {
     delay.stop();
     comparison = {};
     plates.clear();
     aligned = false;
     source->setToolTip({});
-    view.hand.refs = {};
-    view.hand.photos = {};
-    view.hand.volume = view.hand.volumeOverlay = false;
-    view.hand.percent = 33;
+    study.refs = {};
+    study.photos = {};
+    study.volume = study.volumeOverlay = false;
+    study.percent = study.feet ? 67 : 33;
     original->setChecked(true);
-    view.hand.overlay = false;
+    study.overlay = false;
+    if (study.feet) {
+        study.angle = 0;
+        study.left = true;
+    }
     source->setText("Sin lámina");
-    auto path = QFileInfo(file).dir().filePath("referencia/Manos.png");
+    auto path =
+        QFileInfo(file).dir().filePath(study.feet ? "referencia/Pies.png" : "referencia/Manos.png");
     if (!file.isEmpty() && QFileInfo::exists(path))
         loadSheet(path);
 }
-void HandPanel::loadSheet(QString path) {
+void LimbPanel::loadSheet(QString path) {
     try {
         plates = handPlates(QImage(path));
         aligned = false;
         source->setText(QFileInfo(path).fileName().left(32) + "   ·   4 vistas");
         source->setToolTip(path);
-        view.hand.refs = {};
+        study.refs = {};
         updatePlate();
         schedule();
         view.refresh(false);
@@ -405,25 +446,30 @@ void HandPanel::loadSheet(QString path) {
         view.info(e.what());
     }
 }
-void HandPanel::align(int i) {
-    auto &hand = view.hand;
+void LimbPanel::align(int i) {
+    auto &hand = study;
     auto &r = hand.refs[i];
+    if (study.feet) {
+        r = alignFoot(view.body.active(), view.scene.anatomy.detailLevel, hand.left, hand.frames[i],
+                      r.image, i);
+        return;
+    }
     auto pos = alignHand(view.body.active(), hand.left, hand.frames[i], r.image);
     r.x = qBound(-.35, pos.x(), .35);
     r.y = qBound(-.35, pos.y(), .35);
 }
-void HandPanel::updatePlate() {
-    auto &hand = view.hand;
+void LimbPanel::updatePlate() {
+    auto &hand = study;
     if (!plates.empty() && (hand.refs[0].image.isNull() || mirrored != hand.left)) {
         mirrored = hand.left;
         for (int i = 0; i < 4; ++i) {
             // The sheet shows the thumb on the left in both broad views.
-            bool flip = (i == 1) != hand.left;
+            bool flip = study.feet ? !hand.left : ((i == 1) != hand.left);
             hand.refs[i].x *= -1;
             hand.refs[i].image = flip ? plates[i].flipped(Qt::Horizontal) : plates[i];
         }
     }
-    if (!aligned && !plates.empty() && hand.active && !view.armTest) {
+    if (!aligned && !plates.empty() && hand.active && !view.armTest && !view.legTest) {
         for (int i = 0; i < 4; ++i)
             align(i);
         aligned = true;
@@ -451,29 +497,30 @@ void HandPanel::updatePlate() {
     compareButton->setEnabled(!plates.empty());
     displayComparison();
 }
-void HandPanel::updateSection() {
-    auto &hand = view.hand;
+void LimbPanel::updateSection() {
+    auto &hand = study;
     QSignalBlocker block(slicePosition);
     slicePosition->setValue(hand.percent);
-    position->setText(QString("Corte  %1 %   ·   %2 mm desde la muñeca")
+    position->setText(QString(study.feet ? "Corte  %1 %   ·   %2 mm desde el talón"
+                                         : "Corte  %1 %   ·   %2 mm desde la muñeca")
                           .arg(hand.percent)
                           .arg(hand.distance(), 0, 'f', 1)
                           .replace('.', ','));
     int i = baseline->currentIndex();
-    picture->baselineName = QStringList{"Otra mano", "Reposo", ""}[i];
+    picture->baselineName = QStringList{study.feet ? "Otro pie" : "Otra mano", "Reposo", ""}[i];
     picture->baseline =
         i == 2 ? HandSection{}
                : (i == 0 ? hand.geometry.opposite : hand.geometry.rest).section(hand.distance());
     picture->update();
 }
-void HandPanel::schedule() {
+void LimbPanel::schedule() {
     delay.stop();
     comparison = {};
-    if (view.hand.active && compareButton->isChecked() && !plates.empty())
+    if (study.active && compareButton->isChecked() && !plates.empty())
         delay.start();
     displayComparison();
 }
-void HandPanel::displayComparison() {
+void LimbPanel::displayComparison() {
     bool comparing = compareButton->isChecked() && !plates.empty();
     summary->setVisible(comparing);
     legend->setVisible(comparing);
@@ -481,30 +528,34 @@ void HandPanel::displayComparison() {
     picture->notice.clear();
     auto views = comparison.report["views"].toObject();
     for (int i = 0; i < 4; ++i) {
-        auto key = handViews[i];
+        auto key = (study.feet ? footViews : handViews)[i];
         auto score = views[key].toObject()["iou"];
-        QString text = view.hand.volume ? volumeLabels[i] : captions[i];
+        QString text = study.feet ? (study.volume ? footVolumeLabels : footLabels)[i]
+                                  : (study.volume ? volumeLabels[i] : captions[i]);
         if (comparing && score.isDouble())
             text += "  " + QString::number(score.toDouble(), 'f', 1).replace('.', ',') + " %";
         angles[i]->setText(text);
-        if (comparing && view.hand.angle == i) {
+        if (comparing && study.angle == i) {
             picture->difference = comparison.images.value(key);
             picture->notice = views[key].toObject()["warning"].toString();
         }
     }
-    QString side = view.hand.left ? "Izquierda" : "Derecha";
+    QString side =
+        study.feet ? (study.left ? "Izquierdo" : "Derecho") : (study.left ? "Izquierda" : "Derecha");
     summary->setText(views.empty() ? "Calculando siluetas…"
                                    : QString("%1  ·  %2  ·  Nivel %3")
                                          .arg(side, pose->currentText())
                                          .arg(view.scene.anatomy.detailLevel));
     picture->update();
 }
-Comparison HandPanel::compare(bool show) {
-    require(view.hand.active && !view.stroke, "Abre Manos y termina el trazo antes de comparar");
-    auto data = compareHand(view.body, view.hand.left, view.armTest, view.hand.refs);
+Comparison LimbPanel::compare(bool show) {
+    require(study.active && !view.stroke,
+            "Abre el espacio correspondiente y termina el trazo antes de comparar");
+    auto data = study.feet ? compareFoot(view.body, study.left, view.legTest, study.refs)
+                           : compareHand(view.body, study.left, view.armTest, study.refs);
     if (show) {
-        if (view.hand.volume)
-            view.setHandVolume(false, 1);
+        if (study.volume)
+            view.setLimbVolume(false, 1);
         compareButton->setChecked(true);
         delay.stop();
         comparison = data;
@@ -512,23 +563,23 @@ Comparison HandPanel::compare(bool show) {
     }
     return data;
 }
-void HandPanel::sync() {
+void LimbPanel::sync() {
     QSignalBlocker test(pose), mask(zone);
-    pose->setCurrentIndex(handTests.indexOf(armTests.at(view.armTest)));
+    pose->setCurrentIndex(study.feet ? view.legTest : handTests.indexOf(armTests.at(view.armTest)));
     level->setCurrentIndex(view.scene.anatomy.detailLevel);
-    zone->setCurrentIndex(zones.indexOf(view.sculptRegion));
+    zone->setCurrentIndex((study.feet ? footZones : zones).indexOf(view.sculptRegion));
     heat->setChecked(view.reliefMap);
-    sides[0]->setChecked(!view.hand.left);
-    sides[1]->setChecked(view.hand.left);
+    sides[0]->setChecked(!study.left);
+    sides[1]->setChecked(study.left);
     repair->setEnabled(false);
     result->setText("Revisa la pose actual. Los círculos rojos señalan posibles cruces.");
     updatePlate();
     schedule();
 }
-void HandPanel::report(const J &data, bool attempted) {
-    view.hand.markers.clear();
+void LimbPanel::report(const J &data, bool attempted) {
+    study.markers.clear();
     for (auto point : data["markers"].toArray())
-        view.hand.markers << vec(point);
+        study.markers << vec(point);
     int n = data["crossings"].toInt();
     repair->setEnabled(n > 0);
     QString text = n ? QString("%1 pares de triángulos cruzados.").arg(n) : "Sin cruces en esta pose.";

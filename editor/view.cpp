@@ -9,8 +9,8 @@
 #include <QCursor>
 namespace deylam {
 void View::turn(int step) {
-    auto &cam = hand.active ? hand.camera : scene.cam;
-    (hand.active ? hand.quad : scene.quad) = false;
+    auto &cam = limb().active ? limb().camera : scene.cam;
+    (limb().active ? limb().quad : scene.quad) = false;
     cam.ortho = true;
     cam.pitch = 0;
     cam.yaw = ((step % 8 + 8) % 8) * 45;
@@ -20,8 +20,8 @@ void View::turn(int step) {
 QList<QImage> View::turntable() {
     require(isExposed() && isValid() && supportsGrab() && !scene.meshes.isEmpty(),
             "Se necesita un visor visible con un modelo");
-    auto &cam = hand.active ? hand.camera : scene.cam;
-    auto &split = hand.active ? hand.quad : scene.quad;
+    auto &cam = limb().active ? limb().camera : scene.cam;
+    auto &split = limb().active ? limb().quad : scene.quad;
     auto camera = cam;
     bool quad = split;
     auto restore = qScopeGuard([&] {
@@ -40,8 +40,8 @@ QList<QImage> View::turntable() {
     return images;
 }
 QString View::workspace() const {
-    if (hand.active)
-        return "hands";
+    if (limb().active)
+        return foot.active ? "feet" : "hands";
     if (bodyMode && (anatomyMode || sculptMode))
         return "body";
     if (identityMode)
@@ -66,31 +66,32 @@ void View::followLimb(const QString &region) {
                                           : -1;
     restTarget = lastTarget = scene.cam.target;
 }
-void View::focusHand(int angle) {
-    require(angle >= 0 && angle < hand.names().size(), "Vista de mano desconocida");
-    hand.angle = angle;
-    hand.quad = false;
-    hand.camera = {0, 0, 1, {}, true, hand.names()[angle]};
+void View::focusLimb(int angle) {
+    require(angle >= 0 && angle < limb().names().size(), "Vista local desconocida");
+    limb().angle = angle;
+    limb().quad = false;
+    limb().camera = {0, 0, 1, {}, true, limb().names()[angle]};
     refresh(false);
 }
-void View::setHandVolume(bool enabled, int angle) {
-    bool switched = hand.volume != enabled;
-    hand.volume = enabled;
-    focusHand(angle);
+void View::setLimbVolume(bool enabled, int angle) {
+    bool switched = limb().volume != enabled;
+    limb().volume = enabled;
+    focusLimb(angle);
     if (switched)
         changed();
 }
-void View::leaveHands() {
-    if (!hand.active)
+void View::leaveLimb() {
+    if (!limb().active)
         return;
-    hand.active = false;
-    hand.geometry = {};
-    hand.slice = {};
-    hand.markers.clear();
-    sculptRegion = hand.previousMask;
-    reliefMap = hand.previousRelief;
-    bodyPose = hand.previousPose;
-    armTest = 0;
+    auto &study = limb();
+    study.active = false;
+    study.geometry = {};
+    study.slice = {};
+    study.markers.clear();
+    sculptRegion = study.previousMask;
+    reliefMap = study.previousRelief;
+    bodyPose = study.previousPose;
+    armTest = legTest = 0;
 }
 void View::updateBody() {
     bodyMode = (anatomyMode || (bodyMode && sculptMode)) &&
@@ -98,29 +99,49 @@ void View::updateBody() {
     if (!bodyMode || !anatomyMode || scene.meshes.empty())
         armTest = legTest = 0;
     if (!bodyMode || scene.meshes.empty())
-        leaveHands();
+        leaveLimb();
     if (!identityMode)
         expressionMode = false;
     if (bodyMode && !scene.meshes.empty()) {
         if (scene.selection.object != 0)
             scene.selection = {0, {}};
         body = bodyStudy(scene);
-        if (hand.active) {
+        if (limb().active) {
             auto rig = skeleton(body);
-            hand.markers.clear();
-            if (hand.volume) {
-                hand.geometry = handVolume(body, hand.left, armTest);
-                hand.slice = hand.geometry.active.section(hand.distance());
+            limb().markers.clear();
+            if (foot.active) {
+                auto pose = legTest ? legTestPose(rig, legTest) : Pose{};
+                for (int i = 0; i < 4; i++)
+                    foot.frames[i] = footFrame(rig, foot.left, i, pose);
+                if (foot.volume) {
+                    foot.geometry = handVolume(body, foot.left, legTest, true);
+                    foot.slice = foot.geometry.active.section(foot.distance());
+                } else {
+                    foot.geometry = {};
+                    foot.slice = {};
+                    // Isolate the same surface for Vulkan and brush ray tests.
+                    auto mask =
+                        footMask(body.active(), scene.anatomy.detailLevel, "feet", foot.left, false);
+                    auto &indices = foot.geometry.indices;
+                    indices.reserve(mask.size());
+                    for (float weight : mask)
+                        indices << (weight > 0 ? 0 : -1);
+                }
+                return;
+            }
+            if (limb().volume) {
+                limb().geometry = handVolume(body, limb().left, armTest);
+                limb().slice = limb().geometry.active.section(limb().distance());
             } else {
-                hand.geometry = {};
-                hand.slice = {};
+                limb().geometry = {};
+                limb().slice = {};
             }
             for (int i = 0; i < 4; ++i)
-                hand.frames[i] = handFrame(rig, hand.left, i);
+                limb().frames[i] = handFrame(rig, limb().left, i);
             if (armTest) {
                 auto pose = armTestPose(rig, armTest);
-                for (auto &f : hand.frames)
-                    f.center = pose.skin[hand.left ? HandL : HandR].map(f.center);
+                for (auto &f : limb().frames)
+                    f.center = pose.skin[limb().left ? HandL : HandR].map(f.center);
             }
             return;
         }
@@ -143,25 +164,28 @@ void View::updateBody() {
     }
 }
 void View::setWorkspace(QString name) {
-    if (name == "hands") {
-        require(motionReady(scene), "Manos requiere un cuerpo nativo vinculado");
-        if (!hand.active) {
-            hand.previousMask = sculptRegion;
-            hand.previousPose = bodyPose;
-            hand.previousRelief = reliefMap;
-            sculptRegion = "hands";
+    if (name == "hands" || name == "feet") {
+        require(motionReady(scene), "Se necesita un cuerpo nativo vinculado");
+        if (limb().active && workspace() != name)
+            leaveLimb();
+        auto &study = name == "feet" ? foot : hand;
+        if (!study.active) {
+            study.previousMask = sculptRegion;
+            study.previousPose = bodyPose;
+            study.previousRelief = reliefMap;
+            sculptRegion = name;
             reliefMap = false;
         }
-        hand.active = true;
+        study.active = true;
         trackedBone = -1;
         armTest = legTest = 0;
         showBones = bodyPose = false;
-        focusHand(hand.angle);
+        focusLimb(study.angle);
         setAnatomy(true);
         return;
     }
     if (name == "body") {
-        leaveHands();
+        leaveLimb();
         require(scene.meshes.empty() || (nativeBody(scene) && currentMaster(scene)),
                 "Cuerpo requiere una base nativa vinculada o una escena vacía");
         showBones = false;
@@ -196,16 +220,16 @@ void View::setWorkspace(QString name) {
 }
 QList<Pane> View::panes() const {
     QList<Pane> result;
-    bool quad = hand.active ? hand.quad : scene.quad;
+    bool quad = limb().active ? limb().quad : scene.quad;
     for (int i = 0; i < (quad ? 4 : 1); i++) {
         auto c = scene.cam;
-        int angle = quad ? i : hand.angle;
-        if (hand.active) {
-            c = hand.camera;
-            c.target += hand.frame(angle).center;
-            c.span *= hand.frame(angle).span;
+        int angle = quad ? i : limb().angle;
+        if (limb().active) {
+            c = limb().camera;
+            c.target += limb().frame(angle).center;
+            c.span *= limb().frame(angle).span;
             if (quad) {
-                c.side = hand.names()[angle];
+                c.side = limb().names()[angle];
                 c.yaw = c.pitch = 0;
             }
         } else if (quad && i < 3) {
@@ -219,8 +243,8 @@ QList<Pane> View::panes() const {
         float aspect = float(r.width()) / std::max(r.height(), 1);
         float h = c.span / std::min(1.f, std::max(.1f, aspect)), b = h * aspect;
         auto q = QQuaternion::fromEulerAngles(-c.pitch, c.yaw, 0);
-        if (hand.active)
-            q = hand.frame(angle).orientation * q;
+        if (limb().active)
+            q = limb().frame(angle).orientation * q;
         V dir = q * V(0, 0, 1), up = q * V(0, 1, 0), right = q * V(1, 0, 0);
         QMatrix4x4 vp;
         if (c.ortho)
@@ -234,15 +258,20 @@ QList<Pane> View::panes() const {
                                                {"top", "Superior"},
                                                {"orbit", "Libre"}};
         QString label = names.value(c.side);
-        if (hand.active) {
+        if (limb().active) {
             const QStringList labels = {"Dorso", "Palma", "Perfil del pulgar", "Perfil del meñique"};
-            label = (hand.left ? QString("Izquierda") : QString("Derecha")) + "   ·   " +
+            label = (foot.active   ? (foot.left ? QString("Pie izquierdo") : QString("Pie derecho"))
+                     : limb().left ? QString("Izquierda")
+                                   : QString("Derecha")) +
+                    "   ·   " +
                     (c.side == "orbit" ? QString("Libre")
-                     : hand.volume     ? volumeLabels[angle]
+                     : foot.active     ? (foot.volume ? footVolumeLabels : footLabels)[angle]
+                     : limb().volume   ? volumeLabels[angle]
                                        : labels[angle]);
         }
         result.append({r, vp, label + (c.ortho ? "   ·   Ortográfica" : "   ·   Perspectiva"), c.side,
-                       right, up, h / std::max(1, r.height())});
+                       right, up, h / std::max(1, r.height()),
+                       foot.active ? foot.geometry.indices : QList<int>{}});
     }
     return result;
 }
@@ -355,7 +384,7 @@ void View::setAnatomy(bool enable) {
         scene.edit = false;
         if (nativeBody(scene) && currentMaster(scene)) {
             scene.selection = {0, {}};
-            if (!bodyMode && !hand.active) {
+            if (!bodyMode && !limb().active) {
                 auto framed = bodyStudy(scene);
                 execute(framed, {{"command", "celestial.frame"}, {"region", "full"}});
                 scene.cam = framed.cam;
@@ -550,10 +579,10 @@ void View::mouseMoveEvent(QMouseEvent *e) {
         return;
     }
     if (e->buttons() & Qt::MiddleButton) {
-        auto &c = hand.active ? hand.camera : scene.cam;
+        auto &c = limb().active ? limb().camera : scene.cam;
         auto p = at(pos);
-        if (hand.active && hand.quad) {
-            focusHand(hand.names().indexOf(p.side));
+        if (limb().active && limb().quad) {
+            focusLimb(limb().names().indexOf(p.side));
             changed();
         }
         if (e->modifiers() & Qt::ShiftModifier)
@@ -569,7 +598,7 @@ void View::mouseMoveEvent(QMouseEvent *e) {
 void View::wheelEvent(QWheelEvent *e) {
     if (!tool.isEmpty())
         return;
-    auto &h = hand.active ? hand.camera.span : scene.cam.span;
+    auto &h = limb().active ? limb().camera.span : scene.cam.span;
     h = qBound(.001f, float(h * std::pow(.85, e->angleDelta().y() / 120.)), 10000.f);
     refresh(false);
 }
@@ -658,11 +687,11 @@ void View::keyPressEvent(QKeyEvent *e) {
             side = "side";
         if (k == Qt::Key_7)
             side = "top";
-        if (hand.active) {
+        if (limb().active) {
             if (!side.isEmpty())
-                focusHand(QStringList{"front", "back", "side", "top"}.indexOf(side));
+                focusLimb(QStringList{"front", "back", "side", "top"}.indexOf(side));
             if (k == Qt::Key_Period || k == Qt::Key_Comma)
-                focusHand(hand.angle);
+                focusLimb(limb().angle);
             changed();
             return;
         }

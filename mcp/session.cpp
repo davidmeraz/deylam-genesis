@@ -5,6 +5,7 @@
 #include "intelligence.h"
 #include "motion.h"
 #include "handvolume.h"
+#include "feet.h"
 #include <QBuffer>
 #include <QDir>
 #include <QJsonDocument>
@@ -46,6 +47,9 @@ A tools(bool attached) {
                         {"outfit", J{{"type", "boolean"}}},
                         {"motion", J{{"type", "boolean"}}}};
     if (attached) {
+        comparisonOptions["feet"] =
+            J{{"type", "boolean"},
+              {"description", "Pie activo. PNG de empeine, planta, perfil interno y externo."}};
         comparisonOptions["hands"] =
             J{{"type", "boolean"},
               {"description", "Mano activa en el espacio Manos. PNG de dorso, palma, perfil del pulgar "
@@ -121,8 +125,17 @@ A tools(bool attached) {
         add("genesis_view", "Encuadra la escena en el editor sin modificar la geometría.",
             {{"reliefMap", J{{"type", "boolean"}}},
              {"workspace", J{{"type", "string"},
-                             {"enum", A{"body", "hands", "face", "hair", "expression", "outfit",
+                             {"enum", A{"body", "hands", "feet", "face", "hair", "expression", "outfit",
                                         "material", "rig", "animation", "preview"}}}},
+             {"footSide", J{{"type", "string"}, {"enum", A{"left", "right"}}}},
+             {"footView",
+              J{{"type", "string"}, {"enum", A::fromStringList(footViews + footVolumeViews)}}},
+             {"footSlice",
+              J{{"type", "integer"},
+                {"minimum", 5},
+                {"maximum", 98},
+                {"description", "Corte desde el talón en porcentaje de la longitud del pie."}}},
+             {"footOverlay", J{{"type", "boolean"}}},
              {"handSide", J{{"type", "string"}, {"enum", A{"left", "right"}}}},
              {"handView", J{{"type", "string"}, {"enum", A::fromStringList(handViews + volumeViews)}}},
              {"handSlice", J{{"type", "integer"},
@@ -196,7 +209,12 @@ class Session {
             bool legs = args.value("legTest").toString("normal") != "normal";
             require(!arms || !legs, "Elige una sola prueba de pose");
             auto current = editor.status ? editor.status()["workspace"].toString() : QString{};
-            if (args.value("workspace").toString(current) == "hands") {
+            auto space = args.value("workspace").toString(current);
+            if (space != "feet")
+                require(!args.contains("footSide") && !args.contains("footView") &&
+                            !args.contains("footSlice") && !args.contains("footOverlay"),
+                        "Abre Pies para elegir una vista del pie");
+            if (space == "hands") {
                 require(!args.contains("handSlice") || !args.contains("handView") ||
                             volumeViews.contains(args["handView"].toString()),
                         "El corte requiere una vista de volumen");
@@ -209,8 +227,16 @@ class Session {
                 require(!args.contains("handSide") && !args.contains("handView") &&
                             !args.contains("handOverlay") && !args.contains("handSlice"),
                         "Abre Manos para elegir una vista de mano");
-                if (arms || legs)
-                    require(args.value("workspace").toString(current) == "body" && motionReady(scene),
+                if (space == "feet") {
+                    require(motionReady(scene) && !args.contains("armTest") &&
+                                !args.contains("bodyPose") && !args.contains("view") &&
+                                args.value("region").toString("current") == "current",
+                            "En Pies usa footView, footSide y legTest");
+                    require(!args.contains("footSlice") || !args.contains("footView") ||
+                                footVolumeViews.contains(args["footView"].toString()),
+                            "El corte requiere una vista de volumen");
+                } else if (arms || legs)
+                    require(space == "body" && motionReady(scene),
                             "Abre Cuerpo con una base nativa para probar una pose");
             }
             auto region = args.value("region").toString("current");
@@ -398,15 +424,17 @@ class Session {
                         }
                     } else if (name == "genesis_capture")
                         appendImage(editor.capture());
-                    else if (args["hands"].toBool()) {
-                        require(bool(editor.compareHands),
-                                "La comparación requiere el editor conectado");
+                    else if (args["hands"].toBool() || args["feet"].toBool()) {
+                        const bool foot = args["feet"].toBool();
+                        require(!foot || !args["hands"].toBool(), "Elige Manos o Pies");
+                        auto &compare = foot ? editor.compareFeet : editor.compareHands;
+                        require(bool(compare), "La comparación requiere el editor conectado");
                         require(!args["body"].toBool() && !args["head"].toBool() &&
                                     !args["outfit"].toBool() && !args.contains("motion"),
-                                "En Manos se usa la pose activa del visor");
-                        auto comparison = editor.compareHands(args["show"].toBool());
+                                "La comparación usa la pose activa del visor");
+                        auto comparison = compare(args["show"].toBool());
                         report(comparison.report);
-                        for (const auto &name : handViews)
+                        for (const auto &name : (foot ? footViews : handViews))
                             if (comparison.images.contains(name))
                                 appendImage(comparison.images.value(name));
                     } else {
@@ -436,6 +464,10 @@ class Session {
                 if (name == "genesis_view" && editor.status) {
                     auto state = editor.status();
                     data["workspace"] = state["workspace"];
+                    if (state["workspace"] == "feet")
+                        data["footSide"] = state["footSide"];
+                    if (state.contains("footSection"))
+                        data["footSection"] = state["footSection"];
                     if (state["workspace"] == "hands")
                         data["handSide"] = state["handSide"];
                     if (state.contains("handSection"))
