@@ -2,6 +2,7 @@
 #include "anatomy.h"
 #include "intelligence.h"
 #include "master.h"
+#include "motion.h"
 #include "topology.h"
 #include <numbers>
 namespace deylam {
@@ -33,7 +34,7 @@ struct Landmark {
         : x(std::abs(p.x()) * 1000), y(p.y() * 1000), z(p.z() * 1000), arm(ease(172, 234, x)),
           along((x - 190) * .755f + (1450 - y) * .656f), radial((x - 190) * .656f + (y - 1450) * .755f) {
     }
-    float weight(int region) const {
+    float weight(int region, Finger finger) const {
         float trunk = 1 - arm, front = ease(-12, 58, z);
         switch (region) {
         case 0:
@@ -78,6 +79,17 @@ struct Landmark {
             return trunk * band(y, 370, 563, 53);
         case 20:
             return trunk * band(y, 99, 453, 68);
+        case 21:
+            return arm * band(along, 468, 586, 37);
+        case 22:
+        case 23:
+            if (finger.digit < 0 || (region == 23) != (finger.digit % 5 == 0))
+                return 0;
+            return ease(0, 1.5f, finger.along);
+        case 24:
+            return band(y, 41, 168, 45) * ease(91, 28, z);
+        case 25:
+            return ease(70, 125, z) * ease(87, 49, y);
         }
         return 0;
     }
@@ -108,6 +120,48 @@ struct Landmark {
         case 6: // Iliac crest and the oblique transition to each thigh.
             return 5.5f * lobe(136, 1028, 40, 50) - 3.2f * lobe(76, 909 + .58f * x, 74, 25) * f +
                    3.5f * lobe(92, 911, 59, 39) * f - 2.5f * lobe(0, 1008, 52, 75) * b;
+        case 9:
+        case 21: {
+            // Undo the forearm twist to distinguish dorsal, palm and thumb sides.
+            float angle = ease(320, 565, along) * 1.02f;
+            float depth = z - std::max(0.f, along - 302) * .145f;
+            float up = radial * std::cos(angle) + depth * std::sin(angle);
+            float lateral = depth * std::cos(angle) - radial * std::sin(angle);
+            auto pad = [&](float t, float w, float r, float h) {
+                return bell((along - t) / w) * bell((lateral - r) / h);
+            };
+            float wrist =
+                2.8f * pad(537, 16, -24, 10) + 2.1f * pad(548, 18, 23, 11) - 1.3f * pad(553, 10, 0, 18);
+            if (region == 21)
+                return wrist;
+            float dorsal = ease(-6, 8, up), knuckles = 0;
+            for (float x : {-30, -10, 10, 30})
+                knuckles += 2.1f * pad(632 - .007f * x * x, 12, x, 8) + .85f * pad(598, 33, .82f * x, 5);
+            return wrist + dorsal * knuckles +
+                   (1 - dorsal) * (3.1f * pad(586, 29, 22, 16) + 2.2f * pad(593, 35, -25, 14) -
+                                   2.4f * pad(603, 22, 0, 14));
+        }
+        case 10:
+        case 24:
+        case 25: {
+            float ankle = 5.2f * lobe(150, 82, 17, 18) + 4.6f * lobe(90, 97, 16, 17);
+            ankle = ankle * bell((z + 5) / 26) + 3.5f * lobe(120, 111, 12, 49) * ease(-12, -28, z);
+            if (region == 24)
+                return ankle;
+            float top = ease(16, 40, y);
+            float ball = 3.5f * lobe(85, 30, 17, 24) * bell((z - 117) / 35);
+            float toes = 0;
+            for (float groove : {97, 113, 128, 142})
+                toes -= 6.0f * bell((x - groove) / 4.3f);
+            float fore =
+                ball + ease(112, 153, z) * (ease(4, 20, y) * (toes + 1.8f) + 2.8f * bell((x - 86) / 14) -
+                                            .10f * std::max(0.f, x - 119));
+            if (region == 25)
+                return fore;
+            float arch = bell((z - 39) / 54) * ease(129, 87, x) * ease(62, 13, y);
+            return ankle + fore - 6.5f * arch + 4 * lobe(119, 38, 29, 26) * ease(-13, -48, z) +
+                   3.8f * bell((z - 69) / 39) * bell((x - 105) / 28) * top;
+        }
         case 12:
             return 8 * bell((along - 29) / 85) * ease(-51, 19, radial) -
                    3 * bell((along - 121) / 28) * ease(-42, 20, radial);
@@ -335,6 +389,102 @@ void matchBackProfile(const Mesh &base, Mesh &refined, const QList<float> &mask)
                 p.setZ(p.z() + mask[i] * sum / weights);
         }
 }
+// Restore the cross sections of flattened phalanges relative to each
+// sculpted knuckle. Do not move the web or use a nearest-finger search.
+QList<V> fingerOffsets(const Scene &s, const Mesh &body, int level) {
+    const auto &digits = fingerMap(body);
+    auto reference = bodyMaster(s.anatomy.profile == "female", true);
+    for (int l = 0; l < level; l++)
+        subdivideSurface(reference);
+    std::array<V, 10> anchors{};
+    std::array<int, 10> count{};
+    QList<V> offsets(body.points.size());
+    float scale = s.anatomy.params["height"].toDouble() / 180;
+    for (int i = 0; i < digits.size(); ++i) {
+        auto [digit, t] = digits[i];
+        if (digit < 0)
+            continue;
+        offsets[i] = reference.points[i] * scale - body.points[i];
+        if (t == 1) {
+            anchors[digit] += offsets[i];
+            ++count[digit];
+        }
+    }
+    for (int i = 0; i < digits.size(); ++i) {
+        auto [digit, t] = digits[i];
+        if (digit < 0)
+            continue;
+        V correction = offsets[i] - anchors[digit] / count[digit];
+        float cap = digit % 5 == 0 ? 5 : 6;
+        float pad = .9f * ease(cap - 1, cap, t);
+        offsets[i] = correction * std::min(1.f, .012f * scale / std::max(correction.length(), 1e-8f)) +
+                     body.normals[i] * (pad * .001f * scale);
+    }
+    return offsets;
+}
+void easeWebbing(const Mesh &base, Mesh &refined, const Surface &surface, const QList<float> &movable,
+                 int strength, int iterations) {
+    // Distribute crowded rows at the web and first ring of each finger.
+    const auto &digits = fingerMap(base);
+    QList<float> bridge(movable.size());
+    for (int i = 0; i < digits.size(); ++i)
+        if (digits[i].digit >= 0) {
+            float w = ease(2.f, .5f, digits[i].along);
+            bridge[i] = w;
+            if (w > 0)
+                for (int j : surface.links[i])
+                    if (digits[j].digit < 0)
+                        bridge[j] = .7f;
+        }
+    for (int iter = 0; iter < iterations; ++iter) {
+        const auto last = refined.points;
+        for (int i = 0; i < bridge.size(); ++i)
+            if (bridge[i] * movable[i] > 0) {
+                V avg;
+                for (int j : surface.links[i])
+                    avg += last[j];
+                refined.points[i] += (avg / surface.links[i].size() - last[i]) *
+                                     (strength * .0025f * bridge[i] * movable[i]);
+            }
+    }
+}
+
+// At webbing, tips and the sole adjacent triangles can be far smaller
+// than a brush step. Back off locally before the final whole-mesh check.
+void limitExtremities(const Mesh &base, Mesh &next) {
+    for (int pass = 0; pass < 16; ++pass) {
+        next.update();
+        QSet<int> tight;
+        for (const auto &face : base.faces)
+            for (int k = 2; k < face.size(); ++k) {
+                int a = face[0], b = face[k - 1], c = face[k];
+                auto cross = [&](const Mesh &m) {
+                    return V::crossProduct(m.points[b] - m.points[a], m.points[c] - m.points[a]);
+                };
+                auto u = cross(base), v = cross(next);
+                auto facing = [&](const Mesh &m, V n) {
+                    V sum;
+                    for (int i : face)
+                        sum += m.normals[i];
+                    return V::dotProduct(sum, n);
+                };
+                if (u == v)
+                    continue;
+                if ((facing(next, v) < 0 && facing(base, u) > 0) ||
+                    V::dotProduct(u, v) < .34f * u.lengthSquared() ||
+                    v.lengthSquared() > 4 * u.lengthSquared()) {
+                    tight.insert(a);
+                    tight.insert(b);
+                    tight.insert(c);
+                }
+            }
+        if (tight.empty())
+            return;
+        for (int i : tight)
+            next.points[i] = .5f * (base.points[i] + next.points[i]);
+    }
+    next.update();
+}
 J scores(const Scene &s) {
     auto prefix = bodyReferencePrefix(s);
     for (auto name : plateNames)
@@ -356,8 +506,9 @@ QList<float> bodyMask(const Mesh &m, int level, QString region) {
             "Topología de cuerpo incompatible");
     QList<float> weights;
     weights.reserve(m.points.size());
-    for (auto p : base.points)
-        weights << Landmark(p).weight(r);
+    const auto &digits = fingerMap(base);
+    for (int i = 0; i < base.points.size(); ++i)
+        weights << Landmark(base.points[i]).weight(r, digits[i]);
     return weights;
 }
 J polishBody(Scene &s, const J &j, Scene *candidate) {
@@ -399,10 +550,16 @@ J polishBody(Scene &s, const J &j, Scene *candidate) {
                 movable[i] *= ease(.002f, .012f, std::min(t - low[k], high[k] - t));
             }
     }
+    auto prior = scores(s);
     Mesh refined = base;
     bool neckBase = region == "neckBase";
     bool redistribute = neckBase || region == "pelvis";
-    if (definition) {
+    if (definition && (region == "fingers" || region == "thumbs")) {
+        auto delta = fingerOffsets(s, base, level);
+        for (int i = 0; i < movable.size(); ++i)
+            refined.points[i] += delta[i] * (definition * .005f * movable[i]);
+        refined.update();
+    } else if (definition) {
         const auto &coords = atlas(level).points;
         int index = bodyRegions.indexOf(region);
         float scale = s.anatomy.params["height"].toDouble() / 180 * .001 * definition * .01;
@@ -439,12 +596,48 @@ J polishBody(Scene &s, const J &j, Scene *candidate) {
             matchBackProfile(base, refined, movable);
         refined.update();
     }
+    bool hand = region == "wrists" || region == "hands" || region == "fingers" || region == "thumbs";
+    if (hand || region == "feet" || region == "ankles" || region == "forefeet") {
+        if (j.value("protect").toBool(true) && !prior.empty()) {
+            // Work in the reference pose. In particular the forearms may
+            // twist almost 90 degrees between the A and T poses.
+            Pose pose;
+            if (duration(s.motion)) {
+                auto clip = sampleClip(skeleton(s), s.motion);
+                pose = clip.at(s.motion.frame);
+            }
+            for (int i = 0; i < movable.size(); ++i) {
+                if (!movable[i])
+                    continue;
+                bool left = base.points[i].x() > 0;
+                auto &mat = pose.skin[hand ? (left ? HandL : HandR) : (left ? FootL : FootR)];
+                V delta = mat.mapVector(refined.points[i] - base.points[i]);
+                // Keep front and back silhouettes stable where a finger
+                // is narrower than a pixel. Ease off the side contour of the foot.
+                delta.setX(0);
+                if (hand)
+                    delta.setY(0);
+                else {
+                    auto p = atlas(level).points[i] * 1000;
+                    delta.setY(delta.y() * ease(100, 143, p.z()) * ease(8, 28, p.y()) *
+                               ease(1.f, .5f, std::abs(base.normals[i].x())));
+                }
+                if (!hand)
+                    delta.setZ(delta.z() *
+                               ease(.98f, .64f, std::abs(mat.mapVector(base.normals[i]).z())));
+                refined.points[i] = base.points[i] + mat.transposed().mapVector(delta);
+            }
+        }
+        if (hand && strength)
+            easeWebbing(base, refined, surface, movable, strength, iterations);
+        limitExtremities(base, refined);
+    }
     Scene next = s;
     applyBodyStroke(next, base, refined);
     auto evaluated = bodyStudy(next);
     Review after(evaluated.active(), surface, mask);
     out["after"] = after.data;
-    auto prior = scores(s), proposed = prior.empty() ? J{} : scores(next);
+    auto proposed = prior.empty() ? J{} : scores(next);
     out["referencesBefore"] = prior;
     out["referencesAfter"] = proposed;
     QString reason;

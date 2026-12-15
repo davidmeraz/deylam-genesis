@@ -13,6 +13,9 @@ static void detail(Scene s) {
     level(1);
     auto fine = bodyStudy(s);
     CHECK(fine.active().faces.size() == 4 * s.active().faces.size() && motionReady(fine));
+    auto mask = bodyMask(fine.active(), 1, "fingers");
+    auto thumbs = bodyMask(fine.active(), 1, "thumbs");
+    CHECK(mask.count(1.f) > 500 && thumbs.count(1.f) > 100);
     auto hit = trace(fine, {0, 1.17f, 1}, {0, 0, -1});
     CHECK(hit.object == 0);
     execute(s, {{"command", "anatomy.sculpt"},
@@ -93,7 +96,8 @@ int main() {
                 CHECK(*std::max_element(mask.begin(), mask.end()) > .8f);
             }
             for (QString zone : {"neck", "neckBase", "deltoids", "axillae", "clavicles", "trapezius",
-                                 "pelvis", "glutes", "thighs", "knees", "calves"}) {
+                                 "pelvis", "glutes", "thighs", "knees", "calves", "hands", "feet",
+                                 "wrists", "fingers", "thumbs", "ankles", "forefeet"}) {
                 auto mask = bodyMask(base, 0, zone);
                 Scene patch = t;
                 CHECK(execute(patch, {{"command", "anatomy.polish"},
@@ -136,6 +140,16 @@ int main() {
                     center = std::max(center, q.z() - p.z());
             }
             CHECK(center > .003f && std::abs(proposedDepth - depth) < .002f);
+            auto digits = bodyMask(base, 0, "fingers"), thumb = bodyMask(base, 0, "thumbs");
+            auto wrists = bodyMask(base, 0, "wrists"), toes = bodyMask(base, 0, "forefeet");
+            for (int i = 0; i < digits.size(); ++i) {
+                if (digits[i])
+                    CHECK(!thumb[i] && !wrists[i] && !toes[i]);
+                if (thumb[i])
+                    CHECK(!digits[i] && !wrists[i]);
+                if (toes[i])
+                    CHECK(base.points[i].y() < .1f);
+            }
             auto pelvis = bodyMask(base, 0, "pelvis"), hands = bodyMask(base, 0, "hands");
             for (int i = 0; i < hands.size(); i++)
                 if (hands[i] > 0)

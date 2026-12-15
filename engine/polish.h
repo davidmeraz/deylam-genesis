@@ -2,11 +2,12 @@
 #include "scene.h"
 namespace deylam {
 inline const QStringList bodyRegions{
-    "all",       "neck",      "shoulders", "chest",  "back",   "abdomen",  "pelvis",
-    "arms",      "legs",      "hands",     "feet",   "head",   "deltoids", "axillae",
-    "clavicles", "trapezius", "neckBase",  "glutes", "thighs", "knees",    "calves"};
+    "all",       "neck",      "shoulders", "chest",  "back",    "abdomen",  "pelvis",
+    "arms",      "legs",      "hands",     "feet",   "head",    "deltoids", "axillae",
+    "clavicles", "trapezius", "neckBase",  "glutes", "thighs",  "knees",    "calves",
+    "wrists",    "fingers",   "thumbs",    "ankles", "forefeet"};
 inline bool supportsDefinition(const QString &region) {
-    return bodyRegions.contains(region) && region != "hands" && region != "feet" && region != "head";
+    return bodyRegions.contains(region) && region != "head";
 }
 QList<float> bodyMask(const Mesh &, int level, QString region);
 QList<float> surfaceRelief(const Mesh &);
