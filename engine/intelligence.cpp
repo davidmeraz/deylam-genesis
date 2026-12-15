@@ -65,11 +65,15 @@ Study analyze(const Scene &s, QString profile) {
     A features;
     for (auto n : x)
         features.append(n);
-    study.report = {{"profile", profile},
-                    {"values", values},
-                    {"views", views},
-                    {"features", features},
-                    {"disagreement", qRound(disagreement * 100)},
+    double reach = .25 * (double(f.bounds.width()) / f.bounds.height() +
+                          double(b.bounds.width()) / b.bounds.height());
+    double shoulder = profile == "male" ? .106 : .089;
+    int angle = std::clamp(
+        qRound(49 - qRadiansToDegrees(std::asin(std::clamp((reach - shoulder) / .40, 0., 1.)))), -30,
+        40);
+    study.report = {{"profile", profile},   {"values", values},
+                    {"armAngle", angle},    {"views", views},
+                    {"features", features}, {"disagreement", qRound(disagreement * 100)},
                     {"warnings", warnings}};
     return study;
 }
@@ -103,6 +107,10 @@ J intelligenceCommand(Scene &s, const J &j) {
             "Usa una escena vacía o un cuerpo nativo activo del mismo perfil");
     int strength = j.contains("strength") ? j["strength"].toInt(-1) : 100;
     require(strength >= 0 && strength <= 100, "Intensidad fuera de 0 a 100");
+    require(!j.contains("pose") || j["pose"].isBool(), "pose requiere un booleano");
+    bool pose = j["pose"].toBool();
+    require(!pose || s.motion.clip.isEmpty(),
+            "Ya existe un clip. Desactiva la pose de referencia para conservarlo.");
     Scene next = s;
     if (!native)
         execute(next, {{"command", "anatomy.create"}, {"profile", profile}});
@@ -127,6 +135,16 @@ J intelligenceCommand(Scene &s, const J &j) {
         r.opacity = .34;
         r.x = (.5 - p.center) * r.image.width() / r.image.height();
         r.y = .5 - (p.bounds.top() + .5 * p.bounds.height()) / r.image.height();
+    }
+    if (pose) {
+        int angle = report["armAngle"].toInt();
+        execute(next, {{"command", "motion.create"}, {"clip", "rest"}});
+        execute(next, {{"command", "motion.set"}, {"values", J{{"physics", false}}}});
+        for (auto name : {"UpperArm.L", "UpperArm.R"})
+            execute(next, {{"command", "motion.key"},
+                           {"bone", name},
+                           {"frame", 0},
+                           {"rotation", A{0, 0, QString(name).endsWith(".L") ? -angle : angle}}});
     }
     report["applied"] = next.anatomy.params;
     next.edit = false;
