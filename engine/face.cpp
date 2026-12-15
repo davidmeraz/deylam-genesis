@@ -1,4 +1,5 @@
 #include "identity.h"
+#include "cranium.h"
 namespace deylam {
 namespace {
 float sq(float n) { return n * n; }
@@ -38,6 +39,7 @@ struct Surface {
 };
 struct Portrait {
     J p;
+    Cranium skull;
     float scale;
     V chin;
     Surface skin;
@@ -46,7 +48,7 @@ struct Portrait {
     int side = 1;
     float get(const char *key) const { return p[key].toInt() * .01f; }
     explicit Portrait(const Anatomy &a)
-        : p(a.identity), ink(p["inkColor"].toString()), iris(p["irisColor"].toString()),
+        : p(a.identity), skull(p), ink(p["inkColor"].toString()), iris(p["irisColor"].toString()),
           tone(p["skinColor"].toString()) {
         float h = a.params["height"].toDouble() * .01;
         scale = h / a.params["heads"].toDouble() / 225;
@@ -82,7 +84,7 @@ struct Portrait {
                        front * (nose * (get("nose") - .88f) * 12 + bridge * (get("nose") - .83f) * 5 -
                                 4 * groove - 6 * lower + 2.6f * lip - 2 * orbit) +
                        pad * (4 + 7 * get("chinDepth")) + cheek * (1.8f + 5 * get("cheeks")));
-                pt = chin + v * scale;
+                pt = chin + skull.project(v) * scale;
             }
             local << v;
         }
@@ -116,12 +118,12 @@ struct Portrait {
                 break;
             for (int j = 0; j <= rows; j++) {
                 float y = std::lerp(lo, hi, float(j) / rows);
-                m.points << chin +
-                                V(side * x, y,
-                                  skin.depth(side * x, y) + offset +
-                                      (m.name.endsWith("Lid") ? .85f * std::sin(3.14159265f * j / rows)
-                                                              : 0.f)) *
-                                    scale;
+                m.points << chin + skull.project(V(side * x, y,
+                                                   skin.depth(side * x, y) + offset +
+                                                       (m.name.endsWith("Lid")
+                                                            ? .85f * std::sin(3.14159265f * j / rows)
+                                                            : 0.f))) *
+                                       scale;
                 if (prev >= 0 && j) {
                     Face f{prev + j - 1, start + j - 1, start + j, prev + j};
                     if (side < 0)
@@ -291,7 +293,7 @@ struct Portrait {
                 float x = 88 + 13 * u + 6 * v + 53 * point;
                 float y = 80 + 25 * v + 4 * u + 17 * point;
                 float z = 3 + depth - (x - 87) * .51f;
-                m.points << chin + scale * V(x * side, y, z);
+                m.points << chin + scale * skull.project(V(x * side, y, z), true);
             }
             if (row) {
                 for (int i = 0; i < 40; i++) {

@@ -1,4 +1,5 @@
 #include "strands.h"
+#include "cranium.h"
 #include <QQuaternion>
 #include <numbers>
 namespace deylam {
@@ -8,7 +9,8 @@ float headUnit(const Anatomy &a) {
 namespace {
 constexpr float pi = std::numbers::pi_v<float>;
 V world(const Anatomy &a, V point) {
-    return V(0, a.params["height"].toDouble() * .01, 0) + (point - V(0, 225, 0)) * headUnit(a);
+    return V(0, a.params["height"].toDouble() * .01, 0) +
+           (Cranium(a.identity).scalp(point) - V(0, 225, 0)) * headUnit(a);
 }
 // Centripetal Catmull-Rom keeps unevenly spaced knots from overshooting sharp turns.
 V sample(const QList<V> &p, int i, float u) {
@@ -65,7 +67,7 @@ V guidePosition(const Anatomy &a, int index, int knot, V worldPoint) {
     auto &hair = a.hair;
     const auto &points = hair.locks.at(index).points;
     float t = float(knot) / (points.size() - 1);
-    V p = (worldPoint - world(a, {})) / headUnit(a);
+    V p = Cranium(a.identity).scalp((worldPoint - world(a, {})) / headUnit(a), true);
     if (p.y() < 160)
         p.setY(160 + (p.y() - 160) / (1 + (hair.length - 100) * .01f * t));
     p.setX(p.x() - waveOffset(hair, index, t));

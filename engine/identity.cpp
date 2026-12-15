@@ -1,4 +1,5 @@
 #include "identity.h"
+#include "strands.h"
 namespace deylam {
 bool nativeBody(const Scene &s) {
     auto &a = s.anatomy;
@@ -89,8 +90,15 @@ J identityCommand(Scene &s, const J &j) {
                     p[it.key()] = it.value();
             }
             checkIdentity(p);
-            a.identity = p;
-            evaluateBody(s, a.params);
+            bool resize =
+                !a.hair.locks.empty() && (p["skullWidth"].toInt() != a.identity["skullWidth"].toInt() ||
+                                          p["skullDepth"].toInt() != a.identity["skullDepth"].toInt());
+            Scene next = s;
+            next.anatomy.identity = p;
+            evaluateBody(next, next.anatomy.params);
+            if (resize)
+                rebuildHair(next, next.anatomy.hair.locks.size());
+            s = std::move(next);
             if (create)
                 portrait(s);
         }

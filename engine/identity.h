@@ -27,7 +27,19 @@ inline constexpr Trait traits[] = {{"jaw", "Mandíbula", 80, 115, 96},
                                    {"chinDepth", "Proyección", -100, 100, 0},
                                    {"upperLid", "Superior", -100, 100, 0},
                                    {"lowerLid", "Inferior", -100, 100, 0},
-                                   {"lash", "Grosor", 50, 160, 100}};
+                                   {"lash", "Grosor", 50, 160, 100},
+                                   {"skullWidth", "Ancho craneal", -100, 100, 0},
+                                   {"skullDepth", "Profundidad", -100, 100, 0},
+                                   {"occiput", "Occipital", -100, 100, 0},
+                                   {"jawTaper", "Contorno", -100, 100, 0},
+                                   {"lowerFace", "Perfil inferior", -100, 100, 0},
+                                   {"earHeight", "Altura orejas", -100, 100, 0},
+                                   {"earLength", "Longitud", -100, 100, 0},
+                                   {"earSweep", "Retroceso", -100, 100, 0}};
+inline bool cranialTrait(QStringView key) {
+    return key == u"skullWidth" || key == u"skullDepth" || key == u"occiput" || key == u"jawTaper" ||
+           key == u"lowerFace" || key == u"earHeight" || key == u"earLength" || key == u"earSweep";
+}
 inline bool refinementTrait(QStringView key) {
     return key == u"jawAngle" || key == u"cheeks" || key.startsWith(u"chin") || key.endsWith(u"Lid") ||
            key == u"lash";

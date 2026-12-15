@@ -318,9 +318,10 @@ Scene load(QString path) {
             require(config["identity"].isObject(), "Identidad inválida");
             a.identity = config["identity"].toObject();
             if (!a.identity.isEmpty()) {
-                // Pre-0.11 portraits store evaluated meshes. Add only missing controls.
+                // Earlier portraits store evaluated meshes. Add only missing controls.
                 for (auto t : traits)
-                    if (!a.identity.contains(t.key) && refinementTrait(QString::fromLatin1(t.key)))
+                    if (!a.identity.contains(t.key) && (refinementTrait(QString::fromLatin1(t.key)) ||
+                                                        cranialTrait(QString::fromLatin1(t.key))))
                         a.identity[t.key] = t.initial;
                 checkIdentity(a.identity);
                 require(nativeBody(s) && bodyParts > 1, "Base facial inválida");

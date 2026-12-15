@@ -1,4 +1,5 @@
 #include "identity.h"
+#include "strands.h"
 #include <QTemporaryDir>
 #include <iostream>
 using namespace deylam;
@@ -64,6 +65,34 @@ int main() {
             CHECK((changed.meshes.first().points == s.meshes.first().points) == surface);
             rejects(changed, {{"command", "identity.set"}, {"values", J{{key, 161}}}});
         }
+        for (auto t : traits) {
+            if (!cranialTrait(QString::fromLatin1(t.key)))
+                continue;
+            auto changed = s;
+            execute(changed, {{"command", "identity.set"}, {"values", J{{t.key, 65}}}});
+            CHECK(changed.anatomy.evaluated != s.anatomy.evaluated &&
+                  changed.anatomy.rest[0] == s.anatomy.rest[0]);
+            validate(changed);
+            rejects(changed, {{"command", "identity.set"}, {"values", J{{t.key, 101}}}});
+        }
+        Scene styled = s;
+        execute(styled, {{"command", "strands.create"}, {"style", "short"}});
+        auto locks = hairData(styled.anatomy.hair);
+        int cap = firstLock(styled) - 1;
+        auto scalp = styled.meshes[cap].points;
+        styled.meshes[cap + 1].visible = false;
+        execute(styled,
+                {{"command", "identity.set"}, {"values", J{{"skullWidth", -60}, {"skullDepth", -45}}}});
+        CHECK(currentMaster(styled) && !styled.meshes[cap + 1].visible &&
+              scalp != styled.meshes[cap].points);
+        CHECK(locks == hairData(styled.anatomy.hair));
+        auto guide = guidePoints(styled.anatomy, 0);
+        for (int k = 0; k < guide.size(); ++k)
+            CHECK(
+                (guidePosition(styled.anatomy, 0, k, guide[k]) - styled.anatomy.hair.locks[0].points[k])
+                    .length() < .001f);
+        execute(styled, {{"command", "identity.reset"}});
+        CHECK(styled.meshes[cap].points == scalp);
         const auto initial = s.anatomy.evaluated;
         execute(s, {{"command", "identity.set"},
                     {"values", J{{"ears", 100}, {"gazeX", 60}, {"jaw", 99}, {"irisColor", "#ffc833"}}}});
