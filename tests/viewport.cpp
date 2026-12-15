@@ -594,7 +594,23 @@ int main(int argc, char **argv) {
     auto iterations = comparison.findChild<QSpinBox *>("refineIterations");
     if (!bands || !preview || !iterations || !preview->isEnabled() || bands->count() != 7)
         return 78;
+    auto *topImage = comparison.findChild<QLabel *>("overlay_top");
+    auto *topScore = comparison.findChild<QLabel *>("score_top");
+    if (!topImage || !topScore || !topImage->isHidden())
+        return 117;
+    s.refs["top"].image = headSheet().copy(420, 440, 420, 440);
+    auto four = comparison.refresh();
+    if (!four["views"].toObject().contains("top") || topImage->isHidden() ||
+        topImage->pixmap().isNull() || !topScore->text().contains("Arriba"))
+        return 118;
+    auto fullScore = topScore->text();
     bands->setCurrentIndex(3);
+    if (topScore->text() != fullScore || topImage->pixmap().isNull())
+        return 119;
+    s.refs.remove("top");
+    comparison.refresh();
+    if (!topImage->isHidden() || !topImage->pixmap().isNull() || !topScore->text().isEmpty())
+        return 120;
     auto originalRest = s.anatomy.rest;
     iterations->setValue(1);
     preview->click();

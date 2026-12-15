@@ -10,6 +10,7 @@ class QCheckBox;
 class QLabel;
 class QPushButton;
 namespace deylam {
+class ComparisonImage;
 class IntelligencePanel : public QWidget {
     View &view;
     std::function<bool(J)> dispatch;
@@ -39,11 +40,11 @@ class ComparisonPanel : public QWidget {
     bool body = false;
     std::function<J(J)> commit;
     void refine(bool simulate);
-    QLabel *pictures[3], *scores[3], *summary;
+    ComparisonImage *pictures[3], *topImage;
+    QLabel *scores[3], *topScore, *summary;
     Comparison data;
     void draw();
     void showEvent(QShowEvent *) override { schedule(); }
-    void resizeEvent(QResizeEvent *) override { draw(); }
 
   public:
     explicit ComparisonPanel(View &, std::function<J(J)> = {});

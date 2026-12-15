@@ -182,6 +182,32 @@ void IntelligencePanel::report(const J &result) {
     status->setText(lines.join("\n"));
     status->setToolTip(QJsonDocument(result).toJson(QJsonDocument::Indented));
 }
+// Rescale from the source whenever the dock or the optional fourth row
+// changes size. A hidden dock does not yet know the final label geometry.
+class ComparisonImage : public QLabel {
+    QImage source;
+    void renderImage() {
+        if (source.isNull())
+            clear();
+        else if (!size().isEmpty())
+            setPixmap(QPixmap::fromImage(
+                source.scaled(size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    }
+    void resizeEvent(QResizeEvent *e) override {
+        QLabel::resizeEvent(e);
+        renderImage();
+    }
+
+  public:
+    ComparisonImage() {
+        setAlignment(Qt::AlignCenter);
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    }
+    void display(const QImage &image) {
+        source = image;
+        renderImage();
+    }
+};
 ComparisonPanel::ComparisonPanel(View &v, std::function<J(J)> fn) : view(v), commit(std::move(fn)) {
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(7, 6, 7, 6);
@@ -208,9 +234,7 @@ ComparisonPanel::ComparisonPanel(View &v, std::function<J(J)> fn) : view(v), com
         auto *caption = new QLabel(QStringList{"Frente", "Perfil", "Espalda"}[i]);
         caption->setAlignment(Qt::AlignCenter);
         grid->addWidget(caption, 0, i);
-        auto *img = pictures[i] = new QLabel;
-        img->setAlignment(Qt::AlignCenter);
-        img->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+        auto *img = pictures[i] = new ComparisonImage;
         img->setMinimumSize(86, 92);
         img->setObjectName("overlay_" + plateNames[i]);
         grid->addWidget(img, 1, i);
@@ -220,6 +244,21 @@ ComparisonPanel::ComparisonPanel(View &v, std::function<J(J)> fn) : view(v), com
         grid->setColumnStretch(i, 1);
     }
     grid->setRowStretch(1, 1);
+    topScore = new QLabel;
+    topScore->setObjectName("score_top");
+    topScore->setAlignment(Qt::AlignCenter);
+    topScore->setToolTip(
+        "Vista completa alineada por envergadura. El frente del personaje apunta hacia abajo.");
+    topScore->hide();
+    box->addWidget(topScore);
+    topImage = new ComparisonImage;
+    topImage->setObjectName("overlay_top");
+    topImage->setMinimumHeight(64);
+    topImage->setMaximumHeight(165);
+    topImage->hide();
+    box->addWidget(topImage);
+    box->setStretchFactor(grid, 4);
+    box->setStretchFactor(topImage, 1);
     auto *legend = new QLabel(
         "<font color='#2cd5c1'>■ Solo modelo</font>　<font color='#ff7768'>■ Solo referencia</font>");
     legend->setAlignment(Qt::AlignCenter);
@@ -244,7 +283,8 @@ ComparisonPanel::ComparisonPanel(View &v, std::function<J(J)> fn) : view(v), com
     region->setToolTip("Cráneo utiliza la lámina sin cabello. Las demás zonas conservan el rostro.");
     form->addWidget(region, 0, 0);
     overhead = new QCheckBox("Usar arriba");
-    overhead->setToolTip("Ajusta el grosor de los brazos en pose T con la vista superior");
+    overhead->setToolTip(
+        "Usa la vista superior al afinar los brazos. La comparación permanece visible.");
     overhead->setChecked(true);
     form->addWidget(overhead, 0, 1);
     passes = new QSpinBox;
@@ -377,6 +417,10 @@ J ComparisonPanel::refresh() {
         data = {};
         summary->setText(QString::fromUtf8(e.what()));
     }
+    if (data.report.contains("topWarning")) {
+        summary->setText(summary->text() + "\nArriba · " + data.report["topWarning"].toString());
+        overhead->setEnabled(false);
+    }
     bool ok = !data.report.empty() && nativeBody(view.scene) && currentMaster(view.scene) &&
               (head ? !view.scene.anatomy.identity.empty() : plain || !outfit->isChecked());
     if (!head && !plain && outfit->isChecked())
@@ -392,7 +436,7 @@ void ComparisonPanel::draw() {
         auto img = data.images.value(key);
         auto *label = pictures[i];
         if (img.isNull()) {
-            label->clear();
+            label->display({});
             scores[i]->clear();
             continue;
         }
@@ -422,8 +466,23 @@ void ComparisonPanel::draw() {
         };
         QString prefix = previous.isEmpty() ? QString() : percent(previous) + " → ";
         scores[i]->setText(prefix + percent(data.report) + " %");
-        label->setPixmap(QPixmap::fromImage(
-            img.scaled(label->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        label->display(img);
     }
+    // Height bands only have meaning in the three vertical projections.
+    auto top = data.images.value("top");
+    topImage->setVisible(!top.isNull());
+    topScore->setVisible(!top.isNull());
+    topImage->display(top);
+    if (top.isNull()) {
+        topScore->clear();
+        return;
+    }
+    auto percent = [](const J &report) {
+        auto score = report["views"].toObject()["top"].toObject()["iou"];
+        return QString::number(score.toDouble(), 'f', 1);
+    };
+    QString prior =
+        previous.value("views").toObject().contains("top") ? percent(previous) + " → " : QString{};
+    topScore->setText("Arriba · Cuerpo entero · " + prior + percent(data.report) + " %");
 }
 } // namespace deylam

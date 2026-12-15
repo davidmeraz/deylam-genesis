@@ -48,8 +48,8 @@ A tools(bool attached) {
         comparisonOptions["show"] =
             J{{"type", "boolean"}, {"description", "Mostrar en el panel Comparación"}};
     add("genesis_compare",
-        "Compara las siluetas de frente, perfil y espalda. Devuelve tres PNG e intersección sobre unión "
-        "en porcentaje. Turquesa solo modelo, coral solo referencia.",
+        "Compara frente, perfil, espalda y, si está disponible, arriba. Devuelve los PNG en ese orden "
+        "y el porcentaje de intersección sobre unión. Turquesa solo modelo, coral solo referencia.",
         comparisonOptions);
     add("genesis_analyze", "Estima proporciones en las tres vistas sin modificar la escena.",
         {{"profile", profile}, {"body", body}});
@@ -378,6 +378,8 @@ class Session {
                         report(comparison.report);
                         for (const auto &view : plateNames)
                             appendImage(comparison.images.value(view));
+                        if (comparison.images.contains("top"))
+                            appendImage(comparison.images.value("top"));
                     }
                     result["content"] = content;
                     result["isError"] = false;

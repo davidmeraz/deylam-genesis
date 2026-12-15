@@ -212,6 +212,15 @@ int main(int argc, char **argv) {
         call("head_sheet", {{"path", "../bald.png"}}, true);
         CHECK(call("head_sheet", {{"path", "bald.png"}})["views"] == 4);
         CHECK(call("compare", {{"head", true}})["head"] == true);
+        auto four =
+            rpc("tools/call", {{"name", "genesis_compare"}, {"arguments", J{{"head", true}}}})["result"]
+                .toObject();
+        CHECK(four["content"].toArray().size() == 5);
+        CHECK(
+            four["structuredContent"].toObject()["views"].toObject()["top"].toObject().contains("iou"));
+        auto top = QImage::fromData(QByteArray::fromBase64(
+            four["content"].toArray().last().toObject()["data"].toString().toLatin1()));
+        CHECK(!top.isNull() && top.width() == 768);
         CHECK(call("compare", {{"body", true}})["body"] == true);
         call("compare", {{"head", true}, {"body", true}}, true);
         call("views",
