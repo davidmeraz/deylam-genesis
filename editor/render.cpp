@@ -1,3 +1,4 @@
+#include "strands.h"
 #include "view.h"
 #include "anatomy.h"
 #include "topology.h"
@@ -42,6 +43,7 @@ static void bodyGuides(QPainter &p, const Pane &pane, const Anatomy &a) {
 }
 struct Vertex {
     V p, n, c;
+    float fiber = 0;
 };
 struct Push {
     float vp[16];
@@ -153,14 +155,15 @@ struct Renderer : QVulkanWindowRenderer {
             check(vkCreateShaderModule(d, &mi, nullptr, &st.module));
         }
         VkVertexInputBindingDescription bb{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
-        VkVertexInputAttributeDescription attrs[3];
+        VkVertexInputAttributeDescription attrs[4];
         for (unsigned i = 0; i < 3; i++)
             attrs[i] = {i, 0, VK_FORMAT_R32G32B32_SFLOAT, i * 12};
+        attrs[3] = {3, 0, VK_FORMAT_R32_SFLOAT, offsetof(Vertex, fiber)};
         VkPipelineVertexInputStateCreateInfo vi{
             VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
         vi.vertexBindingDescriptionCount = 1;
         vi.pVertexBindingDescriptions = &bb;
-        vi.vertexAttributeDescriptionCount = 3;
+        vi.vertexAttributeDescriptionCount = 4;
         vi.pVertexAttributeDescriptions = attrs;
         VkPipelineInputAssemblyStateCreateInfo ia{
             VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -262,9 +265,17 @@ struct Renderer : QVulkanWindowRenderer {
             V c(m.color.redF(), m.color.greenF(), m.color.blueF());
             if (active && s.anatomy.identity.isEmpty() && s.anatomy.hair.locks.empty())
                 c = .81f * c + .19f * V(.72, .56, 1);
+            const bool hair =
+                !s.anatomy.hair.locks.empty() && i >= firstLock(s) && m.name.startsWith("Hair.");
+            const float unit = hair ? headUnit(s.anatomy) : 1;
+            const float top = hair ? s.anatomy.params["height"].toDouble() * .01f : 0;
             QList<Vertex> temp;
             for (int j = 0; j < m.points.size(); j++) {
                 Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(), c};
+                if (hair) {
+                    float h = (v.p.y() - top) / unit;
+                    v.fiber = 1000 + h + 7 * std::sin(i * 9.f) + 4 * std::sin(v.p.x() / unit * .24f);
+                }
                 temp.append(v);
                 if (active && s.edit)
                     points.append({v.p, {}, V(.89, .76, 1)});
