@@ -102,7 +102,11 @@ Con un cuerpo nativo vinculado, abre `{"command":"workspace.set","name":"hands"}
 
 En MCP conectado, llama a `genesis_view` con `{"workspace":"hands","handSide":"right","handView":"dorsal","handOverlay":true}`. Usa `left` o `right` y elige `dorsal`, `palm`, `thumb` o `little`. Las pruebas temporales de `armTest` admiten `normal`, `spread`, `grip`, `wristFlex` y `wristExtend`. La cámara es local a la mano y el clip conserva sus claves.
 
-En la consola del editor, cada comando requiere `side` y admite la misma lista de pruebas en `pose` (por defecto `normal`).
+**Comparar** mide las cuatro siluetas de la mano activa al nivel de detalle seleccionado. Los porcentajes se actualizan al cambiar de mano, modificar la pose, ajustar la escala o la posición de la referencia y terminar un trazo. Se conserva la proyección ortográfica de cada ángulo al girar la cámara. Cada porcentaje es la intersección dividida entre la unión de las dos siluetas por encima de la articulación de la muñeca. La opacidad solo afecta a la superposición. Las diferencias pueden deberse a la pose o la alineación. Esta medida no evalúa la anatomía interna ni las intersecciones entre dedos.
+
+Usa `{"command":"hands.compare","show":true}` en la consola del editor, o llama a `genesis_compare` con `{"hands":true,"show":true}` por MCP conectado. Requiere el espacio Manos y su lámina. Con `show:false` se puede consultar sin cambiar el panel. El informe incluye `side`, `pose`, `level` y `views`. Cada vista devuelve `iou` en porcentaje y recuentos de píxeles en `modelOnly`, `referenceOnly`, `intersection` y `union`. MCP adjunta los PNG en orden `dorsal`, `palm`, `thumb`, `little`. Si un dibujo queda vacío sobre la muñeca, la vista contiene `warning` y se omite su PNG.
+
+En la consola del editor, cada comando de revisión de cruces requiere `side` y admite la misma lista de pruebas en `pose` (por defecto `normal`).
 
 ```json
 [

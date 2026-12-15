@@ -7,8 +7,9 @@ Editor de geometría 3D para personajes anime. Permite estimar proporciones a pa
 En **Manos**, elige derecha o izquierda y cambia entre dorso, palma y los perfiles del pulgar y del meñique. **4 vistas** muestra los cuatro ángulos a la vez. **F** vuelve a centrar la mano.
 
 1. Coloca una lámina horizontal de cuatro vistas en `referencia/Manos.png` junto al proyecto y ábrelo. También puedes usar **Abrir lámina…**. Activa **Superponer** y ajusta opacidad, escala y posición en cada vista.
-2. Prueba el agarre, los dedos abiertos y la flexión o extensión de la muñeca. **Revisar cruces** señala intersecciones en la mano activa. **Corregir cruces** intenta reducirlas y comprueba las otras poses antes de aplicar el cambio. Usa **Ctrl+Z** para deshacer.
-3. Selecciona la zona y pulsa **B** para esculpir en reposo. Puedes aislar un dedo o trabajar la muñeca. **Shift** suaviza y **B** vuelve a las pruebas. Revisa **Simetría X** antes de retocar un solo lado. Para cambios visibles en animación, trabaja en **Base**. Las dos capas de detalle se ven en la escultura y en la exportación estática del cuerpo.
+2. Pulsa **Comparar** para ver la coincidencia de silueta en las cuatro vistas. Selecciona un ángulo para ampliar el resultado. El turquesa indica partes que solo aparecen en el modelo y el coral indica partes que solo aparecen en el dibujo. **Referencia** vuelve a mostrar la lámina. Para comparar proporciones elige una pose parecida a la del dibujo.
+3. Prueba el agarre, los dedos abiertos y la flexión o extensión de la muñeca. **Revisar cruces** señala intersecciones en la mano activa. **Corregir cruces** intenta reducirlas y comprueba las otras poses antes de aplicar el cambio. Usa **Ctrl+Z** para deshacer.
+4. Selecciona la zona y pulsa **B** para esculpir en reposo. Puedes aislar un dedo o trabajar la muñeca. **Shift** suaviza y **B** vuelve a las pruebas. Revisa **Simetría X** antes de retocar un solo lado. Para cambios visibles en animación, trabaja en **Base**. Las dos capas de detalle se ven en la escultura y en la exportación estática del cuerpo.
 
 En **Cuerpo**, pulsa **Mano izq.**, **Mano der.**, **Pie izq.** o **Pie der.** según el lado del personaje. El encuadre sigue la extremidad durante las pruebas de pose. Desplaza el centro de la cámara para dejar de seguirla.
 

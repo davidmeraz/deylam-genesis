@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Manos permite comparar cuatro siluetas con la referencia y ver los porcentajes y las diferencias de cada ángulo en el panel y por MCP.
+
 - El espacio Manos reúne referencias de cuatro ángulos, cámara local, máscaras por dedo y revisión de cruces en cinco poses. La corrección local comprueba las demás poses antes de modificar la mano activa.
 
 - La comparación incluye la vista superior del conjunto activo con una puntuación de silueta completa. El panel y MCP conservan las tres vistas verticales cuando falta la superior.
