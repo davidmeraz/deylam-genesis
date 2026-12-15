@@ -3,7 +3,7 @@
 #include <QVulkanWindow>
 #include <QElapsedTimer>
 #include "sculpt.h"
-#include "hands.h"
+#include "handvolume.h"
 #include <memory>
 namespace deylam {
 struct Pane {
@@ -26,11 +26,22 @@ class View : public QVulkanWindow {
         Camera camera;
         std::array<HandFrame, 4> frames;
         std::array<Reference, 4> refs;
+        bool volume = false, volumeOverlay = false, showSlice = true;
+        int percent = 33;
+        HandVolume geometry;
+        HandSection slice;
+        std::array<std::array<Reference, 4>, 2> photos;
+        float distance() const { return geometry.length * percent / 100; }
+        const QStringList &names() const { return volume ? volumeViews : handViews; }
+        const HandFrame &frame(int i) const { return volume ? geometry.cameras[i] : frames[i]; }
+        Reference &reference(int i) { return volume ? photos[left][i] : refs[i]; }
+        bool &superimpose() { return volume ? volumeOverlay : overlay; }
         QList<V> markers;
         QString previousMask;
         bool previousPose = false, previousRelief = false;
     } hand;
     void focusHand(int angle);
+    void setHandVolume(bool enabled, int angle);
     void leaveHands();
     int armTest = 0, legTest = 0;
     bool posedBody() const {

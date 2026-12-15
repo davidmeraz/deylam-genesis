@@ -67,16 +67,25 @@ void View::followLimb(const QString &region) {
     restTarget = lastTarget = scene.cam.target;
 }
 void View::focusHand(int angle) {
-    require(angle >= 0 && angle < handViews.size(), "Vista de mano desconocida");
+    require(angle >= 0 && angle < hand.names().size(), "Vista de mano desconocida");
     hand.angle = angle;
     hand.quad = false;
-    hand.camera = {0, 0, 1, {}, true, handViews[angle]};
+    hand.camera = {0, 0, 1, {}, true, hand.names()[angle]};
     refresh(false);
+}
+void View::setHandVolume(bool enabled, int angle) {
+    bool switched = hand.volume != enabled;
+    hand.volume = enabled;
+    focusHand(angle);
+    if (switched)
+        changed();
 }
 void View::leaveHands() {
     if (!hand.active)
         return;
     hand.active = false;
+    hand.geometry = {};
+    hand.slice = {};
     hand.markers.clear();
     sculptRegion = hand.previousMask;
     reliefMap = hand.previousRelief;
@@ -99,6 +108,13 @@ void View::updateBody() {
         if (hand.active) {
             auto rig = skeleton(body);
             hand.markers.clear();
+            if (hand.volume) {
+                hand.geometry = handVolume(body, hand.left, armTest);
+                hand.slice = hand.geometry.active.section(hand.distance());
+            } else {
+                hand.geometry = {};
+                hand.slice = {};
+            }
             for (int i = 0; i < 4; ++i)
                 hand.frames[i] = handFrame(rig, hand.left, i);
             if (armTest) {
@@ -186,10 +202,10 @@ QList<Pane> View::panes() const {
         int angle = quad ? i : hand.angle;
         if (hand.active) {
             c = hand.camera;
-            c.target += hand.frames[angle].center;
-            c.span *= hand.frames[angle].span;
+            c.target += hand.frame(angle).center;
+            c.span *= hand.frame(angle).span;
             if (quad) {
-                c.side = handViews[angle];
+                c.side = hand.names()[angle];
                 c.yaw = c.pitch = 0;
             }
         } else if (quad && i < 3) {
@@ -204,7 +220,7 @@ QList<Pane> View::panes() const {
         float h = c.span / std::min(1.f, std::max(.1f, aspect)), b = h * aspect;
         auto q = QQuaternion::fromEulerAngles(-c.pitch, c.yaw, 0);
         if (hand.active)
-            q = hand.frames[angle].orientation * q;
+            q = hand.frame(angle).orientation * q;
         V dir = q * V(0, 0, 1), up = q * V(0, 1, 0), right = q * V(1, 0, 0);
         QMatrix4x4 vp;
         if (c.ortho)
@@ -221,7 +237,9 @@ QList<Pane> View::panes() const {
         if (hand.active) {
             const QStringList labels = {"Dorso", "Palma", "Perfil del pulgar", "Perfil del meñique"};
             label = (hand.left ? QString("Izquierda") : QString("Derecha")) + "   ·   " +
-                    (c.side == "orbit" ? QString("Libre") : labels[angle]);
+                    (c.side == "orbit" ? QString("Libre")
+                     : hand.volume     ? volumeLabels[angle]
+                                       : labels[angle]);
         }
         result.append({r, vp, label + (c.ortho ? "   ·   Ortográfica" : "   ·   Perspectiva"), c.side,
                        right, up, h / std::max(1, r.height())});
@@ -535,7 +553,7 @@ void View::mouseMoveEvent(QMouseEvent *e) {
         auto &c = hand.active ? hand.camera : scene.cam;
         auto p = at(pos);
         if (hand.active && hand.quad) {
-            focusHand(handViews.indexOf(p.side));
+            focusHand(hand.names().indexOf(p.side));
             changed();
         }
         if (e->modifiers() & Qt::ShiftModifier)

@@ -4,7 +4,7 @@
 #include "anatomy.h"
 #include "intelligence.h"
 #include "motion.h"
-#include "hands.h"
+#include "handvolume.h"
 #include <QBuffer>
 #include <QDir>
 #include <QJsonDocument>
@@ -124,7 +124,12 @@ A tools(bool attached) {
                              {"enum", A{"body", "hands", "face", "hair", "expression", "outfit",
                                         "material", "rig", "animation", "preview"}}}},
              {"handSide", J{{"type", "string"}, {"enum", A{"left", "right"}}}},
-             {"handView", J{{"type", "string"}, {"enum", A::fromStringList(handViews)}}},
+             {"handView", J{{"type", "string"}, {"enum", A::fromStringList(handViews + volumeViews)}}},
+             {"handSlice", J{{"type", "integer"},
+                             {"minimum", 5},
+                             {"maximum", 98},
+                             {"description", "Activa Volumen. Corte desde la muñeca en porcentaje de la "
+                                             "longitud de la mano en reposo."}}},
              {"handOverlay", J{{"type", "boolean"}}},
              {"legTest", J{{"type", "string"},
                            {"enum", A::fromStringList(legTests)},
@@ -192,6 +197,9 @@ class Session {
             require(!arms || !legs, "Elige una sola prueba de pose");
             auto current = editor.status ? editor.status()["workspace"].toString() : QString{};
             if (args.value("workspace").toString(current) == "hands") {
+                require(!args.contains("handSlice") || !args.contains("handView") ||
+                            volumeViews.contains(args["handView"].toString()),
+                        "El corte requiere una vista de volumen");
                 require(motionReady(scene) && !legs &&
                             handTests.contains(args.value("armTest").toString("normal")) &&
                             !args.contains("bodyPose") && !args.contains("view") &&
@@ -199,7 +207,7 @@ class Session {
                         "En Manos usa handView, handSide y una prueba de dedos o muñeca");
             } else {
                 require(!args.contains("handSide") && !args.contains("handView") &&
-                            !args.contains("handOverlay"),
+                            !args.contains("handOverlay") && !args.contains("handSlice"),
                         "Abre Manos para elegir una vista de mano");
                 if (arms || legs)
                     require(args.value("workspace").toString(current) == "body" && motionReady(scene),
@@ -430,6 +438,8 @@ class Session {
                     data["workspace"] = state["workspace"];
                     if (state["workspace"] == "hands")
                         data["handSide"] = state["handSide"];
+                    if (state.contains("handSection"))
+                        data["handSection"] = state["handSection"];
                     data["armTest"] = state["armTest"];
                     data["legTest"] = state["legTest"];
                     data["view"] = state["view"];

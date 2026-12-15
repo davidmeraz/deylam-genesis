@@ -575,6 +575,31 @@ int main(int argc, char **argv) {
         auto *compareHand = reference->findChild<QPushButton *>("compareHand");
         if (!compareHand || compareHand->isEnabled())
             return 128;
+        auto *volume = reference->findChild<QPushButton *>("volumeHand");
+        auto *cut = reference->findChild<QSlider *>("handSlice");
+        auto *baseline = reference->findChild<QComboBox *>("handBaseline");
+        if (!volume || !cut || !baseline)
+            return 134;
+        volume->click();
+        if (!v.hand.volume || v.panes().first().side != "palmTips" || v.hand.slice.lines.empty())
+            return 135;
+        auto volumeFrame = grab();
+        auto originalWidth = v.hand.slice.bounds.width();
+        cut->setValue(72);
+        if (v.hand.percent != 72 || qFuzzyCompare(v.hand.slice.bounds.width(), originalWidth) ||
+            volumeFrame == grab())
+            return 136;
+        baseline->setCurrentIndex(1);
+        v.focusHand(2);
+        if (v.panes().first().side != "fingertips" || volumeFrame == grab())
+            return 137;
+        v.hand.quad = true;
+        if (v.panes().size() != 4 || v.panes()[1].side != "palmLittle")
+            return 138;
+        v.setHandVolume(false, 0);
+        hands.sync();
+        if (!v.hand.geometry.indices.empty() || v.panes().first().side != "dorsal")
+            return 139;
         QTemporaryDir temp;
         QImage sheet(320, 180, QImage::Format_ARGB32);
         sheet.fill(Qt::black);
@@ -601,6 +626,12 @@ int main(int argc, char **argv) {
         auto comparison = hands.compare(false);
         if (comparison.images.size() != 4 || comparison.report["pose"] != "normal")
             return 132;
+        volume->click();
+        v.hand.reference(3).image = sheet;
+        if (v.hand.refs[3].image == sheet || hands.compare(true).images.size() != 4 || v.hand.volume ||
+            !compareHand->isChecked())
+            return 140;
+        v.focusHand(0);
         auto *handPose = hands.findChild<QComboBox *>("handPose");
         auto *audit = hands.findChild<QPushButton *>("checkHand");
         if (!handPose || !audit)

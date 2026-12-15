@@ -82,19 +82,31 @@ class Studio : public QMainWindow {
         statusBar()->addPermanentWidget(connection);
         EditorHooks hooks;
         hooks.status = [this] {
-            return J{{"file", QFileInfo(path).fileName()},
-                     {"modified", dirty},
-                     {"pid", QCoreApplication::applicationPid()},
-                     {"undoSteps", history.cursor},
-                     {"view", v->hand.active ? v->hand.camera.side : s.cam.side},
-                     {"handSide", v->hand.left ? "left" : "right"},
-                     {"workspace", v->workspace()},
-                     {"bodyPose", v->posedBody()},
-                     {"armTest", armTests.at(v->armTest)},
-                     {"legTest", legTests.at(v->legTest)},
-                     {"reliefMap", v->reliefMap},
-                     {"region", v->sculptRegion},
-                     {"hideHair", v->hideHair}};
+            J state{{"file", QFileInfo(path).fileName()},
+                    {"modified", dirty},
+                    {"pid", QCoreApplication::applicationPid()},
+                    {"undoSteps", history.cursor},
+                    {"view", v->hand.active ? v->hand.camera.side : s.cam.side},
+                    {"handSide", v->hand.left ? "left" : "right"},
+                    {"workspace", v->workspace()},
+                    {"bodyPose", v->posedBody()},
+                    {"armTest", armTests.at(v->armTest)},
+                    {"legTest", legTests.at(v->legTest)},
+                    {"reliefMap", v->reliefMap},
+                    {"region", v->sculptRegion},
+                    {"hideHair", v->hideHair}};
+            const auto &hand = v->hand;
+            if (hand.active && hand.volume) {
+                J section{{"percent", hand.percent},
+                          {"distanceMm", hand.distance()},
+                          {"empty", hand.slice.lines.empty()}};
+                if (!hand.slice.lines.empty()) {
+                    section["widthMm"] = hand.slice.bounds.width();
+                    section["depthMm"] = hand.slice.bounds.height();
+                }
+                state["handSection"] = section;
+            }
+            return state;
         };
         hooks.read = [this](QString name) {
             require(!busy && !QApplication::activeModalWidget() && v->tool.isEmpty() && !v->stroke &&
@@ -151,11 +163,20 @@ class Studio : public QMainWindow {
                 if (v->hand.active) {
                     if (args.contains("handSide"))
                         v->hand.left = args["handSide"] == "left";
-                    if (args.contains("handView") || args.contains("handSide"))
-                        v->focusHand(handViews.indexOf(
-                            args.value("handView").toString(handViews[v->hand.angle])));
+                    auto &hand = v->hand;
+                    if (args.contains("handSlice"))
+                        hand.percent = args["handSlice"].toInt();
+                    if (args.contains("handView")) {
+                        QString name = args["handView"].toString();
+                        hand.volume = volumeViews.contains(name);
+                        v->focusHand(hand.names().indexOf(name));
+                    } else if (args.contains("handSlice") && !hand.volume) {
+                        hand.volume = true;
+                        v->focusHand(3);
+                    } else if (args.contains("handSide"))
+                        v->focusHand(hand.angle);
                     if (args.contains("handOverlay"))
-                        v->hand.overlay = args["handOverlay"].toBool();
+                        hand.superimpose() = args["handOverlay"].toBool();
                 } else if (args.value("region").toString("current") != "current") {
                     s.cam = next.cam;
                     v->followLimb(args["region"].toString());
@@ -293,8 +314,8 @@ class Studio : public QMainWindow {
             if (guides->currentWidget() != hands->reference) {
                 restoreComparison = !comparisonDock->isHidden();
                 guides->setCurrentWidget(hands->reference);
-                comparisonDock->setWindowTitle("Manos · Referencia");
             }
+            comparisonDock->setWindowTitle(v->hand.volume ? "Manos · Volumen" : "Manos · Referencia");
             hands->sync();
         } else if (guides->currentWidget() != comparison) {
             guides->setCurrentWidget(comparison);

@@ -10,17 +10,23 @@ class HandPlate : public QWidget {
     View &view;
 
   public:
+    HandSection baseline;
+    QString baselineName;
     QImage difference;
     QString notice;
     HandPlate(View &v) : view(v) { setMinimumSize(200, 160); }
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.fillRect(rect(), QColor("#1b1c25"));
+        if (view.hand.volume) {
+            plot(p);
+            return;
+        }
         if (!notice.isEmpty()) {
             p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap, notice);
             return;
         }
-        auto image = difference.isNull() ? view.hand.refs[view.hand.angle].image : difference;
+        auto image = difference.isNull() ? view.hand.reference(view.hand.angle).image : difference;
         if (image.isNull()) {
             p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap,
                        "Abre una lámina horizontal con dorso, palma y los dos perfiles.");
@@ -31,6 +37,64 @@ class HandPlate : public QWidget {
         target.moveCenter(rect().center());
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         p.drawImage(target, image);
+    }
+
+  private:
+    void plot(QPainter &p) {
+        const auto &slice = view.hand.slice;
+        if (slice.lines.empty()) {
+            p.drawText(rect().adjusted(15, 0, -15, 0), Qt::AlignCenter | Qt::TextWordWrap,
+                       "El corte no toca la mano en esta pose. Acércalo a la muñeca.");
+            return;
+        }
+        auto bounds = slice.bounds;
+        if (!baseline.lines.empty())
+            bounds = bounds.united(baseline.bounds);
+        const QRectF chart = QRectF(rect()).adjusted(14, 31, -14, -82);
+        const double scale = std::min(chart.width() / std::max(1., bounds.width()),
+                                      chart.height() / std::max(1., bounds.height()));
+        p.setPen(QColor("#c7c6d8"));
+        p.drawText(rect().adjusted(0, 8, 0, 0), Qt::AlignHCenter | Qt::AlignTop,
+                   "Dorso   ·   cuadrícula de 10 mm");
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setClipRect(chart);
+        p.translate(chart.center());
+        p.scale(scale, scale);
+        p.translate(-bounds.center());
+        p.setPen(QPen(QColor("#353543"), 0));
+        auto area = p.transform().inverted().mapRect(chart);
+        for (int x = qCeil(area.left() / 10); x <= area.right() / 10; ++x)
+            p.drawLine(QLineF(x * 10, area.top(), x * 10, area.bottom()));
+        for (int y = qCeil(area.top() / 10); y <= area.bottom() / 10; ++y)
+            p.drawLine(QLineF(area.left(), y * 10, area.right(), y * 10));
+        const QColor active("#32e1cc"), other("#be9bff");
+        auto trace = [&](const HandSection &section, QColor color, float width) {
+            QPen pen(color, width, Qt::SolidLine, Qt::RoundCap);
+            pen.setCosmetic(true);
+            p.setPen(pen);
+            p.drawLines(section.lines);
+        };
+        trace(baseline, other, 4);
+        trace(slice, active, 1.9);
+        p.restore();
+        p.drawText(13, height() - 63, "Pulgar");
+        p.drawText(0, height() - 81, width(), 24, Qt::AlignCenter, "Palma");
+        p.drawText(0, height() - 81, width() - 13, 24, Qt::AlignRight | Qt::AlignVCenter, "Meñique");
+        auto dimensions = [&](const HandSection &section, QString name, QColor color, int y) {
+            p.setPen(color);
+            p.drawText(13, y, name);
+            auto b = section.bounds;
+            QString size = section.lines.empty() ? "Sin intersección"
+                                                 : QString("%1 × %2 mm")
+                                                       .arg(b.width(), 0, 'f', 1)
+                                                       .arg(b.height(), 0, 'f', 1)
+                                                       .replace('.', ',');
+            p.drawText(0, y - 17, width() - 13, 23, Qt::AlignVCenter | Qt::AlignRight, size);
+        };
+        dimensions(slice, view.hand.left ? "Izquierda" : "Derecha", active, height() - 35);
+        if (!baselineName.isEmpty())
+            dimensions(baseline, baselineName, other, height() - 12);
     }
 };
 HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
@@ -134,15 +198,23 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     auto *guide = new QVBoxLayout(reference);
     auto *tabs = new QHBoxLayout;
     auto *group = new QButtonGroup(this);
-    auto *original = new QPushButton("Referencia");
+    original = new QPushButton("Referencia");
     compareButton = new QPushButton("Comparar");
     compareButton->setObjectName("compareHand");
-    for (auto *button : {original, compareButton}) {
+    volumeButton = new QPushButton("Volumen");
+    volumeButton->setObjectName("volumeHand");
+    for (auto *button : {original, compareButton, volumeButton}) {
         button->setCheckable(true);
         group->addButton(button);
         tabs->addWidget(button);
     }
     original->setChecked(true);
+    connect(group, &QButtonGroup::buttonClicked, this, [this](QAbstractButton *button) {
+        bool volume = button == volumeButton;
+        if (volume != view.hand.volume)
+            view.setHandVolume(volume, volume ? 3 : 1);
+        updatePlate();
+    });
     guide->addLayout(tabs);
     auto *buttons = new QGridLayout;
     guide->addLayout(buttons);
@@ -158,6 +230,51 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
             view.requestActivate();
         });
     }
+    volumeTools = new QWidget;
+    auto *tools = new QVBoxLayout(volumeTools);
+    tools->setContentsMargins(0, 4, 0, 4);
+    position = new QLabel;
+    position->setAlignment(Qt::AlignCenter);
+    tools->addWidget(position);
+    slicePosition = new QSlider(Qt::Horizontal);
+    slicePosition->setObjectName("handSlice");
+    slicePosition->setRange(5, 98);
+    slicePosition->setToolTip("Distancia desde la muñeca en porcentaje de la longitud hasta la punta "
+                              "del dedo medio en reposo.");
+    tools->addWidget(slicePosition);
+    connect(slicePosition, &QSlider::valueChanged, this, [this](int value) {
+        auto &hand = view.hand;
+        hand.percent = value;
+        hand.slice = hand.geometry.active.section(hand.distance());
+        updateSection();
+        view.refresh(false);
+    });
+    auto *presets = new QHBoxLayout;
+    tools->addLayout(presets);
+    for (auto [label, value] : {std::pair{"Base", 14}, std::pair{"Palma", 33}, std::pair{"Nudillos", 52},
+                                std::pair{"Dedos", 72}}) {
+        auto *button = new QPushButton(label);
+        presets->addWidget(button);
+        connect(button, &QPushButton::clicked, this, [this, value] { slicePosition->setValue(value); });
+    }
+    baseline = new QComboBox;
+    baseline->setObjectName("handBaseline");
+    baseline->addItems({"Comparar con la otra mano reflejada", "Comparar con la misma mano en reposo",
+                        "Solo mano activa"});
+    tools->addWidget(baseline);
+    connect(baseline, &QComboBox::currentIndexChanged, this, [this] { updateSection(); });
+    auto *show = new QCheckBox("Marcar corte en el modelo");
+    show->setChecked(true);
+    tools->addWidget(show);
+    connect(show, &QCheckBox::toggled, this, [this](bool on) {
+        view.hand.showSlice = on;
+        view.refresh(false);
+    });
+    auto *units = new QLabel("Ancho × profundidad del corte completo");
+    units->setAlignment(Qt::AlignCenter);
+    units->setObjectName("sub");
+    tools->addWidget(units);
+    guide->addWidget(volumeTools);
     summary = new QLabel;
     summary->setObjectName("handScore");
     summary->setAlignment(Qt::AlignCenter);
@@ -197,21 +314,38 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     overlay = new QCheckBox("Superponer");
     options->addWidget(overlay);
     connect(overlay, &QCheckBox::clicked, this, [this](bool on) {
-        view.hand.overlay = on;
+        view.hand.superimpose() = on;
         if (on && view.hand.camera.side == "orbit")
             view.focusHand(view.hand.angle);
         view.refresh(false);
     });
-    auto *open = new QPushButton("Abrir lámina…");
+    open = new QPushButton("Abrir lámina…");
     options->addWidget(open);
     connect(open, &QPushButton::clicked, this, [this] {
-        auto path = QFileDialog::getOpenFileName(this, "Dorso, palma y perfiles", {},
-                                                 "Imágenes (*.png *.jpg *.jpeg)");
-        if (!path.isEmpty())
+        auto &hand = view.hand;
+        auto path = QFileDialog::getOpenFileName(
+            this, hand.volume ? "Imagen de este ángulo y esta mano" : "Dorso, palma y perfiles", {},
+            "Imágenes (*.png *.jpg *.jpeg)");
+        if (path.isEmpty())
+            return;
+        if (!hand.volume) {
             loadSheet(path);
+            return;
+        }
+        QImage image(path);
+        if (image.isNull()) {
+            view.info("No se pudo abrir la imagen");
+            return;
+        }
+        hand.reference(hand.angle) = Reference{image};
+        hand.volumeOverlay = true;
+        view.focusHand(hand.angle);
+        updatePlate();
     });
-    auto *grid = new QGridLayout;
-    guide->addLayout(grid);
+    alignment = new QWidget;
+    auto *grid = new QGridLayout(alignment);
+    grid->setContentsMargins(0, 0, 0, 0);
+    guide->addWidget(alignment);
     for (QString label : {"Opacidad", "Escala", "Pos. X", "Pos. Y"}) {
         int i = adjustments.size();
         auto *slider = new QSlider(Qt::Horizontal);
@@ -220,7 +354,7 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
         grid->addWidget(new QLabel(label), i, 0);
         grid->addWidget(slider, i, 1);
         connect(slider, &QSlider::valueChanged, this, [this, i](int n) {
-            auto &ref = view.hand.refs[view.hand.angle];
+            auto &ref = view.hand.reference(view.hand.angle);
             *std::array{&ref.opacity, &ref.scale, &ref.x, &ref.y}[i] = n * .01f;
             view.refresh(false);
             if (i != 0)
@@ -228,11 +362,12 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
         });
     }
     auto *reset = new QPushButton("Restablecer alineación");
-    guide->addWidget(reset);
+    grid->addWidget(reset, 4, 0, 1, 2);
     connect(reset, &QPushButton::clicked, this, [this] {
-        auto &r = view.hand.refs[view.hand.angle];
+        auto &r = view.hand.reference(view.hand.angle);
         r = Reference{r.image};
-        align(view.hand.angle);
+        if (!view.hand.volume)
+            align(view.hand.angle);
         updatePlate();
         schedule();
         view.refresh(false);
@@ -245,6 +380,10 @@ void HandPanel::project(QString file) {
     aligned = false;
     source->setToolTip({});
     view.hand.refs = {};
+    view.hand.photos = {};
+    view.hand.volume = view.hand.volumeOverlay = false;
+    view.hand.percent = 33;
+    original->setChecked(true);
     view.hand.overlay = false;
     source->setText("Sin lámina");
     auto path = QFileInfo(file).dir().filePath("referencia/Manos.png");
@@ -290,16 +429,41 @@ void HandPanel::updatePlate() {
     }
     for (int i = 0; i < 4; ++i)
         angles[i]->setChecked(i == hand.angle);
-    auto &r = hand.refs[hand.angle];
+    if (hand.volume)
+        volumeButton->setChecked(true);
+    else if (volumeButton->isChecked())
+        original->setChecked(true);
+    volumeTools->setVisible(hand.volume);
+    source->setVisible(!hand.volume);
+    open->setText(hand.volume ? "Abrir imagen del ángulo…" : "Abrir lámina…");
+    auto &r = hand.reference(hand.angle);
+    alignment->setVisible(!hand.volume || !r.image.isNull());
+    if (hand.volume)
+        updateSection();
     for (int i = 0; i < 4; ++i) {
         QSignalBlocker block(adjustments[i]);
         adjustments[i]->setValue(qRound(std::array{r.opacity, r.scale, r.x, r.y}[i] * 100));
-        adjustments[i]->setEnabled(!plates.empty());
+        adjustments[i]->setEnabled(!r.image.isNull());
     }
-    overlay->setChecked(hand.overlay);
-    overlay->setEnabled(!plates.empty());
+    overlay->setChecked(hand.superimpose() && !r.image.isNull());
+    overlay->setEnabled(!r.image.isNull());
     compareButton->setEnabled(!plates.empty());
     displayComparison();
+}
+void HandPanel::updateSection() {
+    auto &hand = view.hand;
+    QSignalBlocker block(slicePosition);
+    slicePosition->setValue(hand.percent);
+    position->setText(QString("Corte  %1 %   ·   %2 mm desde la muñeca")
+                          .arg(hand.percent)
+                          .arg(hand.distance(), 0, 'f', 1)
+                          .replace('.', ','));
+    int i = baseline->currentIndex();
+    picture->baselineName = QStringList{"Otra mano", "Reposo", ""}[i];
+    picture->baseline =
+        i == 2 ? HandSection{}
+               : (i == 0 ? hand.geometry.opposite : hand.geometry.rest).section(hand.distance());
+    picture->update();
 }
 void HandPanel::schedule() {
     delay.stop();
@@ -318,7 +482,7 @@ void HandPanel::displayComparison() {
     for (int i = 0; i < 4; ++i) {
         auto key = handViews[i];
         auto score = views[key].toObject()["iou"];
-        QString text = captions[i];
+        QString text = view.hand.volume ? volumeLabels[i] : captions[i];
         if (comparing && score.isDouble())
             text += "  " + QString::number(score.toDouble(), 'f', 1).replace('.', ',') + " %";
         angles[i]->setText(text);
@@ -338,6 +502,8 @@ Comparison HandPanel::compare(bool show) {
     require(view.hand.active && !view.stroke, "Abre Manos y termina el trazo antes de comparar");
     auto data = compareHand(view.body, view.hand.left, view.armTest, view.hand.refs);
     if (show) {
+        if (view.hand.volume)
+            view.setHandVolume(false, 1);
         compareButton->setChecked(true);
         delay.stop();
         comparison = data;

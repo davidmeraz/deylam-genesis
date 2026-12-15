@@ -169,6 +169,16 @@ int main(int argc, char **argv) {
             CHECK(request("view", {{"workspace", "hands"}, {"armTest", "raised"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "body"}, {"handView", "dorsal"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "hands"}, {"handSide", "bad"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "hands"},
+                                   {"handView", "palmTips"},
+                                   {"handSlice", 33}})["isError"] == false);
+            CHECK(request("view", {{"workspace", "hands"}, {"handView", "fingertips"}})["isError"] ==
+                  false);
+            CHECK(request("view", {{"workspace", "hands"},
+                                   {"handView", "palm"},
+                                   {"handSlice", 32}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "body"}, {"handSlice", 32}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "hands"}, {"handSlice", 100}})["isError"] == true);
             CHECK(request("diagnose", {{"region", "fingers"}})["isError"] == false);
             CHECK(request("polish",
                           {{"region", "forefeet"}, {"definition", 25}, {"preview", true}})["isError"] ==

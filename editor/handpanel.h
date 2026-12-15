@@ -18,7 +18,12 @@ class HandPanel : public QWidget {
     QPushButton *repair;
     QLabel *result, *source;
     HandPlate *picture;
-    QPushButton *compareButton;
+    QPushButton *original, *compareButton, *volumeButton, *open;
+    QWidget *volumeTools, *alignment;
+    QSlider *slicePosition;
+    QComboBox *baseline;
+    QLabel *position;
+    void updateSection();
     QLabel *legend, *summary;
     Comparison comparison;
     QTimer delay;

@@ -396,6 +396,11 @@ struct Renderer : QVulkanWindowRenderer {
                     points.append({v.p, {}, V(.89, .76, 1)});
             }
             for (auto &f : m.faces) {
+                // Isolate the selected hand when looking down the arm from the fingertips.
+                if (w->hand.active && w->hand.volume && !w->sculptMode &&
+                    std::any_of(f.begin(), f.end(),
+                                [&](int j) { return w->hand.geometry.indices.at(j) < 0; }))
+                    continue;
                 if (s.style != "wire")
                     for (int j = 2; j < f.size(); j++)
                         vertices << temp[f[0]] << temp[f[j - 1]] << temp[f[j]];
@@ -447,11 +452,11 @@ struct Renderer : QVulkanWindowRenderer {
             if ((w->strandsMode || w->identityMode) && !w->comparePlates)
                 r = {};
             if (w->hand.active) {
-                int n = handViews.indexOf(pane.side);
-                r = (n >= 0 && w->hand.overlay) ? w->hand.refs[n] : Reference{};
+                int n = w->hand.names().indexOf(pane.side);
+                r = (n >= 0 && w->hand.superimpose()) ? w->hand.reference(n) : Reference{};
                 if (n >= 0) {
-                    r.anchor = w->hand.frames[n].center;
-                    r.height = w->hand.frames[n].span;
+                    r.anchor = w->hand.frame(n).center;
+                    r.height = w->hand.frame(n).span;
                 }
             } else if (w->bodyMode) {
                 r = w->bodyOverlay ? s.refs.value(bodyReferencePrefix(s) + pane.side) : Reference{};
@@ -472,6 +477,21 @@ struct Renderer : QVulkanWindowRenderer {
                 p.setOpacity(1);
             }
             if (w->hand.active) {
+                auto &hand = w->hand;
+                if (hand.volume && hand.showSlice && !w->stroke) {
+                    auto project = [&](QPointF position) {
+                        auto a = pane.vp.map(hand.geometry.world(position, hand.distance()));
+                        return QPointF(rect.center().x() + a.x() * rect.width() / 2,
+                                       rect.center().y() - a.y() * rect.height() / 2);
+                    };
+                    p.setPen(QPen(QColor("#32e1cc"), 1.8, Qt::SolidLine, Qt::RoundCap));
+                    for (auto line : hand.slice.lines)
+                        p.drawLine(project(line.p1()), project(line.p2()));
+                    p.drawText(rect.adjusted(16, 0, -16, -14), Qt::AlignBottom | Qt::AlignLeft,
+                               QString("Corte  %1 %   ·   %2 mm")
+                                   .arg(hand.percent)
+                                   .arg(hand.distance(), 0, 'f', 1));
+                }
                 p.setPen(QPen(QColor("#ff725b"), 2));
                 p.setBrush(QColor(255, 85, 61, 42));
                 for (auto point : w->hand.markers) {
