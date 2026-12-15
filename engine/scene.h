@@ -47,7 +47,17 @@ struct Selection {
     int object = -1;
     QSet<int> vertices;
 };
+struct Anatomy {
+    QString profile;
+    J params;
+    V origin;
+    float height = 0;
+    double heads = 8, legs = 50;
+    QList<QList<V>> rest, evaluated;
+    QList<QMatrix4x4> transforms;
+};
 struct Scene {
+    Anatomy anatomy;
     QList<Mesh> meshes;
     Selection selection;
     Camera cam;

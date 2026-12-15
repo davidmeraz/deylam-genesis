@@ -62,3 +62,10 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 - `{"command":"scene.export","path":"pieza.glb","activeOnly":true}` exporta solo la pieza activa. Selecciónala por nombre con `scene.select` antes de exportar.
 - `{"command":"topology.project","object":"Body.Retopo"}` ajusta los vértices del resultado a los puntos más cercanos de la superficie de origen en coordenadas locales. Requiere que ambas piezas conserven la misma transformación.
 - `{"command":"camera.frame","activeOnly":true}` encuadra la selección. Sin `activeOnly` encuadra la escena visible.
+
+## Anatomía
+
+- `{"command":"anatomy.create","profile":"male"}` crea un cuerpo en una escena vacía. También admite `female`.
+- `{"command":"anatomy.bind","heads":8,"legs":50}` vincula todas las piezas de la escena a una base común. Asume una figura centrada, de pie en metros, eje Y vertical y brazos en A o T. Configura la proporción inicial de cabezas y el porcentaje de altura hasta la entrepierna.
+- `{"command":"anatomy.set","values":{"height":176,"heads":7.8,"shoulders":105}}` cambia las medidas indicadas. La altura se mide en cm y legs en porcentaje de altura. shoulders, chest, waist, hips, arms y depth son porcentajes relativos a la base.
+- `anatomy.stats` devuelve el perfil, las medidas y la vigencia del vínculo. `anatomy.reset` recupera los vértices guardados al crear o vincular la base.

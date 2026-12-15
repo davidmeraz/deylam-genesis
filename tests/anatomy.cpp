@@ -1,4 +1,5 @@
 #include "master.h"
+#include "anatomy.h"
 #include "topology.h"
 #include <iostream>
 #include <QJsonDocument>
@@ -22,6 +23,52 @@ int main() {
             CHECK(validation["isolated"] == 0 && validation["degenerate"] == 0);
             CHECK(m.points.size() - report["edges"].toInt() + m.faces.size() == 2);
         }
+        Scene body;
+        execute(body, {{"command", "anatomy.create"}, {"profile", "female"}});
+        auto original = body;
+        CHECK(currentMaster(body));
+        auto shape = J{
+            {"command", "anatomy.set"},
+            {"values", J{{"height", 182}, {"heads", 7.5}, {"legs", 52}, {"waist", 95}, {"arms", 104}}}};
+        execute(body, shape);
+        auto edited = body.active().points;
+        float lo = 9, hi = -9;
+        for (auto pt : edited) {
+            lo = std::min(lo, pt.y());
+            hi = std::max(hi, pt.y());
+        }
+        CHECK(std::abs(lo) < 1e-6 && std::abs(hi - 1.82f) < 1e-6);
+        execute(body, shape);
+        CHECK(body.active().points == edited);
+        bool rejected = false;
+        try {
+            execute(body, {{"command", "anatomy.set"}, {"values", J{{"hips", 400}}}});
+        } catch (std::exception &) {
+            rejected = true;
+        }
+        CHECK(rejected && body.active().points == edited);
+        execute(body, {{"command", "anatomy.reset"}});
+        CHECK(body.active().points == original.active().points);
+        body.active().points[0].setZ(.1);
+        CHECK(!currentMaster(body));
+        rejected = false;
+        try {
+            execute(body, shape);
+        } catch (std::exception &) {
+            rejected = true;
+        }
+        CHECK(rejected && body.active().points[0].z() == .1f);
+        body.append(primitive("cube"));
+        body.active().transform.position = {0, 1, 0};
+        execute(body, {{"command", "anatomy.bind"}});
+        CHECK(currentMaster(body));
+        auto before = body;
+        execute(body, shape);
+        CHECK(body.meshes[0].points != before.meshes[0].points &&
+              body.meshes[1].points != before.meshes[1].points);
+        execute(body, {{"command", "anatomy.reset"}});
+        CHECK(body.meshes[0].points == before.meshes[0].points &&
+              body.meshes[1].points == before.meshes[1].points);
     } catch (std::exception &e) {
         std::cerr << e.what() << "\n";
         return 1;

@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "anatomy.h"
 #include "topology.h"
 #include "sculpt.h"
 #include <QQuaternion>
@@ -226,6 +227,8 @@ static QSet<int> indices(const Mesh &m, QJsonValue value) {
 }
 J execute(Scene &s, J j) {
     QString cmd = j["command"].toString();
+    if (cmd.startsWith("anatomy."))
+        return anatomyCommand(s, j);
     if (cmd == "scene.stats")
         return s.stats();
     if (cmd == "scene.import") {
