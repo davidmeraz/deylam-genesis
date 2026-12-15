@@ -116,9 +116,7 @@ struct Shape {
 };
 } // namespace
 // Apply the same proportion map to landmarks in the 1800-unit master cage.
-V bodyLandmark(const Anatomy &a, V point) {
-    return a.origin + Shape(a)(point / 1800.f);
-}
+V bodyLandmark(const Anatomy &a, V point) { return a.origin + Shape(a)(point / 1800.f); }
 void evaluateBody(Scene &s, J params) {
     auto &a = s.anatomy;
     checkProportions(params);
@@ -201,6 +199,20 @@ J anatomyCommand(Scene &s, const J &j) {
         s.quad = false;
         execute(s, {{"command", "camera.set"}, {"view", "front"}});
         s.frame();
+    } else if (cmd == "anatomy.refine") {
+        require(nativeBody(s) && currentMaster(s),
+                "Se requiere un cuerpo nativo sin ediciones manuales");
+        auto master = bodyMaster(s.anatomy.profile == "female");
+        require(s.meshes.first().faces == master.faces &&
+                    s.anatomy.rest.first().size() == master.points.size(),
+                "La topología del cuerpo no coincide");
+        Scene next = s;
+        auto &a = next.anatomy;
+        for (auto &p : master.points)
+            p *= a.height / 1.8f;
+        a.rest[0] = master.points;
+        evaluateBody(next, a.params);
+        s = std::move(next);
     } else if (cmd == "anatomy.bind") {
         bind(s, "custom", j.value("heads").toDouble(8), j.value("legs").toDouble(50));
     } else if (cmd == "anatomy.set" || cmd == "anatomy.reset") {

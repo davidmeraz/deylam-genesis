@@ -26,6 +26,12 @@ int main() {
         }
         Scene body;
         execute(body, {{"command", "anatomy.create"}, {"profile", "female"}});
+        auto savedParams = body.anatomy.params;
+        auto expectedRest = body.anatomy.rest[0];
+        body.anatomy.rest[0][0].setX(.1f);
+        execute(body, {{"command", "anatomy.refine"}});
+        CHECK(body.anatomy.params == savedParams && body.anatomy.rest[0] == expectedRest &&
+              currentMaster(body));
         auto original = body;
         CHECK(currentMaster(body));
         for (QString profile : {"male", "female"}) {

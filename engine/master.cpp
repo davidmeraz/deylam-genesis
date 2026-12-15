@@ -116,7 +116,14 @@ class Cage {
                                                    {638, 14, 42}}) {
             auto next = ring(24, [&](int i) {
                 float a = (i - 3) * tau / 24;
-                return center(s.t) - (up * (s.w * std::cos(a)) + front * (s.d * std::sin(a))) * breadth;
+                float across = std::sin(a), palm = std::cos(a);
+                // Arch the metacarpals and set the little finger lower than the index.
+                float hand = std::clamp((s.t - 540) / 98, 0.f, 1.f);
+                float knuckle = hand * hand * (2 - 7 * across * across - 3 * across);
+                float hollow = hand * (5 * across * across - 2);
+                float thenar = palm > 0 && across < 0 ? 4 * hand * -across : 0;
+                return center(s.t + knuckle) -
+                       (up * ((s.w + thenar) * palm + hollow) + front * (s.d * across)) * breadth;
             });
             patch.row++;
             if (s.t == 598 || s.t == 620) {
@@ -143,8 +150,8 @@ class Cage {
         for (float t : {12.f, 31.f, 49.f, 62.f, 68.f}) {
             auto next = ring(12, [&](int i) {
                 float angle = (i - 2) * tau / 12;
-                float size = (t < 30 ? 14 : t < 60 ? 11 : 8) * breadth;
-                return thumbOrigin + (down * .72f + front * .69f) * t - up * (t * .21f) +
+                float size = (t < 30 ? 14 : t < 45 ? 11.4f : t < 55 ? 12 : t < 66 ? 10 : 6) * breadth;
+                return thumbOrigin + (down * .73f + front * .63f) * t - up * (t * .21f + .006f * t * t) +
                        (down * (-.7f * std::cos(angle)) + front * (.7f * std::cos(angle)) -
                         up * std::sin(angle)) *
                            size;
@@ -170,16 +177,26 @@ class Cage {
                     base << palm(-i);
             if (finger != 0)
                 base << web[finger];
-            float length = std::array<float, 4>{82, 90, 84, 67}[finger];
+            float length = std::array<float, 4>{82, 90, 83, 66}[finger];
+            float width = std::array<float, 4>{1.f, 1.04f, .96f, .84f}[finger] * breadth;
+            float curl = std::array<float, 4>{10, 13, 18, 22}[finger] * breadth;
             float startAngle = finger == 0 ? 0 : -.1f;
-            for (float f : {.12f, .38f, .53f, .76f, .92f, 1.f}) {
+            // Six rings shared by both profiles. Bend each phalanx around its joint.
+            for (auto [f, r] : {std::pair{.10f, 9.5f},
+                                {.34f, 8.1f},
+                                {.45f, 9.4f},
+                                {.69f, 7.4f},
+                                {.79f, 8.f},
+                                {.97f, 5.f}}) {
+                float bend = .18f * f + .92f * std::max(0.f, f - .39f) + .9f * std::max(0.f, f - .73f);
+                float setback = std::array<float, 4>{-1, 2, 0, -6}[finger];
                 auto next = ring(base.size(), [&](int i) {
                     float angle = tau * (float(i) / base.size() + startAngle);
-                    float radius = (f > .95 ? 5.9f : 9.1f - f * 1.35f) * breadth;
-                    return center(638 + length * f) +
-                           front *
-                               ((1.5f - finger) * (20.2f + 4 * f) * breadth + radius * std::cos(angle)) -
-                           up * (radius * std::sin(angle) + f * f * 9);
+                    float radius = r * width;
+                    return center(638 + setback + length * f - 3 * bend) +
+                           front * ((1.5f - finger) * (20.3f + 2.8f * f) * breadth +
+                                    radius * std::cos(angle)) -
+                           up * (radius * std::sin(angle) * .91f + curl * bend);
                 });
                 join(base, next, reverse);
                 base = next;
@@ -234,6 +251,16 @@ class Cage {
                     forward +=
                         relief * (female ? 2.15f : .7f) * z * std::sin(std::asin(std::abs(x)) * 2.2f);
                 }
+                // Recess the throat under the jaw, then fan the two sternomastoid ridges
+                // out towards the ears. The collar and shoulder boundaries stay in place.
+                if (row >= 18 && row <= 22) {
+                    int k = row - 18;
+                    w *= std::array<float, 5>{1, .94f, .88f, .86f, .91f}[k];
+                    float cord = std::abs(x) - (.19f + .145f * k);
+                    forward -= std::max(z, 0.f) * std::array<float, 5>{0, 4, 7, 10, 8}[k];
+                    if (z > 0)
+                        forward += std::exp(-cord * cord * 48) * std::array<float, 5>{2, 4, 5, 4, 2}[k];
+                }
                 if (row >= 24 && row <= 28 && z > 0) {
                     forward += std::array<float, 5>{1, 6, 16, 8, 2}[row - 24] * std::exp(-x * x * 55);
                     if (row == 27)
@@ -248,6 +275,17 @@ class Cage {
                     if (row >= 23) {
                         w *= 1.075f;
                         forward *= 1.06f;
+                    }
+                    // Continuous jaw plane with a narrow chin and a distinct underside.
+                    if (row >= 22 && row <= 26) {
+                        int k = row - 22;
+                        w *= std::array<float, 5>{.91f, .86f, .91f, .965f, 1}[k];
+                        if (z > 0) {
+                            float angle = std::abs(x);
+                            y += z * (angle * std::array<float, 5>{4, 24, 14, 6, 0}[k] -
+                                      std::array<float, 5>{0, 5, 2, 0, 0}[k]);
+                            forward += z * z * std::array<float, 5>{-3, 4, -2, -2, 0}[k];
+                        }
                     }
                 }
                 return V(w * x, y, forward);

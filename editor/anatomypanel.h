@@ -10,7 +10,7 @@ class AnatomyPanel : public QWidget {
     View &view;
     std::function<bool(J)> dispatch;
     QLabel *status;
-    QPushButton *bind, *reset;
+    QPushButton *bind, *reset, *refine;
     QWidget *form;
     struct Row {
         QSlider *slider;

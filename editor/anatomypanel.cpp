@@ -118,6 +118,11 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     reset = new QPushButton("Restablecer proporciones");
     g->addWidget(reset, rows.size() + 1, 0, 1, 3);
     connect(reset, &QPushButton::clicked, this, [this] { dispatch({{"command", "anatomy.reset"}}); });
+    refine = new QPushButton("Refinar base anatómica");
+    refine->setObjectName("refine");
+    refine->setToolTip("Actualiza la mandíbula, el cuello y las manos de una base anterior");
+    g->addWidget(refine, rows.size() + 2, 0, 1, 3);
+    connect(refine, &QPushButton::clicked, this, [this] { dispatch({{"command", "anatomy.refine"}}); });
     layout->addWidget(form);
     layout->addStretch();
 }
@@ -126,6 +131,7 @@ void AnatomyPanel::sync() {
     auto &a = s.anatomy;
     bind->setEnabled(!s.meshes.empty());
     bool ready = currentMaster(s);
+    refine->setVisible(a.profile != "custom");
     form->setVisible(ready);
     if (!ready) {
         status->setText(a.profile.isEmpty() ? "Crea una base o vincula un personaje de la escena."
