@@ -2,6 +2,7 @@
 #include "motion.h"
 #include "anatomy.h"
 #include <QPainter>
+#include <algorithm>
 namespace deylam {
 namespace {
 constexpr int height = 512;
@@ -14,6 +15,96 @@ struct Area {
     double percent() const { return total ? qRound(1000.0 * intersection / total) / 10.0 : 0; }
 };
 float horizontal(V v, int side) { return side == 0 ? v.x() : side == 1 ? -v.z() : -v.x(); }
+QImage raster(const QList<Projected> &geometry, int w, int h, auto project) {
+    QImage model(w, h, QImage::Format_RGB32);
+    model.fill(Qt::black);
+    QPainter painter(&model);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(Qt::white);
+    for (const auto &part : std::as_const(geometry)) {
+        QList<QPointF> screen;
+        screen.reserve(part.points.size());
+        for (auto p : part.points)
+            screen.append(project(p));
+        for (const auto &f : part.mesh->faces) {
+            for (int j = 2; j < f.size(); j++) {
+                QPointF tri[]{screen.at(f[0]), screen.at(f[j - 1]), screen.at(f[j])};
+                painter.drawConvexPolygon(tri, 3);
+            }
+        }
+    }
+    painter.end();
+    return model;
+}
+QRgb overlay(bool mesh, bool reference, const QImage &plate, int x, int y) {
+    return mesh && reference ? (plate.pixel(x, y) | 0xff000000u)
+           : mesh            ? qRgb(44, 213, 193)
+           : reference       ? qRgb(255, 119, 104)
+                             : qRgb(27, 29, 40);
+}
+// A long foot or a lock of hair should not shift the whole arm line.
+// Median column centres follow the arms in a T pose and ignore isolated tips.
+int depthAnchor(const QImage &mask) {
+    QList<int> centres;
+    for (int x = 0; x < mask.width(); ++x) {
+        int first = 0, last = mask.height() - 1;
+        while (first <= last && !qRed(mask.pixel(x, first)))
+            ++first;
+        while (last >= first && !qRed(mask.pixel(x, last)))
+            --last;
+        if (first <= last)
+            centres << (first + last) / 2;
+    }
+    if (centres.empty())
+        return mask.height() / 2;
+    auto middle = centres.begin() + centres.size() / 2;
+    std::nth_element(centres.begin(), middle, centres.end());
+    return *middle;
+}
+// Register the plan view by arm span, preserving depth in both images.
+// As in the top viewport, the character faces down the image (+Z).
+void compareTop(Comparison &result, const QImage &image, const QList<Projected> &geometry, V lo, V hi) {
+    QImage plate, target;
+    try {
+        target = overheadMask(image, &plate);
+    } catch (const std::runtime_error &e) {
+        result.report["topWarning"] = QString::fromUtf8(e.what());
+        return;
+    }
+    float span = hi.x() - lo.x(), depth = hi.z() - lo.z();
+    if (span < 1e-6f || depth > 3 * span) {
+        result.report["topWarning"] = "Se necesita una figura con envergadura visible";
+        return;
+    }
+    constexpr int width = 768;
+    float scale = width / span;
+    int refHeight = std::max(1, qRound(double(width) * target.height() / target.width()));
+    auto model = raster(geometry, width, std::max(1, qCeil(depth * scale)), [&](V p) {
+        return QPointF((p.x() - lo.x()) * scale, (p.z() - lo.z()) * scale);
+    });
+    target = target.scaled(width, refHeight);
+    plate = plate.scaled(width, refHeight, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    int a = depthAnchor(model), b = depthAnchor(target);
+    int anchor = std::max(a, b) + 8;
+    int h = anchor + std::max(model.height() - a, refHeight - b) + 8;
+    QImage combined(width, h, QImage::Format_RGB32);
+    Area area;
+    for (int y = 0; y < h; y++) {
+        auto pixels = reinterpret_cast<QRgb *>(combined.scanLine(y));
+        int row = y - anchor + b, modelRow = y - anchor + a;
+        for (int x = 0; x < width; x++) {
+            bool reference = row >= 0 && row < refHeight && qRed(target.pixel(x, row));
+            bool mesh = modelRow >= 0 && modelRow < model.height() && qRed(model.pixel(x, modelRow));
+            area.total += mesh || reference;
+            area.intersection += mesh && reference;
+            pixels[x] = overlay(mesh, reference, plate, x, row);
+        }
+    }
+    result.images["top"] = combined;
+    auto views = result.report["views"].toObject();
+    views["top"] = J{{"iou", area.percent()}};
+    result.report["views"] = views;
+}
 } // namespace
 QString bodyReferencePrefix(const Scene &s) {
     // Never combine different sets just because one of the views is missing.
@@ -29,6 +120,10 @@ Comparison compareBody(const Scene &s, bool motion, Registration *registration) 
     auto prefix = bodyReferencePrefix(s);
     for (auto key : plateNames)
         study.refs[key] = s.refs.value(prefix + key);
+    if (s.refs.contains(prefix + "top"))
+        study.refs["top"] = s.refs.value(prefix + "top");
+    else
+        study.refs.remove("top");
     auto result = compareViews(study, false, motion, registration);
     result.report["body"] = true;
     result.report["references"] = prefix.isEmpty() ? "standard" : prefix.chopped(1);
@@ -107,25 +202,9 @@ Comparison compareViews(const Scene &s, bool outfit, bool motion, Registration *
         float width = std::abs(horizontal(hi - lo, side)) * scale;
         int w = std::max(qCeil(width), refWidth) + 16;
         float center = horizontal((lo + hi) * .5f, side);
-        QImage model(w, height, QImage::Format_RGB32);
-        model.fill(Qt::black);
-        QPainter painter(&model);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(Qt::white);
-        for (const auto &part : std::as_const(geometry)) {
-            QList<QPointF> screen;
-            screen.reserve(part.points.size());
-            for (auto p : part.points)
-                screen.append(
-                    {.5 * w + (horizontal(p, side) - center) * scale, (hi.y() - p.y()) * scale});
-            for (const auto &f : part.mesh->faces) {
-                for (int j = 2; j < f.size(); j++) {
-                    QPointF tri[]{screen.at(f[0]), screen.at(f[j - 1]), screen.at(f[j])};
-                    painter.drawConvexPolygon(tri, 3);
-                }
-            }
-        }
-        painter.end();
+        auto model = raster(geometry, w, height, [&](V p) {
+            return QPointF(.5 * w + (horizontal(p, side) - center) * scale, (hi.y() - p.y()) * scale);
+        });
         auto target = mask.copy(ref.bounds).scaled(refWidth, height);
         auto plate = original.copy(ref.bounds)
                          .scaled(refWidth, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
@@ -147,10 +226,7 @@ Comparison compareViews(const Scene &s, bool outfit, bool motion, Registration *
                     ++zones[zone].total;
                     zones[zone].intersection += mesh && reference;
                 }
-                pixels[x] = mesh && reference ? (plate.pixel(xx, y) | 0xff000000u)
-                            : mesh            ? qRgb(44, 213, 193)
-                            : reference       ? qRgb(255, 119, 104)
-                                              : qRgb(27, 29, 40);
+                pixels[x] = overlay(mesh, reference, plate, xx, y);
             }
         }
         result.images[name] = model;
@@ -175,6 +251,8 @@ Comparison compareViews(const Scene &s, bool outfit, bool motion, Registration *
         }
     result.report["referenceIoU"] = agreement.percent();
     result.report["views"] = views;
+    if (s.refs.contains("top"))
+        compareTop(result, s.refs.value("top").image, geometry, lo, hi);
     return result;
 }
 } // namespace deylam

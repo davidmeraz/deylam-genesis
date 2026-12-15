@@ -30,6 +30,10 @@ Comparison compareHead(const Scene &s, bool motion, Registration *frame) {
         require(s.refs.contains(key), "Carga la lámina sin cabello de cuatro vistas");
         study.refs[name] = s.refs.value(key);
     }
+    if (s.refs.contains("head_top"))
+        study.refs["top"] = s.refs.value("head_top");
+    else
+        study.refs.remove("top");
     for (auto &m : study.meshes)
         if (m.name.startsWith("Hair."))
             m.visible = false;

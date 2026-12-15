@@ -50,6 +50,7 @@ int main() {
             execute(s, {{"command", "intelligence.headSheet"}, {"path", path}});
             auto report = execute(s, {{"command", "intelligence.compare"}, {"body", true}});
             CHECK(report["references"] == "head" && report["posed"].toBool());
+            CHECK(report["views"].toObject().contains("top"));
             auto front = dir.filePath("front.png"), side = dir.filePath("side.png");
             CHECK(plate().save(front) && plate(true).save(side));
             execute(s, {{"command", "intelligence.load"},
@@ -58,6 +59,11 @@ int main() {
                         {"side", side},
                         {"back", front}});
             CHECK(s.refs.size() == 7 && bodyReferencePrefix(s) == "body_");
+            s.refs["top"] = s.refs.value("head_top");
+            CHECK(!compareBody(s, true).images.contains("top"));
+            s.refs["body_top"] = s.refs.value("head_top");
+            CHECK(compareBody(s, true).images.contains("top"));
+            s.refs.remove("body_top");
             auto rest = s.anatomy.rest;
             auto fit = execute(s, {{"command", "intelligence.refine"},
                                    {"body", true},

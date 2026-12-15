@@ -43,8 +43,43 @@ static void regression() {
               << std::endl;
     CHECK(error < base * .7);
 }
+// An asymmetric footprint detects side swaps, inverted depth, and stretching.
+static void overheadComparison() {
+    Scene s;
+    for (auto name : plateNames)
+        s.refs[name].image = plate(name == "side");
+    Mesh m;
+    m.points = {{0, 0, 0},     {384, 0, 0},    {384, 0, 28},   {0, 0, 28},
+                {64, 400, 28}, {112, 400, 28}, {112, 400, 76}, {64, 400, 76}};
+    m.faces = {{0, 1, 2, 3}, {4, 5, 6, 7}};
+    s.append(m);
+    auto previous = compareViews(s, false, false);
+    QImage top(432, 180, QImage::Format_RGB32);
+    top.fill(Qt::white);
+    {
+        QPainter p(&top);
+        p.fillRect(24, 40, 384, 28, Qt::black);
+        p.fillRect(88, 68, 48, 48, Qt::black);
+    }
+    s.refs["top"].image = top;
+    auto result = compareViews(s, false, false);
+    auto score = result.report["views"].toObject()["top"].toObject();
+    CHECK(score["iou"] == 100 && !score.contains("regions"));
+    CHECK(result.images.size() == 4 && result.images["top"].width() > result.images["top"].height());
+    for (auto key : plateNames)
+        CHECK(result.images[key] == previous.images[key]);
+    // Reflect the offset block horizontally while leaving the reference fixed.
+    for (int i = 4; i < 8; i++)
+        s.meshes[0].points[i].setX(384 - m.points[i].x());
+    CHECK(compareViews(s, false, false).report["views"].toObject()["top"].toObject()["iou"].toDouble() <
+          90);
+    s.refs["top"].image = plate();
+    auto invalid = compareViews(s, false, false);
+    CHECK(invalid.images == previous.images && invalid.report.contains("topWarning"));
+}
 int main() {
     try {
+        overheadComparison();
         regression();
         Scene s;
         reject(s, {{"command", "intelligence.fit"}});

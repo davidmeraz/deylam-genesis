@@ -36,6 +36,10 @@ int main() {
         }
         CHECK(failed && s.refs["head_top"].image == headSheet().copy(420, 440, 420, 440));
         auto score = compareHead(s, true);
+        CHECK(score.images.contains("top"));
+        auto without = s;
+        without.refs["top"] = without.refs.take("head_top");
+        CHECK(!compareHead(without, true).images.contains("top"));
         auto hidden = s;
         for (auto &mesh : hidden.meshes)
             if (mesh.name.startsWith("Hair."))
