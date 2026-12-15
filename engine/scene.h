@@ -23,7 +23,7 @@ struct Transform {
     QMatrix4x4 matrix() const;
 };
 struct Mesh {
-    QString name, parent;
+    QString name, parent, source;
     QList<V> points, normals;
     QList<Face> faces;
     QColor color{"#b2acca"};

@@ -145,6 +145,7 @@ void save(const Scene &s, QString path, QImage preview) {
         auto &t = m.transform;
         meshes.append(J{{"name", m.name},
                         {"parent", m.parent},
+                        {"source", m.source},
                         {"position", arr(t.position)},
                         {"rotation", arr(t.rotation)},
                         {"scale", arr(t.scale)},
@@ -227,6 +228,7 @@ Scene load(QString path) {
         Mesh m;
         m.name = o["name"].toString();
         m.parent = o["parent"].toString();
+        m.source = o["source"].toString();
         m.transform = {vec(o["position"]), vec(o["rotation"]), vec(o["scale"])};
         m.visible = o["visible"].toBool();
         QString k = QString::number(s.meshes.size());

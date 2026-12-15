@@ -223,6 +223,8 @@ J topologyStats(const Mesh &m) {
 J topologyCommand(Scene &s, const J &j) {
     auto &m = s.active();
     const auto cmd = j["command"].toString();
+    if (cmd == "topology.quad")
+        return addQuad(s, j);
     if (cmd == "topology.stats")
         return topologyStats(m);
     require(m.visible, "La pieza está oculta");

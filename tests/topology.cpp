@@ -1,5 +1,6 @@
 #include "topology.h"
 #include <iostream>
+#include <QTemporaryDir>
 using namespace deylam;
 #define CHECK(x) require((x), QString("Topology line %1").arg(__LINE__))
 static bool fails(Scene &s, J cmd) {
@@ -66,6 +67,26 @@ int main() {
         s.append(patch);
         execute(s, {{"command", "topology.weld"}});
         CHECK(fails(s, pair));
+        Scene drawing;
+        drawing.append(primitive("plane"));
+        J draw = {{"command", "topology.quad"},
+                  {"corners", A{A{-.4, .1, 0}, A{0, .05, 0}, A{0, .05, .4}, A{-.4, .1, .4}}}};
+        auto t = execute(drawing, draw);
+        CHECK(t["quads"] == 1 && drawing.selection.object == 0 && retopoIndex(drawing) == 1);
+        CHECK(drawing.meshes[1].points[0].y() == 0 && drawing.meshes[1].normals[0].y() > .99);
+        CHECK(fails(drawing, draw));
+        draw["corners"] = A{1, A{.4, .05, 0}, A{.4, .05, .4}, 2};
+        CHECK(execute(drawing, draw)["vertices"] == 6);
+        CHECK(topologyStats(drawing.meshes[1])["boundary"] == 6);
+        draw["corners"] = A{1, 2, 0, 3};
+        CHECK(fails(drawing, draw));
+        CHECK(drawing.meshes[1].faces.size() == 2);
+        QTemporaryDir tmp;
+        CHECK(tmp.isValid());
+        auto file = tmp.filePath("quads.dgen");
+        save(drawing, file, {});
+        auto reopened = load(file);
+        CHECK(retopoIndex(reopened) == 1 && reopened.meshes[1].faces == drawing.meshes[1].faces);
         s.append(primitive("sculpt_sphere"));
         sub["levels"] = 3;
         CHECK(fails(s, sub));
