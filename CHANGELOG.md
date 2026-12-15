@@ -2,7 +2,9 @@
 
 ## En desarrollo
 
-- Vista en vivo de la sesión MCP con cámara independiente, pausa e historial de 32 pasos.
+- Editor compartido con Codex en una ventana, historial de cambios y protección de documentos sin guardar.
+- Herramientas `genesis_view` y `genesis_capture` para encuadrar y revisar el visor. El lanzador utiliza `projects/` como raíz predeterminada.
+- Vista independiente opcional con pausa e historial de 32 pasos.
 - Repetición local de una secuencia de diseño y creación de un cuerpo base desde `genesis_edit`.
 
 ## 0.10.0 · Intelligence

@@ -316,19 +316,19 @@ Usa una sola figura vertical por imagen, con pies y cabeza visibles, fondo unifo
 ./scripts/deylam-genesis-codex mcp get deylam-genesis
 ```
 
-El primer comando inicia una sesión de Codex CLI con el servidor registrado solo en esa ejecución. El segundo consulta la configuración efectiva. Para otros clientes configura el transporte stdio con la ruta absoluta de scripts/deylam-genesis-mcp. Opcionalmente proporciona los argumentos --root y la ruta de una carpeta existente. La carpeta predeterminada es projects/Intelligence. También se puede compilar solo el servidor y usar el binario directamente.
+El primer comando inicia una sesión de Codex CLI con el servidor registrado solo en esa ejecución. El segundo consulta la configuración efectiva. Para otros clientes configura el transporte stdio con la ruta absoluta de scripts/deylam-genesis-mcp. Opcionalmente proporciona los argumentos --root y la ruta de una carpeta existente. La carpeta predeterminada es `projects/`. Al indicar `--root` se usa una sesión independiente sin interfaz. También se puede compilar solo el servidor y usar el binario directamente.
 
 ```sh
 cmake --preset release
 cmake --build --preset release --target deylam-genesis-mcp
-./build/release/deylam-genesis-mcp --root "$PWD/projects/Intelligence"
+./build/release/deylam-genesis-mcp --root "$PWD/projects"
 ```
 
-Cada proceso mantiene una escena independiente del editor abierto. Guarda el resultado antes de cerrar el cliente. Las rutas de herramientas son relativas a la carpeta de trabajo. No se permite salir de ella, escribir sobre archivos existentes ni abrir enlaces simbólicos finales. Usa proyectos de confianza y guarda cambios en nombres nuevos.
+En el escritorio, el lanzador se conecta al documento activo. Una sesión sin interfaz mantiene su propia escena y debe guardarse antes de cerrar el cliente. Las rutas de herramientas son relativas a la carpeta de trabajo. No se permite salir de ella, escribir sobre archivos existentes ni abrir enlaces simbólicos finales. Usa proyectos de confianza y guarda cambios en nombres nuevos.
 
 | Herramienta | Argumentos |
 |---|---|
-| genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía y clip |
+| genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía, rostro y clip. La conexión al editor incluye archivo, PID, cámara, número de pasos de deshacer y estado de cambios |
 | genesis_views | front, side y back en PNG o JPEG |
 | genesis_analyze | profile opcional |
 | genesis_fit | profile, height, strength y pose opcionales |
@@ -336,18 +336,21 @@ Cada proceso mantiene una escena independiente del editor abierto. Guarda el res
 | genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
 | genesis_save | path de un nuevo .dgen sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion |
+| genesis_view | Solo con editor. region puede ser current, full, portrait o face. view admite front, side, back, top y orbit |
+| genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |
 
 El servidor intercambia JSON-RPC 2.0 mediante [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Implementa [inicialización](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), ping y operaciones de [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). El proceso no carga imágenes en servicios externos. El cliente que lo inicia gestiona el contexto y las respuestas de las herramientas.
 
 ## Vista en vivo y repetición
 
-En un escritorio con Vulkan, `scripts/deylam-genesis-mcp` abre una ventana de solo lectura cuando la sesión recibe su primera malla. Se puede empezar con `genesis_open`, con `genesis_fit` tras cargar las vistas o con `genesis_edit` y la operación `{"command":"anatomy.create","profile":"male"}` en una escena vacía.
+En el escritorio, abre `./scripts/deylam-genesis` una vez. El indicador **MCP disponible** señala que el editor acepta conexiones del usuario local. Al volver a ejecutar el lanzador normal se solicita activar la misma ventana. Si indicas un archivo al volver a ejecutarlo, debe ser un proyecto .dgen dentro de `projects/` y el editor debe estar sin cambios pendientes.
 
-La ventana presenta cada operación de edición en orden cuando el lote completo termina correctamente. Para ver cada ajuste en cuanto esté listo, envía una operación por llamada. La vista también se actualiza al abrir un proyecto, ajustar el cuerpo o cambiar referencias con una malla presente. Conserva los últimos 32 pasos en memoria. Cerrar la ventana la oculta durante el resto de esa sesión. Si quieres volver a verla, guarda el proyecto y ábrelo en una sesión MCP nueva.
+El cliente stdio se conecta al editor en cada llamada. Si el editor está cerrado, abre la aplicación y repite la llamada. Cerrar el cliente deja abierta la escena. Para comprobar qué documento se va a modificar, consulta `genesis_inspect` antes de editar. Todas las conexiones al mismo directorio de proyectos comparten el estado del visor. Si una llamada se rechaza durante un arrastre o mientras hay un diálogo abierto, repítela al terminar.
 
-- Arrastra para girar, usa la rueda para acercarte y mantén Mayús al arrastrar para desplazar la cámara.
-- Elige **Cuerpo**, **Rostro** o **4 vistas** para inspeccionar la geometría. El encuadre se mantiene entre pasos.
-- **Pausar** detiene la reproducción mientras el servidor sigue trabajando. Revisa pasos con el deslizador y pulsa **En vivo** para saltar al último cambio.
+1. Usa `genesis_view` con `{"region":"face","view":"front"}` para encuadrar el rostro. Gira la cámara manualmente o solicita otra vista.
+2. Envía una operación por llamada a `genesis_edit` para ver y deshacer cada ajuste por separado. Cada lote válido actualiza el visor una vez y añade una entrada de Codex al historial. Un lote fallido deja intacta la escena.
+3. Solicita `genesis_capture` para revisar los cambios desde la cámara actual. La captura incluye el área 3D del editor, sin el resto del escritorio.
+4. Usa **Ctrl+Z** para deshacer o **Ctrl+S** para guardar en el editor. `genesis_save` escribe una copia nueva y deja activo el documento actual. `genesis_open` rechaza reemplazarlo si tiene cambios pendientes.
 
 Para probar el visor sin iniciar un cliente MCP, reproduce los 13 pasos del elfo desde la raíz del repositorio. El archivo es una lista JSON de 1 a 16 operaciones admitidas por `genesis_edit`. La repetición parte de una escena vacía y no guarda un proyecto.
 
@@ -361,4 +364,4 @@ Para activar la interfaz desde un cliente stdio que filtra el entorno, permite q
 env_vars = ["DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY", "LANG", "DEYLAM_LIVE"]
 ```
 
-El lanzador usa `deylam-genesis --live-mcp <carpeta>` en el escritorio. Sin DISPLAY ni WAYLAND_DISPLAY, o con `DEYLAM_LIVE=0`, utiliza el servidor sin ventana.
+El lanzador usa `deylam-genesis-mcp --attach <ruta-a-projects>` en el escritorio. Sin DISPLAY ni WAYLAND_DISPLAY, o con `DEYLAM_LIVE=0`, utiliza el servidor sin ventana con ocho herramientas. El modo anterior `deylam-genesis --live-mcp <carpeta>` sigue disponible para solicitar explícitamente una vista independiente de solo lectura.

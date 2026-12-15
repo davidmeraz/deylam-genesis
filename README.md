@@ -37,7 +37,7 @@ Pulsa **Ctrl+Mayús+I** o abre **Herramientas → IA multivista**. Carga tres im
 
 El regresor local aprende siete proporciones de ejemplos sintéticos. Funciona sin pesos descargados y sin API. La forma se limita a los controles anatómicos de Genesis. La cara, el pelo, las prendas y las texturas se diseñan por separado.
 
-Para usar las ocho herramientas MCP con Codex CLI, ejecuta `./scripts/deylam-genesis-codex`. La sesión trabaja en projects/Intelligence y comparte archivos .dgen con el editor. Con un escritorio Vulkan, la primera malla abre la [vista en vivo](docs/commands.md#vista-en-vivo-y-repetición). Para ver un ejemplo ejecuta `./scripts/deylam-genesis --replay examples/live.json`. Consulta los [comandos, límites y configuración de MCP](docs/commands.md#intelligence).
+Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y usa `./scripts/deylam-genesis-codex`. En el escritorio, las diez herramientas MCP operan en la [escena activa](docs/commands.md#vista-en-vivo-y-repetición), con rutas relativas a `projects/`. Cada edición se puede deshacer. Usa `genesis_view` para encuadrar y `genesis_capture` para revisar el visor sin guardar capturas. Consulta los [comandos y la configuración de MCP](docs/commands.md#servidor-mcp-local).
 
 ## Motion
 
