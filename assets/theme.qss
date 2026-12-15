@@ -41,3 +41,6 @@ QWidget#motionTab {background:#21212b;}
 #motion QSpinBox {padding:4px;font-size:12px;}
 #motion QLabel {font-size:12px;}
 #motion QPushButton#play {background:#534281;border-color:#9272d9;}
+#intelligence QPushButton, #intelligence QToolButton, #intelligence QComboBox, #intelligence QSpinBox {padding:4px;font-size:12px;}
+#intelligence QLabel, #intelligence QCheckBox {font-size:12px;}
+#intelligence QPushButton#fit:enabled {background:#534281;border-color:#9272d9;}

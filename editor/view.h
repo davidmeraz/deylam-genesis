@@ -19,6 +19,7 @@ class View : public QVulkanWindow {
     int revision = 1, geom = 1, frames = 0;
     bool anatomyMode = false, measurements = true;
     void setAnatomy(bool);
+    bool comparePlates = false;
     bool motionMode = false, showBones = false;
     int selectedBone = 4;
     void setMotion(bool);

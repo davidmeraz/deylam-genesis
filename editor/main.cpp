@@ -1,3 +1,4 @@
+#include "intelligencepanel.h"
 #include "motionpanel.h"
 #include "motion.h"
 #include "celestialpanel.h"
@@ -38,6 +39,8 @@ class Studio : public QMainWindow {
     QAction *identityMode, *strandsMode;
     QAction *motionMode;
     MotionPanel *motion;
+    IntelligencePanel *intelligence;
+    QDockWidget *studyDock;
     QAction *celestialMode;
     CelestialPanel *celestial;
     QAction *atelierMode;
@@ -124,6 +127,7 @@ class Studio : public QMainWindow {
             setCorner(Qt::BottomRightCorner, area);
         motionMode->setChecked(v->motionMode);
         motion->sync();
+        intelligence->sync();
         celestialMode->setChecked(v->celestialMode);
         if (v->celestialMode)
             celestial->sync();
@@ -247,6 +251,19 @@ class Studio : public QMainWindow {
             s.frame(j.value("activeOnly").toBool(false));
             v->refresh(false);
             return {};
+        }
+        if (c == "intelligence.mode") {
+            tabs->setCurrentWidget(j.value("enabled").toBool(true) ? static_cast<QWidget *>(intelligence)
+                                                                   : tabs->widget(0));
+            studyDock->show();
+            studyDock->raise();
+            return {};
+        }
+        if (c == "intelligence.analyze") {
+            auto report = execute(s, j);
+            tabs->setCurrentWidget(intelligence);
+            intelligence->report(report);
+            return report;
         }
         if (c == "motion.mode") {
             v->showBones = j.value("bones").toBool(false);
@@ -406,6 +423,15 @@ class Studio : public QMainWindow {
         v->missing.clear();
         for (auto i : result.value("unmatched").toArray())
             v->missing.insert(i.toInt());
+        if (c == "intelligence.fit" || c == "intelligence.load")
+            tabs->setCurrentWidget(intelligence);
+        if (c == "intelligence.fit") {
+            v->motionMode = j["pose"].toBool();
+            v->showBones = false;
+            v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode =
+                v->sculptMode = v->drawing = v->topologyMode = false;
+            v->corners = {};
+        }
         if (c == "motion.create") {
             execute(s, {{"command", "celestial.frame"}, {"region", "full"}});
             s.edit = false;
@@ -431,6 +457,8 @@ class Studio : public QMainWindow {
             sync();
         else
             record(old, c);
+        if (c == "intelligence.fit")
+            intelligence->report(result);
         if (result.contains("warning"))
             message(result["warning"].toString());
         if (!v->missing.empty())
@@ -677,6 +705,8 @@ class Studio : public QMainWindow {
                 v->requestActivate();
             }
         });
+        tools->addAction("IA multivista", QKeySequence("Ctrl+Shift+I"),
+                         [this] { dispatch({{"command", "intelligence.mode"}}); });
         tools->addAction("Recalcular normales y validar", [this] {
             tabs->setCurrentIndex(1);
             dispatch({{"command", "mesh.validate"}}, true);
@@ -947,7 +977,13 @@ class Studio : public QMainWindow {
         });
         tabs->addTab(console, "Consola");
         tabs->addTab(timeline, "Historial");
-        auto *d = dock("Estudio", tabs, Qt::BottomDockWidgetArea);
+        intelligence = new IntelligencePanel(*v, [this](J j) { return dispatch(j, true); });
+        tabs->addTab(intelligence, "IA multivista");
+        connect(tabs, &QTabWidget::currentChanged, this, [this] {
+            v->comparePlates = tabs->currentWidget() == intelligence;
+            v->refresh(false);
+        });
+        auto *d = studyDock = dock("Estudio", tabs, Qt::BottomDockWidgetArea);
         resizeDocks({d}, {175}, Qt::Vertical);
     }
 };

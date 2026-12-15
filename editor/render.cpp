@@ -407,8 +407,8 @@ struct Renderer : QVulkanWindowRenderer {
                !w->topologyMode && !w->scene.edit && w->scene.style != "wire";
     }
     bool clean() const {
-        return celestial() && w->scene.celestial.value("clean").toBool() && !w->strandsMode &&
-               w->tool.isEmpty();
+        return !w->comparePlates && celestial() && w->scene.celestial.value("clean").toBool() &&
+               !w->strandsMode && w->tool.isEmpty();
     }
     void paint() {
         auto sz = w->swapChainImageSize();
