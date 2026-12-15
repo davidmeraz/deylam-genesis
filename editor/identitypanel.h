@@ -2,6 +2,7 @@
 #include "view.h"
 #include <QWidget>
 class QSlider;
+class QSpinBox;
 class QLabel;
 class QPushButton;
 namespace deylam {
@@ -13,6 +14,7 @@ class IdentityPanel : public QWidget {
     QWidget *start, *tools;
     QMap<QString, QPushButton *> colors;
     QMap<QString, QSlider *> sliders;
+    QMap<QString, QSpinBox *> fields;
     Scene before;
 
   public:

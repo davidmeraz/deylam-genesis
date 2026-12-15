@@ -130,7 +130,8 @@ class Studio : public QMainWindow {
             if (!roots.contains(key)) {
                 auto *root = new QTreeWidgetItem(tree, {key.section('/', -1)});
                 root->setData(0, Qt::UserRole, -1);
-                root->setExpanded(true);
+                root->setExpanded(key != "Identidad" ||
+                                  (s.selection.object > 0 && s.active().parent == key));
                 roots[key] = root;
             }
             auto *node = new QTreeWidgetItem(roots[key], {m.name, QString::number(m.points.size())});
@@ -566,7 +567,8 @@ class Studio : public QMainWindow {
         };
         tree->setHeaderHidden(true);
         tree->setColumnCount(2);
-        tree->setColumnWidth(0, 180);
+        tree->setColumnWidth(0, 158);
+        tree->setColumnWidth(1, 76);
         tree->setMinimumWidth(260);
         tree->setIndentation(13);
         dock("Escena", tree, Qt::RightDockWidgetArea);

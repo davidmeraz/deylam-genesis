@@ -133,8 +133,10 @@ void evaluateBody(Scene &s, J params) {
                 m.points[j] = inverse.map(a.origin + shape(unit));
             }
         }
-        m.update();
-        a.evaluated[i] = m.points;
+        if (a.identity.isEmpty()) {
+            m.update();
+            a.evaluated[i] = m.points;
+        }
     }
     if (!a.identity.isEmpty())
         buildFace(s);

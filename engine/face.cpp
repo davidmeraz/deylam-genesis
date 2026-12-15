@@ -79,6 +79,7 @@ struct Portrait {
     Mesh &part(QString key, QColor color) {
         Mesh &m = parts[key];
         m.name = "Face." + key;
+        m.parent = "Identidad";
         m.color = color;
         return m;
     }

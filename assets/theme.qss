@@ -25,3 +25,6 @@ QSlider::groove:horizontal {background:#181821;border-radius:2px;height:5px;}
 QSlider::sub-page:horizontal {background:#9974f6;border-radius:2px;}
 QSlider::handle:horizontal {background:#e6dcff;width:13px;margin:-4px 0;border-radius:6px;}
 QScrollArea, QScrollArea > QWidget > QWidget {background:#21212b;}
+QWidget#faceTab {background:#21212b;}
+#identityPanel QPushButton, #identityPanel QTabBar::tab {padding:4px 5px;font-size:12px;}
+#identityPanel QSpinBox {padding:3px;}

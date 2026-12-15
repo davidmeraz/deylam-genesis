@@ -4,6 +4,8 @@
 namespace deylam {
 IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     auto *layout = new QVBoxLayout(this);
+    setObjectName("identityPanel");
+    layout->setContentsMargins(5, 5, 5, 5);
     status = new QLabel;
     status->setWordWrap(true);
     layout->addWidget(status);
@@ -53,15 +55,18 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
     box->addWidget(tabs);
     auto tab = [&](QString label) {
         auto *page = new QWidget;
+        page->setObjectName("faceTab");
         tabs->addTab(page, label);
         auto *grid = new QGridLayout(page);
-        grid->setContentsMargins(5, 9, 5, 9);
+        grid->setContentsMargins(2, 4, 2, 4);
+        grid->setVerticalSpacing(4);
         grid->setColumnStretch(1, 1);
         grid->setAlignment(Qt::AlignTop);
         return grid;
     };
     auto *poses = tab("Expresión"), *shape = tab("Rostro"), *eyes = tab("Ojos");
     auto *choices = new QGridLayout;
+    choices->setSpacing(4);
     poses->addLayout(choices, 0, 0, 1, 3);
     int index = 0;
     for (QString name : {"neutral", "happy", "angry", "sad", "surprised", "closed"}) {
@@ -112,7 +117,7 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
         });
         connect(field, &QSpinBox::editingFinished, this,
                 [field, slider] { slider->setValue(field->value()); });
-        field->setObjectName(QString(t.key) + "Value");
+        fields[t.key] = field;
     }
     auto *reset = new QPushButton("Restablecer rostro");
     box->addWidget(reset);
@@ -143,7 +148,7 @@ void IdentityPanel::sync() {
         auto *slider = sliders[t.key];
         QSignalBlocker block(slider);
         slider->setValue(p[t.key].toInt());
-        findChild<QSpinBox *>(QString(t.key) + "Value")->setValue(slider->value());
+        fields[t.key]->setValue(slider->value());
     }
     for (auto it = colors.begin(); it != colors.end(); ++it) {
         QPixmap dot(15, 15);
