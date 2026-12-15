@@ -91,7 +91,8 @@ J identityCommand(Scene &s, const J &j) {
             }
             checkIdentity(p);
             bool resize =
-                !a.hair.locks.empty() && (p["skullWidth"].toInt() != a.identity["skullWidth"].toInt() ||
+                !a.hair.locks.empty() && (p["forehead"].toInt() != a.identity["forehead"].toInt() ||
+                                          p["skullWidth"].toInt() != a.identity["skullWidth"].toInt() ||
                                           p["skullDepth"].toInt() != a.identity["skullDepth"].toInt());
             Scene next = s;
             next.anatomy.identity = p;
