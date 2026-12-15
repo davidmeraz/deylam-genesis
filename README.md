@@ -4,6 +4,12 @@ Editor de geometría 3D para personajes anime. Permite estimar proporciones a pa
 
 ## Manos, dedos, muñecas y pies
 
+En **Manos**, elige derecha o izquierda y cambia entre dorso, palma y los perfiles del pulgar y del meñique. **4 vistas** muestra los cuatro ángulos a la vez. **F** vuelve a centrar la mano.
+
+1. Coloca una lámina horizontal de cuatro vistas en `referencia/Manos.png` junto al proyecto y ábrelo. También puedes usar **Abrir lámina…**. Activa **Superponer** y ajusta opacidad, escala y posición en cada vista.
+2. Prueba el agarre, los dedos abiertos y la flexión o extensión de la muñeca. **Revisar cruces** señala intersecciones en la mano activa. **Corregir cruces** intenta reducirlas y comprueba las otras poses antes de aplicar el cambio. Usa **Ctrl+Z** para deshacer.
+3. Selecciona la zona y pulsa **B** para esculpir en reposo. Puedes aislar un dedo o trabajar la muñeca. **Shift** suaviza y **B** vuelve a las pruebas. Revisa **Simetría X** antes de retocar un solo lado. Para cambios visibles en animación, trabaja en **Base**. Las dos capas de detalle se ven en la escultura y en la exportación estática del cuerpo.
+
 En **Cuerpo**, pulsa **Mano izq.**, **Mano der.**, **Pie izq.** o **Pie der.** según el lado del personaje. El encuadre sigue la extremidad durante las pruebas de pose. Desplaza el centro de la cámara para dejar de seguirla.
 
 - El selector de brazos incluye **Separar dedos**, **Agarre suave**, **Flexionar muñecas** y **Extender muñecas**. El de piernas incorpora **Elevar puntas** y **Estirar pies**. Estas pruebas conservan el clip y el historial.
@@ -40,7 +46,7 @@ El [flujo MCP de revisión](docs/commands.md#pulido-anatómico) permite obtener 
 
 ## Trabajar por espacios
 
-La barra superior y el menú **Espacios** reúnen los nueve espacios del personaje. Comparten el documento y el historial. Cambiar de espacio actualiza el panel de herramientas y el encuadre.
+La barra superior y el menú **Espacios** reúnen los diez espacios del personaje. Comparten el documento y el historial. Cambiar de espacio actualiza el panel de herramientas y el encuadre.
 
 1. En **Cuerpo** abre una base nativa o crea una masculina o femenina en una escena vacía. El visor muestra una única superficie gris con cabeza neutra. Ajusta las proporciones con las guías o desmarca **Mostrar proporciones**.
 2. **Referencias del cuerpo…** abre IA multivista. Carga una carpeta de vistas corporales o aprovecha la lámina sin cabello. **Comparar** permite revisar las siluetas, simular el ajuste y aplicarlo. Activa **Ver pose del clip** para comprobar una pose distinta a la de reposo.
@@ -173,7 +179,7 @@ Pulsa **I** con el foco en el visor o elige **Identidad**. En una escena vacía,
 2. Elige los colores de piel, iris y trazo. En **Rostro** ajusta la mandíbula, la nariz, el tamaño de la boca y la punta de las orejas. En **Ojos** cambia las dimensiones, separación, inclinación y tamaño del iris.
 3. En **Expresión**, elige una de las seis poses y modifica mirada, parpadeo, cejas, sonrisa y apertura de boca. **Neutral** conserva la dirección de la mirada, las proporciones y los colores. **Restablecer rostro** recupera todos los valores faciales del perfil.
 4. Pulsa **A** para ajustar la anatomía y **I** para volver al retrato. Cada cambio parte de la base original. Ctrl + Z deshace el último gesto.
-5. Para conservar los controles al esculpir, entra en **Cuerpo** antes de pulsar **B**. La escultura directa fuera de este espacio y los cambios de topología pueden bloquear los controles para proteger la geometría. Deshaz el cambio para recuperarlos. Vincular la escena de nuevo crea una base personalizada con el rostro fijo.
+5. Para conservar los controles al esculpir, entra en **Cuerpo** o **Manos** antes de pulsar **B**. La escultura directa fuera de este espacio y los cambios de topología pueden bloquear los controles para proteger la geometría. Deshaz el cambio para recuperarlos. Vincular la escena de nuevo crea una base personalizada con el rostro fijo.
 
 La mandíbula, la nariz y el mentón deforman la cabeza. Los ojos y la boca combinan superficies de color ajustadas al rostro. Estas capas tienen bordes abiertos y cambian de topología al parpadear o abrir la boca. Las orejas son piezas cerradas independientes. **Exportar escena** conserva la pose estática en GLB u OBJ. La animación facial, las cavidades de boca y ojos y los controles de rig quedan pendientes.
 

@@ -70,6 +70,7 @@ Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin
 | name o workspace | Panel y vista |
 |---|---|
 | body | Cuerpo nativo aislado en gris y controles de anatomía |
+| hands | Mano derecha o izquierda, referencias locales, pruebas de pose y pinceles por dedo |
 | face | Identidad con pestaña Rostro y cabello oculto |
 | hair | Cabello y guías |
 | expression | Identidad con pestaña Expresión y peinado visible |
@@ -94,6 +95,24 @@ Ejemplo de consola para una escena vacía. El destino del GLB debe ser una ruta 
 `anatomy.sculpt` usa los parámetros de `sculpt.dab` sobre la superficie corporal neutra en reposo. Requiere una base nativa vinculada con transformación identidad. Ignora la pieza seleccionada. Si la deformación invierte triángulos o los distorsiona demasiado, se descarta el trazo. Reduce la intensidad en ese caso. Los pinceles del espacio Cuerpo siguen este mismo flujo. La escultura directa con `sculpt.dab` sigue editando una malla individual.
 
 Con `bodyOnly` se exporta una única malla estática en reposo. En consola se admiten OBJ y GLB. Este selector es incompatible con `activeOnly` y `wardrobeOnly`. La exportación general y el guardado del proyecto siguen incluyendo el resto de las piezas.
+
+### Taller de manos
+
+Con un cuerpo nativo vinculado, abre `{"command":"workspace.set","name":"hands"}`. Al abrir un proyecto, el editor busca `referencia/Manos.png` en la carpeta del documento. La lámina debe tener fondo uniforme y cuatro dibujos verticales separados por márgenes. El orden horizontal es dorso, palma, perfil del pulgar y perfil del meñique. En dorso y palma se espera el pulgar a la izquierda del dibujo. La guía se refleja según el lado. La alineación inicial usa la punta del dedo medio en reposo. La imagen y sus ajustes manuales son ayudas de sesión externas al archivo `.dgen`.
+
+En MCP conectado, llama a `genesis_view` con `{"workspace":"hands","handSide":"right","handView":"dorsal","handOverlay":true}`. Usa `left` o `right` y elige `dorsal`, `palm`, `thumb` o `little`. Las pruebas temporales de `armTest` admiten `normal`, `spread`, `grip`, `wristFlex` y `wristExtend`. La cámara es local a la mano y el clip conserva sus claves.
+
+En la consola del editor, cada comando requiere `side` y admite la misma lista de pruebas en `pose` (por defecto `normal`).
+
+```json
+[
+    {"command":"anatomy.handCheck","side":"right","pose":"grip"},
+    {"command":"anatomy.handRepair","side":"right","pose":"grip"}
+]
+```
+
+- `anatomy.handCheck` devuelve el número de pares de triángulos que se cruzan en el nivel activo (`crossings`) y hasta 256 posiciones aproximadas en metros (`markers`). El análisis es local a la mano y la muñeca. Excluye triángulos con vértices compartidos y contactos coplanares. Revisa también la silueta y el volumen.
+- `anatomy.handRepair` opera sobre la mano indicada, incluso si los pinceles usan simetría. Aplica una relajación de hasta 1,5 mm a los vértices implicados. Solo guarda el cambio en el historial si disminuye el número de cruces en la prueba solicitada y no aumenta en las otras cuatro. `applied` indica si cambió la escena y `crossings` describe el estado resultante. Si se rechaza el intento, prueba a separar las superficies con el pincel Arrastrar en reposo.
 
 ### Pulido anatómico
 

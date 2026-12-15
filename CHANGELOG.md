@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- El espacio Manos reúne referencias de cuatro ángulos, cámara local, máscaras por dedo y revisión de cruces en cinco poses. La corrección local comprueba las demás poses antes de modificar la mano activa.
+
 - La comparación incluye la vista superior del conjunto activo con una puntuación de silueta completa. El panel y MCP conservan las tres vistas verticales cuando falta la superior.
 
 ## 0.18.0 · Manos, dedos, muñecas y pies
