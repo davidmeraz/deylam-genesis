@@ -370,20 +370,27 @@ J refineSilhouette(Scene &s, const J &j) {
     require((!j.contains("region") || j["region"].isString()) &&
                 QStringList{"all", "arms", "torso", "legs", "head"}.contains(region),
             "Zona de ajuste desconocida");
-    for (auto key : {"preview", "motion", "top"})
+    for (auto key : {"preview", "motion", "top", "body"})
         require(!j.contains(key) || j[key].isBool(), "Se esperaba un booleano");
     bool preview = j["preview"].toBool(), motion = j.value("motion").toBool(true);
+    bool body = j["body"].toBool();
+    require(!body || region != "head", "Cuerpo y cráneo son ajustes distintos");
+    auto measure = [&](const Scene &candidate, Registration &frame) {
+        return body ? compareBody(candidate, motion, &frame)
+                    : compareViews(candidate, false, motion, &frame);
+    };
     if (region == "head")
         return fitHead(s, motion, preview, iterations, strength);
     Registration frame;
     Scene best = s;
-    auto initial = compareViews(s, false, motion, &frame).report;
+    auto initial = measure(s, frame).report;
     auto report = initial;
     const bool posed = initial["posed"].toBool();
     QImage top;
-    if (j.value("top").toBool(s.refs.contains("top")) && (region == "all" || region == "arms")) {
-        require(s.refs.contains("top"), "Falta la vista superior");
-        top = overheadMask(s.refs["top"].image);
+    const auto overhead = (body ? bodyReferencePrefix(s) : QString{}) + "top";
+    if (j.value("top").toBool(s.refs.contains(overhead)) && (region == "all" || region == "arms")) {
+        require(s.refs.contains(overhead), "Falta la vista superior");
+        top = overheadMask(s.refs[overhead].image);
     }
     auto goal = target(frame, top);
     auto links = adjacent(s.meshes.first());
@@ -404,7 +411,7 @@ J refineSilhouette(Scene &s, const J &j) {
             deform(next, delta, gain);
             if (safe(s.meshes.first(), next.meshes.first(), s.anatomy.height * .018f)) {
                 Registration trial;
-                auto scores = compareViews(next, false, motion, &trial).report;
+                auto scores = measure(next, trial).report;
                 if (improves(report, scores)) {
                     best = next;
                     report = scores;

@@ -1,5 +1,6 @@
 #include "intelligence.h"
 #include "motion.h"
+#include "anatomy.h"
 #include <QPainter>
 namespace deylam {
 namespace {
@@ -14,6 +15,35 @@ struct Area {
 };
 float horizontal(V v, int side) { return side == 0 ? v.x() : side == 1 ? -v.z() : -v.x(); }
 } // namespace
+QString bodyReferencePrefix(const Scene &s) {
+    // Never combine different sets just because one of the views is missing.
+    for (QString prefix : {"body_", "head_"})
+        if (std::any_of(plateNames.begin(), plateNames.end(),
+                        [&](const auto &k) { return s.refs.contains(prefix + k); }) ||
+            s.refs.contains(prefix + "top"))
+            return prefix;
+    return {};
+}
+Comparison compareBody(const Scene &s, bool motion, Registration *registration) {
+    auto study = bodyStudy(s);
+    auto prefix = bodyReferencePrefix(s);
+    for (auto key : plateNames)
+        study.refs[key] = s.refs.value(prefix + key);
+    auto result = compareViews(study, false, motion, registration);
+    result.report["body"] = true;
+    result.report["references"] = prefix.isEmpty() ? "standard" : prefix.chopped(1);
+    return result;
+}
+Comparison compareSelection(const Scene &s, const J &j) {
+    for (auto key : {"outfit", "motion", "head", "body"})
+        require(!j.contains(key) || j[key].isBool(), "Usa valores booleanos para comparar");
+    bool motion = j.value("motion").toBool(true);
+    if (j["body"].toBool()) {
+        require(!j["head"].toBool() && !j["outfit"].toBool(), "Cuerpo excluye cráneo y vestuario");
+        return compareBody(s, motion);
+    }
+    return j["head"].toBool() ? compareHead(s, motion) : compareViews(s, j["outfit"].toBool(), motion);
+}
 // Intersection over union of two full silhouettes, registered by height and
 // horizontal centre. The reference mask retains gaps between arms and legs.
 Comparison compareViews(const Scene &s, bool outfit, bool motion, Registration *registration) {

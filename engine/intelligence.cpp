@@ -6,11 +6,11 @@ struct Study {
     QMap<QString, Silhouette> plates;
     J report;
 };
-Study analyze(const Scene &s, QString profile) {
+Study analyze(const Scene &s, QString profile, QString prefix) {
     Study study;
     J views;
     for (const auto &name : plateNames) {
-        auto it = s.refs.constFind(name);
+        auto it = s.refs.constFind(prefix + name);
         require(it != s.refs.cend(), "Falta la vista " + name);
         try {
             auto p = silhouette(it->image);
@@ -87,14 +87,11 @@ J intelligenceCommand(Scene &s, const J &j) {
         return loadHeadSheet(s, j["path"].toString());
     if (cmd == "intelligence.refine")
         return refineSilhouette(s, j);
-    if (cmd == "intelligence.compare") {
-        for (auto key : {"outfit", "motion", "head"})
-            require(!j.contains(key) || j[key].isBool(), "Usa valores booleanos para comparar");
-        if (j["head"].toBool())
-            return compareHead(s, j["motion"].toBool(true)).report;
-        return compareViews(s, j["outfit"].toBool(false), j["motion"].toBool(true)).report;
-    }
+    if (cmd == "intelligence.compare")
+        return compareSelection(s, j).report;
     if (cmd == "intelligence.load") {
+        require(!j.contains("body") || j["body"].isBool(), "body debe ser booleano");
+        QString prefix = j["body"].toBool() ? "body_" : "";
         auto refs = s.refs;
         auto names = plateNames;
         if (j.contains("top"))
@@ -104,10 +101,10 @@ J intelligenceCommand(Scene &s, const J &j) {
             r.image = readPlate(j[name].toString());
             r.anchor = s.cam.target;
             r.height = s.cam.span / 1.28f;
-            refs.insert(name, r);
+            refs.insert(prefix + name, r);
         }
         if (!j.contains("top"))
-            refs.remove("top");
+            refs.remove(prefix + "top");
         s.refs = refs;
         return {{"views", names.size()}};
     }
@@ -118,7 +115,9 @@ J intelligenceCommand(Scene &s, const J &j) {
                       : native              ? s.anatomy.profile
                                             : "male";
     require(profile == "male" || profile == "female", "Perfil desconocido");
-    auto study = analyze(s, profile);
+    require(!j.contains("body") || j["body"].isBool(), "body debe ser booleano");
+    auto prefix = j["body"].toBool() ? bodyReferencePrefix(s) : QString{};
+    auto study = analyze(s, profile, prefix);
     auto &report = study.report;
     if (cmd == "intelligence.analyze")
         return report;
@@ -146,7 +145,7 @@ J intelligenceCommand(Scene &s, const J &j) {
     execute(next, {{"command", "anatomy.set"}, {"values", edits}});
     float h = next.anatomy.params["height"].toDouble() * .01;
     for (auto &name : plateNames) {
-        auto &r = next.refs[name];
+        auto &r = next.refs[prefix + name];
         auto &p = study.plates[name];
         r.anchor = {0, h / 2, 0};
         r.height = h * r.image.height() / p.bounds.height();

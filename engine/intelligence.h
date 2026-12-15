@@ -24,6 +24,9 @@ struct Registration {
 };
 Comparison compareViews(const Scene &, bool outfit, bool motion, Registration * = nullptr);
 J loadHeadSheet(Scene &, QString path);
+QString bodyReferencePrefix(const Scene &);
+Comparison compareBody(const Scene &, bool motion, Registration * = nullptr);
+Comparison compareSelection(const Scene &, const J &);
 Comparison compareHead(const Scene &, bool motion, Registration * = nullptr);
 J fitHead(Scene &, bool motion, bool preview, int iterations, int strength);
 QImage readPlate(QString path);
