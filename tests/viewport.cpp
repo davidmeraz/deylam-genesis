@@ -1,4 +1,6 @@
 #include "view.h"
+#include "anatomypanel.h"
+#include <QSlider>
 #include <QApplication>
 #include <QTest>
 #include <iostream>
@@ -167,6 +169,38 @@ int main(int argc, char **argv) {
     QTest::keyClick(&v, Qt::Key_Escape);
     if (v.drawing || !v.topologyMode)
         return 25;
+    s = Scene{};
+    execute(s, {{"command", "anatomy.create"}, {"profile", "male"}});
+    QTest::keyClick(&v, Qt::Key_A);
+    if (!v.anatomyMode || v.topologyMode || v.sculptMode)
+        return 26;
+    History changes;
+    v.commit = [&](Scene old, QString label) { changes.record(old, s, label); };
+    AnatomyPanel panel(v, [&](J cmd) {
+        auto old = s;
+        execute(s, cmd);
+        v.commit(old, "anatomy");
+        return true;
+    });
+    panel.sync();
+    auto *slider = panel.findChild<QSlider *>("height");
+    if (!slider || slider->value() != 180)
+        return 27;
+    auto initial = s.active().points;
+    slider->setSliderDown(true);
+    slider->setValue(175);
+    slider->setValue(170);
+    slider->setSliderDown(false);
+    if (s.anatomy.params["height"] != 170 || initial == s.active().points || changes.cursor != 1)
+        return 28;
+    changes.step(s, -1);
+    panel.sync();
+    if (slider->value() != 180 || s.active().points != initial || changes.cursor != 0)
+        return 29;
+    QTest::keyClick(&v, Qt::Key_B);
+    if (v.anatomyMode || !v.sculptMode)
+        return 30;
+    std::cout << "OK Anatomy slider, single-step undo, mode switching\n";
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
     return 0;
 }
