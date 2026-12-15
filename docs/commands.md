@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.4
+# Comandos de Genesis 0.5
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -68,7 +68,7 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 - `{"command":"anatomy.create","profile":"male"}` crea un cuerpo en una escena vacía. También admite `female`.
 - `{"command":"anatomy.bind","heads":8,"legs":50}` vincula todas las piezas de la escena a una base común. Asume una figura centrada, de pie en metros, eje Y vertical y brazos en A o T. Configura la proporción inicial de cabezas y el porcentaje de altura hasta la entrepierna.
 - `{"command":"anatomy.set","values":{"height":176,"heads":7.8,"shoulders":105}}` cambia las medidas indicadas. La altura se mide en cm y legs en porcentaje de altura. shoulders, chest, waist, hips, arms y depth son porcentajes relativos a la base.
-- `anatomy.stats` devuelve el perfil, las medidas y la vigencia del vínculo. `anatomy.reset` recupera los vértices guardados al crear o vincular la base.
+- `anatomy.stats` devuelve el perfil, las medidas y la vigencia del vínculo. `anatomy.reset` restablece las proporciones de la base y conserva los rasgos activos.
 - `{"command":"anatomy.mode","enabled":true}` muestra los controles y la iluminación de anatomía sin alterar la malla.
 
 | Campo | Rango |
@@ -79,3 +79,45 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 | shoulders, arms | 85–115 % |
 | chest, hips, depth | 80–120 % |
 | waist | 75–125 % |
+
+## Identidad
+
+El ejemplo [identity.json](../examples/identity.json) parte de una escena vacía. En una base nativa existente usa `identity.create` sin perfil. La escena debe conservar su vínculo original con Anatomy.
+
+```json
+[
+    {"command":"identity.create","profile":"female"},
+    {"command":"identity.set","values":{"ears":70,"irisColor":"#61bdae","gazeX":30}},
+    {"command":"identity.expression","name":"happy","intensity":0.75},
+    {"command":"identity.frame"},
+    {"command":"identity.stats"}
+]
+```
+
+| Operación | Parámetros y efecto |
+|---|---|
+| identity.create | En una escena vacía requiere profile male o female. Añade un rostro y lo encuadra |
+| identity.mode | enabled activa o desactiva el panel del visor |
+| identity.frame | Activa una sola vista frontal sólida del rostro. Usa camera.set con view orbit para girar o camera.frame para ver la figura completa |
+| identity.set | values acepta uno o varios de los campos siguientes |
+| identity.expression | name admite neutral, happy, angry, sad, surprised o closed. intensity entre 0 y 1, por defecto 1. Sustituye blink, brow, smile y open |
+| identity.reset | Restablece los rasgos y colores del perfil. Conserva las medidas de Anatomy |
+| identity.stats | Devuelve values y current. Si el vínculo está inactivo, los cambios de parámetros quedan bloqueados |
+
+Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 100 como referencia.
+
+| Campo | Rango | Efecto |
+|---|---|---|
+| jaw | 80–115 | Anchura de la mandíbula |
+| nose | 40–155 | Proyección de la nariz |
+| ears | 0–100 | De oreja redondeada a punta élfica |
+| mouth | 70–130 | Anchura de la boca |
+| width, opening | 80–115 y 70–125 | Ancho y alto de los ojos |
+| spacing, iris | 88–110 y 75–120 | Separación ocular y tamaño del iris |
+| tilt | −100–100 | Inclinación de los ojos |
+| gazeX, gazeY | −100–100 | Mirada. Positivo hacia la derecha o arriba en vista frontal |
+| blink, open | 0–100 | Cierre ocular y apertura bucal |
+| brow, smile | −100–100 | Inclinación de cejas y curvatura de la boca |
+| skinColor, irisColor, inkColor | #RRGGBB | Piel, iris y trazo |
+
+Para seguir editando usa project.save con un destino .dgen. scene.export guarda únicamente la geometría y los colores actuales. La opción activeOnly omite las otras capas del rostro.

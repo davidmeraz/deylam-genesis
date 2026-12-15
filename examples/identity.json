@@ -1,0 +1,5 @@
+[
+    {"command":"identity.create","profile":"male"},
+    {"command":"identity.set","values":{"ears":88,"smile":31,"irisColor":"#3fc9d6","inkColor":"#29233c"}},
+    {"command":"identity.stats"}
+]

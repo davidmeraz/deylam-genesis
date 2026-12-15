@@ -1,6 +1,6 @@
-# Deylam Genesis 0.4.0 · Anatomy
+# Deylam Genesis 0.5.0 · Identity
 
-Editor de geometría 3D para personajes anime. Permite crear cuerpos maestros, ajustar sus proporciones, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+Editor de geometría 3D para personajes anime. Permite crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
 ## Inicio rápido
 
@@ -8,6 +8,7 @@ En Arch Linux las dependencias se distribuyen en los paquetes gcc, cmake, ninja,
 
 ```sh
 ./scripts/deylam-genesis
+./scripts/deylam-genesis --script examples/identity.json
 ./scripts/deylam-genesis --script examples/anatomy.json
 ./scripts/deylam-genesis "/ruta/a/mi personaje.fbx"
 ```
@@ -21,6 +22,18 @@ ctest --test-dir build/release --output-on-failure
 ```
 
 El preset debug utiliza el mismo procedimiento. La prueba del visor se registra al configurar con DISPLAY o WAYLAND_DISPLAY. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio. La interfaz en reposo solo repinta cuando hay cambios.
+
+## Identidad
+
+Pulsa **I** con el foco en el visor o elige **Identidad**. En una escena vacía, elige **Masculino** o **Femenino**. Si ya creaste una base nativa en Anatomía, pulsa **Crear rostro**. También puedes abrir una base nativa de 0.4.0 con el vínculo intacto. Los modelos importados y las bases personalizadas carecen de la distribución de vértices que usa esta herramienta.
+
+1. Usa **Retrato**, **¾** y **Cuerpo** para revisar el frente, el volumen y las proporciones generales.
+2. Elige los colores de piel, iris y trazo. En **Rostro** ajusta la mandíbula, la nariz, el tamaño de la boca y la punta de las orejas. En **Ojos** cambia las dimensiones, separación, inclinación y tamaño del iris.
+3. En **Expresión**, elige una de las seis poses y modifica mirada, parpadeo, cejas, sonrisa y apertura de boca. **Neutral** conserva la dirección de la mirada, las proporciones y los colores. **Restablecer rostro** recupera todos los valores faciales del perfil.
+4. Pulsa **A** para ajustar la anatomía y **I** para volver al retrato. Cada cambio parte de la base original. Ctrl + Z deshace el último gesto.
+5. Guarda un .dgen antes de esculpir o cambiar la topología. Una modificación manual de la geometría bloquea los controles para conservar tu trabajo. Deshaz el cambio para recuperarlos. Vincular la escena de nuevo crea una base personalizada con el rostro fijo.
+
+La mandíbula, la nariz y el mentón deforman la cabeza. Los ojos y la boca combinan superficies de color ajustadas al rostro. Estas capas tienen bordes abiertos y cambian de topología al parpadear o abrir la boca. Las orejas son piezas cerradas independientes. **Exportar escena** conserva la pose estática en GLB u OBJ. La animación facial, las cavidades de boca y ojos y los controles de rig quedan pendientes.
 
 ## Anatomía
 
@@ -100,7 +113,7 @@ En el teclado numérico, 1, 3 y 7 muestran frente, lateral y superior. Ctrl + 1 
 
 El archivo .dgen es un ZIP de formato 1. Contiene manifest.json, scene.json, polígonos en QDataStream Qt 6.0, colores, imágenes y una miniatura cuando Vulkan admite captura. Se escribe con QSaveFile. El historial vive en memoria. El lector limita el contenido descomprimido a 512 MiB y cada entrada a 256 MiB. Abre únicamente archivos de confianza.
 
-La importación conserva superficies estáticas, nombres, grupos de origen y color difuso. Se aplican las transformaciones de los nodos a la geometría. El árbol agrupa las piezas por ruta de origen. Los huesos, animaciones, UV, texturas y expresiones quedan fuera del formato inicial. Conserva tus originales. OBJ puede generar un archivo MTL junto al modelo. Exportar escena incluye todas las piezas, incluso las ocultas. Exportar pieza activa incluye únicamente la seleccionada.
+La importación conserva superficies estáticas, nombres, grupos de origen y color difuso. Se aplican las transformaciones de los nodos a la geometría. El árbol agrupa las piezas por ruta de origen. Los huesos, animaciones, UV, texturas y expresiones de archivos externos se omiten al importar. Conserva tus originales. OBJ puede generar un archivo MTL junto al modelo. Exportar escena incluye todas las piezas, incluso las ocultas. Exportar pieza activa incluye únicamente la seleccionada.
 
 La vista triangula en abanico para dibujar y seleccionar. Los polígonos cóncavos complejos pueden requerir triangulación previa. Los recuentos editables de polígonos y vértices pueden diferir de los de una importación triangulada con costuras.
 

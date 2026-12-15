@@ -1,5 +1,13 @@
 # Historial
 
+## 0.5.0 · Identity
+
+- Rostros para los dos cuerpos nativos, orejas humanas o élficas y ajuste de rasgos al cambiar la anatomía.
+- Panel Identidad con retrato, vista de tres cuartos, quince controles, tres colores y seis expresiones.
+- Parámetros faciales opcionales en anatomy/profile.json de los proyectos .dgen de formato 1. Las versiones anteriores pueden perder esos controles al volver a guardar.
+- Correcciones del perfil nasal, cierre de los polos de las orejas y protección de cambios manuales de topología.
+- Pruebas de expresiones, persistencia, exportación GLB, edición por gesto y cambio de modos en Vulkan.
+
 ## 0.4.0 · Anatomy
 
 - Dos cuerpos maestros de topología compartida en pose A y vinculación de escenas con varias piezas.
