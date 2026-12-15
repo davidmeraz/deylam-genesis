@@ -140,6 +140,16 @@ void secondary(QList<Pose> &poses, const Motion &m, int bone) {
     }
 }
 } // namespace
+Pose armTestPose(const Rig &rig, int test) {
+    constexpr std::array<float, 5> angles{0, -31, 0, 41, 85};
+    require(test > 0 && test < int(angles.size()), "Prueba de brazos desconocida");
+    Motion m;
+    m.clip = "rest";
+    m.physics = false;
+    m.keys[ArmL][0] = V(0, 0, angles[test]);
+    m.keys[ArmR][0] = V(0, 0, -angles[test]);
+    return sampleClip(rig, m).first();
+}
 V keyAngles(const Motion &m, int joint) {
     auto keys = m.keys.value(joint);
     if (keys.empty() || keys.contains(m.frame))

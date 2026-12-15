@@ -147,7 +147,7 @@ struct Renderer : QVulkanWindowRenderer {
     void uploadPose(Frame &f) {
         std::array<float, 16 * JointCount> data{};
         if (!clip.empty()) {
-            auto &pose = clip.at(w->scene.motion.frame);
+            auto &pose = clip.at(clip.size() == 1 ? 0 : w->scene.motion.frame);
             for (int i = 0; i < JointCount; i++)
                 memcpy(data.data() + 16 * i, pose.skin[i].constData(), 64);
         }
@@ -320,7 +320,10 @@ struct Renderer : QVulkanWindowRenderer {
         QList<Vertex> lines, points;
         vertices.clear();
         clip.clear();
-        if ((w->motionMode || w->posedBody()) && duration(s.motion) && motionReady(s)) {
+        if (w->armTest && motionReady(s)) {
+            rig = skeleton(s);
+            clip.append(armTestPose(rig, w->armTest));
+        } else if ((w->motionMode || w->posedBody()) && duration(s.motion) && motionReady(s)) {
             rig = skeleton(s);
             clip = sampleClip(rig, s.motion);
         }
@@ -486,7 +489,8 @@ struct Renderer : QVulkanWindowRenderer {
             p.drawRect(rect.adjusted(0, 0, -1, -1));
             p.setFont(QFont("Sans Serif", 9, QFont::DemiBold));
             p.setPen(QColor("#d6d3ed"));
-            p.drawText(rect.left() + 17, rect.top() + 26, pane.label);
+            p.drawText(rect.left() + 17, rect.top() + 26,
+                       pane.label + (w->armTest ? "   ·   Prueba de brazos" : ""));
             w->paintTopology(p, pane);
             if (w->strandsMode)
                 w->paintGuide(p, pane);

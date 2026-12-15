@@ -19,7 +19,8 @@ class View : public QVulkanWindow {
     int revision = 1, geom = 1, frames = 0;
     bool anatomyMode = false, measurements = true;
     bool bodyMode = false, expressionMode = false, bodyPose = false, bodyOverlay = false;
-    bool posedBody() const { return bodyMode && anatomyMode && bodyPose; }
+    int armTest = 0;
+    bool posedBody() const { return bodyMode && anatomyMode && bodyPose && !armTest; }
     QString sculptRegion = "all";
     bool reliefMap = false;
     void turn(int step);

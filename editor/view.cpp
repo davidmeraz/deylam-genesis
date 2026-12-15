@@ -57,6 +57,8 @@ QString View::workspace() const {
 void View::updateBody() {
     bodyMode = (anatomyMode || (bodyMode && sculptMode)) &&
                (scene.meshes.empty() || (nativeBody(scene) && currentMaster(scene)));
+    if (!bodyMode || !anatomyMode || scene.meshes.empty())
+        armTest = 0;
     if (!identityMode)
         expressionMode = false;
     if (bodyMode && !scene.meshes.empty()) {

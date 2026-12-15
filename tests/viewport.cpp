@@ -473,6 +473,24 @@ int main(int argc, char **argv) {
         if (heat.isNull() || heat == isolated)
             return 102;
         panel.sync();
+        auto *test = panel.findChild<QComboBox *>("armTest");
+        if (!test || test->count() != armTests.size())
+            return 105;
+        auto visibleBody = [](const QImage &frame) {
+            return frame.copy(0, 50, frame.width(), frame.height() - 50);
+        };
+        QImage previous;
+        for (int i = 1; i < test->count(); ++i) {
+            test->setCurrentIndex(i);
+            auto current = visibleBody(grab());
+            if (current.isNull() || current == previous || v.armTest != i)
+                return 106;
+            previous = current;
+        }
+        test->setCurrentIndex(0);
+        if (visibleBody(grab()) != visibleBody(isolated) ||
+            motionData(s.motion) != motionData(prior.motion) || changes.cursor != historySize)
+            return 107;
         auto *region = panel.findChild<QComboBox *>("bodyRegion");
         if (!region)
             return 103;
@@ -480,7 +498,10 @@ int main(int argc, char **argv) {
         if (v.sculptRegion != "feet")
             return 104;
         region->setCurrentIndex(0);
+        test->setCurrentIndex(4);
         v.setSculpt(true);
+        if (v.armTest != 0)
+            return 108;
         v.brush = Brush::Inflate;
         v.radius = 24;
         v.intensity = 12;

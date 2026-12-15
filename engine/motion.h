@@ -47,6 +47,8 @@ bool motionReady(const Scene &);
 Rig skeleton(const Scene &);
 QList<Skin> bindSkin(const Rig &, const Mesh &);
 inline constexpr int motionFps = 30;
+inline const QStringList armTests{"normal", "down", "rest", "horizontal", "raised"};
+Pose armTestPose(const Rig &, int test);
 int duration(const Motion &);
 V keyAngles(const Motion &, int);
 QList<Pose> sampleClip(const Rig &, const Motion &);

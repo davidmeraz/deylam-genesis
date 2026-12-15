@@ -93,14 +93,29 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
         view.bodyOverlay = on;
         view.refresh(false);
     });
+    auto *focus = new QPushButton("Encuadrar hombros");
+    actions->addWidget(focus, 4, 0, 1, 2);
+    connect(focus, &QPushButton::clicked, this,
+            [this] { dispatch({{"command", "celestial.frame"}, {"region", "shoulders"}}); });
+    armTest = new QComboBox;
+    armTest->setObjectName("armTest");
+    armTest->addItems({"Sin prueba de brazos", "Brazos bajos", "Pose A", "Pose T", "Brazos elevados"});
+    armTest->setToolTip("Solo cambia el visor. La comparación usa el clip o el reposo. Al esculpir se "
+                        "cancela la prueba.");
+    actions->addWidget(armTest, 5, 0, 1, 2);
+    connect(armTest, &QComboBox::currentIndexChanged, this, [this](int index) {
+        view.armTest = index;
+        view.refresh();
+        sync();
+    });
     auto *toggle = new QPushButton("Pulido anatómico");
     toggle->setCheckable(true);
     toggle->setObjectName("polishTools");
-    actions->addWidget(toggle, 4, 0, 1, 2);
+    actions->addWidget(toggle, 6, 0, 1, 2);
     auto *tools = new QWidget;
     tools->hide();
     connect(toggle, &QPushButton::toggled, tools, &QWidget::setVisible);
-    actions->addWidget(tools, 5, 0, 1, 2);
+    actions->addWidget(tools, 7, 0, 1, 2);
     auto *panel = new QGridLayout(tools);
     panel->setContentsMargins(0, 0, 0, 0);
     level = new QComboBox;
@@ -282,7 +297,9 @@ void AnatomyPanel::sync() {
     bind->setVisible(!view.bodyMode);
     bind->setEnabled(!s.meshes.empty());
     workspace->setVisible(view.bodyMode && !s.meshes.empty());
-    pose->setEnabled(duration(s.motion) > 0);
+    QSignalBlocker blockTest(armTest);
+    armTest->setCurrentIndex(view.armTest);
+    pose->setEnabled(duration(s.motion) > 0 && !view.armTest);
     pose->setChecked(view.bodyPose && pose->isEnabled());
     overlay->setChecked(view.bodyOverlay);
     bool ready = currentMaster(s);

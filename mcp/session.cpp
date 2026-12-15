@@ -116,11 +116,15 @@ A tools(bool attached) {
              {"workspace", J{{"type", "string"},
                              {"enum", A{"body", "face", "hair", "expression", "outfit", "material",
                                         "rig", "animation", "preview"}}}},
+             {"armTest", J{{"type", "string"},
+                           {"enum", A::fromStringList(armTests)},
+                           {"description", "Prueba temporal en Cuerpo. normal restaura la vista."}}},
              {"bodyPose",
               J{{"type", "boolean"},
                 {"description", "Mostrar la pose del clip en Cuerpo. Escultura usa reposo"}}},
              {"hideHair", J{{"type", "boolean"}, {"description", "Ocultar el pelo solo en el visor"}}},
-             {"region", J{{"type", "string"}, {"enum", A{"current", "full", "portrait", "face"}}}},
+             {"region",
+              J{{"type", "string"}, {"enum", A{"current", "full", "portrait", "face", "shoulders"}}}},
              {"view", J{{"type", "string"}, {"enum", A{"front", "side", "back", "top", "orbit"}}}}});
     }
     return list;
@@ -168,6 +172,11 @@ class Session {
             return execute(scene, args);
         }
         if (name == "genesis_view") {
+            if (args.value("armTest").toString("normal") != "normal") {
+                auto current = editor.status ? editor.status()["workspace"].toString() : QString{};
+                require(args.value("workspace").toString(current) == "body" && motionReady(scene),
+                        "Abre Cuerpo con una base nativa para probar los brazos");
+            }
             auto region = args.value("region").toString("current");
             if (region == "face")
                 execute(scene, {{"command", "identity.frame"}});
@@ -378,6 +387,7 @@ class Session {
                 if (name == "genesis_view" && editor.status) {
                     auto state = editor.status();
                     data["workspace"] = state["workspace"];
+                    data["armTest"] = state["armTest"];
                     data["view"] = state["view"];
                 }
                 if (publish && (refined || name == "genesis_open" || name == "genesis_fit" ||

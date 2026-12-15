@@ -112,6 +112,13 @@ int main(int argc, char **argv) {
             opts["preview"] = false;
             auto actual = request("refine", opts)["structuredContent"].toObject();
             CHECK(actual["applied"] == true && actual["after"] == dry["after"] && commits == 3);
+            CHECK(request("view", {{"workspace", "face"}, {"armTest", "raised"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "body"}, {"armTest", "invalid"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "body"},
+                                   {"armTest", "raised"},
+                                   {"region", "shoulders"}})["isError"] == false);
+            CHECK(commits == 4 && document.cam.side == "front" && document.cam.span < .8f);
+            CHECK(request("diagnose", {{"region", "axillae"}})["isError"] == false);
         }
         for (auto &name : plateNames)
             CHECK(plate(name == "side").save(dir.filePath(name + ".png")));

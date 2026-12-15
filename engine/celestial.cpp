@@ -126,15 +126,19 @@ J celestialCommand(Scene &s, J j) {
     auto values = j["values"].toObject();
     if (cmd == "celestial.frame") {
         auto region = j.contains("region") ? j["region"].toString() : QString("portrait");
-        require(region == "portrait" || region == "full", "Encuadre Celestial desconocido");
+        require(region == "portrait" || region == "full" || region == "shoulders",
+                "Encuadre Celestial desconocido");
         require(region == "full" || (nativeBody(s) && currentMaster(s)),
-                "Retrato requiere un cuerpo nativo activo");
+                "El encuadre requiere un cuerpo nativo activo");
         execute(s, {{"command", "camera.set"}, {"view", "front"}});
         s.quad = false;
         s.style = "solid";
         if (region == "full") {
             s.frame();
             s.cam.span *= .89f;
+        } else if (region == "shoulders") {
+            s.cam.target = bodyLandmark(s.anatomy, V(0, 1445, 0));
+            s.cam.span = s.anatomy.params["height"].toDouble() * .0035f;
         } else {
             auto &params = s.anatomy.params;
             float height = params["height"].toDouble() * .01, head = height / params["heads"].toDouble();
