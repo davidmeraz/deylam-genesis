@@ -1,3 +1,5 @@
+#include "strandpanel.h"
+#include "strands.h"
 #include "identitypanel.h"
 #include <QPushButton>
 #include "view.h"
@@ -239,6 +241,57 @@ int main(int argc, char **argv) {
     if (v.identityMode || !v.anatomyMode || s.cam.span < 1)
         return 37;
     std::cout << "OK Identity live blink, undo, pose and portrait mode\n";
+    execute(s, {{"command", "strands.create"}, {"style", "short"}});
+    QTest::keyClick(&v, Qt::Key_H);
+    if (!v.strandsMode || v.identityMode || v.anatomyMode || selectedLock(s) != 0)
+        return 38;
+    StrandPanel strands(v, [&](J cmd) {
+        auto old = s;
+        execute(s, cmd);
+        v.commit(old, "strands");
+        return true;
+    });
+    auto *width = strands.findChild<QSlider *>("width");
+    const int cursor = changes.cursor;
+    if (!width || width->value() != 35)
+        return 39;
+    auto initialHair = s.anatomy.hair;
+    width->setSliderDown(true);
+    width->setValue(36);
+    width->setValue(40);
+    width->setSliderDown(false);
+    if (changes.cursor != cursor + 1 || s.anatomy.hair.locks.first().width != 40)
+        return 40;
+    changes.step(s, -1);
+    if (s.anatomy.hair != initialHair)
+        return 41;
+    QTest::qWait(90);
+    auto hairPane = v.panes().first();
+    auto tip = hairPane.vp.map(guidePoints(s.anatomy, 0).last());
+    QPoint origin(qRound((tip.x() + 1) * v.width() / 2), qRound((1 - tip.y()) * v.height() / 2));
+    QPoint destTip = origin + QPoint(14, 5);
+    QTest::mousePress(&v, Qt::LeftButton, {}, origin);
+    if (v.dragKnot != 4)
+        return 42;
+    QTest::mouseMove(&v, destTip);
+    QTest::keyClick(&v, Qt::Key_Escape);
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, destTip);
+    if (v.dragKnot != -1 || !v.strandsMode || initialHair != s.anatomy.hair || changes.cursor != cursor)
+        return 43;
+    QTest::mousePress(&v, Qt::LeftButton, {}, origin);
+    QTest::mouseMove(&v, destTip);
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, destTip);
+    auto moved = hairPane.vp.map(guidePoints(s.anatomy, 0).last());
+    if (changes.cursor != cursor + 1 || v.dragKnot != -1 ||
+        std::abs((moved.x() - tip.x()) * v.width() / 2 - 14) > .05)
+        return 44;
+    changes.step(s, -1);
+    if (initialHair != s.anatomy.hair || v.grab().isNull())
+        return 45;
+    QTest::keyClick(&v, Qt::Key_I);
+    if (v.strandsMode || !v.identityMode)
+        return 46;
+    std::cout << "OK Strands guide drag, cancel, undo, inspector and mode switching\n";
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
     return 0;
 }
