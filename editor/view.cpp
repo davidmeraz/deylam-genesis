@@ -1,3 +1,4 @@
+#include "motion.h"
 #include "identity.h"
 #include "view.h"
 #include <QQuaternion>
@@ -215,8 +216,31 @@ void View::mousePressEvent(QMouseEvent *e) {
         finish(dragKnot < 0 && !stroke && e->button() == Qt::LeftButton);
         return;
     }
-    if (motionMode && e->button() == Qt::LeftButton)
+    if (motionMode && e->button() == Qt::LeftButton) {
+        if (showBones && duration(scene.motion) && motionReady(scene)) {
+            auto pane = at(last);
+            auto rig = skeleton(scene);
+            auto clip = sampleClip(rig, scene.motion);
+            const auto &pose = clip.at(scene.motion.frame);
+            auto nearest = 14.;
+            int hit = -1;
+            for (int i = 0; i < JointCount; i++) {
+                auto a = pane.vp.map(pose.skin[i].map(rig[i]));
+                QPointF point(pane.rect.center().x() + a.x() * pane.rect.width() / 2,
+                              pane.rect.center().y() - a.y() * pane.rect.height() / 2);
+                double distance = QLineF(last, point).length();
+                if (distance < nearest) {
+                    hit = i;
+                    nearest = distance;
+                }
+            }
+            if (hit >= 0) {
+                selectedBone = hit;
+                changed();
+            }
+        }
         return;
+    }
     if (strandsMode && e->button() == Qt::LeftButton) {
         pressGuide(last);
         return;

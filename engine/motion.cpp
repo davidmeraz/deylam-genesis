@@ -123,6 +123,12 @@ void secondary(QList<Pose> &poses, const Motion &m, int bone) {
     }
 }
 } // namespace
+V keyAngles(const Motion &m, int joint) {
+    auto keys = m.keys.value(joint);
+    if (keys.empty() || keys.contains(m.frame))
+        return keys.value(m.frame);
+    return interpolate(keys, m.frame, duration(m)).toEulerAngles();
+}
 QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
     int count = duration(m);
     require(count > 0, "Falta un clip Motion");

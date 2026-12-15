@@ -62,6 +62,7 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     connect(frame, &QSpinBox::valueChanged, this, seek);
     bones = new QCheckBox("Mostrar esqueleto");
     bones->setObjectName("bones");
+    bones->setToolTip("Haz clic sobre una articulación para editarla");
     layout->addWidget(bones);
     connect(bones, &QCheckBox::clicked, this, [this](bool show) {
         view.showBones = show;
@@ -76,6 +77,7 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     keybox->setContentsMargins(4, 6, 4, 6);
     bone = new QComboBox;
     bone->addItems(boneNames);
+    bone->setObjectName("joint");
     bone->setCurrentIndex(view.selectedBone);
     keybox->addWidget(bone);
     connect(bone, &QComboBox::activated, this, [this](int index) {
@@ -171,7 +173,7 @@ void MotionPanel::timeline() {
     frame->setSuffix(QString(" / %1").arg(end));
     frame->setValue(m.frame);
     auto values = m.keys.value(view.selectedBone);
-    auto r = values.value(m.frame);
+    auto r = keyAngles(m, view.selectedBone);
     for (int i = 0; i < 3; i++)
         angle[i]->setValue(qRound(r[i]));
     remove->setEnabled(values.contains(m.frame));
@@ -190,11 +192,13 @@ void MotionPanel::sync() {
     create->setText(active ? "Reemplazar" : "Crear clip");
     if (active)
         clips->setCurrentIndex(clips->findData(m.clip));
-    status->setText(!ready ? "Crea un cuerpo nativo en Anatomía o Vestuario."
-                    : active
-                        ? QString("%1 · %2 huesos · %3 fps").arg(m.clip).arg(JointCount).arg(motionFps)
-                        : "Elige una animación para el cuerpo.");
+    status->setText(
+        !ready ? "Crea un cuerpo nativo en Anatomía o Vestuario."
+        : active
+            ? QString("%1 · %2 huesos · %3 fps").arg(clips->currentText()).arg(JointCount).arg(motionFps)
+            : "Elige una animación para el cuerpo.");
     controls->setVisible(active);
+    bone->setCurrentIndex(view.selectedBone);
     bones->setChecked(view.showBones);
     physics->setChecked(m.physics);
     QSignalBlocker a(wind), b(damping);

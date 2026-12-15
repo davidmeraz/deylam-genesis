@@ -407,6 +407,7 @@ class Studio : public QMainWindow {
         for (auto i : result.value("unmatched").toArray())
             v->missing.insert(i.toInt());
         if (c == "motion.create") {
+            execute(s, {{"command", "celestial.frame"}, {"region", "full"}});
             s.edit = false;
             v->motionMode = true;
             v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode =

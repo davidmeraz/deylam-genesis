@@ -46,6 +46,7 @@ Rig skeleton(const Scene &);
 QList<Skin> bindSkin(const Rig &, const Mesh &);
 inline constexpr int motionFps = 30;
 int duration(const Motion &);
+V keyAngles(const Motion &, int);
 QList<Pose> sampleClip(const Rig &, const Motion &);
 J motionData(const Motion &);
 Motion readMotion(const J &);
