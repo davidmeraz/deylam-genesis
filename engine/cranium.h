@@ -4,13 +4,15 @@ namespace deylam {
 // All distances in the portrait's local frame, 225 units from chin to crown.
 // A continuous deformation shared by the face, ink, scalp and the fitting pass.
 struct Cranium {
-    float forehead, earBase, width, depth, nape, taper, lower, earHeight, earLength, earSweep;
+    float nosePlane, jawRise, forehead, earBase, width, depth, nape, taper, lower, earHeight, earLength,
+        earSweep;
     explicit Cranium(const J &p)
-        : forehead(p["forehead"].toInt() * .14f), earBase(p["earBase"].toInt() * .14f),
+        : nosePlane(p["nosePlane"].toInt() * .01f), jawRise(p["jawRise"].toInt() * .01f),
+          forehead(p["forehead"].toInt() * .14f), earBase(p["earBase"].toInt() * .14f),
           width(p["skullWidth"].toInt() * .0022f), depth(p["skullDepth"].toInt() * .0035f),
           nape(p["occiput"].toInt() * .0058f), taper(p["jawTaper"].toInt() * .0032f),
           lower(p["lowerFace"].toInt() * .0024f), earHeight(p["earHeight"].toInt() * .16f),
-          earLength(p["earLength"].toInt() * .28f), earSweep(p["earSweep"].toInt() * .35f) {}
+          earLength(p["earLength"].toInt() * .28f), earSweep(p["earSweep"].toInt() * .78f) {}
     static float smooth(float t) {
         t = std::clamp(t, 0.f, 1.f);
         return t * t * (3 - 2 * t);
@@ -34,7 +36,19 @@ struct Cranium {
             sx = breadth(96);
         x = x * sx + std::copysign(tip, x) * earLength;
         float front = 1 + lower * smooth((y + 10) / 23) * smooth((82 - y) / 48);
-        return {x, y, z * (z < 0 ? rear(y) : front) + forehead * smooth((y - 86) / 70)};
+        float profile = z * (z < 0 ? rear(y) : front) + forehead * smooth((y - 86) / 70);
+        if (!ear) {
+            // Break the forehead-to-nose plane at the root of the bridge.
+            // Move the tip independently of the cheeks and soften the labial groove.
+            float root = smooth((y - 61) / 24) * smooth((147 - y) / 40);
+            float tip = smooth((y - 51) / 12) * smooth((81 - y) / 17) * smooth((20 - std::abs(x)) / 18);
+            float lip = smooth((y - 10) / 20) * smooth((65 - y) / 18);
+            profile += nosePlane * smooth((z - 32) / 54) * (9 * tip - 16 * root + 6 * lip);
+            // Lift the underside between throat and chin, keeping the neck fixed.
+            y += jawRise * 12 * smooth((y + 25) / 26) * smooth((45 - y) / 32) * smooth((z + 22) / 48) *
+                 smooth((93 - z) / 46);
+        }
+        return {x, y, profile};
     }
     // Keep long locks free below the neck. Map guide edits back into rest space.
     V scalp(V v, float along = 0, bool inverse = false) const {
