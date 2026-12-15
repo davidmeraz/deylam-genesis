@@ -54,7 +54,7 @@ vec3 celestial() {
         float reflection=reflect(vec3(0,0,-1),n).y+.24*n.x;
         float stripe=1.-band(abs(reflection-.32),.14,.035);
         base*=.79+.32*band(reflection,.04,.04);
-        shine=.58*stripe+.78*band(spec,.935,.015)+.23*band(-reflection,.74,.04);
+        shine=.36*stripe+.55*band(spec,.935,.015)+.16*band(-reflection,.74,.04);
         if(role==4) base+=tint*.38*band(-n.y,.15,.08);
     } else if (role==6 || role==7) {
         // The drawn lashes and iris layers must remain legible even in shadow.
@@ -63,7 +63,13 @@ vec3 celestial() {
         rim=0.;
     }
     vec3 glint=mix(tint,light,role==2 ? .63 : .9)*shine*gloss;
-    return base+glint+rim*pc.style.z*mix(tint,light,.65)*.62+tint*material.z;
+    vec3 result=base+glint+rim*pc.style.z*mix(tint,light,.65)*.62+tint*material.z;
+    if(role==3 || role==4) {
+        // Round off bright reflections without losing the hue of gold or gemstones.
+        vec3 excess=max(result-.78,vec3(0));
+        result=min(result,vec3(.78))+.22*excess/(.22+excess);
+    }
+    return result;
 }
 
 void main() {
