@@ -1288,12 +1288,27 @@ int main(int argc, char **argv) {
             for (auto j : doc.array())
                 jobs.append(j);
         }
-        QTimer::singleShot(600, &w, [&] {
-            if (!w.v->isValid()) {
+        // Wayland can map the main window before the Vulkan child has
+        // received its first exposure, especially on another workspace.
+        QTimer startup;
+        QElapsedTimer exposed;
+        w.busy = true;
+        QObject::connect(&startup, &QTimer::timeout, &w, [&] {
+            if (!batch && !w.v->isExposed()) {
+                exposed.invalidate();
+                return;
+            }
+            if (!exposed.isValid())
+                exposed.start();
+            if (!w.v->isValid() || w.v->frames == 0) {
+                if (exposed.elapsed() < 15000)
+                    return;
                 qCritical("Viewport Vulkan no disponible");
                 app.exit(2);
                 return;
             }
+            startup.stop();
+            w.busy = false;
             for (auto j : jobs)
                 if (!w.dispatch(j.toObject(), true)) {
                     if (batch)
@@ -1321,6 +1336,7 @@ int main(int argc, char **argv) {
             } else if (batch)
                 app.quit();
         });
+        startup.start(50);
         return app.exec();
     } catch (std::exception &e) {
         qCritical("%s", e.what());
