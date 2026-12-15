@@ -103,6 +103,39 @@ int main(int argc, char **argv) {
     QTest::mouseRelease(&v, Qt::LeftButton, Qt::ShiftModifier, center);
     if (commits != 3)
         return 15;
+    // Optional smoke test on a local .dgen with an active surface visible from the front.
+    if (argc == 2) {
+        s = load(argv[1]);
+        s.quad = false;
+        execute(s, {{"command", "camera.set"}, {"view", "front"}});
+        // Probe the central column rather than assuming the active mesh covers the origin.
+        auto inv = v.panes().first().vp.inverted();
+        bool found = false;
+        for (int y = v.height() / 3; y < 2 * v.height() / 3; ++y) {
+            auto o = inv.map(V(0, 1 - 2.f * y / v.height(), -1));
+            if (trace(s, o, V(0, 0, -1)).object == s.selection.object) {
+                center = QPoint(v.width() / 2, y);
+                found = true;
+                break;
+            }
+        }
+        if (!found || s.selection.object < 0)
+            return 20;
+        auto before = s;
+        v.radius = 23;
+        QTest::mousePress(&v, Qt::LeftButton, {}, center);
+        QTest::mouseMove(&v, center + QPoint(24, 0));
+        QTest::mouseRelease(&v, Qt::LeftButton, {}, center + QPoint(24, 0));
+        if (commits != 4 || s.active().points == before.active().points)
+            return 17;
+        for (int i = 0; i < s.meshes.size(); i++) {
+            if (i != s.selection.object && s.meshes[i].points != before.meshes[i].points)
+                return 18;
+            if (s.meshes[i].faces != before.meshes[i].faces)
+                return 19;
+        }
+        std::cout << "OK local stroke on " << s.active().name.toStdString() << "\n";
+    }
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
     return 0;
 }

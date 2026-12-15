@@ -1,5 +1,6 @@
 #include "sculpt.h"
 #include <iostream>
+#include <QTemporaryDir>
 using namespace deylam;
 #define CHECK(x) require((x), QString("Sculpt line %1").arg(__LINE__))
 int main() {
@@ -57,6 +58,21 @@ int main() {
         tool.apply(m, d);
         CHECK(m.points[front + 2].y() > 0);
         CHECK(std::abs(m.points[front - 2].x() + m.points[front + 2].x()) < 1e-5);
+        // Two quads sharing a split seam with a disconnected sheet just behind them.
+        Mesh sheet;
+        sheet.points = {{-1, 0, 0},    {0, 0, 0},     {0, 1, 0},     {-1, 1, 0},
+                        {0, 0, 0},     {1, 0, 0},     {1, 1, 0},     {0, 1, 0},
+                        {0, 0, -.01f}, {1, 0, -.01f}, {1, 1, -.01f}, {0, 1, -.01f}};
+        sheet.faces = {{0, 1, 2, 3}, {4, 5, 6, 7}, {8, 9, 10, 11}};
+        sheet.update();
+        sheet.transform.scale = {2, 1, .5};
+        Dab seam;
+        seam.radius = 1.2;
+        auto topology = sheet.faces;
+        CHECK(Sculpt(sheet).apply(sheet, seam) == 4);
+        CHECK(sheet.points[1] == sheet.points[4] && sheet.points[2] == sheet.points[7]);
+        CHECK(sheet.points[8].z() == -.01f && sheet.points[0].z() == 0);
+        CHECK(sheet.faces == topology);
         auto old = s;
         auto result = execute(
             s, {{"command", "sculpt.dab"}, {"brush", "draw"}, {"center", A{0, 0, .5}}, {"radius", .1}});
@@ -68,6 +84,12 @@ int main() {
         CHECK(s.active().points == original.points);
         h.step(s, 1);
         CHECK(s.active().points == after);
+        QTemporaryDir temp;
+        CHECK(temp.isValid());
+        const auto path = temp.filePath("sculpt.dgen");
+        save(s, path, {});
+        auto restored = load(path);
+        CHECK(restored.active().points == after && restored.active().faces == original.faces);
         bool rejected = false;
         try {
             execute(s, {{"command", "sculpt.dab"},
