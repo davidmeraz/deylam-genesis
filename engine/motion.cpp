@@ -142,12 +142,41 @@ void secondary(QList<Pose> &poses, const Motion &m, int bone) {
 } // namespace
 Pose armTestPose(const Rig &rig, int test) {
     constexpr std::array<float, 5> angles{0, -31, 0, 41, 85};
-    require(test > 0 && test < int(angles.size()), "Prueba de brazos desconocida");
+    require(test > 0 && test < armTests.size(), "Prueba de brazos desconocida");
     Motion m;
     m.clip = "rest";
     m.physics = false;
-    m.keys[ArmL][0] = V(0, 0, angles[test]);
-    m.keys[ArmR][0] = V(0, 0, -angles[test]);
+    if (test < int(angles.size())) {
+        m.keys[ArmL][0] = V(0, 0, angles[test]);
+        m.keys[ArmR][0] = V(0, 0, -angles[test]);
+    } else
+        for (int first : {0, 5}) {
+            int hand = first == 0 ? HandL : HandR;
+            auto across = (rig[fingerJoint(first + 4)] - rig[fingerJoint(first + 1)]).normalized();
+            auto reach = (rig[fingerJoint(first + 2)] - rig[hand]).normalized();
+            auto normal = V::crossProduct(reach, across).normalized();
+            auto turn = [&](int bone, V axis, float degrees) {
+                m.keys[bone][0] = QQuaternion::fromAxisAndAngle(axis, degrees).toEulerAngles();
+            };
+            if (test >= 7) {
+                turn(hand, across, (first == 0 ? 1 : -1) * (test == 7 ? 38 : -32));
+                continue;
+            }
+            for (int d = 0; d < 5; ++d) {
+                int j = fingerJoint(first + d);
+                if (test == 5) {
+                    turn(j, normal, std::array<float, 5>{-13, -10, -3, 4, 13}[d]);
+                } else {
+                    // Curl toward the palm in the local metacarpal plane.
+                    auto axis = across * (first == 0 ? 1 : -1);
+                    if (!d)
+                        axis = normal;
+                    turn(j, axis, d ? 22 + 3 * d : 18);
+                    turn(j + 1, axis, d ? 42 : 15);
+                    turn(j + 2, axis, d ? 21 : 9);
+                }
+            }
+        }
     return sampleClip(rig, m).first();
 }
 Pose legTestPose(const Rig &rig, int test) {
@@ -159,6 +188,11 @@ Pose legTestPose(const Rig &rig, int test) {
         return sampleClip(rig, m).at(duration(m) * (test == 1 ? 1 : 3) / 4);
     }
     m.clip = "rest";
+    if (test >= 6) {
+        for (int foot : {FootL, FootR})
+            m.keys[foot][0] = V(test == 6 ? -20 : 30, 0, 0);
+        return sampleClip(rig, m).first();
+    }
     if (test == 3 || test == 4) {
         int leg = test == 3 ? ThighL : ThighR;
         m.keys[leg][0] = V(-60, 0, leg == ThighL ? 3 : -3);

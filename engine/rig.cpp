@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "master.h"
 #include "identity.h"
 
 namespace deylam {
@@ -29,6 +30,28 @@ Rig skeleton(const Scene &s) {
         mark(leg + 1, side * 108, 465, -16);
         mark(leg + 2, side * 120, 92);
     }
+    // Sample joint centres from the evaluated rings, so an edited hand or a
+    // different body profile does not inherit the neutral hand's pivots.
+    const auto &body = s.meshes.first();
+    const auto &digits = fingerMap(body);
+    auto mat = body.transform.matrix();
+    std::array<int, JointCount> counts{};
+    for (int i = 0; i < digits.size(); ++i) {
+        auto [digit, t] = digits[i];
+        if (digit < 0)
+            continue;
+        for (int k = 0; k < 3; ++k) {
+            float row = digit % 5 == 0 ? 1 + k : 1 + 2 * k;
+            if (t != row)
+                continue;
+            int j = fingerJoint(digit, k);
+            rig[j] += mat.map(body.points[i]);
+            counts[j]++;
+        }
+    }
+    for (int j = FirstFinger; j < JointCount; ++j)
+        if (counts[j])
+            rig[j] /= counts[j];
     return rig;
 }
 namespace {
@@ -87,7 +110,7 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 }
                 if (t < 1.4f)
                     return blend(arm, arm + 1, ramp(.78f, 1.22f, t));
-                return blend(arm + 1, arm + 2, ramp(.83f, 1.17f, along(arm + 1, arm + 2)));
+                return blend(arm + 1, arm + 2, ramp(.79f, 1.13f, along(arm + 1, arm + 2)));
             }
         }
         if (coat || panel) {
@@ -120,7 +143,9 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 float width = std::lerp(.42f, .26f, front);
                 return blend(leg, leg + 1, ramp(1 - width, 1 + width, t));
             }
-            return blend(leg + 1, leg + 2, ramp(.87f, 1.11f, along(leg + 1, leg + 2)));
+            // Carry the instep with the foot and gradually release the Achilles tendon.
+            float instep = ramp(0, 80, (p.z() - r[leg + 2].z()) / unit);
+            return blend(leg + 1, leg + 2, ramp(.81f, 1.10f, along(leg + 1, leg + 2) + .08f * instep));
         }
         if (y < r[Spine].y() + 70 * unit)
             return blend(Hips, Spine, ramp(-80, 70, (y - r[Spine].y()) / unit));
@@ -132,8 +157,24 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
     };
     QList<Skin> result;
     result.reserve(m.points.size());
-    for (auto p : m.points)
-        result.append(sample(mat.map(p)));
+    const auto &digits = fingerMap(m);
+    for (int i = 0; i < m.points.size(); ++i) {
+        if (digits.empty() || digits[i].digit < 0) {
+            result.append(sample(mat.map(m.points[i])));
+            continue;
+        }
+        auto [digit, t] = digits[i];
+        int base = fingerJoint(digit);
+        bool thumb = digit % 5 == 0;
+        float mid = thumb ? 2.f : 3.f, end = thumb ? 3.f : 5.f;
+        float width = thumb ? .5f : 1.f;
+        if (t < mid - width)
+            result.append(blend(parentJoint[base], base, ramp(0, mid - width, t)));
+        else if (t < end - width)
+            result.append(blend(base, base + 1, ramp(mid - width, mid + width, t)));
+        else
+            result.append(blend(base + 1, base + 2, ramp(end - width, end + width, t)));
+    }
     return result;
 }
 } // namespace deylam

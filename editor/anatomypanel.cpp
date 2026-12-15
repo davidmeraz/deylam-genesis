@@ -99,7 +99,8 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
             [this] { dispatch({{"command", "celestial.frame"}, {"region", "shoulders"}}); });
     armTest = new QComboBox;
     armTest->setObjectName("armTest");
-    armTest->addItems({"Sin prueba de brazos", "Brazos bajos", "Pose A", "Pose T", "Brazos elevados"});
+    armTest->addItems({"Sin prueba de brazos", "Brazos bajos", "Pose A", "Pose T", "Brazos elevados",
+                       "Separar dedos", "Agarre suave", "Flexionar muñecas", "Extender muñecas"});
     armTest->setToolTip("Solo cambia el visor. La comparación usa el clip o el reposo. Al esculpir se "
                         "cancela la prueba.");
     actions->addWidget(armTest, 5, 0, 1, 2);
@@ -120,7 +121,8 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     legTest = new QComboBox;
     legTest->setObjectName("legTest");
     legTest->addItems({"Sin prueba de piernas", "Paso izquierdo", "Paso derecho",
-                       "Elevar rodilla izquierda", "Elevar rodilla derecha", "Sentadilla"});
+                       "Elevar rodilla izquierda", "Elevar rodilla derecha", "Sentadilla",
+                       "Elevar puntas", "Estirar pies"});
     legTest->setToolTip("Vista temporal. Sustituye la prueba de brazos y conserva el clip original.");
     actions->addWidget(legTest, 7, 0, 1, 2);
     connect(legTest, &QComboBox::currentIndexChanged, this, [this](int index) {

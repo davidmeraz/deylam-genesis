@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "master.h"
 #include "identity.h"
 #include <QFile>
 #include <QJsonDocument>
@@ -69,6 +70,41 @@ static void checkShoulders(const Rig &rig) {
     CHECK(keyed.skin[ArmR].map(rig[ArmR]).y() > rig[ArmR].y());
     CHECK(keyed.skin[ArmL] == high.skin[ArmL]);
 }
+static void checkFingers(const Scene &s, const Rig &rig) {
+    CHECK(boneNames.size() == JointCount && boneNames[FirstFinger] == "Thumb.1.L");
+    const auto &body = s.meshes.first();
+    auto weights = bindSkin(rig, body);
+    auto &map = fingerMap(body);
+    CHECK(map.size() == weights.size());
+    std::array<int, JointCount> influenced{};
+    for (int i = 0; i < map.size(); ++i) {
+        for (int k = 0; k < 4; ++k) {
+            if (!weights[i].weights[k])
+                continue;
+            int j = weights[i].joints[k];
+            if (j >= FirstFinger)
+                CHECK(map[i].digit == (j - FirstFinger) / 3);
+            ++influenced[j];
+        }
+    }
+    for (int j = FirstFinger; j < JointCount; ++j)
+        CHECK(influenced[j] > 0);
+    Motion m;
+    m.clip = "rest";
+    m.physics = false;
+    m.keys[fingerJoint(1, 1)][0] = V(20, 5, 3);
+    auto clip = sampleClip(rig, readMotion(motionData(m)));
+    auto &pose = clip.first();
+    CHECK(!pose.skin[fingerJoint(1, 2)].isIdentity());
+    CHECK(pose.skin[fingerJoint(1)].isIdentity() && pose.skin[fingerJoint(2)].isIdentity());
+    CHECK(pose.skin[fingerJoint(6, 2)].isIdentity());
+    for (int k = 5; k < armTests.size(); k++) {
+        auto trial = armTestPose(rig, k);
+        for (int j : {fingerJoint(1, 2), fingerJoint(6, 2)})
+            CHECK(trial.skin[j].map(rig[j]).distanceToPoint(rig[j]) > .003f);
+        CHECK(trial.skin[ElbowL].isIdentity() && trial.skin[FootR].isIdentity());
+    }
+}
 static void checkLegs(const Scene &s, const Rig &rig) {
     const auto &body = s.meshes.first();
     const auto weights = bindSkin(rig, body);
@@ -117,6 +153,7 @@ int main() {
             auto rig = skeleton(s);
             checkShoulders(rig);
             checkLegs(s, rig);
+            checkFingers(s, rig);
             for (int i = 0; i < JointCount; i++) {
                 CHECK(parentJoint[i] < i);
                 if (i > 0)

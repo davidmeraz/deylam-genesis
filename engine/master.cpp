@@ -1,4 +1,5 @@
 #include "master.h"
+#include "topology.h"
 #include <numbers>
 namespace deylam {
 namespace {
@@ -146,6 +147,7 @@ class Cage {
                 join(loop, next, reverse);
             loop = next;
         }
+        patch.digit = side > 0 ? 0 : 5;
         V thumbOrigin = center(598) + front * (40 * breadth);
         for (float t : {12.f, 31.f, 49.f, 62.f, 68.f}) {
             auto next = ring(12, [&](int i) {
@@ -157,6 +159,7 @@ class Cage {
                            size;
             });
             join(thumbBase, next, reverse);
+            ++patch.segment;
             thumbBase = next;
         }
         close(thumbBase, reverse);
@@ -166,6 +169,8 @@ class Cage {
         for (int j : {3, 6, 9})
             web << point((m.points[palm(j)] + m.points[palm(-j)]) * .5f + down * 5);
         for (int finger = 0; finger < 4; finger++) {
+            ++patch.digit;
+            patch.segment = 0;
             int k = finger * 3;
             Loop base;
             for (int i = k; i <= k + 3; i++)
@@ -199,6 +204,7 @@ class Cage {
                            up * (radius * std::sin(angle) * .91f + curl * bend);
                 });
                 join(base, next, reverse);
+                ++patch.segment;
                 base = next;
             }
             close(base, reverse);
@@ -343,6 +349,64 @@ const QList<BodyPatch> &bodyPatches() {
         return result;
     }();
     return patches;
+}
+namespace {
+// Propagate ring coordinates through the same four child quads as
+// Catmull-Clark. A shared web belongs to the palm, never to either finger.
+QList<Finger> mapDigits(int stride) {
+    // Build once from the canonical cage, never from a caller's edited faces.
+    auto mesh = Cage(false).generate();
+    for (int i = 1; i < stride; i *= 4)
+        subdivideSurface(mesh);
+    QList<Finger> map(mesh.points.size());
+    auto fill = [&](auto &&self, int digit, int index, int count, std::array<float, 4> t) -> void {
+        if (count == 1) {
+            const auto &face = mesh.faces[index];
+            for (int i = 0; i < 4; ++i)
+                if (t[i] > 0)
+                    map[face[i]] = {digit, t[i]};
+            return;
+        }
+        float mid = (t[0] + t[1] + t[2] + t[3]) * .25f;
+        for (int i = 0; i < 4; ++i)
+            self(self, digit, index + i * count / 4, count / 4,
+                 {t[i], (t[i] + t[(i + 1) % 4]) * .5f, mid, (t[i] + t[(i + 3) % 4]) * .5f});
+    };
+    const auto &patches = bodyPatches();
+    for (int i = 0; i < patches.size(); ++i) {
+        auto p = patches[i];
+        if (p.digit < 0)
+            continue;
+        float a = p.segment, b = a + 1;
+        bool cap = p.segment == (p.digit % 5 == 0 ? 5 : 6);
+        std::array<float, 4> t{a, a, b, b};
+        if (cap)
+            t = {a, a, a, b};
+        if (p.digit >= 5)
+            std::swap(t[1], t[3]);
+        fill(fill, p.digit, i * stride, stride, t);
+    }
+    return map;
+}
+} // namespace
+const QList<Finger> &fingerMap(const Mesh &m) {
+    static const QList<Finger> none;
+    if (m.name != "Body" || m.points.size() != m.faces.size() + 2)
+        return none;
+    auto n = bodyPatches().size();
+    if (m.faces.size() == 4 * n) {
+        static const auto base = mapDigits(4);
+        return base;
+    }
+    if (m.faces.size() == 16 * n) {
+        static const auto fine = mapDigits(16);
+        return fine;
+    }
+    if (m.faces.size() == 64 * n) {
+        static const auto high = mapDigits(64);
+        return high;
+    }
+    return none;
 }
 Mesh bodyMaster(bool female, bool blank) {
     Scene tmp;
