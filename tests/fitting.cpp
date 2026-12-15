@@ -26,8 +26,69 @@ static Scene example() {
     execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
     return s;
 }
+static void fourViews() {
+    Scene s;
+    execute(s, {{"command", "anatomy.create"}, {"profile", "female"}});
+    execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
+    for (auto key : {"UpperArm.L", "UpperArm.R"})
+        execute(s, {{"command", "motion.key"},
+                    {"bone", key},
+                    {"frame", 0},
+                    {"rotation", A{0, 0, QString(key).endsWith(".L") ? 41 : -41}}});
+    // Project a known target with subtly thinner arms than the starting body.
+    auto rig = skeleton(s);
+    auto pose = sampleClip(rig, s.motion).first();
+    const auto &m = s.meshes.first();
+    auto skin = bindSkin(rig, m);
+    for (auto key : plateNames) {
+        QImage drawing(600, 600, QImage::Format_RGB32);
+        drawing.fill(Qt::white);
+        QPainter p(&drawing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(Qt::black);
+        QList<QPointF> projected;
+        for (int i = 0; i < m.points.size(); i++) {
+            V v;
+            for (int k = 0; k < 4; k++)
+                v += pose.skin[skin[i].joints[k]].map(m.points[i]) * (skin[i].weights[k] / 255.f);
+            if (std::abs(v.x()) > .22f)
+                v.setY(1.36f + .82f * (v.y() - 1.36f));
+            float horizontal = key == "side" ? -v.z() : key == "back" ? -v.x() : v.x();
+            projected.append(QPointF(300 + horizontal * 300, 550 - v.y() * 300));
+        }
+        for (auto &f : m.faces) {
+            QPolygonF poly;
+            for (int i : f)
+                poly << projected[i];
+            p.drawPolygon(poly);
+        }
+        p.end();
+        s.refs[key].image = drawing;
+    }
+    QImage overhead(484, 200, QImage::Format_RGB32);
+    overhead.fill(Qt::white);
+    {
+        QPainter p(&overhead);
+        p.fillRect(31, 80, 422, 14, Qt::black);
+    }
+    s.refs["top"].image = overhead;
+    execute(s, {{"command", "atelier.create"}, {"style", "academy"}});
+    auto noTop = s;
+    auto res = execute(s, {{"command", "intelligence.refine"}, {"iterations", 1}});
+    CHECK(res["top"] == true && res["applied"] == true);
+    CHECK(s.anatomy.outfit == noTop.anatomy.outfit && s.meshes.size() == noTop.meshes.size());
+    CHECK(currentMaster(s) && s.refs.size() == 4);
+    for (int i = 1; i < s.meshes.size(); i++) {
+        CHECK(s.meshes[i].name == noTop.meshes[i].name && s.meshes[i].faces == noTop.meshes[i].faces);
+    }
+    auto alt = execute(noTop, {{"command", "intelligence.refine"}, {"iterations", 1}, {"top", false}});
+    CHECK(alt["top"] == false && alt["applied"] == true);
+    CHECK(s.anatomy.rest.first() != noTop.anatomy.rest.first());
+    reject(s, {{"motion", false}, {"top", true}});
+}
 int main() {
     try {
+        fourViews();
         Scene empty;
         reject(empty, {});
         auto s = example();
