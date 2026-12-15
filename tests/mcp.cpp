@@ -134,7 +134,7 @@ int main(int argc, char **argv) {
         CHECK(hello["result"].toObject()["serverInfo"].toObject()["version"] == GENESIS_VERSION);
         child.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
         CHECK(rpc("ping").contains("result"));
-        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 10);
+        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 11);
         auto call = [&](QString name, J args = J{}, bool fail = false) {
             auto r = rpc("tools/call", {{"name", "genesis_" + name}, {"arguments", args}})["result"]
                          .toObject();
@@ -155,6 +155,12 @@ int main(int argc, char **argv) {
         CHECK(call("inspect")["anatomy"].toObject()["height"] == 170 &&
               !QFile::exists(outside.filePath("bad.glb")));
         call("edit", {{"commands", A{J{{"command", "anatomy.set"}, {"values", J{{"height", 175}}}}}}});
+        CHECK(headSheet().save(dir.filePath("bald.png")));
+        call("head_sheet", {{"path", "../bald.png"}}, true);
+        CHECK(call("head_sheet", {{"path", "bald.png"}})["views"] == 4);
+        CHECK(call("compare", {{"head", true}})["head"] == true);
+        call("edit", {{"commands", A{J{{"command", "identity.create"}}}}});
+        CHECK(call("refine", {{"region", "head"}, {"preview", true}})["preview"] == true);
         call("refine", {{"iterations", 7}}, true);
         auto probe = call("refine", {{"preview", true}, {"iterations", 1}});
         CHECK(probe["applied"] == false && probe["before"].isObject());

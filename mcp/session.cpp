@@ -28,7 +28,14 @@ A tools(bool attached) {
         "carpeta de "
         "trabajo.",
         {{"front", str}, {"side", str}, {"back", str}, {"top", str}}, A::fromStringList(plateNames));
-    J comparisonOptions{{"outfit", J{{"type", "boolean"}}}, {"motion", J{{"type", "boolean"}}}};
+    add("genesis_head_sheet",
+        "Carga un PNG o JPEG sin cabello en cuadrantes. Frente y espalda arriba, perfil y vista "
+        "superior abajo. Conserva las vistas con cabello.",
+        {{"path", str}}, {"path"});
+    J comparisonOptions{{"head", J{{"type", "boolean"},
+                                   {"description", "Comparar sin cabello usando la lámina craneal"}}},
+                        {"outfit", J{{"type", "boolean"}}},
+                        {"motion", J{{"type", "boolean"}}}};
     if (attached)
         comparisonOptions["show"] =
             J{{"type", "boolean"}, {"description", "Mostrar en el panel Comparación"}};
@@ -47,8 +54,8 @@ A tools(bool attached) {
          {"pose", J{{"type", "boolean"}}}});
     add("genesis_refine",
         "Afina la base editable por regiones en la pose actual. preview calcula las puntuaciones sin "
-        "editar. top usa la vista superior si está cargada.",
-        {{"region", J{{"type", "string"}, {"enum", A{"all", "torso", "arms", "legs"}}}},
+        "editar. head usa la lámina sin cabello. top ajusta los brazos.",
+        {{"region", J{{"type", "string"}, {"enum", A{"all", "torso", "arms", "legs", "head"}}}},
          {"iterations", J{{"type", "integer"}, {"minimum", 1}, {"maximum", 6}}},
          {"strength", J{{"type", "integer"}, {"minimum", 1}, {"maximum", 100}}},
          {"top", J{{"type", "boolean"}}},
@@ -74,7 +81,8 @@ A tools(bool attached) {
     if (attached) {
         add("genesis_capture", "Devuelve un PNG del visor actual del editor, sin guardar archivos.");
         add("genesis_view", "Encuadra la escena en el editor sin modificar la geometría.",
-            {{"region", J{{"type", "string"}, {"enum", A{"current", "full", "portrait", "face"}}}},
+            {{"hideHair", J{{"type", "boolean"}, {"description", "Ocultar el pelo solo en el visor"}}},
+             {"region", J{{"type", "string"}, {"enum", A{"current", "full", "portrait", "face"}}}},
              {"view", J{{"type", "string"}, {"enum", A{"front", "side", "back", "top", "orbit"}}}}});
     }
     return list;
@@ -127,6 +135,10 @@ class Session {
                 scene.quad = false;
             }
             return {{"region", region}, {"view", scene.cam.side}};
+        }
+        if (name == "genesis_head_sheet") {
+            return execute(scene, {{"command", "intelligence.headSheet"},
+                                   {"path", path(args["path"].toString(), {"png", "jpg", "jpeg"})}});
         }
         if (name == "genesis_views") {
             for (auto &view : plateNames)
@@ -245,8 +257,10 @@ class Session {
                     if (name == "genesis_capture")
                         appendImage(editor.capture());
                     else {
-                        auto comparison = compareViews(scene, args["outfit"].toBool(false),
-                                                       args["motion"].toBool(true));
+                        auto comparison = args["head"].toBool()
+                                              ? compareHead(scene, args["motion"].toBool(true))
+                                              : compareViews(scene, args["outfit"].toBool(false),
+                                                             args["motion"].toBool(true));
                         if (args.value("show").toBool() && editor.commit)
                             editor.commit(scene, name, args);
                         result["structuredContent"] = comparison.report;
@@ -263,7 +277,8 @@ class Session {
                     return {{"jsonrpc", "2.0"}, {"id", id}, {"result", result}};
                 }
                 auto data = call(name, args);
-                bool refined = name == "genesis_refine" && data["applied"].toBool();
+                bool refined = (name == "genesis_refine" && data["applied"].toBool()) ||
+                               name == "genesis_head_sheet";
                 if (editor.commit &&
                     (refined || name == "genesis_edit" || name == "genesis_view" ||
                      name == "genesis_open" || name == "genesis_views" || name == "genesis_fit")) {
