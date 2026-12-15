@@ -1,5 +1,6 @@
 #include "view.h"
 #include "anatomy.h"
+#include "polish.h"
 #include <QMouseEvent>
 #include <QGuiApplication>
 namespace deylam {
@@ -44,7 +45,10 @@ void View::startStroke(Qt::KeyboardModifiers mods) {
     tool = "Escultura";
     if (bodyMode)
         strokeOrigin = body.active();
-    stroke = std::make_unique<Sculpt>(display().active());
+    QList<float> mask;
+    if (bodyMode && sculptRegion != "all")
+        mask = bodyMask(strokeOrigin, scene.anatomy.detailLevel, sculptRegion);
+    stroke = std::make_unique<Sculpt>(display().active(), std::move(mask));
     dab = {};
     dab.brush = mods & Qt::ShiftModifier ? Brush::Smooth : brush;
     dab.strength = intensity * .01f;

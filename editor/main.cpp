@@ -381,6 +381,8 @@ class Studio : public QMainWindow {
             v->sculptMode = false;
         v->motionMode = duration(s.motion) > 0 && motionReady(s);
         v->showBones = false;
+        v->sculptRegion = "all";
+        v->reliefMap = false;
         v->hideHair = v->bodyPose = v->bodyOverlay = false;
         history = {};
         path = file;
@@ -552,6 +554,15 @@ class Studio : public QMainWindow {
             require(QStringList{"wire", "solid", "edges"}.contains(next.style), "Estilo desconocido");
         } else
             result = execute(next, j);
+        if (c == "anatomy.diagnose" || c == "anatomy.polish") {
+            if (result["applied"].toBool()) {
+                auto old = s;
+                s = std::move(next);
+                record(old, "Pulido anatómico");
+            }
+            anatomy->report(result);
+            return result;
+        }
         if (c == "intelligence.refine") {
             if (!result["applied"].toBool())
                 return result;

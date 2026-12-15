@@ -2,11 +2,41 @@
 #include "strands.h"
 #include "identity.h"
 #include "view.h"
+#include <QScopeGuard>
 #include <QQuaternion>
 #include <QMouseEvent>
 #include <QKeyEvent>
 #include <QCursor>
 namespace deylam {
+void View::turn(int step) {
+    auto &cam = scene.cam;
+    scene.quad = false;
+    cam.ortho = true;
+    cam.pitch = 0;
+    cam.yaw = ((step % 8 + 8) % 8) * 45;
+    cam.side = cam.yaw == 0 ? "front" : cam.yaw == 90 ? "side" : cam.yaw == 180 ? "back" : "orbit";
+    refresh(false);
+}
+QList<QImage> View::turntable() {
+    require(isExposed() && isValid() && supportsGrab() && !scene.meshes.isEmpty(),
+            "Se necesita un visor visible con un modelo");
+    auto camera = scene.cam;
+    bool quad = scene.quad;
+    auto restore = qScopeGuard([&] {
+        scene.cam = camera;
+        scene.quad = quad;
+        refresh(false);
+    });
+    QList<QImage> images;
+    for (int i = 0; i < 8; i++) {
+        turn(i);
+        auto frame = grab();
+        require(!frame.isNull(), "No se pudo capturar el giro");
+        images << frame.scaled(frame.size().boundedTo({1280, 960}), Qt::KeepAspectRatio,
+                               Qt::SmoothTransformation);
+    }
+    return images;
+}
 QString View::workspace() const {
     if (bodyMode && (anatomyMode || sculptMode))
         return "body";

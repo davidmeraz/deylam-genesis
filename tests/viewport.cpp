@@ -462,6 +462,24 @@ int main(int argc, char **argv) {
         auto isolated = grab();
         if (isolated.isNull())
             return 87;
+        auto camera = s.cam;
+        auto frames = v.turntable();
+        if (frames.size() != 8 || frames[0] == frames[2] || s.cam.yaw != camera.yaw ||
+            s.cam.side != camera.side || s.cam.pitch != camera.pitch)
+            return 101;
+        v.reliefMap = true;
+        auto heat = grab();
+        v.reliefMap = false;
+        if (heat.isNull() || heat == isolated)
+            return 102;
+        panel.sync();
+        auto *region = panel.findChild<QComboBox *>("bodyRegion");
+        if (!region)
+            return 103;
+        region->setCurrentIndex(10);
+        if (v.sculptRegion != "feet")
+            return 104;
+        region->setCurrentIndex(0);
         v.setSculpt(true);
         v.brush = Brush::Inflate;
         v.radius = 24;

@@ -4,6 +4,7 @@
 #include "strands.h"
 #include "view.h"
 #include "anatomy.h"
+#include "polish.h"
 #include "topology.h"
 #include <QPainter>
 #include <QFile>
@@ -362,10 +363,19 @@ struct Renderer : QVulkanWindowRenderer {
                 !s.anatomy.hair.locks.empty() && i >= firstLock(s) && m.name.startsWith("Hair.");
             const float unit = hair ? headUnit(s.anatomy) : 1;
             const float top = hair ? s.anatomy.params["height"].toDouble() * .01f : 0;
+            QList<float> relief;
+            if (w->bodyMode && w->reliefMap) {
+                relief = surfaceRelief(m);
+                auto mask = bodyMask(m, w->scene.anatomy.detailLevel, w->sculptRegion);
+                for (int j = 0; j < relief.size(); ++j)
+                    relief[j] *= mask[j] * 1000;
+            }
             QList<Vertex> temp;
             auto weights = clip.empty() ? QList<Skin>{} : bindSkin(rig, m);
             for (int j = 0; j < m.points.size(); j++) {
                 Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(), c};
+                if (!relief.empty())
+                    v.fiber = relief[j];
                 if (!weights.empty())
                     v.skin = weights.at(j);
                 v.finish = QVector4D(finish.role, finish.shine * .01f, finish.emission * .01f,

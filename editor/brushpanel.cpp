@@ -19,6 +19,9 @@ static QIcon brushIcon(QString path) {
 BrushPanel::BrushPanel(View &v) : view(v) {
     auto *layout = new QVBoxLayout(this);
     layout->setSpacing(10);
+    mask = new QLabel;
+    mask->setWordWrap(true);
+    layout->addWidget(mask);
     auto *group = new QButtonGroup(this);
     auto *grid = new QGridLayout;
     QStringList names = {"Volumen", "Inflar", "Suavizar", "Aplanar", "Pellizcar", "Arrastrar"};
@@ -104,6 +107,11 @@ BrushPanel::BrushPanel(View &v) : view(v) {
     layout->addStretch();
 }
 void BrushPanel::sync() {
+    mask->setVisible(view.bodyMode);
+    mask->setText(QString("Nivel %1 · %2")
+                      .arg(view.scene.anatomy.detailLevel)
+                      .arg(view.sculptRegion == "all" ? "Cuerpo completo"
+                                                      : "Máscara regional activa · B para cambiar"));
     clay->setVisible(!view.bodyMode);
     symmetry->setChecked(view.scene.sym);
     radius->setValue(view.radius);

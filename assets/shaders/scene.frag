@@ -78,7 +78,8 @@ void main() {
     else if(pc.mode==8) {
         vec3 n=length(tint)>0.0001 ? normalize(tint) : vec3(0,0,1);
         float gray=dot(clay(n),vec3(.21,.72,.07));
-        outColor=vec4(vec3(gray),1);
+        vec3 relief = strand > 0. ? vec3(1.,.38,.17) : vec3(.15,.68,1.);
+        outColor=vec4(mix(vec3(gray),relief*(.42+.65*gray),smoothstep(.12,1.05,abs(strand))),1);
     }
     else if(pc.mode==4)
         outColor=vec4(clay(length(tint)>0.0001 ? normalize(tint) : vec3(0,0,1)),1);

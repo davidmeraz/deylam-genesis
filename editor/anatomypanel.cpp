@@ -1,5 +1,6 @@
 #include "anatomypanel.h"
 #include "anatomy.h"
+#include "polish.h"
 #include "intelligence.h"
 #include "motion.h"
 #include <QtWidgets>
@@ -92,6 +93,97 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
         view.bodyOverlay = on;
         view.refresh(false);
     });
+    auto *toggle = new QPushButton("Pulido anatómico");
+    toggle->setCheckable(true);
+    toggle->setObjectName("polishTools");
+    actions->addWidget(toggle, 4, 0, 1, 2);
+    auto *tools = new QWidget;
+    tools->hide();
+    connect(toggle, &QPushButton::toggled, tools, &QWidget::setVisible);
+    actions->addWidget(tools, 5, 0, 1, 2);
+    auto *panel = new QGridLayout(tools);
+    panel->setContentsMargins(0, 0, 0, 0);
+    level = new QComboBox;
+    level->setObjectName("detailLevel");
+    level->addItems({"Base vinculada", "Detalle 1 · ×4", "Detalle 2 · ×16"});
+    level->setToolTip("Los niveles 1 y 2 se guardan con el cuerpo y se exportan con la base estática. "
+                      "El rig usa el nivel Base.");
+    clearLayer = new QPushButton("Borrar nivel");
+    panel->addWidget(level, 0, 0);
+    panel->addWidget(clearLayer, 0, 1);
+    connect(level, &QComboBox::activated, this, [this](int n) {
+        if (!dispatch({{"command", "anatomy.detail"}, {"level", n}}))
+            sync();
+    });
+    connect(clearLayer, &QPushButton::clicked, this, [this] {
+        dispatch({{"command", "anatomy.detail"}, {"level", level->currentIndex()}, {"clear", true}});
+    });
+    region = new QComboBox;
+    region->setObjectName("bodyRegion");
+    region->addItems({"Todo el cuerpo", "Cuello", "Hombros y clavículas", "Pecho", "Espalda", "Abdomen",
+                      "Pelvis", "Brazos", "Piernas", "Manos", "Pies", "Cabeza"});
+    region->setToolTip("Esta zona también limita los pinceles al pulsar B.");
+    panel->addWidget(region, 1, 0, 1, 2);
+    heat = new QCheckBox("Relieve · naranja + / azul −");
+    heat->setToolTip(
+        "Salientes en naranja, hundimientos en azul. La curvatura natural también produce color.");
+    panel->addWidget(heat, 2, 0, 1, 2);
+    connect(heat, &QCheckBox::clicked, this, [this](bool b) {
+        view.reliefMap = b;
+        view.refresh();
+    });
+    for (int d : {-1, 1}) {
+        auto *rotate = new QPushButton(d > 0 ? "45°  →" : "←  45°");
+        panel->addWidget(rotate, 3, d > 0);
+        connect(rotate, &QPushButton::clicked, this,
+                [this, d] { view.turn(qRound(view.scene.cam.yaw / 45) + d); });
+    }
+    auto field = [&](int row, QString name, int minimum, int maximum, int initial) {
+        auto *box = new QSpinBox;
+        box->setRange(minimum, maximum);
+        box->setValue(initial);
+        if (maximum == 100)
+            box->setSuffix(" %");
+        panel->addWidget(new QLabel(name), row, 0);
+        panel->addWidget(box, row, 1);
+        return box;
+    };
+    auto *strength = field(4, "Suavizar", 0, 100, 55);
+    auto *definition = field(5, "Músculo", -100, 100, 0);
+    definition->setToolTip("Aumenta o reduce el relieve muscular por pasada.");
+    auto *iterations = field(6, "Pasadas", 1, 8, 3);
+    auto *protect = new QCheckBox("Proteger forma y siluetas");
+    protect->setChecked(true);
+    panel->addWidget(protect, 7, 0, 1, 2);
+    review = new QLabel;
+    review->setWordWrap(true);
+    review->setObjectName("sub");
+    panel->addWidget(review, 10, 0, 1, 2);
+    connect(region, &QComboBox::currentIndexChanged, this, [this, definition](int index) {
+        view.sculptRegion = bodyRegions.at(index);
+        definition->setEnabled(index < 9);
+        review->clear();
+        if (view.reliefMap)
+            view.refresh();
+    });
+    auto *check = new QPushButton("Diagnosticar superficie");
+    panel->addWidget(check, 8, 0, 1, 2);
+    connect(check, &QPushButton::clicked, this,
+            [this] { dispatch({{"command", "anatomy.diagnose"}, {"region", view.sculptRegion}}); });
+    for (bool preview : {true, false}) {
+        auto *button = new QPushButton(preview ? "Simular" : "Aplicar");
+        button->setObjectName(preview ? "previewPolish" : "applyPolish");
+        panel->addWidget(button, 9, !preview);
+        connect(button, &QPushButton::clicked, this, [=, this] {
+            dispatch({{"command", "anatomy.polish"},
+                      {"region", view.sculptRegion},
+                      {"preview", preview},
+                      {"protect", protect->isChecked()},
+                      {"strength", strength->value()},
+                      {"definition", definition->isEnabled() ? definition->value() : 0},
+                      {"iterations", iterations->value()}});
+        });
+    }
     layout->addWidget(workspace);
     form = new QWidget;
     auto *g = new QGridLayout(form);
@@ -159,9 +251,33 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     layout->addWidget(form);
     layout->addStretch();
 }
+void AnatomyPanel::report(const J &result) {
+    auto before = result["before"].toObject(), after = result["after"].toObject();
+    QString text = QString("Irregularidad %1 mm").arg(before["rmsMm"].toDouble(), 0, 'f', 3);
+    if (after.empty())
+        text += QString("\n%1 salientes · %2 hundimientos")
+                    .arg(before["bumps"].toInt())
+                    .arg(before["dents"].toInt());
+    else {
+        text += QString(" → %1 mm\nVolumen %2 → %3 L\n")
+                    .arg(after["rmsMm"].toDouble(), 0, 'f', 3)
+                    .arg(before["volumeL"].toDouble(), 0, 'f', 3)
+                    .arg(after["volumeL"].toDouble(), 0, 'f', 3);
+        text += result["applied"].toBool()    ? "Aplicado"
+                : result["accepted"].toBool() ? "Simulación aceptada"
+                                              : result["reason"].toString();
+        if (result["referencesBefore"].toObject().empty())
+            text += "\nSin vistas para comparar";
+    }
+    review->setText(text);
+}
 void AnatomyPanel::sync() {
     auto &s = view.scene;
     auto &a = s.anatomy;
+    level->setCurrentIndex(a.detailLevel);
+    clearLayer->setEnabled(a.detailLevel > 0 && !a.detail[a.detailLevel - 1].empty());
+    region->setCurrentIndex(bodyRegions.indexOf(view.sculptRegion));
+    heat->setChecked(view.reliefMap);
     bind->setVisible(!view.bodyMode);
     bind->setEnabled(!s.meshes.empty());
     workspace->setVisible(view.bodyMode && !s.meshes.empty());

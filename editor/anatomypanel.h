@@ -2,6 +2,7 @@
 #include "view.h"
 #include <QWidget>
 class QSlider;
+class QComboBox;
 class QCheckBox;
 class QLabel;
 class QDoubleSpinBox;
@@ -10,7 +11,10 @@ namespace deylam {
 class AnatomyPanel : public QWidget {
     View &view;
     std::function<bool(J)> dispatch;
-    QLabel *status;
+    QLabel *status, *review;
+    QComboBox *level, *region;
+    QCheckBox *heat;
+    QPushButton *clearLayer;
     QWidget *workspace;
     QCheckBox *pose, *overlay;
     QPushButton *bind, *reset, *refine;
@@ -26,5 +30,6 @@ class AnatomyPanel : public QWidget {
   public:
     AnatomyPanel(View &, std::function<bool(J)>);
     void sync();
+    void report(const J &);
 };
 } // namespace deylam

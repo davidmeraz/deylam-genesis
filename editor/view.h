@@ -20,6 +20,10 @@ class View : public QVulkanWindow {
     bool anatomyMode = false, measurements = true;
     bool bodyMode = false, expressionMode = false, bodyPose = false, bodyOverlay = false;
     bool posedBody() const { return bodyMode && anatomyMode && bodyPose; }
+    QString sculptRegion = "all";
+    bool reliefMap = false;
+    void turn(int step);
+    QList<QImage> turntable();
     Scene body;
     Mesh strokeOrigin;
     Scene &display() { return bodyMode ? body : scene; }
