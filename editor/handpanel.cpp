@@ -28,11 +28,12 @@ class HandPlate : public QWidget {
         }
         auto image = difference.isNull() ? study.reference(study.angle).image : difference;
         if (image.isNull()) {
-            p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap,
-                       study.feet
-                           ? "Abre una lámina del pie izquierdo con cuatro vistas en fila. Empeine y "
-                             "planta con los dedos hacia arriba, perfil interno y perfil externo."
-                           : "Abre una lámina horizontal con dorso, palma y los dos perfiles.");
+            p.drawText(
+                rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap,
+                study.feet
+                    ? "Abre una lámina con cuatro vistas en fila o cinco en dos filas. En dos filas, "
+                      "coloca el frente y los perfiles arriba, el empeine y la planta abajo."
+                    : "Abre una lámina horizontal con dorso, palma y los dos perfiles.");
             return;
         }
         auto size = image.size().scaled(width() - 12, height() - 12, Qt::KeepAspectRatio);
@@ -405,6 +406,8 @@ LimbPanel::LimbPanel(View &v, std::function<bool(J)> fn, bool feet)
         r = Reference{r.image};
         if (!study.volume)
             align(study.angle);
+        else if (study.feet && study.angle == 2 && !r.image.isNull())
+            alignFront(study.left);
         updatePlate();
         schedule();
         view.refresh(false);
@@ -429,14 +432,26 @@ void LimbPanel::project(QString file) {
     source->setText("Sin lámina");
     auto path =
         QFileInfo(file).dir().filePath(study.feet ? "referencia/Pies.png" : "referencia/Manos.png");
+    if (study.feet && !QFileInfo::exists(path))
+        path = QFileInfo(file).dir().filePath("referencia/Pies referencia.png");
     if (!file.isEmpty() && QFileInfo::exists(path))
         loadSheet(path);
 }
 void LimbPanel::loadSheet(QString path) {
     try {
-        plates = handPlates(QImage(path));
+        const QImage sheet(path);
+        if (study.feet) {
+            auto foot = footPlates(sheet);
+            plates = foot.views;
+            study.photos[true][2] = Reference{foot.front};
+            study.photos[false][2] = Reference{foot.front.flipped(Qt::Horizontal)};
+        } else
+            plates = handPlates(sheet);
         aligned = false;
-        source->setText(QFileInfo(path).fileName().left(32) + "   ·   4 vistas");
+        source->setText(QFileInfo(path).fileName().left(32) +
+                        (study.feet && !study.photos[true][2].image.isNull()
+                             ? "   ·   4 vistas + frente en Volumen"
+                             : "   ·   4 vistas"));
         source->setToolTip(path);
         study.refs = {};
         updatePlate();
@@ -458,6 +473,14 @@ void LimbPanel::align(int i) {
     r.x = qBound(-.35, pos.x(), .35);
     r.y = qBound(-.35, pos.y(), .35);
 }
+void LimbPanel::alignFront(bool left) {
+    auto &r = study.photos[left][2];
+    const auto &body = view.body;
+    auto frame = footFrame(skeleton(body), left, 0);
+    frame.orientation = QQuaternion();
+    frame.span *= footEndScale;
+    r = alignFoot(body.meshes.first(), view.scene.anatomy.detailLevel, left, frame, r.image, 2);
+}
 void LimbPanel::updatePlate() {
     auto &hand = study;
     if (!plates.empty() && (hand.refs[0].image.isNull() || mirrored != hand.left)) {
@@ -472,6 +495,10 @@ void LimbPanel::updatePlate() {
     if (!aligned && !plates.empty() && hand.active && !view.armTest && !view.legTest) {
         for (int i = 0; i < 4; ++i)
             align(i);
+        if (study.feet && !study.photos[true][2].image.isNull()) {
+            alignFront(true);
+            alignFront(false);
+        }
         aligned = true;
     }
     for (int i = 0; i < 4; ++i)
@@ -529,15 +556,22 @@ void LimbPanel::displayComparison() {
     auto views = comparison.report["views"].toObject();
     for (int i = 0; i < 4; ++i) {
         auto key = (study.feet ? footViews : handViews)[i];
-        auto score = views[key].toObject()["iou"];
+        const auto metrics = views.value(key).toObject();
+        auto score = metrics.value("iou");
         QString text = study.feet ? (study.volume ? footVolumeLabels : footLabels)[i]
                                   : (study.volume ? volumeLabels[i] : captions[i]);
         if (comparing && score.isDouble())
             text += "  " + QString::number(score.toDouble(), 'f', 1).replace('.', ',') + " %";
         angles[i]->setText(text);
+        auto raw = metrics.value("fullIou");
+        angles[i]->setToolTip(
+            comparing && raw.isDouble()
+                ? QString("Perfil hasta el corte del tobillo. Con toda la pierna dibujada, %1 %.")
+                      .arg(QString::number(raw.toDouble(), 'f', 1).replace('.', ','))
+                : QString{});
         if (comparing && study.angle == i) {
             picture->difference = comparison.images.value(key);
-            picture->notice = views[key].toObject()["warning"].toString();
+            picture->notice = metrics.value("warning").toString();
         }
     }
     QString side =

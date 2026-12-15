@@ -19,24 +19,30 @@ HandFrame handFrame(const Rig &rig, bool left, int view) {
             length * 2.48f};
 }
 
-// Locate the three gutters, including on sheets with narrower profile drawings.
-QList<QImage> handPlates(const QImage &sheet) {
-    require(sheet.width() >= 16 && sheet.height() >= 8,
-            "Se necesita una lámina horizontal de cuatro vistas");
+QImage limbForeground(const QImage &sheet) {
+    require(sheet.width() >= 16 && sheet.height() >= 8, "Se necesita una lámina de referencia");
     auto img = sheet.convertToFormat(QImage::Format_ARGB32);
     const auto bg = img.pixelColor(0, 0);
-    QList<int> ink(img.width());
     for (int y = 0; y < img.height(); ++y) {
         auto *row = reinterpret_cast<QRgb *>(img.scanLine(y));
         for (int x = 0; x < img.width(); ++x) {
             QRgb c = row[x];
             int difference = std::abs(qRed(c) - bg.red()) + std::abs(qGreen(c) - bg.green()) +
                              std::abs(qBlue(c) - bg.blue());
-            if (qAlpha(c) > 32 && (bg.alpha() <= 32 || difference > 80))
-                ++ink[x];
-            else
+            if (qAlpha(c) <= 32 || (bg.alpha() > 32 && difference <= 80))
                 row[x] = 0;
         }
+    }
+    return img;
+}
+
+// Locate the three gutters, including on sheets with narrower profile drawings.
+QList<QImage> limbColumns(const QImage &img) {
+    QList<int> ink(img.width());
+    for (int y = 0; y < img.height(); ++y) {
+        const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+        for (int x = 0; x < img.width(); ++x)
+            ink[x] += qAlpha(row[x]) > 32;
     }
     QList<int> cuts{0};
     for (int i = 1; i < 4; i++) {
@@ -64,6 +70,8 @@ QList<QImage> handPlates(const QImage &sheet) {
     }
     return plates;
 }
+
+QList<QImage> handPlates(const QImage &sheet) { return limbColumns(limbForeground(sheet)); }
 
 // Offset in image heights. Keep the reference fixed while sculpting or testing poses.
 QPointF alignHand(const Mesh &m, bool left, const HandFrame &frame, const QImage &plate) {

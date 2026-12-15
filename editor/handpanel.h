@@ -36,6 +36,7 @@ class LimbPanel : public QWidget {
     bool mirrored = false;
     bool aligned = false;
     void align(int);
+    void alignFront(bool left);
     void loadSheet(QString);
     void updatePlate();
 

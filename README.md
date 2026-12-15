@@ -11,6 +11,15 @@ Abre un cuerpo nativo y pulsa **Pies** junto a **Manos**. Elige el lado y usa **
 - Para esculpir, elige el nivel y la zona, pulsa **B** y usa **Shift** para suavizar. Desactiva **Simetría X** para modificar un solo pie. Pulsa **B** para volver a las pruebas. Las zonas de los dedos son máscaras de escultura sobre la malla continua. El esqueleto conserva una articulación por pie en el tobillo.
 - Para **Comparar**, guarda una lámina en `referencia/Pies.png` junto al proyecto o pulsa **Abrir lámina…**. Dibuja el pie izquierdo en cuatro columnas separadas, sobre fondo uniforme o transparente. Coloca primero el empeine y la planta con los dedos hacia arriba, luego el perfil interno con los dedos hacia la derecha y el externo con los dedos hacia la izquierda. Incluye el tobillo hasta la misma altura en ambas vistas laterales. La guía se refleja al cambiar de lado. Ajusta la superposición antes de interpretar el porcentaje de coincidencia de silueta.
 
+También puedes usar una lámina de **cinco vistas en dos filas**. El editor busca `referencia/Pies referencia.png` si no encuentra `referencia/Pies.png`. Separa los dibujos con espacios de fondo uniforme o transparente.
+
+| Fila | Primer dibujo | Segundo dibujo | Tercer dibujo |
+|---|---|---|---|
+| Superior | Frente con dedo gordo a la derecha | Perfil interno hacia la derecha | Perfil externo hacia la derecha |
+| Inferior | Empeine con dedos abajo y dedo gordo a la derecha | Planta con dedos arriba y dedo gordo a la izquierda | |
+
+En **Volumen → Desde los dedos**, activa **Superponer** para ver el frente. **Comparar** puntúa las otras cuatro siluetas. Los perfiles se alinean por la planta y se miden hasta el corte superior del tobillo. Pasa el cursor por un perfil para conocer también el porcentaje con toda la pierna dibujada.
+
 ## Pulgares y gestos
 
 Abre **Manos** y selecciona **Oposición del pulgar** o **Pinza pulgar–índice**. Pulsa **Revisar cruces** en la pinza para estimar la separación entre las yemas en milímetros. Estas pruebas son temporales.

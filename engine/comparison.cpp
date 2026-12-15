@@ -191,14 +191,26 @@ static Comparison compareLimb(bool foot, const Scene &study, bool left, int test
         QImage combined(width, rows, QImage::Format_RGB32);
         Area area;
         int modelOnly = 0, referenceOnly = 0;
+        // A side drawing can continue above the atlas cut. Start at the
+        // first rendered row of the isolated ankle, keeping the original
+        // projection and counting all gaps below that line.
+        const bool profile = foot && i >= 2;
+        bool aboveAnkle = profile;
+        int excluded = 0;
         QRect bounds;
         for (int y = 0; y < rows; ++y) {
             auto line = reinterpret_cast<QRgb *>(combined.scanLine(y));
             const auto *drawing = reinterpret_cast<const QRgb *>(plate.constScanLine(y));
             const auto *shape = reinterpret_cast<const QRgb *>(model.constScanLine(y));
+            if (aboveAnkle && std::any_of(shape, shape + width, [](QRgb px) { return qRed(px) != 0; }))
+                aboveAnkle = false;
             int first = width, last = -1;
             for (int x = 0; x < width; ++x) {
                 bool a = qRed(shape[x]), b = qAlpha(drawing[x]) >= 128;
+                if (aboveAnkle && b) {
+                    ++excluded;
+                    b = false;
+                }
                 if (a || b) {
                     first = std::min(x, first);
                     last = x;
@@ -218,11 +230,18 @@ static Comparison compareLimb(bool foot, const Scene &study, bool left, int test
                                              : "La referencia queda vacía por encima de la muñeca"}};
             continue;
         }
-        views[name] = J{{"iou", area.percent()},
-                        {"modelOnly", modelOnly},
-                        {"referenceOnly", referenceOnly},
-                        {"intersection", area.intersection},
-                        {"union", area.total}};
+        J scores{{"iou", area.percent()},
+                 {"modelOnly", modelOnly},
+                 {"referenceOnly", referenceOnly},
+                 {"intersection", area.intersection},
+                 {"union", area.total}};
+        if (profile) {
+            scores["excludedAboveAnkle"] = excluded;
+            auto full = area;
+            full.total += excluded;
+            scores["fullIou"] = full.percent();
+        }
+        views[name] = scores;
         result.images[name] = combined.copy(bounds.adjusted(-6, -6, 6, 0).intersected(combined.rect()));
     }
     result.report = {{"side", left ? "left" : "right"},

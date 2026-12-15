@@ -706,6 +706,24 @@ int main(int argc, char **argv) {
         if (!scoreFoot->isEnabled() || footComparison.images.size() != 4 ||
             footComparison.report["side"] != "left")
             return 152;
+        QImage five(300, 200, QImage::Format_ARGB32);
+        five.fill(Qt::black);
+        for (int y = 10; y < 190; ++y)
+            for (int x = 0; x < 300; ++x)
+                if ((y < 92 && x % 100 >= 10 && x % 100 < 90) ||
+                    (y > 101 && x % 150 >= 45 && x % 150 < 105))
+                    five.setPixelColor(x, y, Qt::white);
+        if (!QFile::remove(temp.filePath("referencia/Pies.png")) ||
+            !five.save(temp.filePath("referencia/Pies referencia.png")))
+            return 161;
+        feet.project(temp.filePath("sample.dgen"));
+        feet.sync();
+        auto fiveResult = feet.compare(true);
+        auto medial = fiveResult.report["views"].toObject()["medial"].toObject();
+        if (fiveResult.images.size() != 4 || medial["excludedAboveAnkle"].toInt() <= 0 ||
+            medial["fullIou"].toDouble() >= medial["iou"].toDouble() ||
+            v.foot.photos[true][2].image.isNull() || v.foot.photos[false][2].image.isNull())
+            return 162;
         auto instep = grab();
         v.focusLimb(1);
         if (instep == grab() || v.panes().first().side != "sole")

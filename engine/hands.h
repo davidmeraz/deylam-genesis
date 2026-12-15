@@ -11,6 +11,8 @@ struct HandFrame {
     float span;
 };
 HandFrame handFrame(const Rig &, bool left, int view);
+QImage limbForeground(const QImage &);
+QList<QImage> limbColumns(const QImage &foreground);
 QList<QImage> handPlates(const QImage &);
 QList<float> handMask(const Mesh &, int level, QString zone, bool left, bool mirror);
 QPointF alignHand(const Mesh &, bool left, const HandFrame &, const QImage &);

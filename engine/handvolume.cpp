@@ -114,7 +114,7 @@ HandVolume handVolume(const Scene &study, bool left, int test, bool foot) {
                                       -volume.reach}[i];
                 volume.cameras[i] = {motion.map(frame.center),
                                      QQuaternion::fromDirection(dir, volume.dorsal),
-                                     frame.span * (i < 2 ? 1.f : .69f)};
+                                     frame.span * (i < 2 ? 1.f : footEndScale)};
                 continue;
             }
             const auto palm = -volume.dorsal;
