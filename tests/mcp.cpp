@@ -87,6 +87,7 @@ int main(int argc, char **argv) {
             CHECK(commits == 2 && document.cam.side == "side");
             CHECK(request("view", {{"region", "portrait"}, {"view", "wrong"}})["isError"] == true);
             CHECK(document.cam.side == "side" && commits == 2);
+            CHECK(request("view", {{"workspace", "unknown"}})["isError"] == true && commits == 2);
             auto png = request("capture")["content"].toArray().first().toObject();
             CHECK(png["mimeType"] == "image/png");
             CHECK(QImage::fromData(QByteArray::fromBase64(png["data"].toString().toLatin1()))
@@ -159,6 +160,11 @@ int main(int argc, char **argv) {
         call("head_sheet", {{"path", "../bald.png"}}, true);
         CHECK(call("head_sheet", {{"path", "bald.png"}})["views"] == 4);
         CHECK(call("compare", {{"head", true}})["head"] == true);
+        CHECK(call("compare", {{"body", true}})["body"] == true);
+        call("compare", {{"head", true}, {"body", true}}, true);
+        call("views",
+             {{"body", true}, {"front", "front.png"}, {"side", "side.png"}, {"back", "back.png"}});
+        CHECK(call("compare", {{"body", true}})["references"] == "body");
         call("edit", {{"commands", A{J{{"command", "identity.create"}}}}});
         CHECK(call("refine", {{"region", "head"}, {"preview", true}})["preview"] == true);
         call("refine", {{"iterations", 7}}, true);

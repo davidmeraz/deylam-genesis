@@ -7,11 +7,11 @@
 
 using namespace deylam;
 namespace {
-const QStringList edits{"anatomy.create", "anatomy.refine",      "anatomy.set",    "identity.create",
-                        "identity.set",   "identity.expression", "strands.create", "strands.layer",
-                        "strands.set",    "atelier.create",      "atelier.set",    "celestial.apply",
-                        "celestial.set",  "celestial.material",  "motion.create",  "motion.key",
-                        "motion.set",     "motion.seek",         "motion.remove"};
+const QStringList edits{"anatomy.sculpt",  "anatomy.create", "anatomy.refine",      "anatomy.set",
+                        "identity.create", "identity.set",   "identity.expression", "strands.create",
+                        "strands.layer",   "strands.set",    "atelier.create",      "atelier.set",
+                        "celestial.apply", "celestial.set",  "celestial.material",  "motion.create",
+                        "motion.key",      "motion.set",     "motion.seek",         "motion.remove"};
 A tools(bool attached) {
     A list;
     auto add = [&](QString name, QString description, J properties = J{}, A required = A{}) {
@@ -22,17 +22,21 @@ A tools(bool attached) {
         list.append(J{{"name", name}, {"description", description}, {"inputSchema", schema}});
     };
     const J str{{"type", "string"}}, profile{{"type", "string"}, {"enum", A{"male", "female"}}};
+    const J body{{"type", "boolean"},
+                 {"description", "Usar la base sin identidad y sus vistas independientes"}};
     add("genesis_inspect", "Consulta las mallas, referencias, anatomía y animación de esta sesión.");
     add("genesis_views",
         "Carga frente, perfil, espalda y opcionalmente vista superior (top). Rutas relativas a la "
         "carpeta de "
         "trabajo.",
-        {{"front", str}, {"side", str}, {"back", str}, {"top", str}}, A::fromStringList(plateNames));
+        {{"body", body}, {"front", str}, {"side", str}, {"back", str}, {"top", str}},
+        A::fromStringList(plateNames));
     add("genesis_head_sheet",
         "Carga un PNG o JPEG sin cabello en cuadrantes. Frente y espalda arriba, perfil y vista "
         "superior abajo. Conserva las vistas con cabello.",
         {{"path", str}}, {"path"});
-    J comparisonOptions{{"head", J{{"type", "boolean"},
+    J comparisonOptions{{"body", body},
+                        {"head", J{{"type", "boolean"},
                                    {"description", "Comparar sin cabello usando la lámina craneal"}}},
                         {"outfit", J{{"type", "boolean"}}},
                         {"motion", J{{"type", "boolean"}}}};
@@ -44,18 +48,20 @@ A tools(bool attached) {
         "en porcentaje. Turquesa solo modelo, coral solo referencia.",
         comparisonOptions);
     add("genesis_analyze", "Estima proporciones en las tres vistas sin modificar la escena.",
-        {{"profile", profile}});
+        {{"profile", profile}, {"body", body}});
     add("genesis_fit",
         "Crea o ajusta un cuerpo editable. height en cm, strength en porcentaje. pose añade un clip de "
         "referencia si no hay otro.",
         {{"profile", profile},
+         {"body", body},
          {"height", J{{"type", "number"}, {"minimum", 130}, {"maximum", 220}}},
          {"strength", J{{"type", "integer"}, {"minimum", 0}, {"maximum", 100}}},
          {"pose", J{{"type", "boolean"}}}});
     add("genesis_refine",
         "Afina la base editable por regiones en la pose actual. preview calcula las puntuaciones sin "
         "editar. head usa la lámina sin cabello. top ajusta los brazos.",
-        {{"region", J{{"type", "string"}, {"enum", A{"all", "torso", "arms", "legs", "head"}}}},
+        {{"body", body},
+         {"region", J{{"type", "string"}, {"enum", A{"all", "torso", "arms", "legs", "head"}}}},
          {"iterations", J{{"type", "integer"}, {"minimum", 1}, {"maximum", 6}}},
          {"strength", J{{"type", "integer"}, {"minimum", 1}, {"maximum", 100}}},
          {"top", J{{"type", "boolean"}}},
@@ -81,7 +87,13 @@ A tools(bool attached) {
     if (attached) {
         add("genesis_capture", "Devuelve un PNG del visor actual del editor, sin guardar archivos.");
         add("genesis_view", "Encuadra la escena en el editor sin modificar la geometría.",
-            {{"hideHair", J{{"type", "boolean"}, {"description", "Ocultar el pelo solo en el visor"}}},
+            {{"workspace", J{{"type", "string"},
+                             {"enum", A{"body", "face", "hair", "expression", "outfit", "material",
+                                        "rig", "animation", "preview"}}}},
+             {"bodyPose",
+              J{{"type", "boolean"},
+                {"description", "Mostrar la pose del clip en Cuerpo. Escultura usa reposo"}}},
+             {"hideHair", J{{"type", "boolean"}, {"description", "Ocultar el pelo solo en el visor"}}},
              {"region", J{{"type", "string"}, {"enum", A{"current", "full", "portrait", "face"}}}},
              {"view", J{{"type", "string"}, {"enum", A{"front", "side", "back", "top", "orbit"}}}}});
     }
@@ -228,6 +240,8 @@ class Session {
                 for (auto it = args.constBegin(); it != args.constEnd(); ++it) {
                     auto type = fields[it.key()].toObject()["type"].toString();
                     auto v = it.value();
+                    auto options = fields[it.key()].toObject()["enum"].toArray();
+                    require(options.empty() || options.contains(v), "Opción desconocida en " + it.key());
                     require((type == "string" && v.isString()) || (type == "number" && v.isDouble()) ||
                                 (type == "integer" && v.isDouble() && v.toInt(-1) >= 0) ||
                                 (type == "boolean" && v.isBool()) || (type == "array" && v.isArray()),
@@ -257,10 +271,7 @@ class Session {
                     if (name == "genesis_capture")
                         appendImage(editor.capture());
                     else {
-                        auto comparison = args["head"].toBool()
-                                              ? compareHead(scene, args["motion"].toBool(true))
-                                              : compareViews(scene, args["outfit"].toBool(false),
-                                                             args["motion"].toBool(true));
+                        auto comparison = compareSelection(scene, args);
                         if (args.value("show").toBool() && editor.commit)
                             editor.commit(scene, name, args);
                         result["structuredContent"] = comparison.report;
@@ -285,6 +296,11 @@ class Session {
                     if (name == "genesis_open")
                         args["path"] = path(args["path"].toString(), {"dgen"});
                     editor.commit(scene, name, args);
+                }
+                if (name == "genesis_view" && editor.status) {
+                    auto state = editor.status();
+                    data["workspace"] = state["workspace"];
+                    data["view"] = state["view"];
                 }
                 if (publish && (refined || name == "genesis_open" || name == "genesis_fit" ||
                                 name == "genesis_views"))
