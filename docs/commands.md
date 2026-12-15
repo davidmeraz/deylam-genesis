@@ -51,3 +51,5 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 
 - `{"command":"topology.stats","object":"Body"}` cuenta vértices, aristas, caras de tres, cuatro o más lados, aristas abiertas y aristas con más de dos caras. También informa sobre orientaciones incompatibles y el número de caras del siguiente nivel.
 - `{"command":"topology.subdivide","method":"catmull_clark","levels":1}` subdivide la pieza activa o la indicada por `object`. Los métodos disponibles son `catmull_clark` y `linear`. Se permiten de uno a tres niveles por operación y hasta 400 000 caras resultantes por pieza.
+- `{"command":"topology.weld"}` une vértices de coordenadas idénticas dentro de una pieza. La operación se cancela si colapsa caras o produce aristas con orientaciones incompatibles o más de dos caras.
+- `{"command":"topology.quads","angle":25}` empareja triángulos convexos por arista compartida. El ángulo máximo entre normales se expresa en grados, de 0 a 90. Prioriza ángulos interiores cercanos a 90° y conserva los triángulos sin pareja.

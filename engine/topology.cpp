@@ -1,4 +1,5 @@
 #include "topology.h"
+#include <QtMath>
 namespace deylam {
 namespace {
 constexpr int maxFaces = 400000;
@@ -106,6 +107,97 @@ void refine(Mesh &m, bool smooth) {
     m.points = std::move(out);
     m.faces = std::move(quads);
 }
+// Use the original diagonal as the fan triangulation so that even a mildly curved
+// pair keeps its original rendered surface.
+int opposite(const Face &f, const Link &e) {
+    for (int i : f)
+        if (i != e.a && i != e.b)
+            return i;
+    return -1;
+}
+void pairTriangles(Mesh &m, double degrees) {
+    require(degrees >= 0 && degrees <= 90, "Ángulo fuera de rango (0–90°)");
+    Graph graph(m);
+    struct Candidate {
+        float cost;
+        int first, second;
+        Face quad;
+    };
+    QList<Candidate> list;
+    const auto &points = std::as_const(m.points);
+    for (const auto &e : graph.links) {
+        if (e.count != 2 || e.flipped || e.first == e.second)
+            continue;
+        const auto &f = m.faces.at(e.first);
+        const auto &g = m.faces.at(e.second);
+        if (f.size() != 3 || g.size() != 3)
+            continue;
+        int c = opposite(f, e), d = opposite(g, e);
+        if (c < 0 || d < 0 || c == d)
+            continue;
+        Face quad{e.a, d, e.b, c};
+        auto normal = [&](int j) {
+            auto n = V::crossProduct(points[e.b] - points[e.a], points[j] - points[e.a]);
+            return n.lengthSquared() > 1e-24f ? n / n.length() : V();
+        };
+        auto n = normal(c), other = -normal(d);
+        float dot = V::dotProduct(n, other);
+        if (n.isNull() || other.isNull() || dot + 1.e-6 < std::cos(qDegreesToRadians(degrees)))
+            continue;
+        float cost = 1 - dot;
+        bool convex = true;
+        for (int i = 0; i < 4; i++) {
+            auto u = points[quad[(i + 1) % 4]] - points[quad[i]],
+                 v = points[quad[(i + 3) % 4]] - points[quad[i]];
+            if (V::dotProduct(V::crossProduct(u, v), n + other) <= 0) {
+                convex = false;
+                break;
+            }
+            cost += std::abs(V::dotProduct(u, v)) / (u.length() * v.length());
+        }
+        if (convex)
+            list.append({cost, e.first, e.second, quad});
+    }
+    std::stable_sort(list.begin(), list.end(),
+                     [](const auto &a, const auto &b) { return a.cost < b.cost; });
+    for (auto &pair : list) {
+        auto &f = m.faces[pair.first];
+        auto &g = m.faces[pair.second];
+        if (f.size() == 3 && g.size() == 3) {
+            f = pair.quad;
+            g.clear();
+        }
+    }
+    auto removed = m.faces.removeIf([](const Face &f) { return f.isEmpty(); });
+    require(removed, "No hay triángulos compatibles con este ángulo");
+}
+void weld(Mesh &m) {
+    QHash<std::pair<float, std::pair<float, float>>, int> ids;
+    QList<V> points;
+    QList<int> remap;
+    for (auto p : std::as_const(m.points)) {
+        auto key = std::pair{p.x(), std::pair{p.y(), p.z()}};
+        int id = ids.value(key, -1);
+        if (id < 0) {
+            id = points.size();
+            ids.insert(key, id);
+            points << p;
+        }
+        remap << id;
+    }
+    require(points.size() < m.points.size(), "No hay vértices coincidentes");
+    for (auto &f : m.faces) {
+        QSet<int> seen;
+        for (int &i : f) {
+            i = remap[i];
+            require(!seen.contains(i), "La unión colapsaría una cara");
+            seen.insert(i);
+        }
+    }
+    m.points = points;
+    Graph graph(m);
+    require(!graph.nonManifold && !graph.orientation, "La unión crearía aristas incompatibles");
+}
 } // namespace
 J topologyStats(const Mesh &m) {
     Graph g(m);
@@ -142,6 +234,10 @@ J topologyCommand(Scene &s, const J &j) {
         require(levels >= 1 && levels <= 3, "Elige entre 1 y 3 niveles");
         for (int i = 0; i < levels; i++)
             refine(result, method == "catmull_clark");
+    } else if (cmd == "topology.quads") {
+        pairTriangles(result, j.contains("angle") ? j["angle"].toDouble(-1) : 25);
+    } else if (cmd == "topology.weld") {
+        weld(result);
     } else
         require(false, "Comando de topología desconocido");
     result.update();
