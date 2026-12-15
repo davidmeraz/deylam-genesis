@@ -5,6 +5,13 @@
 namespace deylam {
 using PreviewStep = std::function<void(const Scene &, QString)>;
 using McpHandler = std::function<QByteArray(const QByteArray &)>;
-McpHandler mcpSession(QString root, PreviewStep publish = {});
+struct EditorHooks {
+    std::function<Scene(QString)> read;
+    std::function<void(const Scene &, QString, J)> commit;
+    std::function<QImage()> capture;
+    std::function<J()> status;
+};
+McpHandler mcpSession(QString root, PreviewStep publish = {}, McpHandler forward = {});
+McpHandler editorSession(QString root, EditorHooks hooks);
 void applyEdits(Scene &, const A &, const PreviewStep &);
 } // namespace deylam

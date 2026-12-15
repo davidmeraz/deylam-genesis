@@ -1,10 +1,9 @@
 #include "session.h"
 #include "intelligence.h"
 #include "motion.h"
-#include <QCoreApplication>
+#include <QBuffer>
 #include <QDir>
 #include <QJsonDocument>
-#include <iostream>
 
 using namespace deylam;
 namespace {
@@ -13,7 +12,7 @@ const QStringList edits{
     "strands.create", "strands.set",        "atelier.create",  "atelier.set",  "celestial.apply",
     "celestial.set",  "celestial.material", "motion.create",   "motion.key",   "motion.set",
     "motion.seek",    "motion.remove"};
-A tools() {
+A tools(bool attached) {
     A list;
     auto add = [&](QString name, QString description, J properties = J{}, A required = A{}) {
         J schema{{"type", "object"},
@@ -54,6 +53,12 @@ A tools() {
         {"path"});
     add("genesis_export", "Escribe un GLB nuevo. Usa animated para incluir el clip Motion.",
         {{"path", str}, {"animated", J{{"type", "boolean"}}}}, {"path"});
+    if (attached) {
+        add("genesis_capture", "Devuelve un PNG del visor actual del editor, sin guardar archivos.");
+        add("genesis_view", "Encuadra la escena en el editor sin modificar la geometría.",
+            {{"region", J{{"type", "string"}, {"enum", A{"current", "full", "portrait", "face"}}}},
+             {"view", J{{"type", "string"}, {"enum", A{"front", "side", "back", "top", "orbit"}}}}});
+    }
     return list;
 }
 J error(QJsonValue id, int code, QString message) {
@@ -63,6 +68,8 @@ class Session {
     QDir root;
     Scene scene;
     PreviewStep publish;
+    EditorHooks editor;
+    McpHandler forward;
     bool initialized = false, ready = false;
     QString path(QString relative, QStringList suffixes, bool output = false) const {
         require(!relative.isEmpty() && QDir::isRelativePath(relative) &&
@@ -81,11 +88,28 @@ class Session {
         return QDir(parent).filePath(file.fileName());
     }
     J call(QString name, J args) {
-        if (name == "genesis_inspect")
-            return {{"scene", scene.stats()},
-                    {"anatomy", scene.anatomy.params},
-                    {"views", A::fromStringList(scene.refs.keys())},
-                    {"motion", motionData(scene.motion)}};
+        if (name == "genesis_inspect") {
+            J info{{"scene", scene.stats()},
+                   {"identity", scene.anatomy.identity},
+                   {"anatomy", scene.anatomy.params},
+                   {"views", A::fromStringList(scene.refs.keys())},
+                   {"motion", motionData(scene.motion)}};
+            if (editor.status)
+                info["editor"] = editor.status();
+            return info;
+        }
+        if (name == "genesis_view") {
+            auto region = args.value("region").toString("current");
+            if (region == "face")
+                execute(scene, {{"command", "identity.frame"}});
+            else if (region != "current")
+                execute(scene, {{"command", "celestial.frame"}, {"region", region}});
+            if (args.contains("view")) {
+                execute(scene, {{"command", "camera.set"}, {"view", args["view"]}});
+                scene.quad = false;
+            }
+            return {{"region", region}, {"view", scene.cam.side}};
+        }
         if (name == "genesis_views") {
             for (auto &view : plateNames)
                 args[view] = path(args.value(view).toString(), {"png", "jpg", "jpeg"});
@@ -120,7 +144,10 @@ class Session {
     }
 
   public:
-    Session(QString folder, PreviewStep sink) : root(folder), publish(std::move(sink)) {}
+    Session(QString folder, PreviewStep sink, McpHandler relay = {}, EditorHooks hooks = {})
+        : root(folder), publish(std::move(sink)), editor(std::move(hooks)), forward(std::move(relay)) {
+        ready = initialized = bool(editor.read);
+    }
     J reply(const J &request) {
         auto id = request.value("id");
         auto method = request["method"].toString();
@@ -148,12 +175,12 @@ class Session {
         else if (!ready)
             return error(id, -32002, "Server not initialized");
         else if (method == "tools/list")
-            result = {{"tools", tools()}};
+            result = {{"tools", tools(bool(forward) || bool(editor.read))}};
         else if (method == "tools/call") {
             auto name = params["name"].toString();
             auto args = params["arguments"].toObject();
             J schema;
-            for (auto tool : tools())
+            for (auto tool : tools(bool(forward) || bool(editor.read)))
                 if (tool.toObject()["name"] == name)
                     schema = tool.toObject()["inputSchema"].toObject();
             if (schema.empty() || (params.contains("arguments") && !params["arguments"].isObject()))
@@ -170,7 +197,37 @@ class Session {
                                 (type == "boolean" && v.isBool()) || (type == "array" && v.isArray()),
                             "Argumento inválido: " + it.key());
                 }
+                if (forward) {
+                    auto reply = QJsonDocument::fromJson(
+                                     forward(QJsonDocument(request).toJson(QJsonDocument::Compact)))
+                                     .object();
+                    require(reply["id"] == id && reply.contains("result"),
+                            "Respuesta del editor inválida");
+                    return reply;
+                }
+                if (editor.read)
+                    scene = editor.read(name);
+                if (name == "genesis_capture") {
+                    auto img = editor.capture();
+                    QByteArray bytes;
+                    QBuffer out(&bytes);
+                    require(out.open(QIODevice::WriteOnly) && img.save(&out, "PNG"),
+                            "No se pudo capturar el visor");
+                    J image{{"type", "image"},
+                            {"mimeType", "image/png"},
+                            {"data", QString::fromLatin1(bytes.toBase64())}};
+                    return {{"jsonrpc", "2.0"},
+                            {"id", id},
+                            {"result", J{{"content", A{image}}, {"isError", false}}}};
+                }
                 auto data = call(name, args);
+                if (editor.commit &&
+                    (name == "genesis_edit" || name == "genesis_view" || name == "genesis_open" ||
+                     name == "genesis_views" || name == "genesis_fit")) {
+                    if (name == "genesis_open")
+                        args["path"] = path(args["path"].toString(), {"dgen"});
+                    editor.commit(scene, name, args);
+                }
                 if (publish &&
                     (name == "genesis_open" || name == "genesis_fit" || name == "genesis_views"))
                     publish(scene, name);
@@ -207,10 +264,20 @@ void applyEdits(Scene &scene, const A &cmds, const PreviewStep &publish) {
     for (int i = 0; i < steps.size(); i++)
         publish(steps.at(i), cmds.at(i).toObject()["command"].toString());
 }
-McpHandler mcpSession(QString root, PreviewStep publish) {
+McpHandler editorSession(QString root, EditorHooks hooks) {
+    return [root, hooks](const QByteArray &line) {
+        auto request = QJsonDocument::fromJson(line).object();
+        if (request["method"] != "tools/call")
+            return QByteArray{};
+        auto reply = Session(root, {}, {}, hooks).reply(request);
+        return QJsonDocument(reply).toJson(QJsonDocument::Compact);
+    };
+}
+McpHandler mcpSession(QString root, PreviewStep publish, McpHandler forward) {
     auto path = QDir(root).canonicalPath();
     require(QFileInfo(root).isDir() && path.size() > 1, "Carpeta MCP inválida");
-    return [server = Session(path, std::move(publish))](const QByteArray &line) mutable {
+    return [server =
+                Session(path, std::move(publish), std::move(forward))](const QByteArray &line) mutable {
         auto doc = QJsonDocument::fromJson(line);
         auto response =
             doc.isNull() ? error(QJsonValue::Null, -32700, "Parse error") : server.reply(doc.object());

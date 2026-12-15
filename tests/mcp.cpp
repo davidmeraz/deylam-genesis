@@ -32,6 +32,50 @@ int main(int argc, char **argv) {
         }
         QTemporaryDir dir, outside;
         CHECK(dir.isValid() && outside.isValid());
+        {
+            Scene document;
+            int commits = 0;
+            EditorHooks editor;
+            editor.read = [&](QString) { return document; };
+            editor.commit = [&](const Scene &s, QString, J) {
+                document = s;
+                ++commits;
+            };
+            editor.capture = [] {
+                QImage img(8, 8, QImage::Format_RGB32);
+                img.fill(Qt::green);
+                return img;
+            };
+            auto endpoint = editorSession(dir.path(), editor);
+            auto client = mcpSession(dir.path(), {}, endpoint);
+            auto request = [&](QString name, J args = J{}) {
+                J req{{"jsonrpc", "2.0"},
+                      {"id", 2},
+                      {"method", "tools/call"},
+                      {"params", J{{"name", "genesis_" + name}, {"arguments", args}}}};
+                return QJsonDocument::fromJson(client(QJsonDocument(req).toJson(QJsonDocument::Compact)))
+                    .object()["result"]
+                    .toObject();
+            };
+            client(
+                R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}})");
+            client(R"({"jsonrpc":"2.0","method":"notifications/initialized"})");
+            CHECK(request("edit", {{"commands", A{J{{"command", "anatomy.create"},
+                                                    {"profile", "male"}}}}})["isError"] == false);
+            CHECK(commits == 1 && !document.meshes.empty());
+            execute(document, {{"command", "anatomy.set"}, {"values", J{{"height", 191}}}});
+            CHECK(request("inspect")["structuredContent"].toObject()["anatomy"].toObject()["height"] ==
+                  191);
+            CHECK(request("view", {{"region", "face"}, {"view", "side"}})["isError"] == false);
+            CHECK(commits == 2 && document.cam.side == "side");
+            CHECK(request("view", {{"region", "portrait"}, {"view", "wrong"}})["isError"] == true);
+            CHECK(document.cam.side == "side" && commits == 2);
+            auto png = request("capture")["content"].toArray().first().toObject();
+            CHECK(png["mimeType"] == "image/png");
+            CHECK(QImage::fromData(QByteArray::fromBase64(png["data"].toString().toLatin1()))
+                      .pixelColor(0, 0) == Qt::green);
+            CHECK(request("open", {{"path", "../invalid.dgen"}})["isError"] == true && commits == 2);
+        }
         for (auto &name : plateNames)
             CHECK(plate(name == "side").save(dir.filePath(name + ".png")));
         CHECK(QFile::link(outside.path(), dir.filePath("outside")));
