@@ -1,6 +1,15 @@
-# Deylam Genesis 0.17.0 · Pelvis, glúteos y piernas
+# Deylam Genesis 0.18.0 · Manos, dedos, muñecas y pies
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Manos, dedos, muñecas y pies
+
+En **Cuerpo**, pulsa **Mano izq.**, **Mano der.**, **Pie izq.** o **Pie der.** según el lado del personaje. El encuadre sigue la extremidad durante las pruebas de pose. Desplaza el centro de la cámara para dejar de seguirla.
+
+- El selector de brazos incluye **Separar dedos**, **Agarre suave**, **Flexionar muñecas** y **Extender muñecas**. El de piernas incorpora **Elevar puntas** y **Estirar pies**. Estas pruebas conservan el clip y el historial.
+- En **Pulido anatómico** usa **Manos** para la palma y las uniones entre dedos. **Dedos de la mano** trabaja del índice al meñique. Los **Pulgares** y las **Muñecas** tienen sus propias zonas. Prueba primero con tres pasadas, 50 % de suavizado y 20 % de definición. Los ajustes se realizan en ambos lados aunque solo encuadres uno.
+- Selecciona **Pies** para el arco y el talón, **Tobillos** para los maléolos y **Antepiés** para el relieve de la punta. Los dedos de los pies comparten una superficie continua.
+- En **Animación** puedes guardar claves de las tres articulaciones de cada dedo de la mano. Por ejemplo, `Index.2.L` controla la articulación media del índice izquierdo. El rig y el GLB animado incluyen los 30 huesos nuevos.
 
 ## Pelvis, glúteos y piernas
 
@@ -108,7 +117,7 @@ Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y u
 2. Pulsa **Espacio** en el visor para reproducir o pausar. Arrastra la línea de tiempo para revisar un fotograma.
 3. Activa **Mostrar esqueleto** y haz clic en una articulación. También puedes seleccionarla en la lista de **Claves**. Introduce los giros locales X, Y y Z en grados y pulsa **Guardar clave**. Añade otra en un fotograma distinto para ver la interpolación en bucle.
 4. Ajusta el viento y la amortiguación del cabello y del faldón en **Física**. **Esc** vuelve a la geometría de trabajo y conserva el clip. Pulsa **M** para recuperarlo.
-5. Guarda el .dgen para seguir editando. **Exportar GLB animado** incluye las piezas visibles, 21 huesos y el ciclo completo con movimiento secundario a 30 fps. **Archivo → Exportar escena** conserva la geometría estática.
+5. Guarda el .dgen para seguir editando. **Exportar GLB animado** incluye las piezas visibles, 51 huesos y el ciclo completo con movimiento secundario a 30 fps. **Archivo → Exportar escena** conserva la geometría estática.
 
 Hay un clip editable por proyecto. **Reemplazar** inicia otro clip y admite deshacer. Guarda copias independientes para conservar variantes. El esqueleto se adapta a las proporciones de los cuerpos nativos. Las mallas importadas siguen siendo estáticas. La marcha es en el sitio y los resortes de cabello y ropa no resuelven colisiones. Revisa cruces en poses extremas. El GLB utiliza materiales PBR aproximados y conserva el movimiento de los resortes en las pistas de animación.
 

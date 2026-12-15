@@ -1,5 +1,11 @@
 # Historial
 
+## 0.18.0 · Manos, dedos, muñecas y pies
+
+- Tres articulaciones por dedo de la mano con pesos derivados de los anillos de la malla. Animación por claves y exportación GLB con 51 huesos. Los índices de los primeros 21 se conservan.
+- Definición de manos y pies, con cinco zonas adicionales para pulir muñecas, dedos de la mano, pulgares, tobillos y antepiés. Se mantienen los índices de la malla y el formato del proyecto.
+- Encuadre por lado y pruebas temporales de separación de dedos, agarre suave y flexión y extensión de muñecas y tobillos en Cuerpo y por MCP.
+
 ## 0.17.0 · Pelvis, glúteos y piernas
 
 - Pulido de la pelvis y cuatro zonas nuevas para diagnóstico, pinceles y definición de glúteos, muslos, rodillas y pantorrillas. El pulido protegido de glúteos toma como guía el perfil lateral por secciones.

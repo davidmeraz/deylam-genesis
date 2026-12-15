@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.17.0
+# Comandos de Genesis 0.18.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -97,13 +97,13 @@ Con `bodyOnly` se exporta una única malla estática en reposo. En consola se ad
 
 ### Pulido anatómico
 
-Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas para `region` son `all` (predeterminada), `neck`, `shoulders`, `chest`, `back`, `abdomen`, `pelvis`, `arms`, `legs`, `hands`, `feet`, `head`, `deltoids`, `axillae`, `clavicles`, `trapezius`, `neckBase`, `glutes`, `thighs`, `knees` y `calves`. Las máscaras se calculan sobre la topología de referencia y se atenúan en los bordes. `anatomy.sculpt` acepta la misma opción.
+Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas para `region` son `all` (predeterminada), `neck`, `shoulders`, `chest`, `back`, `abdomen`, `pelvis`, `arms`, `legs`, `hands`, `feet`, `head`, `deltoids`, `axillae`, `clavicles`, `trapezius`, `neckBase`, `glutes`, `thighs`, `knees`, `calves`, `wrists`, `fingers`, `thumbs`, `ankles` y `forefeet`. Las máscaras se calculan sobre la topología de referencia y se atenúan en los bordes. `anatomy.sculpt` acepta la misma opción.
 
 | Operación | Parámetros y resultado |
 |---|---|
 | anatomy.detail | `level` entero de 0 a 2. Con `clear:true` borra los desplazamientos del nivel 1 o 2 seleccionado. La capa 2 se suma tras subdividir la 1. La restauración de fábrica con `anatomy.refine` descarta ambas |
 | anatomy.diagnose | `region` opcional. Devuelve `before` con volumen global en litros, irregularidad local en mm, máximo firmado, posición en metros y número de vértices que superan ±0,65 mm |
-| anatomy.polish | `strength` de 0 a 100 (55), `iterations` de 1 a 8 (3), `definition` de −100 a 100 (0), `preview` (false en consola) y `protect` (true). Manos, pies y cabeza solo admiten suavizado |
+| anatomy.polish | `strength` de 0 a 100 (55), `iterations` de 1 a 8 (3), `definition` de −100 a 100 (0), `preview` (false en consola) y `protect` (true). La cabeza solo admite suavizado |
 
 El relieve se mide como la componente normal del desplazamiento respecto a los vecinos, descontando parte de la curvatura media local. `rmsMm` pondera por área. `angles` pondera también por orientación de la normal en cada giro de 45° y omite la oclusión. Compara valores del mismo nivel y la misma zona. Estas mediciones ayudan a localizar cambios de superficie y no miden la calidad artística.
 
@@ -118,6 +118,17 @@ El modo protegido conserva los extremos del cuerpo y comprueba la irregularidad 
 ]
 ```
 
+En `hands` el suavizado redistribuye vértices en la unión de los dedos con la palma. La definición trabaja el relieve de los nudillos y la palma. Usa `wrists` para muñecas, `fingers` para los cuatro dedos largos y `thumbs` para pulgares. La definición positiva recupera parte del perfil de las falanges de la base nativa, con el primer anillo de cada dedo como referencia. Usa `feet` para arco, talón y empeine, `ankles` para tobillos y `forefeet` para la punta. El antepié conserva su superficie continua. Con tres referencias y protección activa se limitan los movimientos en la orientación del clip para conservar los contornos. Los ajustes de zona afectan a ambos lados.
+
+```json
+[
+    {"command":"celestial.frame","region":"handLeft"},
+    {"command":"anatomy.polish","region":"fingers","strength":50,"iterations":3,"definition":20,"protect":true,"preview":true}
+]
+```
+
+En el editor conectado usa `genesis_view` con `{"workspace":"body","region":"handRight","armTest":"grip"}` y `genesis_polish` con `{"region":"thumbs","definition":20,"review":true}`. También puedes probar `{"workspace":"body","region":"footLeft","legTest":"ankleFlex"}` en `genesis_view`. En Cuerpo, la cámara sigue el lado elegido durante la prueba. Los sufijos Left y Right se refieren al personaje. Para cancelar la prueba envía `{"armTest":"normal"}` o `{"legTest":"normal"}`.
+
 En `pelvis`, el suavizado redistribuye las filas de la cadera. La definición modela las crestas ilíacas y la transición al muslo. Usa `glutes` para el volumen posterior y el pliegue inferior, `thighs` para cuádriceps e isquiotibiales, `knees` para rótula y corva y `calves` para gemelos y tendón. Con `protect:true`, el pulido de glúteos estima el contorno posterior en 128 cortes horizontales y compensa los cambios de profundidad. En las piernas se atenúan los desplazamientos cerca de los contornos frontal y lateral.
 
 ```json
@@ -129,7 +140,7 @@ En `pelvis`, el suavizado redistribuye las filas de la cadera. La definición mo
 
 En el editor conectado usa `genesis_view` con `{"workspace":"body","region":"legs","view":"orbit","legTest":"squat"}`. Para revisar la cadera llama a `genesis_view` con `{"region":"pelvis","view":"back","legTest":"normal"}` y a `genesis_polish` con `{"region":"glutes","strength":100,"iterations":8,"definition":30,"review":true}`.
 
-`legTest` admite `strideLeft`, `strideRight`, `liftLeft`, `liftRight`, `squat` y `normal`. Requiere un cuerpo nativo en Cuerpo. Solo puede estar activa una prueba de brazos o piernas. Elegir otra la sustituye. Enviar `bodyPose` sin prueba, entrar en escultura o salir de Cuerpo la cancela. La prueba se ve en capturas y giros, sin modificar el diagnóstico en reposo, el historial, el clip ni la exportación.
+`legTest` admite `strideLeft`, `strideRight`, `liftLeft`, `liftRight`, `squat`, `ankleFlex`, `ankleExtend` y `normal`. Requiere un cuerpo nativo en Cuerpo. Solo puede estar activa una prueba de brazos o piernas. Elegir otra la sustituye. Enviar `bodyPose` sin prueba, entrar en escultura o salir de Cuerpo la cancela. La prueba se ve en capturas y giros, sin modificar el diagnóstico en reposo, el historial, el clip ni la exportación.
 
 En `neckBase`, el suavizado redistribuye vértices entre el cuello y el tórax con compensación de volumen. La definición positiva desplaza la parte frontal hacia delante y mantiene una pequeña depresión entre las clavículas. Los valores negativos profundizan el surco. La máscara sigue la base anatómica aunque cambien la altura y las proporciones. Los proyectos anteriores conservan su geometría hasta aplicar el pulido.
 
@@ -142,7 +153,7 @@ En `neckBase`, el suavizado redistribuye vértices entre el cuello y el tórax c
 
 Desde MCP usa `genesis_view` con `{"workspace":"body","region":"neckBase","view":"orbit"}` y después `genesis_polish` con `{"region":"neckBase","strength":55,"iterations":3,"definition":30,"review":true}`. El encuadre solo mueve la cámara. Selecciona la zona de trabajo en cada operación.
 
-Para revisar los hombros en el visor conectado, llama a `genesis_view` con `{"workspace":"body","region":"shoulders","armTest":"raised"}`. El argumento `armTest` acepta `down` (brazos bajos), `rest` (pose A), `horizontal` (pose T), `raised` (elevados) y `normal` (salir de la prueba). Requiere una base nativa. La prueba se refleja en las capturas, los giros y la revisión visual del pulido. El diagnóstico usa la superficie en reposo y el ajuste a referencias usa la pose indicada por `motion`. El clip, el historial y la exportación quedan intactos. Al entrar en escultura, salir de Cuerpo o enviar `bodyPose` sin `armTest`, se cancela la prueba.
+Para revisar los hombros en el visor conectado, llama a `genesis_view` con `{"workspace":"body","region":"shoulders","armTest":"raised"}`. El argumento `armTest` acepta `down` (brazos bajos), `rest` (pose A), `horizontal` (pose T), `raised` (elevados), `spread`, `grip`, `wristFlex`, `wristExtend` y `normal` (salir de la prueba). Requiere una base nativa. La prueba se refleja en las capturas, los giros y la revisión visual del pulido. El diagnóstico usa la superficie en reposo y el ajuste a referencias usa la pose indicada por `motion`. El clip, el historial y la exportación quedan intactos. Al entrar en escultura, salir de Cuerpo o enviar `bodyPose` sin `armTest`, se cancela la prueba.
 
 Con MCP, abre Cuerpo con `genesis_view` y `{"workspace":"body","region":"full","view":"front","bodyPose":true}`. Pide `genesis_polish` con `{"region":"shoulders","review":true}`. Por defecto **MCP solo simula**. Devuelve el informe y ocho imágenes, antes a la izquierda y propuesta a la derecha. Se usa el encuadre actual, con proyección ortográfica, desde 0° hasta 315° en pasos de 45°. Para aplicar repite con `preview:false`. Un cambio aceptado constituye una entrada de historial. Una simulación o rechazo deja el documento intacto. Para subir de nivel usa `genesis_edit` con `{"commands":[{"command":"anatomy.detail","level":1}]}`.
 
@@ -326,7 +337,7 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 | celestial.set | Cambia solo los campos de iluminación indicados en values |
 | celestial.material | Modifica los campos de values de la malla object o de la selección actual |
 | celestial.clearMaterial | Restaura el material automático de object o de la selección |
-| celestial.frame | `region` admite `portrait` para retrato, `shoulders` para los hombros, `neckBase` para la unión del cuello con el pecho, `pelvis` para la cadera, `legs` para ambas piernas y `full` para la escena completa. Todas pasan a vista frontal sólida |
+| celestial.frame | `region` admite `portrait` para retrato, `shoulders` para los hombros, `neckBase` para la unión del cuello con el pecho, `pelvis` para la cadera, `legs` para ambas piernas y `full` para la escena completa. Para primeros planos usa `handLeft`, `handRight`, `footLeft` o `footRight`. Los pies se muestran a tres cuartos |
 | celestial.stats | Devuelve lighting, materials y, si hay selección, object y el material resuelto |
 | celestial.reset | Desactiva el sombreado y borra los ajustes de Celestial. Admite deshacer |
 
@@ -386,7 +397,7 @@ Los clips avanzan a 30 fotogramas por segundo. El índice empieza en cero.
 
 Las claves se suman como rotaciones locales a la acción del clip. Cada articulación se interpola por separado mediante cuaterniones, también entre la última y la primera clave. Una única clave aplica el mismo ajuste a todo el ciclo. Los nombres de los huesos principales son Hips, Spine, Chest, Neck y Head. Los pares Clavicle, UpperArm, Forearm, Hand, Thigh, Shin y Foot llevan sufijos .L y .R según el lado del personaje. HairSwing y CoatSwing controlan el movimiento secundario.
 
-El rig incorpora `Clavicle.L` y `Clavicle.R` entre el pecho y los brazos. Al elevar el brazo más de 4° por encima de la horizontal, la clavícula absorbe el 40 % del exceso hasta 24°. El brazo compensa el giro automático para conservar su dirección. Las claves manuales de la clavícula se suman al movimiento. Los clips antiguos se leen por nombre. El GLB animado incluye las 21 articulaciones. Si un importador externo depende de índices fijos, actualiza la asignación por nombre.
+El rig incorpora `Clavicle.L` y `Clavicle.R` entre el pecho y los brazos. Al elevar el brazo más de 4° por encima de la horizontal, la clavícula absorbe el 40 % del exceso hasta 24°. El brazo compensa el giro automático para conservar su dirección. Las claves manuales de la clavícula se suman al movimiento. Los clips antiguos se leen por nombre. El GLB animado incluye 51 articulaciones. Se conservan los primeros 21 índices. Para los dedos usa `Thumb`, `Index`, `Middle`, `Ring` o `Little`, el segmento de 1 a 3 desde la palma y el lado `L` o `R`, separados por puntos. Por ejemplo, en un clip activo, `{"command":"motion.key","frame":0,"bone":"Index.2.L","rotation":[12,0,0]}` crea una clave del índice izquierdo. Si un importador externo depende de índices fijos, actualiza la asignación por nombre.
 
 El archivo .dgen guarda en motion.json el clip, el fotograma, las claves y los ajustes físicos. Los pesos y las transformaciones se recalculan con las proporciones actuales. Si se pierde el vínculo nativo, se conserva el clip y se desactiva su evaluación. Para recuperar el vínculo deshaz la edición o abre una copia previa. La exportación animada muestrea las rotaciones y la traslación de la pelvis, con una muestra final que repite la primera. scene.export mantiene su comportamiento estático.
 
@@ -505,7 +516,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
 | genesis_save | path de un nuevo .dgen sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion o bodyOnly true para la base estática |
-| genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. armTest permite probar la elevación de los brazos. legTest permite probar pasos, elevación de rodilla y sentadilla. region puede ser current, full, portrait, shoulders, neckBase, pelvis, legs o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
+| genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. armTest permite probar brazos, muñecas y dedos. legTest permite probar piernas y tobillos. region puede ser current, full, portrait, shoulders, neckBase, pelvis, legs, handLeft, handRight, footLeft, footRight o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
 | genesis_compare | Devuelve el informe y tres PNG en orden frontal, lateral y posterior. Admite outfit, motion, head y body. Con editor, show activa el panel en la misma ventana |
 | genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |
 
