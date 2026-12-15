@@ -1,6 +1,6 @@
-# Deylam Genesis 0.3.0 · Topology
+# Deylam Genesis 0.4.0 · Anatomy
 
-Editor de geometría 3D para personajes anime. Permite trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+Editor de geometría 3D para personajes anime. Permite crear cuerpos maestros, ajustar sus proporciones, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
 ## Inicio rápido
 
@@ -8,7 +8,7 @@ En Arch Linux las dependencias se distribuyen en los paquetes gcc, cmake, ninja,
 
 ```sh
 ./scripts/deylam-genesis
-./scripts/deylam-genesis --script examples/topology.json
+./scripts/deylam-genesis --script examples/anatomy.json
 ./scripts/deylam-genesis "/ruta/a/mi personaje.fbx"
 ```
 
@@ -21,6 +21,28 @@ ctest --test-dir build/release --output-on-failure
 ```
 
 El preset debug utiliza el mismo procedimiento. La prueba del visor se registra al configurar con DISPLAY o WAYLAND_DISPLAY. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio. La interfaz en reposo solo repinta cuando hay cambios.
+
+## Anatomía
+
+Pulsa **A** con el foco en el visor o elige **Anatomía**. Las dos bases nativas funcionan sin archivos externos. Son maniquíes de trabajo en pose A, con dedos individuales y sin rasgos faciales terminados, cabello, ropa ni esqueleto.
+
+| Base | Altura inicial | Proporción de referencia | Malla |
+|---|---|---|---|
+| Masculina | 180 cm | 8 cabezas | 14.114 vértices, 14.112 cuadriláteros |
+| Femenina | 168 cm | 8 cabezas | 14.114 vértices, 14.112 cuadriláteros |
+
+Las dos bases comparten índices de vértices y caras. Para empezar una nueva, pulsa **Masculino** o **Femenino**. Si ya existe una escena, guarda el trabajo que quieras conservar antes de cambiar de proyecto.
+
+1. Ajusta estatura, cabezas y piernas. El porcentaje de piernas representa la distancia del suelo a la entrepierna respecto de la estatura. En las vistas ortográficas frontal, lateral y trasera se dibujan las divisiones de referencia y las cotas del suelo, entrepierna y coronilla. Pulsa F para volver a encuadrar.
+2. Modifica hombros, tórax, cintura, cadera, brazos y profundidad. Estos valores controlan la deformación con respecto a la forma inicial. Un ajuste de 100 % conserva la referencia en esa zona. Las medidas de cabezas y entrepierna son guías normalizadas, no mediciones automáticas de la anatomía.
+3. Arrastra un deslizador o introduce una cifra y pulsa Enter. Ctrl + Z deshace un gesto completo. **Restablecer proporciones** recupera las posiciones originales de la última vinculación.
+4. Guarda en .dgen para seguir ajustando la base en otra sesión. La exportación OBJ o GLB contiene la forma actual como geometría estática.
+
+### Vincular un modelo propio
+
+Usa una escena con un solo personaje vertical en metros, centrado en X, de frente hacia +Z y con Y hacia arriba, preferiblemente en pose A o T. Pulsa **Vincular escena como base**. Introduce las proporciones iniciales del personaje. La herramienta incluye todas las piezas, también las ocultas. Retira del proyecto los objetos que no pertenezcan a la figura antes de vincularla. Los accesorios altos y las poses asimétricas pueden alterar las medidas.
+
+Los cambios se recalculan a partir de los vértices guardados. Si esculpes, cambias las posiciones o transformaciones o añades piezas, Genesis bloquea el vínculo para proteger los cambios. Puedes deshacerlos o vincular el nuevo estado. Si guardas con el vínculo inactivo, se conserva la geometría actual sin los parámetros anteriores. Mantén una copia de la maestra antes de pasar a escultura o retopología.
 
 ## Topología
 
@@ -61,7 +83,7 @@ Elige **Añadir → Esfera de escultura** para practicar con 12.642 vértices. E
 - La iluminación de arcilla sigue a la cámara. Desactívala para ver los colores de las piezas. No modifica los materiales guardados.
 - La escultura utiliza los vértices existentes. Una cara grande sin vértices dentro del aro requiere ampliar el radio o importar una superficie más densa. El suavizado repetido puede reducir el volumen. Trabaja en una copia si deseas conservar la forma base.
 
-Los proyectos de las versiones 0.1.0 y 0.2.0 se abren directamente. Guardar conserva las posiciones esculpidas. Los pinceles, su radio y el historial solo duran durante la sesión.
+Los proyectos de las versiones 0.1.0, 0.2.0 y 0.3.0 se abren directamente. Guardar conserva las posiciones esculpidas. Los pinceles, su radio y el historial solo duran durante la sesión.
 
 ## Primera edición
 

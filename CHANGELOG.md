@@ -1,5 +1,13 @@
 # Historial
 
+## 0.4.0 · Anatomy
+
+- Dos cuerpos maestros de topología compartida en pose A y vinculación de escenas con varias piezas.
+- Panel Anatomía con nueve controles, regla de proporciones y ajuste reversible por gesto.
+- Posiciones originales y parámetros opcionales en el directorio anatomy de los proyectos .dgen de formato 1. Las versiones anteriores no conservarán esos parámetros al guardar.
+- Correcciones de simetría del torso, orientación de manos e influencia de los brazos sobre la pelvis.
+- Pruebas de conectividad, estabilidad de proporciones, historial, persistencia e interacción.
+
 ## 0.3.0 · Topology
 
 - Panel Topología con análisis de caras, límites y previsión de subdivisión.
