@@ -126,7 +126,8 @@ J celestialCommand(Scene &s, J j) {
     auto values = j["values"].toObject();
     if (cmd == "celestial.frame") {
         auto region = j.contains("region") ? j["region"].toString() : QString("portrait");
-        require(region == "portrait" || region == "full" || region == "shoulders",
+        require(region == "portrait" || region == "full" || region == "shoulders" ||
+                    region == "neckBase",
                 "Encuadre Celestial desconocido");
         require(region == "full" || (nativeBody(s) && currentMaster(s)),
                 "El encuadre requiere un cuerpo nativo activo");
@@ -136,6 +137,9 @@ J celestialCommand(Scene &s, J j) {
         if (region == "full") {
             s.frame();
             s.cam.span *= .89f;
+        } else if (region == "neckBase") {
+            s.cam.target = bodyLandmark(s.anatomy, V(0, 1510, 30));
+            s.cam.span = s.anatomy.params["height"].toDouble() * .00155f;
         } else if (region == "shoulders") {
             s.cam.target = bodyLandmark(s.anatomy, V(0, 1445, 0));
             s.cam.span = s.anatomy.params["height"].toDouble() * .0035f;

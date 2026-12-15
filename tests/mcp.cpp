@@ -119,6 +119,13 @@ int main(int argc, char **argv) {
                                    {"region", "shoulders"}})["isError"] == false);
             CHECK(commits == 4 && document.cam.side == "front" && document.cam.span < .8f);
             CHECK(request("diagnose", {{"region", "axillae"}})["isError"] == false);
+            auto shoulderSpan = document.cam.span;
+            CHECK(request("view", {{"region", "neckBase"}})["isError"] == false);
+            CHECK(document.cam.span < shoulderSpan && document.cam.target.y() > 1.5f);
+            CHECK(request("diagnose", {{"region", "neckBase"}})["isError"] == false);
+            auto rest = document.anatomy.rest;
+            CHECK(request("polish", {{"region", "neckBase"}, {"definition", 40}})["isError"] == false);
+            CHECK(document.anatomy.rest == rest && commits == 5);
         }
         for (auto &name : plateNames)
             CHECK(plate(name == "side").save(dir.filePath(name + ".png")));

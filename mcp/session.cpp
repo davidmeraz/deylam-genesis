@@ -124,8 +124,8 @@ A tools(bool attached) {
               J{{"type", "boolean"},
                 {"description", "Mostrar la pose del clip en Cuerpo. Escultura usa reposo"}}},
              {"hideHair", J{{"type", "boolean"}, {"description", "Ocultar el pelo solo en el visor"}}},
-             {"region",
-              J{{"type", "string"}, {"enum", A{"current", "full", "portrait", "face", "shoulders"}}}},
+             {"region", J{{"type", "string"},
+                          {"enum", A{"current", "full", "portrait", "face", "shoulders", "neckBase"}}}},
              {"view", J{{"type", "string"}, {"enum", A{"front", "side", "back", "top", "orbit"}}}}});
     }
     return list;

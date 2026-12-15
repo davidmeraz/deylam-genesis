@@ -137,7 +137,7 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     region->setObjectName("bodyRegion");
     region->addItems({"Todo el cuerpo", "Cuello", "Hombros y clavículas", "Pecho", "Espalda", "Abdomen",
                       "Pelvis", "Brazos", "Piernas", "Manos", "Pies", "Cabeza", "Deltoides", "Axilas",
-                      "Clavículas", "Trapecios"});
+                      "Clavículas", "Trapecios", "Base del cuello"});
     region->setToolTip("Esta zona también limita los pinceles al pulsar B.");
     panel->addWidget(region, 1, 0, 1, 2);
     heat = new QCheckBox("Relieve · naranja + / azul −");
@@ -166,7 +166,8 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     };
     auto *strength = field(4, "Suavizar", 0, 100, 55);
     auto *definition = field(5, "Definición", -100, 100, 0);
-    definition->setToolTip("Aumenta o reduce el relieve muscular por pasada.");
+    definition->setToolTip("En Base del cuello, los valores positivos rellenan la unión con el pecho. "
+                           "En las demás zonas ajusta el relieve muscular.");
     auto *iterations = field(6, "Pasadas", 1, 8, 3);
     auto *protect = new QCheckBox("Proteger forma y siluetas");
     protect->setChecked(true);
@@ -175,8 +176,15 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     review->setWordWrap(true);
     review->setObjectName("sub");
     panel->addWidget(review, 10, 0, 1, 2);
-    connect(region, &QComboBox::currentIndexChanged, this, [this, definition](int index) {
+    auto *neck = new QPushButton("Encuadrar base del cuello");
+    neck->setObjectName("frameNeckBase");
+    neck->hide();
+    panel->addWidget(neck, 11, 0, 1, 2);
+    connect(neck, &QPushButton::clicked, this,
+            [this] { dispatch({{"command", "celestial.frame"}, {"region", "neckBase"}}); });
+    connect(region, &QComboBox::currentIndexChanged, this, [this, definition, neck](int index) {
         view.sculptRegion = bodyRegions.at(index);
+        neck->setVisible(view.sculptRegion == "neckBase");
         definition->setEnabled(supportsDefinition(view.sculptRegion));
         review->clear();
         if (view.reliefMap)

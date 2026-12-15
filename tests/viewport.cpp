@@ -494,7 +494,13 @@ int main(int argc, char **argv) {
         auto *region = panel.findChild<QComboBox *>("bodyRegion");
         if (!region)
             return 103;
+        auto *neck = panel.findChild<QPushButton *>("frameNeckBase");
+        region->setCurrentText("Base del cuello");
+        if (!neck || neck->isHidden() || v.sculptRegion != "neckBase")
+            return 109;
         region->setCurrentIndex(10);
+        if (!neck->isHidden())
+            return 110;
         if (v.sculptRegion != "feet")
             return 104;
         region->setCurrentIndex(0);
