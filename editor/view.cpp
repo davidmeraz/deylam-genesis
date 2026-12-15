@@ -50,10 +50,10 @@ void View::pick(QPointF pos, bool multi) {
     auto inv = pane.vp.inverted();
     auto origin = inv.map(V(x, y, -1));
     auto ray = (inv.map(V(x, y, 1)) - origin).normalized();
-    int hit = -1;
+    int hit = scene.edit ? -1 : trace(scene, origin, ray).object;
     float closest = 1e12;
     // Pick the nearest surface with a local-space ray. Vertex mode allows selection through wireframe.
-    for (int i = 0; i < scene.meshes.size(); i++) {
+    for (int i = 0; scene.edit && i < scene.meshes.size(); i++) {
         const Mesh &m = scene.meshes.at(i);
         if (!m.visible)
             continue;
@@ -74,31 +74,6 @@ void View::pick(QPointF pos, bool multi) {
             }
             break;
         }
-        if (scene.edit)
-            continue;
-        auto local = mat.inverted();
-        auto o = local.map(origin), d = local.mapVector(ray);
-        for (auto &f : m.faces)
-            for (int j = 2; j < f.size(); j++) {
-                V a = m.points[f[0]], b = m.points[f[j - 1]] - a, c = m.points[f[j]] - a;
-                V p = V::crossProduct(d, c);
-                float det = V::dotProduct(b, p);
-                if (std::abs(det) < 1e-14)
-                    continue;
-                V t = o - a;
-                float u = V::dotProduct(t, p) / det;
-                if (u < 0 || u > 1)
-                    continue;
-                V q = V::crossProduct(t, b);
-                float v = V::dotProduct(d, q) / det;
-                if (v < 0 || u + v > 1)
-                    continue;
-                float depth = V::dotProduct(c, q) / det;
-                if (depth > 0 && depth < closest) {
-                    closest = depth;
-                    hit = i;
-                }
-            }
     }
     if (scene.edit) {
         auto &v = scene.selection.vertices;

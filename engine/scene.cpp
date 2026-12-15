@@ -52,6 +52,41 @@ J Mesh::update() {
             {"nonManifold", non},
             {"boundary", bound}};
 }
+// Keep ray parameters in world units even when the object uses nonuniform scaling.
+SurfaceHit trace(const Scene &scene, V origin, V ray) {
+    SurfaceHit hit;
+    float closest = std::numeric_limits<float>::max();
+    for (int i = 0; i < scene.meshes.size(); i++) {
+        const auto &m = scene.meshes[i];
+        if (!m.visible)
+            continue;
+        auto mat = m.transform.matrix();
+        auto local = mat.inverted();
+        auto o = local.map(origin), d = local.mapVector(ray);
+        for (auto &f : m.faces)
+            for (int j = 2; j < f.size(); j++) {
+                V a = m.points[f[0]], b = m.points[f[j - 1]] - a, c = m.points[f[j]] - a;
+                V p = V::crossProduct(d, c);
+                float det = V::dotProduct(b, p);
+                if (std::abs(det) < 1e-14)
+                    continue;
+                V t = o - a;
+                float u = V::dotProduct(t, p) / det;
+                if (u < 0 || u > 1)
+                    continue;
+                V q = V::crossProduct(t, b);
+                float v = V::dotProduct(d, q) / det;
+                if (v < 0 || u + v > 1)
+                    continue;
+                float depth = V::dotProduct(c, q) / det;
+                if (depth > 0 && depth < closest) {
+                    closest = depth;
+                    hit = {i, o + d * depth, V::crossProduct(b, c).normalized()};
+                }
+            }
+    }
+    return hit;
+}
 Mesh &Scene::active() {
     require(selection.object >= 0 && selection.object < meshes.size(), "Selecciona un objeto");
     return meshes[selection.object];
@@ -140,13 +175,14 @@ Mesh primitive(QString type) {
             m.faces = {{0, 1, 2, 3}, {7, 6, 5, 4}, {0, 4, 5, 1},
                        {1, 5, 6, 2}, {2, 6, 7, 3}, {3, 7, 4, 0}};
     } else {
-        bool sphere = type == "sphere";
+        bool dense = type == "sculpt_sphere";
+        bool sphere = dense || type == "sphere";
         require(sphere || type == "cylinder", "Primitiva desconocida");
-        constexpr int N = 32;
-        int rings = sphere ? 15 : 2;
+        int N = dense ? 160 : 32;
+        int rings = sphere ? N / 2 - 1 : 2;
         Face bottom, top;
         for (int j = 0; j < rings; j++) {
-            double a = (j + 1) * std::numbers::pi / 16;
+            double a = (j + 1) * std::numbers::pi / (N / 2);
             float y = sphere ? -.5 * cos(a) : j - .5, r = sphere ? .5 * sin(a) : .5;
             for (int i = 0; i < N; i++) {
                 double t = i * 2 * std::numbers::pi / N;

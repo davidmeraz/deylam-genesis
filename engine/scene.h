@@ -60,6 +60,11 @@ struct Scene {
     void append(Mesh);
     J stats() const;
 };
+struct SurfaceHit {
+    int object = -1;
+    V point, normal;
+};
+SurfaceHit trace(const Scene &, V origin, V ray);
 struct History {
     struct Item {
         Scene before, after;

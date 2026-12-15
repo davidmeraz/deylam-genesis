@@ -8,6 +8,19 @@ int main() {
     try {
         QTemporaryDir dir;
         CHECK(dir.isValid());
+        Scene rayScene;
+        rayScene.append(primitive("sculpt_sphere"));
+        CHECK(rayScene.active().points.size() == 12642);
+        CHECK(rayScene.active().update()["boundary"] == 0);
+        rayScene.append(primitive("cube"));
+        auto &near = rayScene.active();
+        near.transform.position = {0, 0, 2};
+        near.transform.scale = {1, 2, .25};
+        auto hit = trace(rayScene, {0, 0, 4}, {0, 0, -1});
+        CHECK(hit.object == 1 && hit.point.z() == .5f && hit.normal.z() > .99f);
+        near.visible = false;
+        CHECK(trace(rayScene, {0, 0, 4}, {0, 0, -1}).object == 0);
+        CHECK(trace(rayScene, {1, 1, 4}, {0, 0, -1}).object == -1);
         Scene s;
         for (QString kind : QStringList{"cube", "plane", "sphere", "cylinder"}) {
             s.append(primitive(kind));
