@@ -1,3 +1,4 @@
+#include "identitypanel.h"
 #include "brushpanel.h"
 #include "anatomypanel.h"
 #include "topologypanel.h"
@@ -25,6 +26,8 @@ class Studio : public QMainWindow {
     BrushPanel *brushes = nullptr;
     QStackedWidget *inspector = new QStackedWidget;
     QDockWidget *properties = nullptr;
+    IdentityPanel *identity;
+    QAction *identityMode;
     AnatomyPanel *anatomy;
     QAction *anatomyMode;
     TopologyPanel *topology;
@@ -88,13 +91,16 @@ class Studio : public QMainWindow {
     void sync() {
         busy = true;
         if (s.edit) {
-            v->anatomyMode = v->sculptMode = false;
+            v->identityMode = v->anatomyMode = v->sculptMode = false;
             v->topologyMode = v->drawing = false;
         }
         if (!v->topologyMode || s.selection.object < 0 || !s.active().visible)
             v->drawing = false;
         if (!v->drawing)
             v->corners = {};
+        identityMode->setChecked(v->identityMode);
+        if (v->identityMode)
+            identity->sync();
         anatomyMode->setChecked(v->anatomyMode);
         if (v->anatomyMode)
             anatomy->sync();
@@ -102,8 +108,13 @@ class Studio : public QMainWindow {
         if (v->topologyMode)
             topology->sync();
         sculpt->setChecked(v->sculptMode);
-        inspector->setCurrentIndex(v->anatomyMode ? 3 : v->topologyMode ? 2 : v->sculptMode ? 1 : 0);
-        properties->setWindowTitle(v->anatomyMode    ? "Anatomía"
+        inspector->setCurrentIndex(v->identityMode   ? 4
+                                   : v->anatomyMode  ? 3
+                                   : v->topologyMode ? 2
+                                   : v->sculptMode   ? 1
+                                                     : 0);
+        properties->setWindowTitle(v->identityMode   ? "Identidad"
+                                   : v->anatomyMode  ? "Anatomía"
                                    : v->topologyMode ? "Topología"
                                    : v->sculptMode   ? "Pinceles"
                                                      : "Transformación");
@@ -151,7 +162,8 @@ class Studio : public QMainWindow {
         stats->setText(
             QString(
                 "   %1    ·    %2 objetos    |    %3 vértices    |    %4 caras    |    %5 seleccionados")
-                .arg(v->anatomyMode    ? "Anatomía"
+                .arg(v->identityMode   ? "Identidad"
+                     : v->anatomyMode  ? "Anatomía"
                      : v->topologyMode ? "Topología"
                      : v->sculptMode   ? "Escultura"
                      : s.edit          ? "Edición"
@@ -188,6 +200,10 @@ class Studio : public QMainWindow {
             v->refresh(false);
             return {};
         }
+        if (c == "identity.mode") {
+            v->setIdentity(j.value("enabled").toBool(true));
+            return {};
+        }
         if (c == "anatomy.mode") {
             v->setAnatomy(j.value("enabled").toBool(true));
             return {};
@@ -215,7 +231,7 @@ class Studio : public QMainWindow {
                 return {};
             s = c == "project.open" ? load(file) : Scene{};
             v->topologyMode = v->drawing = false;
-            v->anatomyMode = v->sculptMode = false;
+            v->identityMode = v->anatomyMode = v->sculptMode = false;
             history = {};
             path = file;
             dirty = false;
@@ -268,7 +284,12 @@ class Studio : public QMainWindow {
             next.edit = false;
             v->sculptMode = v->drawing = v->topologyMode = false;
             v->anatomyMode = true;
+            v->identityMode = false;
             v->corners = {};
+        }
+        if (c == "identity.create") {
+            v->identityMode = true;
+            v->anatomyMode = v->sculptMode = v->drawing = v->topologyMode = false;
         }
         if (s.selection.object != next.selection.object || c.startsWith("topology.") ||
             c == "object.set" || c == "sculpt.dab")
@@ -277,8 +298,9 @@ class Studio : public QMainWindow {
         v->missing.clear();
         for (auto i : result.value("unmatched").toArray())
             v->missing.insert(i.toInt());
-        if (c == "anatomy.stats" || c == "camera.set" || c == "scene.select" || c == "scene.stats" ||
-            c == "mesh.validate" || c == "topology.stats" || c == "view.set" ||
+        if (c == "identity.stats" || c == "identity.frame" || c == "anatomy.stats" ||
+            c == "camera.set" || c == "scene.select" || c == "scene.stats" || c == "mesh.validate" ||
+            c == "topology.stats" || c == "view.set" ||
             (c == "sculpt.dab" && result.value("modified").toInt() == 0))
             sync();
         else
@@ -439,6 +461,15 @@ class Studio : public QMainWindow {
         anatomyMode->setToolTip("Anatomía (A)");
         anatomyMode->setCheckable(true);
         bar->addAction(anatomyMode);
+        identityMode = tools->addAction("Identidad", [this] {
+            v->setIdentity(!v->identityMode);
+            properties->show();
+            properties->raise();
+            v->requestActivate();
+        });
+        identityMode->setToolTip("Identidad (I)");
+        identityMode->setCheckable(true);
+        bar->addAction(identityMode);
         QStringList labels = {"Frontal", "Lateral", "Trasera", "Superior", "Perspectiva"};
         int idx = 0;
         for (QString side : QStringList{"front", "side", "back", "top", "orbit"})
@@ -513,7 +544,8 @@ class Studio : public QMainWindow {
         help->addAction("Controles", [this] {
             QMessageBox::information(
                 this, "Deylam Genesis " GENESIS_VERSION,
-                "A para anatomía · T para topología · B para esculpir · Shift suaviza · Ctrl invierte · "
+                "I para identidad · A para anatomía · T para topología · B para esculpir · Shift "
+                "suaviza · Ctrl invierte · "
                 "Alt + clic cambia "
                 "de pieza\nCentro "
                 "para orbitar · Shift + centro para desplazar · Rueda para acercar\nTab para "
@@ -647,6 +679,12 @@ class Studio : public QMainWindow {
         bodyScroll->setFrameShape(QFrame::NoFrame);
         bodyScroll->setWidget(anatomy);
         inspector->addWidget(bodyScroll);
+        identity = new IdentityPanel(*v, [this](J j) { return dispatch(j); });
+        auto *faceScroll = new QScrollArea;
+        faceScroll->setWidgetResizable(true);
+        faceScroll->setFrameShape(QFrame::NoFrame);
+        faceScroll->setWidget(identity);
+        inspector->addWidget(faceScroll);
         properties = dock("Transformación", inspector, Qt::RightDockWidgetArea);
         auto *refs = new QWidget;
         auto *gridLayout = new QGridLayout(refs);

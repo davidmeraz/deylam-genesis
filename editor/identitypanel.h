@@ -1,0 +1,22 @@
+#pragma once
+#include "view.h"
+#include <QWidget>
+class QSlider;
+class QLabel;
+class QPushButton;
+namespace deylam {
+class IdentityPanel : public QWidget {
+    View &view;
+    std::function<bool(J)> dispatch;
+    QLabel *status;
+    QPushButton *create;
+    QWidget *start, *tools;
+    QMap<QString, QPushButton *> colors;
+    QMap<QString, QSlider *> sliders;
+    Scene before;
+
+  public:
+    IdentityPanel(View &, std::function<bool(J)>);
+    void sync();
+};
+} // namespace deylam

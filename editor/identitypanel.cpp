@@ -1,0 +1,154 @@
+#include "identitypanel.h"
+#include "identity.h"
+#include <QtWidgets>
+namespace deylam {
+IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
+    auto *layout = new QVBoxLayout(this);
+    status = new QLabel;
+    status->setWordWrap(true);
+    layout->addWidget(status);
+    start = new QWidget;
+    auto *options = new QHBoxLayout(start);
+    options->setContentsMargins(0, 0, 0, 0);
+    for (QString profile : {"male", "female"}) {
+        auto *button = new QPushButton(profile == "male" ? "Masculino" : "Femenino");
+        options->addWidget(button);
+        connect(button, &QPushButton::clicked, this,
+                [this, profile] { dispatch({{"command", "identity.create"}, {"profile", profile}}); });
+    }
+    layout->addWidget(start);
+    create = new QPushButton("Crear rostro");
+    layout->addWidget(create);
+    connect(create, &QPushButton::clicked, this, [this] { dispatch({{"command", "identity.create"}}); });
+    tools = new QWidget;
+    layout->addWidget(tools);
+    auto *box = new QVBoxLayout(tools);
+    box->setContentsMargins(0, 0, 0, 0);
+    auto *camera = new QHBoxLayout;
+    box->addLayout(camera);
+    for (QString name : {"Retrato", "¾", "Cuerpo"}) {
+        auto *button = new QPushButton(name);
+        camera->addWidget(button);
+        connect(button, &QPushButton::clicked, this, [this, name] {
+            if (name == "Cuerpo")
+                dispatch({{"command", "camera.frame"}});
+            else if (dispatch({{"command", "identity.frame"}}) && name == "¾")
+                dispatch({{"command", "camera.set"}, {"view", "orbit"}});
+        });
+    }
+    auto *swatches = new QHBoxLayout;
+    box->addLayout(swatches);
+    for (QString key : {"skinColor", "irisColor", "inkColor"}) {
+        auto *b = new QPushButton(key == "skinColor" ? "Piel" : key == "irisColor" ? "Iris" : "Trazo");
+        swatches->addWidget(b);
+        colors.insert(key, b);
+        connect(b, &QPushButton::clicked, this, [this, key, b] {
+            auto color = QColorDialog::getColor(QColor(view.scene.anatomy.identity[key].toString()),
+                                                this, b->text());
+            if (color.isValid())
+                dispatch({{"command", "identity.set"}, {"values", J{{key, color.name()}}}});
+        });
+    }
+    auto *tabs = new QTabWidget;
+    box->addWidget(tabs);
+    auto tab = [&](QString label) {
+        auto *page = new QWidget;
+        tabs->addTab(page, label);
+        auto *grid = new QGridLayout(page);
+        grid->setContentsMargins(5, 9, 5, 9);
+        grid->setColumnStretch(1, 1);
+        grid->setAlignment(Qt::AlignTop);
+        return grid;
+    };
+    auto *poses = tab("Expresión"), *shape = tab("Rostro"), *eyes = tab("Ojos");
+    auto *choices = new QGridLayout;
+    poses->addLayout(choices, 0, 0, 1, 3);
+    int index = 0;
+    for (QString name : {"neutral", "happy", "angry", "sad", "surprised", "closed"}) {
+        auto *b = new QPushButton(
+            QStringList{"Neutral", "Alegre", "Enojo", "Triste", "Sorpresa", "Cerrados"}[index]);
+        b->setObjectName(name);
+        choices->addWidget(b, index / 3, index % 3);
+        index++;
+        connect(b, &QPushButton::clicked, this,
+                [this, name] { dispatch({{"command", "identity.expression"}, {"name", name}}); });
+    }
+    for (auto t : traits) {
+        int n = sliders.size();
+        auto *g = n < 4 ? shape : n < 9 ? eyes : poses;
+        auto *slider = new QSlider(Qt::Horizontal);
+        sliders[t.key] = slider;
+        slider->setObjectName(t.key);
+        slider->setMinimumWidth(52);
+        slider->setRange(t.min, t.max);
+        auto *field = new QSpinBox;
+        field->setRange(t.min, t.max);
+        field->setFixedWidth(52);
+        field->setAlignment(Qt::AlignCenter);
+        field->setButtonSymbols(QAbstractSpinBox::NoButtons);
+        int row = g->rowCount();
+        g->addWidget(new QLabel(t.label), row, 0);
+        g->addWidget(slider, row, 1);
+        g->addWidget(field, row, 2);
+        connect(slider, &QSlider::sliderPressed, this, [this] { before = view.scene; });
+        connect(slider, &QSlider::valueChanged, this, [this, t, slider, field](int value) {
+            field->setValue(value);
+            J cmd{{"command", "identity.set"}, {"values", J{{t.key, value}}}};
+            if (!slider->isSliderDown()) {
+                dispatch(cmd);
+                return;
+            }
+            try {
+                execute(view.scene, cmd);
+                view.refresh();
+            } catch (std::exception &e) {
+                view.info(e.what());
+            }
+        });
+        connect(slider, &QSlider::sliderReleased, this, [this, t] {
+            if (before.anatomy.identity != view.scene.anatomy.identity)
+                view.commit(before, QString("Identidad · %1").arg(t.label));
+            before = {};
+        });
+        connect(field, &QSpinBox::editingFinished, this,
+                [field, slider] { slider->setValue(field->value()); });
+        field->setObjectName(QString(t.key) + "Value");
+    }
+    auto *reset = new QPushButton("Restablecer rostro");
+    box->addWidget(reset);
+    connect(reset, &QPushButton::clicked, this, [this] { dispatch({{"command", "identity.reset"}}); });
+    layout->addStretch();
+    sync();
+}
+void IdentityPanel::sync() {
+    const auto &s = view.scene;
+    const auto &p = s.anatomy.identity;
+    bool native = nativeBody(s) && currentMaster(s);
+    start->setVisible(s.meshes.empty());
+    create->setVisible(native && p.isEmpty());
+    tools->setVisible(native && !p.isEmpty());
+    status->setVisible(!native || p.isEmpty());
+    if (s.meshes.empty())
+        status->setText("Elige un cuerpo con rostro editable.");
+    else if (!native)
+        status->setText(
+            nativeBody(s)
+                ? "La geometría cambió. Deshaz la edición para recuperar los controles."
+                : "Identidad necesita un cuerpo nativo de Anatomy. Crea uno en un proyecto nuevo.");
+    else if (p.isEmpty())
+        status->setText("Añade rasgos a esta base de Anatomy.");
+    if (!native || p.isEmpty())
+        return;
+    for (auto t : traits) {
+        auto *slider = sliders[t.key];
+        QSignalBlocker block(slider);
+        slider->setValue(p[t.key].toInt());
+        findChild<QSpinBox *>(QString(t.key) + "Value")->setValue(slider->value());
+    }
+    for (auto it = colors.begin(); it != colors.end(); ++it) {
+        QPixmap dot(15, 15);
+        dot.fill(QColor(p[it.key()].toString()));
+        it.value()->setIcon(QIcon(dot));
+    }
+}
+} // namespace deylam

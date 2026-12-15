@@ -1,3 +1,4 @@
+#include "identity.h"
 #include "view.h"
 #include <QQuaternion>
 #include <QMouseEvent>
@@ -93,18 +94,33 @@ void View::pick(QPointF pos, bool multi) {
     missing.clear();
     changed();
 }
+void View::setIdentity(bool enable) {
+    finish(false);
+    identityMode = enable;
+    if (enable) {
+        scene.edit = anatomyMode = drawing = topologyMode = sculptMode = cursorVisible = false;
+        corners = {};
+        if (nativeBody(scene) && currentMaster(scene))
+            execute(scene, {{"command", "identity.frame"}});
+    }
+    changed();
+}
 void View::setAnatomy(bool enable) {
     finish(false);
     anatomyMode = enable;
     if (enable) {
         scene.edit = false;
-        drawing = topologyMode = sculptMode = false;
+        if (identityMode && !scene.meshes.empty())
+            scene.frame();
+        identityMode = drawing = topologyMode = sculptMode = false;
         corners = {};
         cursorVisible = false;
     }
     changed();
 }
 void View::begin(QString op) {
+    if (identityMode)
+        setIdentity(false);
     if (anatomyMode)
         setAnatomy(false);
     finish(false);
@@ -257,6 +273,10 @@ void View::keyPressEvent(QKeyEvent *e) {
         }
         return;
     }
+    if ((k == Qt::Key_I && !e->modifiers()) || (identityMode && k == Qt::Key_Escape)) {
+        setIdentity(!identityMode);
+        return;
+    }
     if (k == Qt::Key_A && !e->modifiers()) {
         setAnatomy(!anatomyMode);
         return;
@@ -316,7 +336,7 @@ void View::keyPressEvent(QKeyEvent *e) {
     if (e->modifiers() & Qt::ControlModifier)
         return;
     if (k == Qt::Key_Tab && scene.selection.object >= 0) {
-        anatomyMode = topologyMode = drawing = false;
+        identityMode = anatomyMode = topologyMode = drawing = false;
         corners = {};
         sculptMode = false;
         scene.edit = !scene.edit;
