@@ -8,14 +8,20 @@ IntelligencePanel::IntelligencePanel(View &v, std::function<bool(J)> fn)
     setObjectName("intelligence");
     auto *box = new QHBoxLayout(this);
     box->setContentsMargins(5, 4, 5, 4);
-    for (auto name : plateNames) {
+    auto views = plateNames;
+    views << "top";
+    for (auto name : views) {
         auto *button = new QToolButton;
-        button->setText(name == "front" ? "Frente" : name == "side" ? "Perfil" : "Espalda");
+        button->setText(name == "front"  ? "Frente"
+                        : name == "side" ? "Perfil"
+                        : name == "top"  ? "Arriba"
+                                         : "Espalda");
         button->setObjectName(name);
         button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
         button->setIconSize({56, 64});
         button->setMinimumWidth(66);
-        button->setToolTip("Cargar imagen de cuerpo entero");
+        button->setToolTip(name == "top" ? "Vista superior opcional en pose T"
+                                         : "Cargar imagen de cuerpo entero");
         box->addWidget(button);
         buttons[name] = button;
         connect(button, &QToolButton::clicked, this, [this, name] {
@@ -28,15 +34,32 @@ IntelligencePanel::IntelligencePanel(View &v, std::function<bool(J)> fn)
     auto *settings = new QGridLayout;
     box->addLayout(settings);
     auto *folder = new QPushButton("Abrir carpeta…");
-    folder->setToolTip("front_ortho.png, side_ortho.png y back_ortho.png");
+    folder->setToolTip("Frente, Perfil, Atras y Arriba (opcional), o archivos *_ortho.png");
     settings->addWidget(folder, 0, 0);
     connect(folder, &QPushButton::clicked, this, [this] {
         auto path = QFileDialog::getExistingDirectory(this, "Carpeta de vistas");
         if (path.isEmpty())
             return;
         J j{{"command", "intelligence.load"}};
-        for (auto &name : plateNames)
-            j[name] = QDir(path).filePath(name + "_ortho.png");
+        const QMap<QString, QStringList> aliases{
+            {"front", {"frente", "front", "front_ortho"}},
+            {"side", {"perfil", "side", "side_ortho"}},
+            {"back", {"atras", "atrás", "espalda", "back", "back_ortho"}},
+            {"top", {"arriba", "top", "top_ortho"}}};
+        auto files = QDir(path).entryInfoList(QDir::Files | QDir::Readable, QDir::Name);
+        for (auto it = aliases.cbegin(); it != aliases.cend(); ++it) {
+            for (const auto &file : files) {
+                if (it.value().contains(file.completeBaseName().toLower()) &&
+                    QStringList{"png", "jpg", "jpeg"}.contains(file.suffix().toLower())) {
+                    j[it.key()] = file.absoluteFilePath();
+                    break;
+                }
+            }
+            if (!j.contains(it.key()) && it.key() != "top") {
+                status->setText("Falta la imagen de " + it.value().first() + " en la carpeta.");
+                return;
+            }
+        }
         dispatch(j);
     });
     profile = new QComboBox;
@@ -103,9 +126,9 @@ IntelligencePanel::IntelligencePanel(View &v, std::function<bool(J)> fn)
 void IntelligencePanel::sync() {
     const auto &s = view.scene;
     int count = 0;
-    for (auto &name : plateNames) {
+    for (const auto &name : buttons.keys()) {
         auto image = s.refs.value(name).image;
-        if (!image.isNull())
+        if (name != "top" && !image.isNull())
             count++;
         if (images.value(name) == image.cacheKey())
             continue;
@@ -159,19 +182,24 @@ void IntelligencePanel::report(const J &result) {
     status->setText(lines.join("\n"));
     status->setToolTip(QJsonDocument(result).toJson(QJsonDocument::Indented));
 }
-ComparisonPanel::ComparisonPanel(View &v) : view(v) {
+ComparisonPanel::ComparisonPanel(View &v, std::function<J(J)> fn) : view(v), commit(std::move(fn)) {
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(7, 6, 7, 6);
     auto *options = new QHBoxLayout;
     outfit = new QCheckBox("Vestuario");
-    head = new QCheckBox("Cabeza");
+    band = new QComboBox;
+    band->setObjectName("comparisonBand");
+    band->addItems(
+        {"Cuerpo entero", "Cabeza", "Hombros y brazos", "Torso", "Muslos", "Pantorrillas", "Pies"});
+    band->setToolTip("Franjas de altura aproximadas para una figura de pie en pose T");
+    box->addWidget(band);
     auto *update = new QPushButton("Actualizar");
     options->addWidget(outfit);
     pose = new QCheckBox("Pose");
     pose->setChecked(true);
     pose->setToolTip("Usar el fotograma activo de Motion si hay un clip");
     options->addWidget(pose);
-    options->addWidget(head);
+
     options->addWidget(update);
     box->addLayout(options);
     auto *grid = new QGridLayout;
@@ -200,6 +228,57 @@ ComparisonPanel::ComparisonPanel(View &v) : view(v) {
     summary->setWordWrap(true);
     summary->setMinimumWidth(240);
     box->addWidget(summary);
+    auto *group = new QGroupBox("Afinar silueta");
+    box->addWidget(group);
+    auto *form = new QGridLayout(group);
+    region = new QComboBox;
+    region->setObjectName("refineRegion");
+    for (auto [label, key] : std::initializer_list<std::pair<QString, QString>>{
+             {"Cuerpo", "all"}, {"Torso", "torso"}, {"Brazos", "arms"}, {"Piernas", "legs"}})
+        region->addItem(label, key);
+    region->setToolTip("Zona editable. El rostro queda protegido.");
+    form->addWidget(region, 0, 0);
+    overhead = new QCheckBox("Usar arriba");
+    overhead->setToolTip("Ajusta el grosor de los brazos en pose T con la vista superior");
+    overhead->setChecked(true);
+    form->addWidget(overhead, 0, 1);
+    passes = new QSpinBox;
+    passes->setObjectName("refineIterations");
+    passes->setRange(1, 6);
+    passes->setValue(3);
+    passes->setPrefix("Pasos  ");
+    form->addWidget(passes, 1, 0);
+    amount = new QSpinBox;
+    amount->setRange(1, 100);
+    amount->setValue(75);
+    amount->setSuffix(" %");
+    amount->setToolTip("Intensidad por paso");
+    form->addWidget(amount, 1, 1);
+    preview = new QPushButton("Simular");
+    preview->setObjectName("refinePreview");
+    preview->setToolTip("Compara el resultado previsto sin modificar la escena");
+    apply = new QPushButton("Aplicar");
+    apply->setObjectName("refineApply");
+    apply->setToolTip("Afina la base editable en un solo paso de historial");
+    form->addWidget(preview, 2, 0);
+    form->addWidget(apply, 2, 1);
+    outcome = new QLabel;
+    outcome->setObjectName("refineOutcome");
+    outcome->setWordWrap(true);
+    outcome->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    form->addWidget(outcome, 3, 0, 1, 2);
+    connect(preview, &QPushButton::clicked, this, [this] { refine(true); });
+    connect(apply, &QPushButton::clicked, this, [this] { refine(false); });
+    connect(region, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
+    auto invalidate = [this] {
+        if (!previous.empty())
+            refresh();
+    };
+    connect(overhead, &QCheckBox::toggled, this, invalidate);
+    connect(passes, &QSpinBox::valueChanged, this, invalidate);
+    connect(amount, &QSpinBox::valueChanged, this, invalidate);
+    apply->setEnabled(false);
+    preview->setEnabled(false);
     delay.setSingleShot(true);
     connect(&delay, &QTimer::timeout, this, [this] {
         if (isVisible())
@@ -208,7 +287,39 @@ ComparisonPanel::ComparisonPanel(View &v) : view(v) {
     connect(update, &QPushButton::clicked, this, [this] { refresh(); });
     connect(pose, &QCheckBox::toggled, this, [this] { refresh(); });
     connect(outfit, &QCheckBox::toggled, this, [this] { refresh(); });
-    connect(head, &QCheckBox::toggled, this, [this] { draw(); });
+    connect(band, &QComboBox::currentIndexChanged, this, [this] { draw(); });
+}
+void ComparisonPanel::refine(bool simulate) {
+    delay.stop();
+    J cmd{{"command", "intelligence.refine"}, {"region", region->currentData().toString()},
+          {"iterations", passes->value()},    {"strength", amount->value()},
+          {"motion", pose->isChecked()},      {"top", overhead->isEnabled() && overhead->isChecked()}};
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    try {
+        Scene scratch;
+        J result;
+        if (simulate) {
+            scratch = view.scene;
+            result = execute(scratch, cmd);
+        } else {
+            result = commit(cmd);
+            delay.stop();
+        }
+        data = compareViews(simulate ? scratch : view.scene, false, pose->isChecked());
+        previous = result["before"].toObject();
+        auto count = result["steps"].toArray().size();
+        outcome->setText(count == 0 ? "Sin mejora segura. Se conserva la base."
+                                    : QString("%1 · %2 de %3 pasos")
+                                          .arg(simulate ? "Simulación sin aplicar"
+                                                        : "Aplicado · Ctrl+Z para deshacer")
+                                          .arg(count)
+                                          .arg(passes->value()));
+        draw();
+    } catch (const std::exception &e) {
+        refresh();
+        outcome->setText(QString::fromUtf8(e.what()));
+    }
+    QApplication::restoreOverrideCursor();
 }
 void ComparisonPanel::configure(bool clothes, bool motion) {
     QSignalBlocker a(outfit), b(pose);
@@ -222,14 +333,25 @@ void ComparisonPanel::schedule() {
 }
 J ComparisonPanel::refresh() {
     delay.stop();
+    previous = {};
+    outcome->clear();
+    auto area = region->currentData().toString();
+    overhead->setEnabled(view.scene.refs.contains("top") && (area == "arms" || area == "all"));
     try {
         data = compareViews(view.scene, outfit->isChecked(), pose->isChecked());
-        summary->setText(data.report["posed"].toBool() ? "Solapamiento de siluetas · Pose actual"
-                                                       : "Solapamiento de siluetas · Pose base");
+        summary->setText(QString("%1 · Frente y espalda de referencia coinciden un %2 %")
+                             .arg(data.report["posed"].toBool() ? "Pose actual" : "Pose base")
+                             .arg(data.report["referenceIoU"].toDouble(), 0, 'f', 1));
     } catch (const std::exception &e) {
         data = {};
         summary->setText(QString::fromUtf8(e.what()));
     }
+    bool ok = !data.report.empty() && nativeBody(view.scene) && currentMaster(view.scene) &&
+              !outfit->isChecked();
+    if (outfit->isChecked())
+        outcome->setText("Desmarca Vestuario para afinar el cuerpo.");
+    preview->setEnabled(ok);
+    apply->setEnabled(ok && bool(commit));
     draw();
     return data.report;
 }
@@ -243,16 +365,32 @@ void ComparisonPanel::draw() {
             scores[i]->clear();
             continue;
         }
-        if (head->isChecked()) {
-            int h = qRound(img.height() * .15);
-            int width = std::min(img.width(), 2 * h);
-            img = img.copy((img.width() - width) / 2, 0, width, h);
+        int index = band->currentIndex() - 1;
+        if (index >= 0) {
+            int y = bandEdges[index], h = bandEdges[index + 1] - y;
+            auto cropped = img.copy(0, y, img.width(), h);
+            int left = img.width(), right = -1;
+            for (int row = 0; row < h; row++)
+                for (int col = 0; col < img.width(); col++) {
+                    if (cropped.pixel(col, row) != qRgb(27, 29, 40)) {
+                        left = std::min(left, col);
+                        right = std::max(right, col);
+                    }
+                }
+            if (right >= left)
+                img = cropped.copy(std::max(0, left - 3), 0,
+                                   std::min(img.width() - 1, right + 3) - std::max(0, left - 3) + 1, h);
+            else
+                img = cropped;
         }
-        auto percent = data.report["views"]
-                           .toObject()[key]
-                           .toObject()[head->isChecked() ? "headIoU" : "iou"]
-                           .toDouble();
-        scores[i]->setText(QString::number(percent, 'f', 1) + " %");
+        auto percent = [&](const J &report) {
+            auto score = report["views"].toObject()[key].toObject();
+            return QString::number(
+                (index < 0 ? score["iou"] : score["regions"].toObject()[bandNames[index]]).toDouble(),
+                'f', 1);
+        };
+        QString prefix = previous.isEmpty() ? QString() : percent(previous) + " → ";
+        scores[i]->setText(prefix + percent(data.report) + " %");
         label->setPixmap(QPixmap::fromImage(
             img.scaled(label->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
     }

@@ -30,7 +30,14 @@ class IntelligencePanel : public QWidget {
 class ComparisonPanel : public QWidget {
     View &view;
     QTimer delay;
-    QCheckBox *outfit, *head, *pose;
+    QCheckBox *outfit, *pose, *overhead;
+    QComboBox *band, *region;
+    QSpinBox *passes, *amount;
+    QPushButton *preview, *apply;
+    QLabel *outcome;
+    J previous;
+    std::function<J(J)> commit;
+    void refine(bool simulate);
     QLabel *pictures[3], *scores[3], *summary;
     Comparison data;
     void draw();
@@ -38,7 +45,7 @@ class ComparisonPanel : public QWidget {
     void resizeEvent(QResizeEvent *) override { draw(); }
 
   public:
-    explicit ComparisonPanel(View &);
+    explicit ComparisonPanel(View &, std::function<J(J)> = {});
     void schedule();
     J refresh();
     void configure(bool clothes, bool motion);

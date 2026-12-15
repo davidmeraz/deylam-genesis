@@ -118,9 +118,10 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     reset = new QPushButton("Restablecer proporciones");
     g->addWidget(reset, rows.size() + 1, 0, 1, 3);
     connect(reset, &QPushButton::clicked, this, [this] { dispatch({{"command", "anatomy.reset"}}); });
-    refine = new QPushButton("Refinar base anatómica");
+    refine = new QPushButton("Restaurar base anatómica");
     refine->setObjectName("refine");
-    refine->setToolTip("Actualiza la mandíbula, el cuello y las manos de una base anterior");
+    refine->setToolTip("Reemplaza la forma personalizada por la base de fábrica. Para conservarla, usa "
+                       "Comparar → Afinar silueta.");
     g->addWidget(refine, rows.size() + 2, 0, 1, 3);
     connect(refine, &QPushButton::clicked, this, [this] { dispatch({{"command", "anatomy.refine"}}); });
     layout->addWidget(form);

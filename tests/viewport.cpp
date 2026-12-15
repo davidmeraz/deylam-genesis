@@ -6,6 +6,8 @@
 #include "celestialpanel.h"
 #include "atelierpanel.h"
 #include <QCheckBox>
+#include <QComboBox>
+#include <QSpinBox>
 #include "strandpanel.h"
 #include "strands.h"
 #include "identitypanel.h"
@@ -448,10 +450,22 @@ int main(int argc, char **argv) {
     if (v.panes().size() != 4 || s.meshes.size() != 1 || s.refs.size() != 3)
         return 71;
     execute(s, {{"command", "celestial.apply"}});
-    ComparisonPanel comparison(v);
+    ComparisonPanel comparison(v, [&](J cmd) { return execute(s, cmd); });
     auto overlay = comparison.findChild<QLabel *>("overlay_front");
     if (!overlay || comparison.refresh().isEmpty() || overlay->pixmap().isNull())
         return 77;
+    auto bands = comparison.findChild<QComboBox *>("comparisonBand");
+    auto preview = comparison.findChild<QPushButton *>("refinePreview");
+    auto iterations = comparison.findChild<QSpinBox *>("refineIterations");
+    if (!bands || !preview || !iterations || !preview->isEnabled() || bands->count() != 7)
+        return 78;
+    bands->setCurrentIndex(3);
+    auto originalRest = s.anatomy.rest;
+    iterations->setValue(1);
+    preview->click();
+    if (s.anatomy.rest != originalRest || overlay->pixmap().isNull() ||
+        comparison.findChild<QLabel *>("refineOutcome")->text().isEmpty())
+        return 79;
     auto cleanPlate = grab();
     v.comparePlates = true;
     if (cleanPlate.isNull() || cleanPlate == grab())

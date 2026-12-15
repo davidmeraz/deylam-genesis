@@ -110,6 +110,10 @@ class Studio : public QMainWindow {
                 if (cmd.startsWith("motion."))
                     v->motionMode = true;
             }
+            if (name == "genesis_refine") {
+                v->motionMode = args.value("motion").toBool(true) && !s.motion.clip.isEmpty();
+                v->showBones = false;
+            }
             if (name == "genesis_fit")
                 v->motionMode = args["pose"].toBool();
             if (labels.empty())
@@ -489,6 +493,13 @@ class Studio : public QMainWindow {
             require(QStringList{"wire", "solid", "edges"}.contains(next.style), "Estilo desconocido");
         } else
             result = execute(next, j);
+        if (c == "intelligence.refine") {
+            if (!result["applied"].toBool())
+                return result;
+            motion->play(false);
+            v->motionMode = result["after"].toObject()["posed"].toBool();
+            v->showBones = false;
+        }
         auto old = s;
         if (c == "anatomy.create" || c == "anatomy.bind") {
             next.edit = false;
@@ -1082,7 +1093,7 @@ class Studio : public QMainWindow {
             v->refresh(false);
         });
         auto *d = studyDock = dock("Estudio", tabs, Qt::BottomDockWidgetArea);
-        comparison = new ComparisonPanel(*v);
+        comparison = new ComparisonPanel(*v, [this](J j) { return run(j); });
         comparisonDock = dock("Comparación", comparison, Qt::LeftDockWidgetArea);
         comparisonDock->hide();
         resizeDocks({d}, {175}, Qt::Vertical);
