@@ -90,6 +90,13 @@ BrushPanel::BrushPanel(View &v) : view(v) {
         view.negative = b;
         view.requestActivate();
     });
+    auto *clay = new QCheckBox("Iluminación de arcilla");
+    clay->setChecked(view.clay);
+    layout->addWidget(clay);
+    connect(clay, &QCheckBox::clicked, this, [this](bool b) {
+        view.clay = b;
+        view.refresh(false);
+    });
     auto *help = new QLabel("Shift   Suavizar     ·     Ctrl   Invertir\nAlt + clic   Elegir pieza     "
                             "·     Esc   Cancelar");
     help->setObjectName("sub");

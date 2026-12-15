@@ -16,7 +16,7 @@ class View : public QVulkanWindow {
   public:
     Scene scene, base;
     int revision = 1, geom = 1, frames = 0;
-    bool sculptMode = false, negative = false, cursorVisible = false;
+    bool clay = true, sculptMode = false, negative = false, cursorVisible = false;
     int radius = 56, intensity = 42;
     Brush brush = Brush::Draw;
     std::unique_ptr<Sculpt> stroke;

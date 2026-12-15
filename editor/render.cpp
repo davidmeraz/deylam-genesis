@@ -365,7 +365,7 @@ struct Renderer : QVulkanWindowRenderer {
             Push push;
             memcpy(push.vp, mat.constData(), 64);
             push.width = sz.width();
-            push.mode = mode;
+            push.mode = mode == 0 && w->sculptMode && w->clay ? 4 : mode;
             vkCmdPushConstants(cb, layout, 17, 0, sizeof(push), &push);
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipes[mode]);
             vkCmdDraw(cb, count, 1, first, 0);
