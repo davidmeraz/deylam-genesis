@@ -1,3 +1,4 @@
+#include "atelier.h"
 #include "strands.h"
 #include "identity.h"
 #include "scene.h"
@@ -229,6 +230,8 @@ static QSet<int> indices(const Mesh &m, QJsonValue value) {
 }
 J execute(Scene &s, J j) {
     QString cmd = j["command"].toString();
+    if (cmd.startsWith("atelier."))
+        return atelierCommand(s, j);
     if (cmd.startsWith("strands."))
         return strandsCommand(s, j);
     if (cmd.startsWith("identity."))

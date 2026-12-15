@@ -1,0 +1,161 @@
+#include "atelier.h"
+#include "identity.h"
+#include "strands.h"
+namespace deylam {
+J outfitPreset(QString style) {
+    struct Pattern {
+        const char *id;
+        int ease, sleeve, length, flare, folds;
+        const char *colors[5];
+    };
+    static constexpr Pattern sets[] = {
+        {"astral", 12, 12, 72, 66, 58, {"#414471", "#ebe4cc", "#302b48", "#f5c578", "#42e6dd"}},
+        {"ranger", 10, 4, 41, 28, 19, {"#2f685c", "#8da779", "#4b3440", "#e9b368", "#ff9e44"}},
+        {"academy", 9, 8, 35, 88, 89, {"#ac455c", "#faebd9", "#353453", "#ffcf81", "#86cfff"}}};
+    for (auto &set : sets) {
+        if (style != set.id)
+            continue;
+        J p{{"style", style},     {"ease", set.ease},   {"sleeve", set.sleeve}, {"length", set.length},
+            {"flare", set.flare}, {"folds", set.folds}, {"jewel", 100}};
+        for (int i = 0; i < std::size(dyes); i++)
+            p[dyes[i]] = set.colors[i];
+        for (auto key : pieces)
+            p[key] = true;
+        p["bracers"] = style != "academy";
+        return p;
+    }
+    require(false, "Conjunto desconocido");
+    return {};
+}
+void checkOutfit(const J &p) {
+    auto defaults = outfitPreset(p["style"].toString());
+    require(p.size() == defaults.size(), "Propiedades de vestuario inválidas");
+    for (auto c : tailoring) {
+        int n = p[c.key].toInt(c.min - 1);
+        require(n >= c.min && n <= c.max, QString("Valor inválido en %1").arg(c.label));
+    }
+    for (auto key : pieces)
+        require(p[key].isBool(), QString("Se requiere un booleano en %1").arg(key));
+    for (auto key : dyes) {
+        auto v = p[key].toString();
+        require(v.size() == 7 && v.startsWith('#') && QColor(v).isValid(), "Usa colores #RRGGBB");
+    }
+}
+// Native parts keep this order even when an expression changes the face count.
+int wardrobeEnd(const Scene &s) {
+    return s.anatomy.hair.locks.empty() ? s.meshes.size() : firstLock(s) - 1;
+}
+int wardrobeStart(const Scene &s) {
+    int i = wardrobeEnd(s);
+    while (i > 1 && s.meshes.at(i - 1).name.startsWith("Wear."))
+        --i;
+    return i;
+}
+void truncateParts(Scene &s, int count) {
+    s.meshes.resize(count);
+    auto &a = s.anatomy;
+    a.rest.resize(count);
+    a.evaluated.resize(count);
+    a.transforms.resize(count);
+    if (s.selection.object >= count)
+        s.selection = {0, {}};
+}
+void attachParts(Scene &s, const QList<Mesh> &parts) {
+    auto &a = s.anatomy;
+    for (const auto &m : parts) {
+        a.rest << m.points;
+        a.evaluated << m.points;
+        a.transforms << m.transform.matrix();
+    }
+    s.meshes.append(parts);
+}
+static void dress(Scene &s, const J &p, bool replace) {
+    auto &a = s.anatomy;
+    int first = wardrobeStart(s), end = wardrobeEnd(s);
+    auto hair = s.meshes.mid(end);
+    QString selection = s.selection.object >= 0 ? s.active().name : QString{};
+    QSet<QString> hidden;
+    if (!replace)
+        for (int i = first; i < end; i++)
+            if (!s.meshes.at(i).visible)
+                hidden.insert(s.meshes.at(i).name);
+    truncateParts(s, first);
+    a.outfit = p;
+    if (!p.empty()) {
+        auto clothes = tailor(s);
+        for (auto &m : clothes)
+            m.visible = !hidden.contains(m.name);
+        attachParts(s, clothes);
+    }
+    attachParts(s, hair);
+    s.edit = false;
+    s.selection = {0, {}};
+    for (int i = 0; i < s.meshes.size(); ++i)
+        if (s.meshes.at(i).name == selection)
+            s.selection.object = i;
+}
+static void frame(Scene &s, QString region) {
+    require(QStringList{"full", "bust", "waist", "boots"}.contains(region),
+            "Encuadre de vestuario desconocido");
+    execute(s, {{"command", "camera.set"}, {"view", "front"}});
+    s.style = "solid";
+    s.quad = false;
+    if (region == "full") {
+        s.frame();
+        s.cam.span *= .89f;
+        return;
+    }
+    const auto &p = s.anatomy.params;
+    float h = p["height"].toDouble() * .01, hip = p["legs"].toDouble() * .01,
+          chin = 1 - 1 / p["heads"].toDouble();
+    float y = region == "boots" ? .26f * hip : std::lerp(hip, chin, region == "bust" ? .72f : .21f);
+    s.cam.target = {0, y * h, 0};
+    s.cam.span = h * (region == "boots" ? .37f : .44f);
+}
+J atelierCommand(Scene &s, const J &j) {
+    auto cmd = j["command"].toString();
+    if (cmd != "atelier.stats") {
+        Scene next = s;
+        bool create = cmd == "atelier.create";
+        if (create && s.meshes.empty()) {
+            auto profile = j["profile"].toString();
+            execute(next, {{"command", "strands.create"},
+                           {"profile", profile},
+                           {"style", profile == "male" ? "short" : "long"}});
+        }
+        require(nativeBody(next) && currentMaster(next),
+                "Se necesita un cuerpo nativo sin cambios manuales");
+        auto p = next.anatomy.outfit;
+        if (cmd == "atelier.frame")
+            frame(next, j.value("region").toString("full"));
+        else {
+            require(create || !p.empty(), "Crea un conjunto primero");
+            if (create)
+                p = outfitPreset(j["style"].toString());
+            else if (cmd == "atelier.reset")
+                p = outfitPreset(p["style"].toString());
+            else if (cmd == "atelier.clear")
+                p = {};
+            else {
+                require(cmd == "atelier.set" && j["values"].isObject(),
+                        "Se espera atelier.set con values");
+                auto edits = j["values"].toObject();
+                for (auto it = edits.begin(); it != edits.end(); ++it) {
+                    require(p.contains(it.key()) && it.key() != "style",
+                            "Ajuste desconocido. Usa atelier.create para cambiar el conjunto.");
+                    p[it.key()] = it.value();
+                }
+                checkOutfit(p);
+            }
+            dress(next, p, create || cmd == "atelier.reset");
+            if (create)
+                frame(next, "full");
+        }
+        s = std::move(next);
+    }
+    bool active = !s.anatomy.outfit.empty() && currentMaster(s);
+    return {{"values", s.anatomy.outfit},
+            {"current", active},
+            {"parts", active ? wardrobeEnd(s) - wardrobeStart(s) : 0}};
+}
+} // namespace deylam

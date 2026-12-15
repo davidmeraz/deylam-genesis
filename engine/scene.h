@@ -65,7 +65,7 @@ struct Hair {
 struct Anatomy {
     Hair hair;
     QString profile;
-    J params, identity;
+    J params, identity, outfit;
     V origin;
     float height = 0;
     double heads = 8, legs = 50;

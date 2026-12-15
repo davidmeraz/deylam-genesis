@@ -3,7 +3,8 @@ namespace deylam {
 bool nativeBody(const Scene &s) {
     auto &a = s.anatomy;
     return (a.profile == "male" || a.profile == "female") && !s.meshes.empty() &&
-           (s.meshes.size() == 1 || !a.identity.isEmpty() || !a.hair.locks.empty());
+           (s.meshes.size() == 1 || !a.outfit.isEmpty() || !a.identity.isEmpty() ||
+            !a.hair.locks.empty());
 }
 static J defaults(bool female) {
     J p{{"skinColor", "#ffdbc7"},

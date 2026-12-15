@@ -247,8 +247,9 @@ J topologyCommand(Scene &s, const J &j) {
     result.update();
     // Pairing triangles can change generated facial surfaces without moving any
     // vertices. Bake them before the next expression can replace the new faces.
-    if ((!s.anatomy.identity.isEmpty() || !s.anatomy.hair.locks.empty()) && s.selection.object > 0 &&
-        m.faces != result.faces)
+    if ((!s.anatomy.identity.isEmpty() || !s.anatomy.outfit.isEmpty() ||
+         !s.anatomy.hair.locks.empty()) &&
+        s.selection.object > 0 && m.faces != result.faces)
         s.anatomy = {};
     m = std::move(result);
     s.selection.vertices.clear();
