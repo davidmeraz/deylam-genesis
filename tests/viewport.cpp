@@ -1,3 +1,4 @@
+#include "live.h"
 #include "intelligencepanel.h"
 #include "plates.h"
 #include "motion.h"
@@ -451,6 +452,30 @@ int main(int argc, char **argv) {
     if (cleanPlate.isNull() || cleanPlate == grab())
         return 72;
     std::cout << "OK Intelligence analyzer, fit, four panes and reference overlay\n";
+    v.hide();
+    {
+        LiveWindow live(inst, false);
+        live.append(s, "genesis_fit");
+        QTest::qWait(200);
+        auto *track = live.findChild<QSlider *>("step");
+        auto *toggle = live.findChild<QPushButton *>("follow");
+        if (!live.isVisible() || !track || !toggle || track->value() != 1)
+            return 73;
+        toggle->click();
+        live.append(s, "celestial.apply");
+        QTest::qWait(620);
+        if (track->value() != 1 || track->maximum() != 2)
+            return 74;
+        toggle->click();
+        QTest::qWait(700);
+        if (track->value() != 2)
+            return 75;
+        track->setValue(1);
+        if (toggle->text() != "Continuar")
+            return 76;
+        live.hide();
+    }
+    std::cout << "OK Live preview, pause, resume and seek\n";
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
     return 0;
 }

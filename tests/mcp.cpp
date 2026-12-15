@@ -1,3 +1,4 @@
+#include "session.h"
 #include "plates.h"
 #include <QCoreApplication>
 #include <QJsonDocument>
@@ -10,6 +11,25 @@ int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     try {
         CHECK(argc == 2);
+        {
+            Scene state;
+            QList<Scene> steps;
+            auto publish = [&](const Scene &s, QString) { steps.append(s); };
+            J body{{"command", "anatomy.create"}, {"profile", "male"}};
+            auto height = [](int n) {
+                return J{{"command", "anatomy.set"}, {"values", J{{"height", n}}}};
+            };
+            bool failed = false;
+            try {
+                applyEdits(state, {body, height(0)}, publish);
+            } catch (const std::exception &) {
+                failed = true;
+            }
+            CHECK(failed && steps.empty() && state.meshes.empty());
+            applyEdits(state, {body, height(165)}, publish);
+            CHECK(steps.size() == 2 && steps.first().anatomy.params["height"] != 165);
+            CHECK(steps.last().anatomy.params["height"] == 165 && state.anatomy.params["height"] == 165);
+        }
         QTemporaryDir dir, outside;
         CHECK(dir.isValid() && outside.isValid());
         for (auto &name : plateNames)

@@ -9,10 +9,10 @@
 using namespace deylam;
 namespace {
 const QStringList edits{
-    "anatomy.set",     "identity.create", "identity.set",       "identity.expression",
-    "strands.create",  "strands.set",     "atelier.create",     "atelier.set",
-    "celestial.apply", "celestial.set",   "celestial.material", "motion.create",
-    "motion.key",      "motion.set",      "motion.seek",        "motion.remove"};
+    "anatomy.create", "anatomy.set",        "identity.create", "identity.set", "identity.expression",
+    "strands.create", "strands.set",        "atelier.create",  "atelier.set",  "celestial.apply",
+    "celestial.set",  "celestial.material", "motion.create",   "motion.key",   "motion.set",
+    "motion.seek",    "motion.remove"};
 A tools() {
     A list;
     auto add = [&](QString name, QString description, J properties = J{}, A required = A{}) {

@@ -1,3 +1,4 @@
+#include "live.h"
 #include "intelligencepanel.h"
 #include "motionpanel.h"
 #include "motion.h"
@@ -1000,6 +1001,8 @@ int main(int argc, char **argv) {
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addVersionOption();
+    parser.addOption({"live-mcp", "Vista en vivo para una sesión MCP", "carpeta"});
+    parser.addOption({"replay", "Reproducir una secuencia de diseño", "archivo"});
     parser.addOption({"script", "Secuencia JSON", "archivo"});
     parser.addOption({"benchmark", "Medir durante 5 segundos"});
     parser.addOption({"quit", "Cerrar al completar"});
@@ -1014,6 +1017,10 @@ int main(int argc, char **argv) {
         return 1;
     }
     try {
+        if (parser.isSet("live-mcp") || parser.isSet("replay")) {
+            require(parser.isSet("live-mcp") != parser.isSet("replay"), "Elige solo un modo de vista");
+            return liveSession(instance, parser.value("live-mcp"), parser.value("replay"));
+        }
         bool batch = parser.isSet("quit") || parser.isSet("benchmark");
         Studio w(instance, batch);
         w.show();

@@ -1,0 +1,15 @@
+[
+    {"command":"anatomy.create","profile":"male"},
+    {"command":"anatomy.set","values":{"heads":8.4,"legs":51,"shoulders":96,"chest":103,"waist":81,"hips":80,"depth":95}},
+    {"command":"identity.create"},
+    {"command":"identity.set","values":{"ears":83,"irisColor":"#587470","inkColor":"#382936","tilt":30,"width":96,"opening":87}},
+    {"command":"strands.create","style":"short"},
+    {"command":"strands.set","values":{"color":"#ddb584","wave":16,"volume":99,"length":91}},
+    {"command":"atelier.create","style":"astral"},
+    {"command":"atelier.set","values":{"fabric":"#284766","metal":"#d7ad66","lining":"#fbedd0","stone":"#42c2ba","length":54}},
+    {"command":"celestial.apply","preset":"studio"},
+    {"command":"celestial.set","values":{"width":14,"background":"#9caaba","shadow":59}},
+    {"command":"motion.create","clip":"wave"},
+    {"command":"motion.seek","frame":10},
+    {"command":"identity.expression","name":"happy","intensity":0.66}
+]
