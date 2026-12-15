@@ -1,3 +1,4 @@
+#include "identity.h"
 #include "scene.h"
 #include "anatomy.h"
 #include <QJsonDocument>
@@ -138,6 +139,7 @@ void save(const Scene &s, QString path, QImage preview) {
     if (currentMaster(s)) {
         put("anatomy/profile.json", json({{"profile", a.profile},
                                           {"values", a.params},
+                                          {"identity", a.identity},
                                           {"origin", arr(a.origin)},
                                           {"height", a.height},
                                           {"heads", a.heads},
@@ -262,6 +264,16 @@ Scene load(QString path) {
         a.profile = config["profile"].toString();
         a.params = config["values"].toObject();
         checkProportions(a.params);
+        if (config.contains("identity")) {
+            require(config["identity"].isObject(), "Identidad inválida");
+            a.identity = config["identity"].toObject();
+            if (!a.identity.isEmpty()) {
+                checkIdentity(a.identity);
+                require(nativeBody(s) && s.meshes.size() > 1, "Base facial inválida");
+                for (int i = 1; i < s.meshes.size(); ++i)
+                    require(s.meshes[i].name.startsWith("Face."), "Pieza facial inválida");
+            }
+        }
         a.origin = vec(config["origin"]);
         a.height = config["height"].toDouble();
         a.heads = config["heads"].toDouble();
