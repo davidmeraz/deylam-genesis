@@ -1,4 +1,4 @@
-#include "view.h"
+#include "brushpanel.h"
 #include <QtWidgets>
 #include <QSvgRenderer>
 using namespace deylam;
@@ -20,7 +20,10 @@ class Studio : public QMainWindow {
               *mirror = new QCheckBox("Simetría X");
     QSpinBox *heads = new QSpinBox;
     QDoubleSpinBox *fields[9], *offset[3], *ref[4];
-    QAction *edit, *quad, *grid, *axes;
+    BrushPanel *brushes = nullptr;
+    QStackedWidget *inspector = new QStackedWidget;
+    QDockWidget *properties = nullptr;
+    QAction *sculpt, *edit, *quad, *grid, *axes;
     QLabel *stats = new QLabel, *fps = new QLabel, *active = new QLabel;
     QTimer clock;
     QElapsedTimer elapsed;
@@ -79,6 +82,12 @@ class Studio : public QMainWindow {
     }
     void sync() {
         busy = true;
+        if (s.edit)
+            v->sculptMode = false;
+        sculpt->setChecked(v->sculptMode);
+        inspector->setCurrentIndex(v->sculptMode ? 1 : 0);
+        properties->setWindowTitle(v->sculptMode ? "Pinceles" : "Transformación");
+        brushes->sync();
         setWindowTitle(
             QString("%1%2  —  Deylam Genesis  " GENESIS_VERSION)
                 .arg(dirty ? "* " : "", path.isEmpty() ? "Sin título" : QFileInfo(path).fileName()));
@@ -122,7 +131,9 @@ class Studio : public QMainWindow {
         stats->setText(
             QString(
                 "   %1    ·    %2 objetos    |    %3 vértices    |    %4 caras    |    %5 seleccionados")
-                .arg(s.edit ? "Edición" : "Objeto")
+                .arg(v->sculptMode ? "Escultura"
+                     : s.edit      ? "Edición"
+                                   : "Objeto")
                 .arg(s.meshes.size())
                 .arg(j["vertices"].toInt())
                 .arg(j["faces"].toInt())
@@ -150,6 +161,10 @@ class Studio : public QMainWindow {
         v->finish(false);
         auto c = j["command"].toString(), file = j["path"].toString();
         require(!c.isEmpty(), "Falta command");
+        if (c == "sculpt.mode") {
+            v->setSculpt(j.value("enabled").toBool(true));
+            return {};
+        }
         if (c == "view.capture")
             require(file.endsWith(".png", Qt::CaseInsensitive), "Usa .png");
         if (c == "project.save") {
@@ -164,6 +179,7 @@ class Studio : public QMainWindow {
             if (!automation && !discard())
                 return {};
             s = c == "project.open" ? load(file) : Scene{};
+            v->sculptMode = false;
             history = {};
             path = file;
             dirty = false;
@@ -211,7 +227,7 @@ class Studio : public QMainWindow {
         for (auto i : result.value("unmatched").toArray())
             v->missing.insert(i.toInt());
         if (c == "camera.set" || c == "scene.select" || c == "scene.stats" || c == "mesh.validate" ||
-            c == "view.set")
+            c == "view.set" || (c == "sculpt.dab" && result.value("modified").toInt() == 0))
             sync();
         else
             record(old, c);
@@ -342,6 +358,15 @@ class Studio : public QMainWindow {
         });
         edit->setCheckable(true);
         bar->addAction(edit);
+        sculpt = tools->addAction("Esculpir", [this] {
+            v->setSculpt(!v->sculptMode);
+            properties->show();
+            properties->raise();
+            v->requestActivate();
+        });
+        sculpt->setToolTip("Esculpir (B)");
+        sculpt->setCheckable(true);
+        bar->addAction(sculpt);
         QStringList labels = {"Frontal", "Lateral", "Trasera", "Superior", "Perspectiva"};
         int idx = 0;
         for (QString side : QStringList{"front", "side", "back", "top", "orbit"})
@@ -375,6 +400,13 @@ class Studio : public QMainWindow {
         for (QString type : QStringList{"cube", "plane", "sphere", "cylinder"})
             mesh->addAction(QStringList{"Cubo", "Plano", "Esfera", "Cilindro"}[idx++],
                             [this, type] { dispatch({{"command", "mesh.create"}, {"type", type}}); });
+        mesh->addAction("Esfera de escultura", [this] {
+            if (dispatch({{"command", "mesh.create"}, {"type", "sculpt_sphere"}})) {
+                v->setSculpt(true);
+                properties->show();
+                v->requestActivate();
+            }
+        });
         tools->addAction("Recalcular normales y validar", [this] {
             tabs->setCurrentIndex(1);
             dispatch({{"command", "mesh.validate"}}, true);
@@ -409,7 +441,8 @@ class Studio : public QMainWindow {
         help->addAction("Controles", [this] {
             QMessageBox::information(
                 this, "Deylam Genesis " GENESIS_VERSION,
-                "Centro para orbitar · Shift + centro para desplazar · Rueda para acercar\nTab para "
+                "B para esculpir · Shift suaviza · Ctrl invierte · Alt + clic cambia de pieza\nCentro "
+                "para orbitar · Shift + centro para desplazar · Rueda para acercar\nTab para "
                 "editar · Shift + clic para sumar vértices\nG mover · R rotar · S escalar · X/Y/Z "
                 "restringir · Esc cancelar\nTeclado numérico 1/3/7 vistas · Ctrl + 1 trasera · 5 "
                 "proyección · Punto enfocar\nImportación estática sin rig ni texturas.");
@@ -516,7 +549,10 @@ class Studio : public QMainWindow {
                       {"offset", A{offset[0]->value(), offset[1]->value(), offset[2]->value()}}});
         });
         layout->addStretch();
-        dock("Transformación", panel, Qt::RightDockWidgetArea);
+        brushes = new BrushPanel(*v);
+        inspector->addWidget(panel);
+        inspector->addWidget(brushes);
+        properties = dock("Transformación", inspector, Qt::RightDockWidgetArea);
         auto *refs = new QWidget;
         auto *gridLayout = new QGridLayout(refs);
         side->addItems({"Frontal", "Lateral", "Trasera", "Superior"});

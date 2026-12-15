@@ -1,0 +1,8 @@
+[
+  {"command":"mesh.create","type":"sculpt_sphere"},
+  {"command":"camera.set","view":"front"},
+  {"command":"sculpt.dab","brush":"draw","center":[0.16,0.08,0.4669],"radius":0.14,"strength":0.8,"symmetry":true},
+  {"command":"sculpt.dab","brush":"inflate","center":[0,0,0.5],"radius":0.09,"strength":0.7},
+  {"command":"sculpt.dab","brush":"smooth","center":[0,0,0.5],"radius":0.12,"strength":0.6},
+  {"command":"sculpt.mode","enabled":true}
+]

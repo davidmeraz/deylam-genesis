@@ -44,3 +44,5 @@ En modo interactivo los cambios pendientes se consultan antes de reemplazar el p
 - `strength` va de 0 a 1 y vale 0.4 por defecto. `invert` invierte draw, inflate y pinch.
 - `symmetry` refleja la zona en X local. Si se omite, se utiliza la simetría de la escena.
 - `grab` requiere además `offset` como desplazamiento XYZ local.
+
+Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","enabled":true}`. El modo y los ajustes del pincel son temporales. El ejemplo `examples/sculpt.json` crea una esfera con tres impresiones y deja el panel abierto.
