@@ -94,6 +94,8 @@ void View::begin(QString op) {
     finish(false);
     if (sculptMode)
         setSculpt(false);
+    if (topologyMode)
+        setTopology(false);
     if (scene.selection.object < 0 || (scene.edit && scene.selection.vertices.empty())) {
         info("Selecciona primero un objeto o sus vértices");
         return;
@@ -134,6 +136,16 @@ void View::mousePressEvent(QMouseEvent *e) {
         finish(!stroke && e->button() == Qt::LeftButton);
         return;
     }
+    if (drawing && e->button() == Qt::RightButton) {
+        if (!corners.empty())
+            corners.removeLast();
+        refresh(false);
+        return;
+    }
+    if (drawing && e->button() == Qt::LeftButton) {
+        placeCorner(last);
+        return;
+    }
     if (sculptMode && e->button() == Qt::LeftButton && !(e->modifiers() & Qt::AltModifier)) {
         cursorVisible = true;
         startStroke(e->modifiers());
@@ -146,7 +158,7 @@ void View::mousePressEvent(QMouseEvent *e) {
 void View::mouseMoveEvent(QMouseEvent *e) {
     auto pos = e->position(), delta = pos - last;
     last = pos;
-    if (sculptMode) {
+    if (sculptMode || drawing) {
         cursorVisible = true;
         refresh(false);
     }
@@ -229,6 +241,24 @@ void View::keyPressEvent(QKeyEvent *e) {
         }
         return;
     }
+    if (k == Qt::Key_T && !e->modifiers()) {
+        setTopology(!topologyMode);
+        return;
+    }
+    if (topologyMode && k == Qt::Key_Escape) {
+        if (!corners.empty()) {
+            corners = {};
+            refresh(false);
+        } else
+            setTopology(drawing);
+        return;
+    }
+    if (drawing && k == Qt::Key_Backspace) {
+        if (!corners.empty())
+            corners.removeLast();
+        refresh(false);
+        return;
+    }
     if (k == Qt::Key_B && !e->modifiers()) {
         setSculpt(!sculptMode);
         return;
@@ -262,6 +292,8 @@ void View::keyPressEvent(QKeyEvent *e) {
     if (e->modifiers() & Qt::ControlModifier)
         return;
     if (k == Qt::Key_Tab && scene.selection.object >= 0) {
+        topologyMode = drawing = false;
+        corners = {};
         sculptMode = false;
         scene.edit = !scene.edit;
         changed();

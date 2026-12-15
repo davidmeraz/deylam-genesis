@@ -12,10 +12,16 @@ struct Pane {
     V right, up;
     float pixel;
 };
+SurfaceHit surface(const Scene &, const Pane &, QPointF, int skip = -1);
 class View : public QVulkanWindow {
   public:
     Scene scene, base;
     int revision = 1, geom = 1, frames = 0;
+    bool topologyMode = false, drawing = false;
+    A corners;
+    void setTopology(bool, bool draw = false);
+    void placeCorner(QPointF);
+    void paintTopology(QPainter &, const Pane &) const;
     bool clay = true, sculptMode = false, negative = false, cursorVisible = false;
     int radius = 56, intensity = 42;
     Brush brush = Brush::Draw;

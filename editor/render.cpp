@@ -1,4 +1,5 @@
 #include "view.h"
+#include "topology.h"
 #include <QPainter>
 #include <QFile>
 namespace deylam {
@@ -208,7 +209,10 @@ struct Renderer : QVulkanWindowRenderer {
             line({0, 0, -10}, {0, 0, 10}, {.32, .45, .74});
             line({0, 0, 0}, {0, 1, 0}, {.26, .66, .49});
         }
+        int overlay = w->drawing ? retopoIndex(s) : -1;
         for (int i = 0; i < s.meshes.size(); i++) {
+            if (i == overlay)
+                continue;
             const Mesh &m = s.meshes[i];
             if (!m.visible)
                 continue;
@@ -229,10 +233,12 @@ struct Renderer : QVulkanWindowRenderer {
                 if (s.style != "wire")
                     for (int j = 2; j < f.size(); j++)
                         vertices << temp[f[0]] << temp[f[j - 1]] << temp[f[j]];
-                if (s.style != "solid" || (active && s.edit))
+                if (s.style != "solid" || (active && (s.edit || (w->topologyMode && !w->drawing))))
                     for (int j = 0; j < f.size(); j++)
                         line(temp[f[j]].p, temp[f[(j + 1) % f.size()]].p,
-                             active ? V(.47, .34, .75) : V(.27, .27, .35));
+                             active && w->topologyMode ? V(.07, .34, .31)
+                             : active                  ? V(.47, .34, .75)
+                                                       : V(.27, .27, .35));
             }
         }
         counts[0] = vertices.size();
@@ -293,6 +299,7 @@ struct Renderer : QVulkanWindowRenderer {
             p.setFont(QFont("Sans Serif", 9, QFont::DemiBold));
             p.setPen(QColor("#d6d3ed"));
             p.drawText(rect.left() + 17, rect.top() + 26, pane.label);
+            w->paintTopology(p, pane);
             if (w->sculptMode && w->cursorVisible && rect.contains(w->last.toPoint())) {
                 QColor ink = w->stroke ? QColor("#fff2b0") : QColor("#d1bdff");
                 int r = w->radius;

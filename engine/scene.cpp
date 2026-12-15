@@ -55,10 +55,12 @@ J Mesh::update() {
             {"boundary", bound}};
 }
 // Keep ray parameters in world units even when the object uses nonuniform scaling.
-SurfaceHit trace(const Scene &scene, V origin, V ray) {
+SurfaceHit trace(const Scene &scene, V origin, V ray, int skip) {
     SurfaceHit hit;
     float closest = std::numeric_limits<float>::max();
     for (int i = 0; i < scene.meshes.size(); i++) {
+        if (i == skip)
+            continue;
         const auto &m = scene.meshes[i];
         if (!m.visible)
             continue;

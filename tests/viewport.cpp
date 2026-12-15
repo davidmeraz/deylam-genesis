@@ -136,6 +136,37 @@ int main(int argc, char **argv) {
         }
         std::cout << "OK local stroke on " << s.active().name.toStdString() << "\n";
     }
+    s = Scene{};
+    s.append(primitive("cube"));
+    s.frame();
+    execute(s, {{"command", "camera.set"}, {"view", "front"}});
+    QTest::keyClick(&v, Qt::Key_T);
+    if (!v.topologyMode || v.sculptMode)
+        return 21;
+    v.setTopology(true, true);
+    int baseline = commits;
+    auto at = [&](int x, int y) {
+        QTest::mouseClick(&v, Qt::LeftButton, {}, v.panes().first().rect.center() + QPoint(x, y));
+    };
+    at(-50, -50);
+    at(0, -50);
+    at(0, 50);
+    at(-50, 50);
+    if (commits != baseline + 1 || s.meshes.size() != 2)
+        return 22;
+    at(2, -50);
+    at(50, -50);
+    at(50, 50);
+    at(2, 50);
+    if (commits != baseline + 2 || s.meshes[1].points.size() != 6 || s.meshes[1].faces.size() != 2)
+        return 23;
+    at(60, 60);
+    QTest::keyClick(&v, Qt::Key_Escape);
+    if (!v.corners.empty() || !v.drawing)
+        return 24;
+    QTest::keyClick(&v, Qt::Key_Escape);
+    if (v.drawing || !v.topologyMode)
+        return 25;
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
     return 0;
 }

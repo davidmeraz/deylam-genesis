@@ -2,16 +2,20 @@
 #include <QMouseEvent>
 #include <QGuiApplication>
 namespace deylam {
-static SurfaceHit surface(const Scene &s, const Pane &p, QPointF pos) {
+SurfaceHit surface(const Scene &s, const Pane &p, QPointF pos, int skip) {
     auto rect = p.rect;
     float x = 2 * (pos.x() - rect.x()) / rect.width() - 1;
     float y = 1 - 2 * (pos.y() - rect.y()) / rect.height();
     auto inv = p.vp.inverted();
     auto o = inv.map(V(x, y, -1));
-    return trace(s, o, (inv.map(V(x, y, 1)) - o).normalized());
+    return trace(s, o, (inv.map(V(x, y, 1)) - o).normalized(), skip);
 }
 void View::setSculpt(bool enabled) {
     finish(false);
+    if (enabled) {
+        topologyMode = drawing = false;
+        corners = {};
+    }
     sculptMode = enabled;
     if (enabled) {
         scene.edit = false;
@@ -90,7 +94,7 @@ void View::mouseReleaseEvent(QMouseEvent *e) {
 bool View::event(QEvent *e) {
     if (e->type() == QEvent::Leave) {
         cursorVisible = false;
-        if (sculptMode)
+        if (sculptMode || drawing)
             refresh(false);
     }
     if (e->type() == QEvent::FocusOut && stroke)
