@@ -25,7 +25,7 @@ J neutral(const Anatomy &a) {
     J j;
     for (auto &c : controls)
         j[c.key] = 100;
-    j["height"] = qBound(130., a.height * 100., 220.);
+    j["height"] = qBound(130., std::round(a.height * 10000.) / 100., 220.);
     j["heads"] = a.heads;
     j["legs"] = a.legs;
     return j;
@@ -67,7 +67,7 @@ struct Shape {
     explicit Shape(const Anatomy &a) {
         auto &p = a.params;
         auto factor = [&](const char *key) { return float(p[key].toDouble() * .01); };
-        height = factor("height");
+        height = p["height"] == neutral(a)["height"] ? a.height : factor("height");
         oldHip = a.legs * .01;
         hip = factor("legs");
         oldChin = 1 - 1 / a.heads;
@@ -90,7 +90,10 @@ struct Shape {
     V operator()(V p) const {
         float x = std::abs(p.x()), y = p.y(), z = p.z();
         float head = ramp(oldChin - .032f, oldChin + .01f, y);
-        float arm = ramp(.092f, .164f, x) * ramp(.34f, .50f, y);
+        // The exclusion zone widens below the armpit, keeping the lateral pelvis
+        // and thighs outside the sleeve even for long-legged silhouettes.
+        float inset = .085f + .071f * (1 - ramp(.63f, .77f, y));
+        float arm = ramp(inset, inset + .066f, x) * ramp(.32f, .48f, y);
         float shoulderY = oldChin - .066f;
         float root = std::min(.1f, x);
         float pelvis = ramp(.30f, oldHip, y) * (1 - ramp(oldHip + .05f, oldHip + .155f, y));

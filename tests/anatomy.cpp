@@ -28,6 +28,22 @@ int main() {
         execute(body, {{"command", "anatomy.create"}, {"profile", "female"}});
         auto original = body;
         CHECK(currentMaster(body));
+        for (QString profile : {"male", "female"}) {
+            Scene arms;
+            execute(arms, {{"command", "anatomy.create"}, {"profile", profile}});
+            auto base = arms.active().points;
+            execute(arms, {{"command", "anatomy.set"}, {"values", J{{"arms", 115}}}});
+            int moved = 0;
+            for (int i = 0; i < base.size(); i++) {
+                float dist = (arms.active().points[i] - base[i]).length();
+                auto pt = base[i] / arms.anatomy.height;
+                if (pt.y() < .63f && std::abs(pt.x()) < .11f)
+                    CHECK(dist < 1e-6);
+                if (dist > .01f)
+                    moved++;
+            }
+            CHECK(moved > 100);
+        }
         auto shape = J{
             {"command", "anatomy.set"},
             {"values", J{{"height", 182}, {"heads", 7.5}, {"legs", 52}, {"waist", 95}, {"arms", 104}}}};
