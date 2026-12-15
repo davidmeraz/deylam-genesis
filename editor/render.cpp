@@ -1,3 +1,4 @@
+#include "motion.h"
 #include "celestial.h"
 #include "strands.h"
 #include "view.h"
@@ -46,6 +47,7 @@ struct Vertex {
     V p, n, c;
     float fiber = 0;
     QVector4D finish;
+    Skin skin;
 };
 struct Push {
     float vp[16];
@@ -123,7 +125,7 @@ struct Buffer {
     }
 };
 struct Frame {
-    Buffer vertices, hud;
+    Buffer vertices, hud, palette;
     VkDescriptorSet set{};
     int geom = 0, revision = 0;
 };
@@ -138,16 +140,62 @@ struct Renderer : QVulkanWindowRenderer {
     QList<Vertex> vertices;
     int helpers = 0, gridCount = 0, counts[3]{}, built = 0, painted = 0;
     QImage overlay;
+    Rig rig;
+    QList<Pose> clip;
+    void uploadPose(Frame &f) {
+        std::array<float, 16 * JointCount> data{};
+        if (!clip.empty()) {
+            auto &pose = clip.at(w->scene.motion.frame);
+            for (int i = 0; i < JointCount; i++)
+                memcpy(data.data() + 16 * i, pose.skin[i].constData(), 64);
+        }
+        bool init = !f.palette.handle;
+        f.palette.upload(w, data.data(), sizeof(data));
+        if (init) {
+            VkDescriptorBufferInfo info{f.palette.handle, 0, sizeof(data)};
+            VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            wr.dstSet = f.set;
+            wr.dstBinding = 1;
+            wr.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            wr.descriptorCount = 1;
+            wr.pBufferInfo = &info;
+            vkUpdateDescriptorSets(d, 1, &wr, 0, nullptr);
+        }
+    }
+    void joints(QPainter &p, const Pane &pane) {
+        if (clip.empty() || !w->showBones)
+            return;
+        auto &pose = clip.at(w->scene.motion.frame);
+        auto project = [&](int i) {
+            auto a = pane.vp.map(pose.skin[i].map(rig[i]));
+            return QPointF(pane.rect.center().x() + a.x() * pane.rect.width() / 2,
+                           pane.rect.center().y() - a.y() * pane.rect.height() / 2);
+        };
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = 1; i < JointCount; i++) {
+                bool active = i == w->selectedBone;
+                QColor color = active ? QColor("#ffcb59") : QColor("#66f4df");
+                p.setPen(
+                    QPen(pass ? color : QColor("#291c43"), pass ? 2 : 5, Qt::SolidLine, Qt::RoundCap));
+                p.drawLine(project(parentJoint[i]), project(i));
+            }
+        p.setPen(QPen(QColor("#281e3b"), 1.5));
+        for (int i = 0; i < JointCount; i++) {
+            p.setBrush(i == w->selectedBone ? QColor("#ffcb59") : QColor("#e0ffff"));
+            p.drawEllipse(project(i), 4, 4);
+        }
+    }
     Renderer(View *v) : w(v) {}
     void initResources() override {
         d = w->device();
-        VkDescriptorSetLayoutBinding binding{0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1,
-                                             VK_SHADER_STAGE_FRAGMENT_BIT};
+        VkDescriptorSetLayoutBinding binding[] = {
+            {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT},
+            {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT}};
         VkDescriptorSetLayoutCreateInfo di{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-        di.bindingCount = 1;
-        di.pBindings = &binding;
+        di.bindingCount = 2;
+        di.pBindings = binding;
         check(vkCreateDescriptorSetLayout(d, &di, nullptr, &desc));
-        VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3};
+        VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 6};
         VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         pi.maxSets = 3;
         pi.poolSizeCount = 1;
@@ -184,7 +232,7 @@ struct Renderer : QVulkanWindowRenderer {
             check(vkCreateShaderModule(d, &mi, nullptr, &st.module));
         }
         VkVertexInputBindingDescription bb{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
-        VkVertexInputAttributeDescription attrs[5];
+        VkVertexInputAttributeDescription attrs[7];
         for (unsigned i = 0; i < 3; i++)
             attrs[i] = {i, 0, VK_FORMAT_R32G32B32_SFLOAT, i * 12};
         attrs[3] = {3, 0, VK_FORMAT_R32_SFLOAT, offsetof(Vertex, fiber)};
@@ -193,7 +241,9 @@ struct Renderer : QVulkanWindowRenderer {
         vi.vertexBindingDescriptionCount = 1;
         vi.pVertexBindingDescriptions = &bb;
         attrs[4] = {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Vertex, finish)};
-        vi.vertexAttributeDescriptionCount = 5;
+        attrs[5] = {5, 0, VK_FORMAT_R8G8B8A8_UINT, offsetof(Vertex, skin) + offsetof(Skin, joints)};
+        attrs[6] = {6, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(Vertex, skin) + offsetof(Skin, weights)};
+        vi.vertexAttributeDescriptionCount = 7;
         vi.pVertexAttributeDescriptions = attrs;
         VkPipelineInputAssemblyStateCreateInfo ia{
             VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -252,6 +302,7 @@ struct Renderer : QVulkanWindowRenderer {
         for (auto &f : frames) {
             f.vertices.free(d);
             f.hud.free(d);
+            f.palette.free(d);
             f.geom = f.revision = 0;
         }
         for (auto p : pipes)
@@ -264,6 +315,11 @@ struct Renderer : QVulkanWindowRenderer {
         const Scene &s = w->scene;
         QList<Vertex> lines, points;
         vertices.clear();
+        clip.clear();
+        if (w->motionMode && duration(s.motion) && motionReady(s)) {
+            rig = skeleton(s);
+            clip = sampleClip(rig, s.motion);
+        }
         auto line = [&](V a, V b, V c) {
             lines.append({a, {}, c});
             lines.append({b, {}, c});
@@ -306,8 +362,11 @@ struct Renderer : QVulkanWindowRenderer {
             const float unit = hair ? headUnit(s.anatomy) : 1;
             const float top = hair ? s.anatomy.params["height"].toDouble() * .01f : 0;
             QList<Vertex> temp;
+            auto weights = clip.empty() ? QList<Skin>{} : bindSkin(rig, m);
             for (int j = 0; j < m.points.size(); j++) {
                 Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(), c};
+                if (!weights.empty())
+                    v.skin = weights.at(j);
                 v.finish = QVector4D(finish.role, finish.shine * .01f, finish.emission * .01f,
                                      finish.outline ? 1.f : 0.f);
                 if (hair) {
@@ -323,11 +382,16 @@ struct Renderer : QVulkanWindowRenderer {
                     for (int j = 2; j < f.size(); j++)
                         vertices << temp[f[0]] << temp[f[j - 1]] << temp[f[j]];
                 if (s.style != "solid" || (active && (s.edit || (w->topologyMode && !w->drawing))))
-                    for (int j = 0; j < f.size(); j++)
+                    for (int j = 0; j < f.size(); j++) {
                         line(temp[f[j]].p, temp[f[(j + 1) % f.size()]].p,
                              active && w->topologyMode ? V(.07, .34, .31)
                              : active                  ? V(.47, .34, .75)
                                                        : V(.27, .27, .35));
+                        if (!weights.empty()) {
+                            lines[lines.size() - 2].skin = temp.at(f[j]).skin;
+                            lines.last().skin = temp.at(f[(j + 1) % f.size()]).skin;
+                        }
+                    }
             }
         }
         counts[0] = vertices.size();
@@ -356,10 +420,11 @@ struct Renderer : QVulkanWindowRenderer {
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         const auto &s = w->scene;
         for (auto pane : w->panes()) {
-            if (clean())
-                continue;
             auto rect = pane.rect;
             p.setClipRect(rect);
+            joints(p, pane);
+            if (clean())
+                continue;
             auto r = s.refs.value(pane.side);
             float h = rect.height() * .82f, cy = rect.center().y();
             if (!r.image.isNull()) {
@@ -434,6 +499,7 @@ struct Renderer : QVulkanWindowRenderer {
         auto &f = frames[w->currentFrame()];
         if (built != w->geom)
             build();
+        uploadPose(f);
         if (f.geom != built) {
             f.vertices.upload(w, vertices.constData(), vertices.size() * sizeof(Vertex));
             f.geom = built;

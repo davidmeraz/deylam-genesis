@@ -19,6 +19,16 @@ class View : public QVulkanWindow {
     int revision = 1, geom = 1, frames = 0;
     bool anatomyMode = false, measurements = true;
     void setAnatomy(bool);
+    bool motionMode = false, showBones = false;
+    int selectedBone = 4;
+    void setMotion(bool);
+    std::function<void()> togglePlay;
+    void updatePose() {
+        if (showBones)
+            refresh(false);
+        else
+            requestUpdate();
+    }
     bool celestialMode = false;
     void setCelestial(bool);
     bool atelierMode = false;

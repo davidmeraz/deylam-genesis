@@ -8,7 +8,8 @@ void View::setTopology(bool enable, bool draw) {
     drawing = enable && draw && scene.selection.object >= 0 && scene.active().source.isEmpty();
     corners = {};
     if (enable) {
-        celestialMode = atelierMode = strandsMode = identityMode = anatomyMode = sculptMode = false;
+        motionMode = celestialMode = atelierMode = strandsMode = identityMode = anatomyMode =
+            sculptMode = false;
         scene.edit = false;
         scene.selection.vertices.clear();
     }

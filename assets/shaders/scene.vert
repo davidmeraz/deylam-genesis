@@ -2,7 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 #include "state.glsl"
 layout(location=0) in vec3 pos;
-layout(location=1) in vec3 normal;
+layout(location=1) in vec3 restNormal;
 layout(location=2) in vec3 color;
 layout(location=3) in float fiber;
 layout(location=0) out vec3 tint;
@@ -12,6 +12,10 @@ layout(location=3) out float strand;
 
 layout(location=4) in vec4 finish;
 
+layout(location=5) in uvec4 joints;
+layout(location=6) in vec4 weights;
+layout(binding=1,std430) readonly buffer Palette { mat4 bones[]; };
+
 void main() {
     gl_PointSize=1;
     if (pc.mode==3 || pc.mode==7) {
@@ -20,7 +24,16 @@ void main() {
         tint=vec3(gl_Position.xy,1);
         return;
     }
-    gl_Position=pc.vp*vec4(pos,1);
+    vec4 point=vec4(pos,1);
+    vec3 normal=restNormal;
+    if(any(greaterThan(weights,vec4(0)))) {
+        mat4 skin=weights.x*bones[joints.x]+weights.y*bones[joints.y]
+                 +weights.z*bones[joints.z]+weights.w*bones[joints.w];
+        point=skin*point;
+        vec3 rotated=mat3(skin)*normal;
+        if(dot(rotated,rotated)>1e-10) normal=normalize(rotated);
+    }
+    gl_Position=pc.vp*point;
     if (pc.mode==4 || pc.mode==5 || pc.mode==6) {
         // Recover the camera basis from the corrected projection (Vulkan flips Y).
         mat3 rows=transpose(mat3(pc.vp));

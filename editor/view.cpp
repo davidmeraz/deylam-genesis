@@ -94,12 +94,22 @@ void View::pick(QPointF pos, bool multi) {
     missing.clear();
     changed();
 }
+void View::setMotion(bool enable) {
+    finish(false);
+    motionMode = enable;
+    if (enable) {
+        scene.edit = celestialMode = atelierMode = strandsMode = identityMode = anatomyMode = drawing =
+            topologyMode = sculptMode = cursorVisible = false;
+        corners = {};
+    }
+    changed();
+}
 void View::setCelestial(bool enable) {
     finish(false);
     celestialMode = enable;
     if (enable) {
-        scene.edit = atelierMode = strandsMode = identityMode = anatomyMode = drawing = topologyMode =
-            sculptMode = cursorVisible = false;
+        scene.edit = motionMode = atelierMode = strandsMode = identityMode = anatomyMode = drawing =
+            topologyMode = sculptMode = cursorVisible = false;
         corners = {};
     }
     changed();
@@ -108,8 +118,8 @@ void View::setAtelier(bool enable) {
     finish(false);
     atelierMode = enable;
     if (enable) {
-        scene.edit = celestialMode = strandsMode = identityMode = anatomyMode = drawing = topologyMode =
-            sculptMode = cursorVisible = false;
+        scene.edit = motionMode = celestialMode = strandsMode = identityMode = anatomyMode = drawing =
+            topologyMode = sculptMode = cursorVisible = false;
         corners = {};
         if (nativeBody(scene) && currentMaster(scene))
             execute(scene, {{"command", "atelier.frame"}});
@@ -120,8 +130,8 @@ void View::setIdentity(bool enable) {
     finish(false);
     identityMode = enable;
     if (enable) {
-        scene.edit = celestialMode = atelierMode = strandsMode = anatomyMode = drawing = topologyMode =
-            sculptMode = cursorVisible = false;
+        scene.edit = motionMode = celestialMode = atelierMode = strandsMode = anatomyMode = drawing =
+            topologyMode = sculptMode = cursorVisible = false;
         corners = {};
         if (nativeBody(scene) && currentMaster(scene))
             execute(scene, {{"command", "identity.frame"}});
@@ -135,14 +145,16 @@ void View::setAnatomy(bool enable) {
         scene.edit = false;
         if ((identityMode || strandsMode || atelierMode) && !scene.meshes.empty())
             scene.frame();
-        celestialMode = atelierMode = strandsMode = identityMode = drawing = topologyMode = sculptMode =
-            false;
+        motionMode = celestialMode = atelierMode = strandsMode = identityMode = drawing = topologyMode =
+            sculptMode = false;
         corners = {};
         cursorVisible = false;
     }
     changed();
 }
 void View::begin(QString op) {
+    if (motionMode)
+        setMotion(false);
     if (celestialMode)
         setCelestial(false);
     if (atelierMode)
@@ -203,6 +215,8 @@ void View::mousePressEvent(QMouseEvent *e) {
         finish(dragKnot < 0 && !stroke && e->button() == Qt::LeftButton);
         return;
     }
+    if (motionMode && e->button() == Qt::LeftButton)
+        return;
     if (strandsMode && e->button() == Qt::LeftButton) {
         pressGuide(last);
         return;
@@ -316,6 +330,15 @@ void View::keyPressEvent(QKeyEvent *e) {
         }
         return;
     }
+    if ((k == Qt::Key_M && !e->modifiers()) || (motionMode && k == Qt::Key_Escape)) {
+        setMotion(!motionMode);
+        return;
+    }
+    if (motionMode && k == Qt::Key_Space && togglePlay) {
+        if (!e->isAutoRepeat())
+            togglePlay();
+        return;
+    }
     if ((k == Qt::Key_C && !e->modifiers()) || (celestialMode && k == Qt::Key_Escape)) {
         setCelestial(!celestialMode);
         return;
@@ -391,8 +414,8 @@ void View::keyPressEvent(QKeyEvent *e) {
     if (e->modifiers() & Qt::ControlModifier)
         return;
     if (k == Qt::Key_Tab && scene.selection.object >= 0) {
-        celestialMode = atelierMode = strandsMode = identityMode = anatomyMode = topologyMode = drawing =
-            false;
+        motionMode = celestialMode = atelierMode = strandsMode = identityMode = anatomyMode =
+            topologyMode = drawing = false;
         corners = {};
         sculptMode = false;
         scene.edit = !scene.edit;
