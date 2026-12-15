@@ -97,7 +97,9 @@ La medida es el solapamiento de las siluetas. Los rasgos internos, la expresión
 3. En **Afinar silueta**, elige cuerpo, torso, brazos o piernas. Para una pose T puedes usar la referencia superior para ajustar el grosor de los brazos. Empieza con tres pasos al 75 %.
 4. Pulsa **Simular** para ver los contornos y las puntuaciones previstas en el panel. **Actualizar** devuelve la comparación actual. **Aplicar** modifica la base editable en una sola operación reversible con **Ctrl+Z**. Guarda con **Ctrl+S**.
 
-Cada paso aceptado mejora la puntuación global en al menos una vista y mantiene o mejora las otras dos a la precisión mostrada. Los dibujos de frente y espalda pueden diferir entre sí. El indicador de coincidencia entre referencias ayuda a interpretar ese límite. La forma del rostro y el peinado se conservan. Examina los pliegues de la ropa y la postura de las manos después del ajuste.
+**Arriba** aparece debajo de las tres vistas si hay una referencia superior válida del mismo conjunto. Muestra la silueta completa incluso al examinar una franja. El personaje debe mirar hacia el borde inferior del dibujo. **Usar arriba** controla si el ajuste de brazos utiliza esa referencia. Puedes desmarcarlo y seguir viendo la comparación.
+
+Cada paso aceptado mejora la puntuación global en al menos una de las tres vistas verticales y mantiene o mejora las otras dos a la precisión mostrada. Revisa por separado la puntuación superior al simular. Los dibujos de frente y espalda pueden diferir entre sí. El indicador de coincidencia entre referencias ayuda a interpretar ese límite. La forma del rostro y el peinado se conservan. Examina los pliegues de la ropa y la postura de las manos después del ajuste.
 
 ## Intelligence
 

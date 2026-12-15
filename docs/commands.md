@@ -419,7 +419,7 @@ El [ejemplo del elfo](../examples/intelligence.json) usa tres archivos locales q
 | intelligence.mode | Abre la pestaña IA multivista en Estudio. enabled false vuelve a Referencias |
 | intelligence.load | Carga front, side, back y opcionalmente top en una operación. Al omitir top se retira la vista superior del conjunto anterior. Un error de lectura conserva las vistas anteriores. También puedes cargarlas una a una con reference.load |
 | intelligence.headSheet | Importa las cuatro vistas sin cabello desde path. Conserva las vistas habituales |
-| intelligence.compare | Con head activado compara la figura sin cabello ni vestuario contra la lámina. Calcula la superposición de las tres siluetas. outfit incluye vestuario, desactivado por defecto. motion usa el fotograma del clip activo si lo hay, activado por defecto |
+| intelligence.compare | Con head activado compara la figura sin cabello ni vestuario contra la lámina. Superpone las tres siluetas verticales y la superior cuando está disponible. outfit incluye vestuario, desactivado por defecto. motion usa el fotograma del clip activo si lo hay, activado por defecto |
 | intelligence.analyze | Estima las proporciones sin cambiar la escena ni crear historial. profile puede ser male o female. Por defecto usa el perfil activo o male en una escena vacía |
 | intelligence.fit | Aplica la propuesta en una operación reversible y alinea las imágenes en cuatro vistas. Acepta profile, height, strength y pose |
 | intelligence.refine | Afina una base nativa existente por regiones. Acepta region, iterations, strength, motion, top y preview |
@@ -441,9 +441,13 @@ Usa una sola figura vertical por imagen, con pies y cabeza visibles, fondo unifo
 
 En el editor, pulsa **Comparar** en IA multivista. El panel se actualiza al confirmar una edición o cambiar de fotograma manualmente. **Actualizar** fuerza un nuevo cálculo. En consola interactiva, `{"command":"intelligence.compare"}` abre el panel. En un lote con `--quit` o al indicar opciones explícitas, devuelve el informe sin abrir paneles.
 
-La comparación separa la figura principal en cada referencia y proyecta las mallas visibles en vista ortográfica. Alinea ambas figuras por altura y centro horizontal. Los píxeles comunes muestran la referencia, los exclusivos del modelo se pintan en turquesa y los exclusivos de la referencia en coral. El campo `views` contiene `front`, `side` y `back`. Para cada vista, `iou` es la intersección dividida por la unión en porcentaje y `headIoU` aplica el mismo cálculo al 15 % superior. La pose, el cabello y las prendas afectan al resultado. El cálculo ignora el parecido de ojos, boca y texturas y no modifica la malla.
+La comparación separa la figura principal en cada referencia y proyecta las mallas visibles en vista ortográfica. En las tres vistas verticales alinea ambas figuras por altura y centro horizontal. Los píxeles comunes muestran la referencia, los exclusivos del modelo se pintan en turquesa y los exclusivos de la referencia en coral. El campo `views` siempre contiene `front`, `side` y `back`. Para cada vista vertical, `iou` es la intersección dividida por la unión en porcentaje y `headIoU` aplica el mismo cálculo al 15 % superior. La pose, el cabello y las prendas afectan al resultado. El cálculo ignora el parecido de ojos, boca y texturas y no modifica la malla.
 
-El campo `referenceIoU` compara las máscaras de frente y espalda alineadas por altura y centro, con la espalda reflejada. En cada vista, `regions` desglosa la puntuación por franjas horizontales aproximadas. Para la altura normalizada de 512 píxeles, los límites superiores incluidos son 0, 77, 125, 258, 383 y 480. Las claves respectivas son `head`, `arms`, `torso`, `thighs`, `calves` y `feet`. Las franjas son orientativas para una figura vertical en pose T. Una mano baja puede aparecer en la franja del torso.
+Si el conjunto seleccionado incluye una vista superior válida, el panel muestra **Arriba** a todo el ancho y el informe añade `views.top.iou`. El dibujo debe estar en pose T con la cara hacia el borde inferior. La proyección conserva la proporción entre anchura y profundidad, iguala la envergadura y alinea la mediana de los centros de las columnas ocupadas. Así se evita que la longitud de los pies desplace las dos líneas de brazos. La medida abarca la silueta completa y se mantiene al seleccionar una franja. Si la referencia superior es inválida se informa en `topWarning` y siguen disponibles las tres vistas verticales.
+
+La opción **Usar arriba** y el parámetro `top` de `intelligence.refine` determinan si se usa esa guía para afinar el grosor de los brazos. La cuarta puntuación se muestra también al simular. El criterio automático de aceptación sigue evaluando las tres vistas verticales.
+
+El campo `referenceIoU` compara las máscaras de frente y espalda alineadas por altura y centro, con la espalda reflejada. En cada vista vertical, `regions` desglosa la puntuación por franjas horizontales aproximadas. Para la altura normalizada de 512 píxeles, los límites superiores incluidos son 0, 77, 125, 258, 383 y 480. Las claves respectivas son `head`, `arms`, `torso`, `thighs`, `calves` y `feet`. Las franjas son orientativas para una figura vertical en pose T. Una mano baja puede aparecer en la franja del torso.
 
 ### Ajuste del cráneo
 
@@ -457,7 +461,7 @@ Prepara una lámina de cuerpo entero sin cabello con cuatro cuadrantes iguales. 
 ]
 ```
 
-La carga valida los cuatro dibujos antes de sustituir el conjunto completo. El proyecto los guarda como `head_front`, `head_back`, `head_side` y `head_top`. El ajuste utiliza las tres vistas verticales. La vista superior se valida y guarda para consulta. El parámetro `top` del ajuste corporal carece de efecto en esta región.
+La carga valida los cuatro dibujos antes de sustituir el conjunto completo. El proyecto los guarda como `head_front`, `head_back`, `head_side` y `head_top`. El ajuste utiliza las tres vistas verticales. La comparación incluye la vista superior completa. El parámetro `top` del ajuste corporal carece de efecto en esta región.
 
 Revisa `before`, `after` y la propuesta de controles en `values`. El indicador `headIoU` mide cuánto coinciden las siluetas en la franja superior del 15 % de la figura. La forma de los ojos, la expresión y otros detalles interiores requieren revisión visual. El ajuste acepta una propuesta si mejora al menos una de las tres puntuaciones sin reducir las demás a una décima de precisión. Repite el último comando con `preview` en `false` para aplicarla en un paso de historial.
 
@@ -517,7 +521,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_save | path de un nuevo .dgen sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion o bodyOnly true para la base estática |
 | genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. armTest permite probar brazos, muñecas y dedos. legTest permite probar piernas y tobillos. region puede ser current, full, portrait, shoulders, neckBase, pelvis, legs, handLeft, handRight, footLeft, footRight o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
-| genesis_compare | Devuelve el informe y tres PNG en orden frontal, lateral y posterior. Admite outfit, motion, head y body. Con editor, show activa el panel en la misma ventana |
+| genesis_compare | Devuelve el informe y los PNG en orden frontal, lateral y posterior. Añade un cuarto PNG si el informe incluye `views.top`. Admite outfit, motion, head y body. Con editor, show activa el panel en la misma ventana |
 | genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |
 
 El servidor intercambia JSON-RPC 2.0 mediante [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Implementa [inicialización](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), ping y operaciones de [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). El proceso no carga imágenes en servicios externos. El cliente que lo inicia gestiona el contexto y las respuestas de las herramientas.

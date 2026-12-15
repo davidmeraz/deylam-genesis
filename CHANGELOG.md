@@ -1,5 +1,9 @@
 # Historial
 
+## Sin publicar
+
+- La comparación incluye la vista superior del conjunto activo con una puntuación de silueta completa. El panel y MCP conservan las tres vistas verticales cuando falta la superior.
+
 ## 0.18.0 · Manos, dedos, muñecas y pies
 
 - Tres articulaciones por dedo de la mano con pesos derivados de los anillos de la malla. Animación por claves y exportación GLB con 51 huesos. Los índices de los primeros 21 se conservan.
