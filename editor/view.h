@@ -19,6 +19,12 @@ class View : public QVulkanWindow {
     int revision = 1, geom = 1, frames = 0;
     bool anatomyMode = false, measurements = true;
     void setAnatomy(bool);
+    bool strandsMode = false, showGuide = true;
+    int dragKnot = -1;
+    void setStrands(bool);
+    void paintGuide(QPainter &, const Pane &) const;
+    void pressGuide(QPointF);
+    void dragGuide(QPointF);
     bool identityMode = false;
     void setIdentity(bool);
     bool topologyMode = false, drawing = false;

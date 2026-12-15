@@ -45,13 +45,7 @@ QList<V> guidePoints(const Anatomy &a, int index) {
     }
     return line;
 }
-Mesh lockMesh(const Anatomy &a, int index) {
-    const auto &hair = a.hair;
-    const auto &g = hair.locks[index];
-    Mesh m;
-    m.name = QString("Hair.%1").arg(index + 1, 3, 10, QChar('0'));
-    m.parent = "Cabello";
-    m.color = hair.color.lighter(g.shade);
+QList<V> guideCurve(const Anatomy &a, int index) {
     auto p = guidePoints(a, index);
     QList<V> centers;
     for (int i = 0; i + 1 < p.size(); i++) {
@@ -60,6 +54,26 @@ Mesh lockMesh(const Anatomy &a, int index) {
             centers << sample(p, i, j * .2f);
     }
     centers << p.last();
+    return centers;
+}
+V guidePosition(const Anatomy &a, int index, int knot, V worldPoint) {
+    auto &hair = a.hair;
+    const auto &points = hair.locks.at(index).points;
+    float t = float(knot) / (points.size() - 1);
+    V p = (worldPoint - world(a, {})) / headUnit(a);
+    if (p.y() < 160)
+        p.setY(160 + (p.y() - 160) / (1 + (hair.length - 100) * .01f * t));
+    p.setX(p.x() - .19f * hair.wave * t * t * std::sin(t * 9 + points.first().z() * .04f));
+    return p;
+}
+Mesh lockMesh(const Anatomy &a, int index) {
+    const auto &hair = a.hair;
+    const auto &g = hair.locks[index];
+    Mesh m;
+    m.name = QString("Hair.%1").arg(index + 1, 3, 10, QChar('0'));
+    m.parent = "Cabello";
+    m.color = hair.color.lighter(g.shade);
+    auto centers = guideCurve(a, index);
     // Transport the broad axis along the curve before applying the requested twist.
     V axis = g.axis, last;
     constexpr int sides = 12;

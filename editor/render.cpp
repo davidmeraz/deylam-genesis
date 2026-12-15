@@ -353,6 +353,8 @@ struct Renderer : QVulkanWindowRenderer {
             p.setPen(QColor("#d6d3ed"));
             p.drawText(rect.left() + 17, rect.top() + 26, pane.label);
             w->paintTopology(p, pane);
+            if (w->strandsMode)
+                w->paintGuide(p, pane);
             if (w->sculptMode && w->cursorVisible && rect.contains(w->last.toPoint())) {
                 QColor ink = w->stroke ? QColor("#fff2b0") : QColor("#d1bdff");
                 int r = w->radius;

@@ -13,7 +13,7 @@ SurfaceHit surface(const Scene &s, const Pane &p, QPointF pos, int skip) {
 void View::setSculpt(bool enabled) {
     finish(false);
     if (enabled) {
-        identityMode = anatomyMode = topologyMode = drawing = false;
+        strandsMode = identityMode = anatomyMode = topologyMode = drawing = false;
         corners = {};
     }
     sculptMode = enabled;
@@ -85,6 +85,11 @@ void View::continueStroke(QPointF pos) {
     }
 }
 void View::mouseReleaseEvent(QMouseEvent *e) {
+    if (dragKnot >= 0 && e->button() == Qt::LeftButton) {
+        dragGuide(e->position());
+        finish(true);
+        return;
+    }
     if (stroke && e->button() == Qt::LeftButton) {
         last = e->position();
         continueStroke(last);
@@ -97,7 +102,7 @@ bool View::event(QEvent *e) {
         if (sculptMode || drawing)
             refresh(false);
     }
-    if (e->type() == QEvent::FocusOut && stroke)
+    if (e->type() == QEvent::FocusOut && (stroke || dragKnot >= 0))
         finish(false);
     return QVulkanWindow::event(e);
 }

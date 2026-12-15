@@ -98,7 +98,8 @@ void View::setIdentity(bool enable) {
     finish(false);
     identityMode = enable;
     if (enable) {
-        scene.edit = anatomyMode = drawing = topologyMode = sculptMode = cursorVisible = false;
+        scene.edit = strandsMode = anatomyMode = drawing = topologyMode = sculptMode = cursorVisible =
+            false;
         corners = {};
         if (nativeBody(scene) && currentMaster(scene))
             execute(scene, {{"command", "identity.frame"}});
@@ -110,15 +111,17 @@ void View::setAnatomy(bool enable) {
     anatomyMode = enable;
     if (enable) {
         scene.edit = false;
-        if (identityMode && !scene.meshes.empty())
+        if ((identityMode || strandsMode) && !scene.meshes.empty())
             scene.frame();
-        identityMode = drawing = topologyMode = sculptMode = false;
+        strandsMode = identityMode = drawing = topologyMode = sculptMode = false;
         corners = {};
         cursorVisible = false;
     }
     changed();
 }
 void View::begin(QString op) {
+    if (strandsMode)
+        setStrands(false);
     if (identityMode)
         setIdentity(false);
     if (anatomyMode)
@@ -145,6 +148,11 @@ void View::finish(bool accept) {
         return;
     auto label = tool;
     tool.clear();
+    if (dragKnot >= 0) {
+        dragKnot = -1;
+        if (scene.anatomy.hair == base.anatomy.hair)
+            accept = false;
+    }
     if (stroke) {
         stroke.reset();
         if (accept && scene.active().points == base.active().points) {
@@ -165,7 +173,11 @@ void View::mousePressEvent(QMouseEvent *e) {
     requestActivate();
     last = e->position();
     if (!tool.isEmpty()) {
-        finish(!stroke && e->button() == Qt::LeftButton);
+        finish(dragKnot < 0 && !stroke && e->button() == Qt::LeftButton);
+        return;
+    }
+    if (strandsMode && e->button() == Qt::LeftButton) {
+        pressGuide(last);
         return;
     }
     if (drawing && e->button() == Qt::RightButton) {
@@ -190,6 +202,10 @@ void View::mousePressEvent(QMouseEvent *e) {
 void View::mouseMoveEvent(QMouseEvent *e) {
     auto pos = e->position(), delta = pos - last;
     last = pos;
+    if (dragKnot >= 0) {
+        dragGuide(pos);
+        return;
+    }
     if (sculptMode || drawing) {
         cursorVisible = true;
         refresh(false);
@@ -273,6 +289,10 @@ void View::keyPressEvent(QKeyEvent *e) {
         }
         return;
     }
+    if ((k == Qt::Key_H && !e->modifiers()) || (strandsMode && k == Qt::Key_Escape)) {
+        setStrands(!strandsMode);
+        return;
+    }
     if ((k == Qt::Key_I && !e->modifiers()) || (identityMode && k == Qt::Key_Escape)) {
         setIdentity(!identityMode);
         return;
@@ -336,7 +356,7 @@ void View::keyPressEvent(QKeyEvent *e) {
     if (e->modifiers() & Qt::ControlModifier)
         return;
     if (k == Qt::Key_Tab && scene.selection.object >= 0) {
-        identityMode = anatomyMode = topologyMode = drawing = false;
+        strandsMode = identityMode = anatomyMode = topologyMode = drawing = false;
         corners = {};
         sculptMode = false;
         scene.edit = !scene.edit;

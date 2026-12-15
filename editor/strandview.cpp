@@ -1,0 +1,106 @@
+#include "view.h"
+#include "strands.h"
+#include "identity.h"
+#include <QPainter>
+namespace deylam {
+void View::setStrands(bool enable) {
+    finish(false);
+    strandsMode = enable;
+    if (enable) {
+        scene.edit = identityMode = anatomyMode = drawing = topologyMode = sculptMode = cursorVisible =
+            false;
+        corners = {};
+        if (nativeBody(scene) && currentMaster(scene)) {
+            execute(scene, {{"command", "strands.frame"}});
+            if (selectedLock(scene) < 0 && !scene.anatomy.hair.locks.empty())
+                scene.selection = {firstLock(scene), {}};
+        }
+    }
+    changed();
+}
+static QPointF project(const Pane &pane, V pt) {
+    auto v = pane.vp.map(pt);
+    return {pane.rect.left() + (.5 + .5 * v.x()) * pane.rect.width(),
+            pane.rect.top() + (.5 - .5 * v.y()) * pane.rect.height()};
+}
+void View::paintGuide(QPainter &p, const Pane &pane) const {
+    int id = selectedLock(scene);
+    if (!showGuide || id < 0 || !currentMaster(scene) ||
+        !scene.meshes.at(scene.selection.object).visible)
+        return;
+    p.save();
+    QPolygonF path;
+    for (auto pt : guideCurve(scene.anatomy, id))
+        path << project(pane, pt);
+    p.setPen(QPen(QColor(22, 17, 42, 200), 4));
+    p.drawPolyline(path);
+    p.setPen(QPen(QColor("#8aebdc"), 1.6));
+    p.drawPolyline(path);
+    int i = 0;
+    for (auto pt : guidePoints(scene.anatomy, id)) {
+        p.setPen(QPen(QColor("#231c36"), 1.5));
+        p.setBrush(QColor(i == dragKnot ? "#ffffff" : i == 0 ? "#ffc37d" : "#98f6e6"));
+        p.drawEllipse(project(pane, pt), 4.5, 4.5);
+        i++;
+    }
+    p.restore();
+}
+void View::pressGuide(QPointF pos) {
+    if (!currentMaster(scene) || scene.anatomy.hair.locks.empty())
+        return;
+    auto pane = at(pos);
+    int id = selectedLock(scene);
+    if (showGuide && id >= 0 && scene.active().visible) {
+        auto pts = guidePoints(scene.anatomy, id);
+        double best = 10;
+        for (int i = 0; i < pts.size(); i++) {
+            double distance = QLineF(project(pane, pts[i]), pos).length();
+            if (distance < best) {
+                best = distance;
+                dragKnot = i;
+            }
+        }
+        if (dragKnot >= 0) {
+            start = pos;
+            base = scene;
+            tool = "Mover punto de guía";
+            refresh(false);
+            return;
+        }
+    }
+    auto hit = surface(scene, pane, pos);
+    if (hit.object >= firstLock(scene)) {
+        scene.selection = {hit.object, {}};
+        showGuide = true;
+        changed();
+    }
+}
+void View::dragGuide(QPointF pos) {
+    int index = selectedLock(base);
+    if (index < 0 || dragKnot < 0)
+        return;
+    if (pos == start) {
+        scene = base;
+        refresh();
+        return;
+    }
+    const auto &a = base.anatomy;
+    V world = guidePoints(a, index).at(dragKnot);
+    auto pane = at(start);
+    auto ndc = pane.vp.map(world);
+    auto delta = pos - start;
+    ndc += V(2 * delta.x() / pane.rect.width(), -2 * delta.y() / pane.rect.height(), 0);
+    V knot = guidePosition(a, index, dragKnot, pane.vp.inverted().map(ndc));
+    auto points = a.hair.locks[index].points;
+    points[dragKnot] = knot;
+    A data;
+    for (auto pt : points)
+        data << arr(pt);
+    try {
+        execute(scene, {{"command", "strands.edit"}, {"index", index}, {"values", J{{"points", data}}}});
+        refresh();
+    } catch (std::exception &e) {
+        info(e.what());
+    }
+}
+} // namespace deylam
