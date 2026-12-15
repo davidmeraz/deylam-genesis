@@ -90,7 +90,7 @@ BrushPanel::BrushPanel(View &v) : view(v) {
         view.negative = b;
         view.requestActivate();
     });
-    auto *clay = new QCheckBox("Iluminación de arcilla");
+    clay = new QCheckBox("Iluminación de arcilla");
     clay->setChecked(view.clay);
     layout->addWidget(clay);
     connect(clay, &QCheckBox::clicked, this, [this](bool b) {
@@ -104,6 +104,7 @@ BrushPanel::BrushPanel(View &v) : view(v) {
     layout->addStretch();
 }
 void BrushPanel::sync() {
+    clay->setVisible(!view.bodyMode);
     symmetry->setChecked(view.scene.sym);
     radius->setValue(view.radius);
 }

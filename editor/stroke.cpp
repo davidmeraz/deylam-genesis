@@ -1,4 +1,5 @@
 #include "view.h"
+#include "anatomy.h"
 #include <QMouseEvent>
 #include <QGuiApplication>
 namespace deylam {
@@ -17,6 +18,8 @@ void View::setSculpt(bool enabled) {
             topologyMode = drawing = false;
         corners = {};
     }
+    if (!enabled && bodyMode)
+        anatomyMode = true;
     sculptMode = enabled;
     if (enabled) {
         scene.edit = false;
@@ -27,7 +30,7 @@ void View::setSculpt(bool enabled) {
 }
 void View::startStroke(Qt::KeyboardModifiers mods) {
     auto pane = at(last);
-    auto hit = surface(scene, pane, last);
+    auto hit = surface(display(), pane, last);
     if (hit.object < 0)
         return;
     if (scene.selection.object < 0)
@@ -39,7 +42,9 @@ void View::startStroke(Qt::KeyboardModifiers mods) {
     base = scene;
     start = sample = last;
     tool = "Escultura";
-    stroke = std::make_unique<Sculpt>(scene.active());
+    if (bodyMode)
+        strokeOrigin = body.active();
+    stroke = std::make_unique<Sculpt>(display().active());
     dab = {};
     dab.brush = mods & Qt::ShiftModifier ? Brush::Smooth : brush;
     dab.strength = intensity * .01f;
@@ -50,7 +55,7 @@ void View::startStroke(Qt::KeyboardModifiers mods) {
 void View::stamp(const Pane &pane, SurfaceHit hit) {
     if (hit.object != scene.selection.object)
         return;
-    auto &m = scene.active();
+    auto &m = display().active();
     auto clip = pane.vp * m.transform.matrix() * QVector4D(hit.point, 1);
     // At the hit depth, one logical pixel may cover a different world distance than at the orbit target.
     dab.radius = 2 * clip.w() /
@@ -64,8 +69,11 @@ void View::continueStroke(QPointF pos) {
     auto pane = at(start);
     if (dab.brush == Brush::Grab) {
         auto delta = pos - start;
-        scene = base;
-        auto &m = scene.active();
+        if (bodyMode)
+            body.active() = strokeOrigin;
+        else
+            scene = base;
+        auto &m = display().active();
         dab.offset = m.transform.matrix().inverted().mapVector(
             (pane.right * delta.x() - pane.up * delta.y()) * (dab.radius / radius));
         stroke->apply(m, dab);
@@ -82,7 +90,7 @@ void View::continueStroke(QPointF pos) {
     for (double n = step; n <= distance; n += step) {
         sample += direction * step;
         if (pane.rect.contains(sample.toPoint()))
-            stamp(pane, surface(scene, pane, sample));
+            stamp(pane, surface(display(), pane, sample));
     }
 }
 void View::mouseReleaseEvent(QMouseEvent *e) {

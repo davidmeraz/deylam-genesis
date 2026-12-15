@@ -36,6 +36,7 @@ class ComparisonPanel : public QWidget {
     QPushButton *preview, *apply;
     QLabel *outcome;
     J previous;
+    bool body = false;
     std::function<J(J)> commit;
     void refine(bool simulate);
     QLabel *pictures[3], *scores[3], *summary;
@@ -48,6 +49,6 @@ class ComparisonPanel : public QWidget {
     explicit ComparisonPanel(View &, std::function<J(J)> = {});
     void schedule();
     J refresh();
-    void configure(bool clothes, bool motion, bool head = false);
+    void configure(bool clothes, bool motion, bool head = false, bool base = false);
 };
 } // namespace deylam

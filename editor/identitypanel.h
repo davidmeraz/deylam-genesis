@@ -2,6 +2,7 @@
 #include "view.h"
 #include <QWidget>
 class QCheckBox;
+class QTabWidget;
 class QSlider;
 class QSpinBox;
 class QLabel;
@@ -12,6 +13,7 @@ class IdentityPanel : public QWidget {
     std::function<bool(J)> dispatch;
     QLabel *status;
     QPushButton *create, *study;
+    QTabWidget *tabs;
     QCheckBox *hideHair;
     QWidget *start, *tools;
     QMap<QString, QPushButton *> colors;
@@ -22,5 +24,6 @@ class IdentityPanel : public QWidget {
   public:
     IdentityPanel(View &, std::function<bool(J)>);
     void sync();
+    void focusTraits(bool expression);
 };
 } // namespace deylam

@@ -52,6 +52,16 @@ class Studio : public QMainWindow {
     StrandPanel *strands;
     AnatomyPanel *anatomy;
     QAction *anatomyMode;
+    QMap<QString, QAction *> spaces;
+    void workspace(QString name) {
+        v->setWorkspace(name);
+        if (v->identityMode)
+            identity->focusTraits(v->expressionMode);
+        if (!automation && name != "preview") {
+            properties->show();
+            properties->raise();
+        }
+    }
     TopologyPanel *topology;
     QAction *topologyMode, *sculpt, *edit, *quad, *grid, *axes;
     QLabel *stats = new QLabel, *fps = new QLabel, *active = new QLabel;
@@ -69,6 +79,8 @@ class Studio : public QMainWindow {
                      {"pid", QCoreApplication::applicationPid()},
                      {"undoSteps", history.cursor},
                      {"view", s.cam.side},
+                     {"workspace", v->workspace()},
+                     {"bodyPose", v->posedBody()},
                      {"hideHair", v->hideHair}};
         };
         hooks.read = [this](QString name) {
@@ -87,7 +99,7 @@ class Studio : public QMainWindow {
                 comparisonDock->show();
                 comparisonDock->raise();
                 comparison->configure(args.value("outfit").toBool(), args.value("motion").toBool(true),
-                                      args.value("head").toBool());
+                                      args.value("head").toBool(), args.value("body").toBool());
                 return;
             }
             if (name == "genesis_open") {
@@ -96,11 +108,20 @@ class Studio : public QMainWindow {
                 return;
             }
             if (name == "genesis_view") {
+                if (args.contains("workspace"))
+                    workspace(args["workspace"].toString());
                 if (args.contains("hideHair"))
                     v->hideHair = args["hideHair"].toBool();
-                s.cam = next.cam;
-                s.quad = next.quad;
-                s.style = next.style;
+                if (args.contains("bodyPose"))
+                    v->bodyPose = args["bodyPose"].toBool();
+                if (args.value("region").toString("current") != "current") {
+                    s.cam = next.cam;
+                    s.quad = next.quad;
+                    s.style = next.style;
+                } else if (args.contains("view")) {
+                    execute(s, {{"command", "camera.set"}, {"view", args["view"]}});
+                    s.quad = false;
+                }
                 sync();
                 return;
             }
@@ -114,11 +135,14 @@ class Studio : public QMainWindow {
                 if (cmd.startsWith("motion."))
                     v->motionMode = true;
             }
-            if (name == "genesis_refine") {
+            if (v->bodyMode && (name == "genesis_refine" || name == "genesis_fit")) {
+                v->bodyPose =
+                    name == "genesis_fit" ? args["pose"].toBool() : args.value("motion").toBool(true);
+            } else if (name == "genesis_refine") {
                 v->motionMode = args.value("motion").toBool(true) && !s.motion.clip.isEmpty();
                 v->showBones = false;
             }
-            if (name == "genesis_fit")
+            if (name == "genesis_fit" && !v->bodyMode)
                 v->motionMode = args["pose"].toBool();
             if (labels.empty())
                 labels << stepName(name);
@@ -209,11 +233,14 @@ class Studio : public QMainWindow {
             v->drawing = false;
         if (!v->drawing)
             v->corners = {};
-        auto area =
-            (v->motionMode || v->celestialMode || v->atelierMode || v->strandsMode || v->identityMode) &&
-                    dockWidgetArea(properties) == Qt::RightDockWidgetArea
-                ? Qt::RightDockWidgetArea
-                : defaultCorner;
+        v->refresh();
+        for (auto it = spaces.begin(); it != spaces.end(); ++it)
+            it.value()->setChecked(it.key() == v->workspace());
+        auto area = (v->bodyMode || v->motionMode || v->celestialMode || v->atelierMode ||
+                     v->strandsMode || v->identityMode) &&
+                            dockWidgetArea(properties) == Qt::RightDockWidgetArea
+                        ? Qt::RightDockWidgetArea
+                        : defaultCorner;
         if (corner(Qt::BottomRightCorner) != area)
             setCorner(Qt::BottomRightCorner, area);
         motionMode->setChecked(v->motionMode);
@@ -253,10 +280,12 @@ class Studio : public QMainWindow {
                                    : v->atelierMode   ? "Vestuario"
                                    : v->strandsMode   ? "Cabello"
                                    : v->identityMode  ? "Identidad"
-                                   : v->anatomyMode   ? "Anatomía"
-                                   : v->topologyMode  ? "Topología"
-                                   : v->sculptMode    ? "Pinceles"
-                                                      : "Transformación");
+                                   : v->bodyMode
+                                       ? (v->sculptMode ? "Cuerpo · Pinceles" : "Cuerpo · Proporciones")
+                                   : v->anatomyMode  ? "Anatomía"
+                                   : v->topologyMode ? "Topología"
+                                   : v->sculptMode   ? "Pinceles"
+                                                     : "Transformación");
         brushes->sync();
         setWindowTitle(
             QString("%1%2  —  Deylam Genesis  " GENESIS_VERSION)
@@ -264,6 +293,8 @@ class Studio : public QMainWindow {
         tree->clear();
         QMap<QString, QTreeWidgetItem *> roots;
         for (int i = 0; i < s.meshes.size(); i++) {
+            if (v->bodyMode && i > 0)
+                break;
             const auto &m = s.meshes.at(i);
             auto key = m.parent.isEmpty() ? QString("Escena") : m.parent;
             if (!roots.contains(key)) {
@@ -275,7 +306,8 @@ class Studio : public QMainWindow {
             }
             auto *node = new QTreeWidgetItem(roots[key], {m.name, QString::number(m.points.size())});
             node->setData(0, Qt::UserRole, i);
-            node->setCheckState(0, m.visible ? Qt::Checked : Qt::Unchecked);
+            if (!v->bodyMode)
+                node->setCheckState(0, m.visible ? Qt::Checked : Qt::Unchecked);
             if (i == s.selection.object)
                 tree->setCurrentItem(node);
         }
@@ -298,7 +330,7 @@ class Studio : public QMainWindow {
         guide->setChecked(s.guides);
         heads->setValue(s.divisions);
         style->setCurrentIndex(QStringList{"solid", "wire", "edges"}.indexOf(s.style));
-        auto j = s.stats();
+        auto j = v->display().stats();
         stats->setText(
             QString(
                 "   %1    ·    %2 objetos    |    %3 vértices    |    %4 caras    |    %5 seleccionados")
@@ -312,17 +344,17 @@ class Studio : public QMainWindow {
                      : v->sculptMode    ? "Escultura"
                      : s.edit           ? "Edición"
                                         : "Objeto")
-                .arg(s.meshes.size())
+                .arg(v->display().meshes.size())
                 .arg(j["vertices"].toInt())
                 .arg(j["faces"].toInt())
                 .arg(s.selection.vertices.size()));
         syncRef();
         busy = false;
-        v->refresh();
     }
+    QString refKey() const { return (v->bodyMode ? bodyReferencePrefix(s) : QString{}) + key(); }
     QString key() const { return QStringList{"front", "side", "back", "top"}[side->currentIndex()]; }
     void syncRef() {
-        auto r = s.refs.value(key());
+        auto r = s.refs.value(refKey());
         double vals[] = {r.opacity, r.scale, r.x, r.y};
         for (int i = 0; i < 4; i++) {
             QSignalBlocker block(ref[i]);
@@ -343,7 +375,7 @@ class Studio : public QMainWindow {
             v->sculptMode = false;
         v->motionMode = duration(s.motion) > 0 && motionReady(s);
         v->showBones = false;
-        v->hideHair = false;
+        v->hideHair = v->bodyPose = v->bodyOverlay = false;
         history = {};
         path = file;
         dirty = false;
@@ -354,6 +386,13 @@ class Studio : public QMainWindow {
         v->finish(false);
         auto c = j["command"].toString(), file = j["path"].toString();
         require(!c.isEmpty(), "Falta command");
+        if (c == "workspace.set") {
+            workspace(j["name"].toString());
+            return {{"workspace", v->workspace()}};
+        }
+        if (v->bodyMode && !j.contains("body") && !j["head"].toBool() && !j["outfit"].toBool() &&
+            j["region"] != "head" && c.startsWith("intelligence."))
+            j["body"] = true;
         if (c == "camera.frame") {
             s.frame(j.value("activeOnly").toBool(false));
             v->refresh(false);
@@ -371,7 +410,7 @@ class Studio : public QMainWindow {
                 return execute(s, j);
             comparisonDock->show();
             comparisonDock->raise();
-            comparison->configure(false, true, j["head"].toBool());
+            comparison->configure(false, true, j["head"].toBool(), j["body"].toBool());
             auto report = comparison->refresh();
             require(!report.empty(), "Revisa las tres referencias en Comparación");
             return report;
@@ -489,7 +528,11 @@ class Studio : public QMainWindow {
             r.anchor = s.cam.target;
             r.height = s.cam.span / 1.28f;
             require(r.image.load(file), "Imagen ilegible");
-            next.refs[k] = r;
+            if (v->bodyMode) {
+                next.refs["body_" + k] = r;
+                v->bodyOverlay = true;
+            } else
+                next.refs[k] = r;
             execute(next, {{"command", "camera.set"}, {"view", k}});
         } else if (c == "view.set") {
             next.quad = j["quad"].toBool(s.quad);
@@ -503,7 +546,10 @@ class Studio : public QMainWindow {
             if (!result["applied"].toBool())
                 return result;
             motion->play(false);
-            v->motionMode = result["after"].toObject()["posed"].toBool();
+            if (v->bodyMode)
+                v->bodyPose = result["after"].toObject()["posed"].toBool();
+            else
+                v->motionMode = result["after"].toObject()["posed"].toBool();
             v->showBones = false;
         }
         auto old = s;
@@ -541,10 +587,14 @@ class Studio : public QMainWindow {
         if (c == "intelligence.fit" || c == "intelligence.load")
             tabs->setCurrentWidget(intelligence);
         if (c == "intelligence.fit") {
-            v->motionMode = j["pose"].toBool();
+            v->motionMode = !v->bodyMode && j["pose"].toBool();
+            if (v->bodyMode)
+                v->bodyPose = j["pose"].toBool();
             v->showBones = false;
             v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode =
                 v->sculptMode = v->drawing = v->topologyMode = false;
+            if (v->bodyMode)
+                v->anatomyMode = true;
             v->corners = {};
         }
         if (c == "motion.create") {
@@ -568,7 +618,7 @@ class Studio : public QMainWindow {
             c == "identity.stats" || c == "identity.frame" || c == "anatomy.stats" ||
             c == "camera.set" || c == "scene.select" || c == "scene.stats" || c == "mesh.validate" ||
             c == "topology.stats" || c == "view.set" ||
-            (c == "sculpt.dab" && result.value("modified").toInt() == 0))
+            ((c == "sculpt.dab" || c == "anatomy.sculpt") && result.value("modified").toInt() == 0))
             sync();
         else
             record(old, c);
@@ -649,6 +699,28 @@ class Studio : public QMainWindow {
         logo->setPixmap(windowIcon().pixmap(26));
         bar->addWidget(logo);
         bar->addWidget(brand);
+        auto *menu = menuBar()->addMenu("Espacios");
+        for (auto [id, title] :
+             std::initializer_list<std::pair<QString, QString>>{{"body", "Cuerpo"},
+                                                                {"face", "Rostro"},
+                                                                {"hair", "Cabello"},
+                                                                {"expression", "Expresión"},
+                                                                {"outfit", "Vestuario"},
+                                                                {"material", "Material"},
+                                                                {"rig", "Rig"},
+                                                                {"animation", "Animación"},
+                                                                {"preview", "Vista final"}}) {
+            auto *action = menu->addAction(title, [this, id] {
+                dispatch({{"command", "workspace.set"}, {"name", id}});
+                sync();
+                v->requestActivate();
+            });
+            action->setCheckable(true);
+            action->setObjectName("workspace_" + id);
+            spaces[id] = action;
+            bar->addAction(action);
+        }
+        bar->addSeparator();
         file->addAction("Nuevo", QKeySequence::New, [this] { dispatch({{"command", "project.new"}}); });
         file->addAction("Abrir…", QKeySequence::Open, [this] {
             auto f = QFileDialog::getOpenFileName(this, "Abrir", {}, "Genesis (*.dgen)");
@@ -734,7 +806,6 @@ class Studio : public QMainWindow {
         });
         anatomyMode->setToolTip("Anatomía (A)");
         anatomyMode->setCheckable(true);
-        bar->addAction(anatomyMode);
         identityMode = tools->addAction("Identidad", [this] {
             v->setIdentity(!v->identityMode);
             properties->show();
@@ -743,7 +814,6 @@ class Studio : public QMainWindow {
         });
         identityMode->setToolTip("Identidad (I)");
         identityMode->setCheckable(true);
-        bar->addAction(identityMode);
         strandsMode = tools->addAction("Cabello", [this] {
             v->setStrands(!v->strandsMode);
             properties->show();
@@ -752,7 +822,6 @@ class Studio : public QMainWindow {
         });
         strandsMode->setToolTip("Cabello (H)");
         strandsMode->setCheckable(true);
-        bar->addAction(strandsMode);
         atelierMode = tools->addAction("Vestuario", [this] {
             v->setAtelier(!v->atelierMode);
             properties->show();
@@ -761,7 +830,6 @@ class Studio : public QMainWindow {
         });
         atelierMode->setToolTip("Vestuario (V)");
         atelierMode->setCheckable(true);
-        bar->addAction(atelierMode);
         celestialMode = tools->addAction("Celestial", [this] {
             v->setCelestial(!v->celestialMode);
             properties->show();
@@ -770,7 +838,6 @@ class Studio : public QMainWindow {
         });
         celestialMode->setToolTip("Materiales y sombreado anime (C)");
         celestialMode->setCheckable(true);
-        bar->addAction(celestialMode);
         motionMode = tools->addAction("Motion", [this] {
             v->setMotion(!v->motionMode);
             properties->show();
@@ -779,7 +846,6 @@ class Studio : public QMainWindow {
         });
         motionMode->setToolTip("Esqueleto y animación (M)");
         motionMode->setCheckable(true);
-        bar->addAction(motionMode);
         QStringList labels = {"Frontal", "Lateral", "Trasera", "Superior", "Perspectiva"};
         int idx = 0;
         for (QString side : QStringList{"front", "side", "back", "top", "orbit"})
@@ -1047,10 +1113,10 @@ class Studio : public QMainWindow {
             gridLayout->addWidget(b, i % 2, 2 + 2 * (i / 2));
             b->setKeyboardTracking(false);
             connect(b, &QDoubleSpinBox::valueChanged, this, [this, i](double val) {
-                if (busy || !s.refs.contains(key()))
+                if (busy || !s.refs.contains(refKey()))
                     return;
                 auto old = s;
-                auto &r = s.refs[key()];
+                auto &r = s.refs[refKey()];
                 float *values[] = {&r.opacity, &r.scale, &r.x, &r.y};
                 *values[i] = val;
                 record(old, "Ajustar referencia");

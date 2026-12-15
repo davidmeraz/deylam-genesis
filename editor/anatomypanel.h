@@ -2,6 +2,7 @@
 #include "view.h"
 #include <QWidget>
 class QSlider;
+class QCheckBox;
 class QLabel;
 class QDoubleSpinBox;
 class QPushButton;
@@ -10,6 +11,8 @@ class AnatomyPanel : public QWidget {
     View &view;
     std::function<bool(J)> dispatch;
     QLabel *status;
+    QWidget *workspace;
+    QCheckBox *pose, *overlay;
     QPushButton *bind, *reset, *refine;
     QWidget *form;
     struct Row {

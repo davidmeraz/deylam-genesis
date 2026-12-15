@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "strands.h"
 #include "identity.h"
 #include "view.h"
 #include <QQuaternion>
@@ -6,6 +7,70 @@
 #include <QKeyEvent>
 #include <QCursor>
 namespace deylam {
+QString View::workspace() const {
+    if (bodyMode && (anatomyMode || sculptMode))
+        return "body";
+    if (identityMode)
+        return expressionMode ? "expression" : "face";
+    if (strandsMode)
+        return "hair";
+    if (atelierMode)
+        return "outfit";
+    if (celestialMode)
+        return "material";
+    if (motionMode)
+        return showBones ? "rig" : "animation";
+    if (scene.edit || topologyMode || sculptMode || anatomyMode)
+        return "tools";
+    return "preview";
+}
+void View::updateBody() {
+    bodyMode = (anatomyMode || (bodyMode && sculptMode)) &&
+               (scene.meshes.empty() || (nativeBody(scene) && currentMaster(scene)));
+    if (!identityMode)
+        expressionMode = false;
+    if (bodyMode && !scene.meshes.empty()) {
+        if (scene.selection.object != 0)
+            scene.selection = {0, {}};
+        body = bodyStudy(scene);
+    } else
+        body = {};
+}
+void View::setWorkspace(QString name) {
+    if (name == "body")
+        require(scene.meshes.empty() || (nativeBody(scene) && currentMaster(scene)),
+                "Cuerpo requiere una base nativa vinculada o una escena vacía");
+    if (name == "body") {
+        showBones = false;
+        setAnatomy(true);
+    } else if (name == "face" || name == "expression") {
+        hideHair = name == "face";
+        expressionMode = name == "expression";
+        setIdentity(true);
+    } else if (name == "hair") {
+        hideHair = false;
+        setStrands(true);
+    } else if (name == "outfit" || name == "material" || name == "rig" || name == "animation" ||
+               name == "preview") {
+        finish(false);
+        hideHair = false;
+        if (!scene.meshes.empty())
+            execute(scene, {{"command", "celestial.frame"}, {"region", "full"}});
+        showBones = name == "rig";
+        if (name == "outfit")
+            setAtelier(true);
+        else if (name == "material")
+            setCelestial(true);
+        else if (name == "preview") {
+            scene.edit = motionMode = celestialMode = atelierMode = strandsMode = identityMode =
+                anatomyMode = drawing = topologyMode = sculptMode = cursorVisible = false;
+            corners = {};
+            changed();
+        } else
+            setMotion(true);
+    } else
+        require(false, "Espacio de trabajo desconocido");
+}
 QList<Pane> View::panes() const {
     QList<Pane> result;
     for (int i = 0; i < (scene.quad ? 4 : 1); i++) {
@@ -46,6 +111,8 @@ Pane View::at(QPointF pos) const {
     return panes().last();
 }
 void View::pick(QPointF pos, bool multi) {
+    if (bodyMode)
+        return;
     auto pane = at(pos);
     auto r = pane.rect;
     float x = (pos.x() - r.x()) * 2 / r.width() - 1, y = 1 - (pos.y() - r.y()) * 2 / r.height();
@@ -144,7 +211,16 @@ void View::setAnatomy(bool enable) {
     anatomyMode = enable;
     if (enable) {
         scene.edit = false;
-        if ((identityMode || strandsMode || atelierMode) && !scene.meshes.empty())
+        if (nativeBody(scene) && currentMaster(scene)) {
+            scene.selection = {0, {}};
+            if (!bodyMode) {
+                auto framed = bodyStudy(scene);
+                execute(framed, {{"command", "celestial.frame"}, {"region", "full"}});
+                scene.cam = framed.cam;
+                scene.style = "solid";
+                scene.quad = false;
+            }
+        } else if (!scene.meshes.empty())
             scene.frame();
         motionMode = celestialMode = atelierMode = strandsMode = identityMode = drawing = topologyMode =
             sculptMode = false;
@@ -195,10 +271,20 @@ void View::finish(bool accept) {
     }
     if (stroke) {
         stroke.reset();
-        if (accept && scene.active().points == base.active().points) {
+        const Mesh &original = bodyMode ? strokeOrigin : base.active();
+        if (accept && display().active().points == original.points) {
             accept = false;
             info("Sin cambios. Aumenta el radio o utiliza una malla más densa");
         }
+        if (accept && bodyMode) {
+            try {
+                applyBodyStroke(scene, original, body.active());
+            } catch (const std::exception &e) {
+                info(e.what());
+                accept = false;
+            }
+        }
+        strokeOrigin = {};
     }
     if (accept)
         commit(base, label);

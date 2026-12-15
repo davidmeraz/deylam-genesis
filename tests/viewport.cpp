@@ -1,4 +1,5 @@
 #include "live.h"
+#include "identity.h"
 #include "intelligencepanel.h"
 #include "plates.h"
 #include "motion.h"
@@ -442,6 +443,55 @@ int main(int argc, char **argv) {
     if (v.motionMode || s.meshes.at(0).points != originalBody)
         return 68;
     std::cout << "OK Motion playback, GPU skinning, frame seek, bone overlay and picking\n";
+    {
+        auto prior = s;
+        auto historySize = changes.cursor;
+        for (QString mode : {"preview", "material", "outfit", "rig", "animation", "hair", "expression",
+                             "face", "body"}) {
+            v.setWorkspace(mode);
+            if (v.workspace() != mode || s.meshes.size() != prior.meshes.size() ||
+                s.anatomy.rest != prior.anatomy.rest || s.anatomy.identity != prior.anatomy.identity ||
+                s.anatomy.hair != prior.anatomy.hair || changes.cursor != historySize)
+                return 84;
+            if (mode == "face" && !v.hideHair)
+                return 85;
+        }
+        if (v.display().meshes.size() != 1 || v.display().active().name != "Body" ||
+            !v.display().anatomy.identity.isEmpty() || !v.display().anatomy.hair.locks.isEmpty())
+            return 86;
+        v.measurements = false;
+        auto isolated = grab();
+        if (isolated.isNull())
+            return 87;
+        v.setSculpt(true);
+        v.brush = Brush::Inflate;
+        v.radius = 24;
+        v.intensity = 12;
+        auto pane = v.panes().first();
+        auto n = pane.vp.map(V(0, s.anatomy.params["height"].toDouble() * .0065, 0));
+        auto chest =
+            pane.rect.center() + QPoint(n.x() * pane.rect.width() / 2, -n.y() * pane.rect.height() / 2);
+        QTest::mousePress(&v, Qt::LeftButton, {}, chest);
+        if (!v.stroke || !v.bodyMode || !currentMaster(s))
+            return 88;
+        QTest::keyClick(&v, Qt::Key_Escape);
+        QTest::mouseRelease(&v, Qt::LeftButton, {}, chest);
+        if (s.anatomy.rest != prior.anatomy.rest || changes.cursor != historySize)
+            return 89;
+        QTest::mouseClick(&v, Qt::LeftButton, {}, chest);
+        if (!currentMaster(s) || s.anatomy.rest.first() == prior.anatomy.rest.first() ||
+            changes.cursor != historySize + 1)
+            return 90;
+        changes.step(s, -1);
+        QTest::keyClick(&v, Qt::Key_B);
+        if (!v.anatomyMode || !v.bodyMode || s.anatomy.rest != prior.anatomy.rest)
+            return 91;
+        v.setWorkspace("preview");
+        if (v.hideHair || v.bodyMode || v.display().meshes.size() != prior.meshes.size() ||
+            isolated == grab())
+            return 92;
+        std::cout << "OK Workspaces, neutral mesh, linked brush, cancel and undo\n";
+    }
     s = {};
     for (auto &key : plateNames)
         s.refs[key].image = plate(key == "side");

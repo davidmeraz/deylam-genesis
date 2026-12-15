@@ -75,6 +75,11 @@ vec3 celestial() {
 void main() {
     if (pc.mode==3)
         outColor=unpackUnorm4x8(pixels[int(gl_FragCoord.y)*pc.width+int(gl_FragCoord.x)]);
+    else if(pc.mode==8) {
+        vec3 n=length(tint)>0.0001 ? normalize(tint) : vec3(0,0,1);
+        float gray=dot(clay(n),vec3(.21,.72,.07));
+        outColor=vec4(vec3(gray),1);
+    }
     else if(pc.mode==4)
         outColor=vec4(clay(length(tint)>0.0001 ? normalize(tint) : vec3(0,0,1)),1);
     else if(pc.mode==5)

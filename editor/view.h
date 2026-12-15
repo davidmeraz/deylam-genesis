@@ -18,6 +18,14 @@ class View : public QVulkanWindow {
     Scene scene, base;
     int revision = 1, geom = 1, frames = 0;
     bool anatomyMode = false, measurements = true;
+    bool bodyMode = false, expressionMode = false, bodyPose = false, bodyOverlay = false;
+    bool posedBody() const { return bodyMode && anatomyMode && bodyPose; }
+    Scene body;
+    Mesh strokeOrigin;
+    Scene &display() { return bodyMode ? body : scene; }
+    QString workspace() const;
+    void setWorkspace(QString);
+    void updateBody();
     void setAnatomy(bool);
     bool comparePlates = false, hideHair = false;
     bool motionMode = false, showBones = false;
@@ -70,6 +78,8 @@ class View : public QVulkanWindow {
     Pane at(QPointF pos) const;
     QVulkanWindowRenderer *createRenderer() override;
     void refresh(bool mesh = true) {
+        if (mesh && !stroke)
+            updateBody();
         revision++;
         geom += mesh;
         requestUpdate();

@@ -34,12 +34,12 @@ void main() {
         if(dot(rotated,rotated)>1e-10) normal=normalize(rotated);
     }
     gl_Position=pc.vp*point;
-    if (pc.mode==4 || pc.mode==5 || pc.mode==6) {
+    if (pc.mode==8 || pc.mode==4 || pc.mode==5 || pc.mode==6) {
         // Recover the camera basis from the corrected projection (Vulkan flips Y).
         mat3 rows=transpose(mat3(pc.vp));
         vec3 right=normalize(rows[0]), up=-normalize(rows[1]);
         viewNormal=normal*mat3(right,up,cross(right,up));
-        tint=pc.mode==4 ? viewNormal : color;
+        tint=(pc.mode==4 || pc.mode==8) ? viewNormal : color;
         material=finish;
         strand=fiber;
         if (pc.mode==6) {

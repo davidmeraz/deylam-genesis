@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "intelligence.h"
 #include "celestial.h"
 #include "strands.h"
 #include "view.h"
@@ -163,7 +164,7 @@ struct Renderer : QVulkanWindowRenderer {
         }
     }
     void joints(QPainter &p, const Pane &pane) {
-        if (clip.empty() || !w->showBones)
+        if (clip.empty() || !w->showBones || w->bodyMode)
             return;
         auto &pose = clip.at(w->scene.motion.frame);
         auto project = [&](int i) {
@@ -312,11 +313,11 @@ struct Renderer : QVulkanWindowRenderer {
         vkDestroyDescriptorSetLayout(d, desc, nullptr);
     }
     void build() {
-        const Scene &s = w->scene;
+        const Scene &s = w->display();
         QList<Vertex> lines, points;
         vertices.clear();
         clip.clear();
-        if (w->motionMode && duration(s.motion) && motionReady(s)) {
+        if ((w->motionMode || w->posedBody()) && duration(s.motion) && motionReady(s)) {
             rig = skeleton(s);
             clip = sampleClip(rig, s.motion);
         }
@@ -426,6 +427,13 @@ struct Renderer : QVulkanWindowRenderer {
             if (clean())
                 continue;
             auto r = s.refs.value(pane.side);
+            if (w->bodyMode) {
+                r = w->bodyOverlay ? s.refs.value(bodyReferencePrefix(s) + pane.side) : Reference{};
+                if (!r.image.isNull() && r.anchor.isNull() && currentMaster(s)) {
+                    r.height = s.anatomy.params["height"].toDouble() * .0108f;
+                    r.anchor = {0, r.height / 2.16f, 0};
+                }
+            }
             float h = rect.height() * .82f, cy = rect.center().y();
             if (!r.image.isNull()) {
                 auto origin = pane.vp.map(r.anchor);
@@ -543,7 +551,9 @@ struct Renderer : QVulkanWindowRenderer {
             push.dy = 2.f / v.height;
             memcpy(push.vp, mat.constData(), 64);
             push.width = sz.width();
-            push.mode = mode == 0 && (w->sculptMode && w->clay || w->anatomyMode) ? 4 : mode;
+            push.mode = mode == 0 && w->bodyMode                                      ? 8
+                        : mode == 0 && ((w->sculptMode && w->clay) || w->anatomyMode) ? 4
+                                                                                      : mode;
             vkCmdPushConstants(cb, layout, 17, 0, sizeof(push), &push);
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS,
                               pipes[mode == 6   ? 4

@@ -127,7 +127,7 @@ void IntelligencePanel::sync() {
     const auto &s = view.scene;
     int count = 0;
     for (const auto &name : buttons.keys()) {
-        auto image = s.refs.value(name).image;
+        auto image = s.refs.value((view.bodyMode ? bodyReferencePrefix(s) : QString{}) + name).image;
         if (name != "top" && !image.isNull())
             count++;
         if (images.value(name) == image.cacheKey())
@@ -301,6 +301,7 @@ void ComparisonPanel::refine(bool simulate) {
     J cmd{{"command", "intelligence.refine"}, {"region", region->currentData().toString()},
           {"iterations", passes->value()},    {"strength", amount->value()},
           {"motion", pose->isChecked()},      {"top", overhead->isEnabled() && overhead->isChecked()}};
+    cmd["body"] = body && cmd["region"] != "head";
     QApplication::setOverrideCursor(Qt::WaitCursor);
     try {
         Scene scratch;
@@ -313,8 +314,8 @@ void ComparisonPanel::refine(bool simulate) {
             delay.stop();
         }
         const auto &source = simulate ? scratch : view.scene;
-        data = cmd["region"] == "head" ? compareHead(source, pose->isChecked())
-                                       : compareViews(source, false, pose->isChecked());
+        cmd["head"] = cmd["region"] == "head";
+        data = compareSelection(source, cmd);
         previous = result["before"].toObject();
         auto count = result["steps"].toArray().size();
         outcome->setText(count == 0 ? "Sin mejora segura. Se conserva la base."
@@ -333,7 +334,8 @@ void ComparisonPanel::refine(bool simulate) {
     }
     QApplication::restoreOverrideCursor();
 }
-void ComparisonPanel::configure(bool clothes, bool motion, bool head) {
+void ComparisonPanel::configure(bool clothes, bool motion, bool head, bool base) {
+    body = base;
     QSignalBlocker a(outfit), b(pose), c(region);
     if (head || region->currentData() == "head") {
         region->setCurrentIndex(region->findData(head ? "head" : "all"));
@@ -353,12 +355,19 @@ J ComparisonPanel::refresh() {
     outcome->clear();
     auto area = region->currentData().toString();
     bool head = area == "head";
-    outfit->setEnabled(!head);
-    overhead->setEnabled(view.scene.refs.contains("top") && (area == "arms" || area == "all"));
+    bool plain = body && !head;
+    outfit->setEnabled(!head && !plain);
+    overhead->setEnabled(
+        view.scene.refs.contains((plain ? bodyReferencePrefix(view.scene) : QString{}) + "top") &&
+        (area == "arms" || area == "all"));
     try {
-        data = head ? compareHead(view.scene, pose->isChecked())
-                    : compareViews(view.scene, outfit->isChecked(), pose->isChecked());
-        summary->setText((head ? QString("Sin cabello · ") : QString()) +
+        data = compareSelection(view.scene, {{"body", plain},
+                                             {"head", head},
+                                             {"motion", pose->isChecked()},
+                                             {"outfit", !plain && outfit->isChecked()}});
+        summary->setText((head    ? QString("Sin cabello · ")
+                          : plain ? QString("Cuerpo · ")
+                                  : QString()) +
                          QString("%1 · Frente y espalda de referencia coinciden un %2 %")
                              .arg(data.report["posed"].toBool() ? "Pose actual" : "Pose base")
                              .arg(data.report["referenceIoU"].toDouble(), 0, 'f', 1));
@@ -367,8 +376,8 @@ J ComparisonPanel::refresh() {
         summary->setText(QString::fromUtf8(e.what()));
     }
     bool ok = !data.report.empty() && nativeBody(view.scene) && currentMaster(view.scene) &&
-              (head ? !view.scene.anatomy.identity.empty() : !outfit->isChecked());
-    if (!head && outfit->isChecked())
+              (head ? !view.scene.anatomy.identity.empty() : plain || !outfit->isChecked());
+    if (!head && !plain && outfit->isChecked())
         outcome->setText("Desmarca Vestuario para afinar el cuerpo.");
     preview->setEnabled(ok);
     apply->setEnabled(ok && bool(commit));

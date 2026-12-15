@@ -6,7 +6,7 @@ class QSlider;
 namespace deylam {
 class BrushPanel : public QWidget {
     View &view;
-    QCheckBox *symmetry;
+    QCheckBox *symmetry, *clay;
     QSlider *radius;
 
   public:

@@ -1,5 +1,7 @@
 #include "anatomypanel.h"
 #include "anatomy.h"
+#include "intelligence.h"
+#include "motion.h"
 #include <QtWidgets>
 namespace deylam {
 void AnatomyPanel::captureBase() {
@@ -61,6 +63,36 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     status->setWordWrap(true);
     status->setObjectName("sub");
     layout->addWidget(status);
+    workspace = new QWidget;
+    auto *actions = new QGridLayout(workspace);
+    actions->setContentsMargins(0, 0, 0, 0);
+    auto *brush = new QPushButton("Esculpir  ·  B");
+    brush->setToolTip("Esculpe la base en reposo. B regresa a Proporciones.");
+    auto *compare = new QPushButton("Comparar");
+    auto *refs = new QPushButton("Referencias del cuerpo…");
+    actions->addWidget(brush, 0, 0);
+    actions->addWidget(compare, 0, 1);
+    actions->addWidget(refs, 1, 0, 1, 2);
+    pose = new QCheckBox("Ver pose del clip");
+    overlay = new QCheckBox("Superponer referencia");
+    actions->addWidget(pose, 2, 0, 1, 2);
+    actions->addWidget(overlay, 3, 0, 1, 2);
+    connect(brush, &QPushButton::clicked, this, [this] {
+        view.setSculpt(true);
+        view.requestActivate();
+    });
+    connect(refs, &QPushButton::clicked, this, [this] { dispatch({{"command", "intelligence.mode"}}); });
+    connect(compare, &QPushButton::clicked, this,
+            [this] { dispatch({{"command", "intelligence.compare"}, {"body", true}}); });
+    connect(pose, &QCheckBox::clicked, this, [this](bool on) {
+        view.bodyPose = on;
+        view.refresh();
+    });
+    connect(overlay, &QCheckBox::clicked, this, [this](bool on) {
+        view.bodyOverlay = on;
+        view.refresh(false);
+    });
+    layout->addWidget(workspace);
     form = new QWidget;
     auto *g = new QGridLayout(form);
     g->setContentsMargins(0, 0, 0, 0);
@@ -130,7 +162,12 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
 void AnatomyPanel::sync() {
     auto &s = view.scene;
     auto &a = s.anatomy;
+    bind->setVisible(!view.bodyMode);
     bind->setEnabled(!s.meshes.empty());
+    workspace->setVisible(view.bodyMode && !s.meshes.empty());
+    pose->setEnabled(duration(s.motion) > 0);
+    pose->setChecked(view.bodyPose && pose->isEnabled());
+    overlay->setChecked(view.bodyOverlay);
     bool ready = currentMaster(s);
     refine->setVisible(a.profile != "custom");
     form->setVisible(ready);
@@ -147,6 +184,14 @@ void AnatomyPanel::sync() {
                         .arg(profile)
                         .arg(s.meshes.size())
                         .arg(s.meshes.size() == 1 ? "pieza" : "piezas"));
+    if (view.bodyMode) {
+        auto prefix = bodyReferencePrefix(s);
+        auto source = prefix == "body_"          ? "vistas del cuerpo"
+                      : prefix == "head_"        ? "lámina sin pelo"
+                      : s.refs.contains("front") ? "vistas generales"
+                                                 : "sin referencias";
+        status->setText(QString("%1  ·  %2").arg(profile, source));
+    }
     int i = 0;
     for (auto c : controls) {
         auto r = rows[i++];

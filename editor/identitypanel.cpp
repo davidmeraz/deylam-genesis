@@ -75,7 +75,7 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
                 dispatch({{"command", "identity.set"}, {"values", J{{key, color.name()}}}});
         });
     }
-    auto *tabs = new QTabWidget;
+    tabs = new QTabWidget;
     box->addWidget(tabs);
     auto tab = [&](QString label) {
         auto *page = new QWidget;
@@ -159,6 +159,7 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
     layout->addStretch();
     sync();
 }
+void IdentityPanel::focusTraits(bool expression) { tabs->setCurrentIndex(expression ? 0 : 1); }
 void IdentityPanel::sync() {
     const auto &s = view.scene;
     const auto &p = s.anatomy.identity;
