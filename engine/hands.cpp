@@ -1,4 +1,5 @@
 #include "hands.h"
+#include "feet.h"
 #include "anatomy.h"
 #include "polish.h"
 #include "master.h"
@@ -145,11 +146,11 @@ struct Findings {
     QSet<int> vertices;
     A markers;
 };
-Findings inspect(const Scene &study, const QList<float> &mask, int test) {
+Findings inspect(const Scene &study, const QList<float> &mask, int test, bool foot) {
     const auto &m = study.meshes.first();
     auto rig = skeleton(study);
     auto skin = test ? bindSkin(rig, m) : QList<Skin>{};
-    auto pose = test ? armTestPose(rig, test) : Pose{};
+    auto pose = test ? (foot ? legTestPose(rig, test) : armTestPose(rig, test)) : Pose{};
     auto mat = m.transform.matrix();
     auto point = [&](int i) {
         auto v = mat.map(m.points[i]);
@@ -181,7 +182,7 @@ Findings inspect(const Scene &study, const QList<float> &mask, int test) {
     }
     std::sort(tris.begin(), tris.end(), [](auto &a, auto &b) { return a.lo.y() < b.lo.y(); });
     Findings out;
-    if (armTests.at(test) == "pinch") {
+    if (!foot && armTests.at(test) == "pinch") {
         // Sample the two distal pads only. The shared web would otherwise
         // give a misleading zero distance, even with the fingers apart.
         const auto &map = fingerMap(m);
@@ -221,18 +222,20 @@ Findings inspect(const Scene &study, const QList<float> &mask, int test) {
 }
 } // namespace
 
-J handCommand(Scene &scene, const J &j) {
+J limbCommand(Scene &scene, const J &j) {
     QString side = j["side"].toString(), pose = j.value("pose").toString("normal");
-    require((side == "left" || side == "right") && handTests.contains(pose),
-            "Elige mano y prueba válidas");
-    const int test = armTests.indexOf(pose);
+    const bool foot = j["command"].toString().startsWith("anatomy.foot");
+    const auto &tests = foot ? legTests : handTests;
+    const auto &poses = foot ? legTests : armTests;
+    require((side == "left" || side == "right") && tests.contains(pose), "Elige lado y prueba válidos");
+    const int test = poses.indexOf(pose);
     auto study = bodyStudy(scene);
     const auto &base = study.active();
-    auto mask = bodyMask(base, scene.anatomy.detailLevel, "hands");
-    auto wrist = bodyMask(base, scene.anatomy.detailLevel, "wrists");
+    auto mask = bodyMask(base, scene.anatomy.detailLevel, foot ? "feet" : "hands");
+    auto wrist = bodyMask(base, scene.anatomy.detailLevel, foot ? "ankles" : "wrists");
     for (int i = 0; i < mask.size(); i++)
         mask[i] = (base.points[i].x() > 0) == (side == "left") ? std::max(mask[i], wrist[i]) : 0;
-    auto before = inspect(study, mask, test);
+    auto before = inspect(study, mask, test, foot);
     J report{{"side", side},
              {"pose", pose},
              {"crossings", before.pairs},
@@ -240,9 +243,9 @@ J handCommand(Scene &scene, const J &j) {
              {"applied", false}};
     if (before.gapMm >= 0)
         report["padGapMm"] = before.gapMm;
-    if (j["command"] == "anatomy.handCheck" || !before.pairs)
+    if (j["command"].toString().endsWith("Check") || !before.pairs)
         return report;
-    // Relax only vertices touching a crossing, never the complete fingers or the other hand.
+    // Relax only vertices touching a crossing, never the whole limb or the opposite side.
     QMap<int, QList<int>> links;
     for (const auto &face : base.faces)
         for (int i = 0; i < face.size(); i++) {
@@ -282,13 +285,14 @@ J handCommand(Scene &scene, const J &j) {
         }
     }
     auto next = bodyStudy(candidate);
-    auto after = inspect(next, mask, test);
+    auto after = inspect(next, mask, test, foot);
     report["proposed"] = after.pairs;
     if (after.pairs >= before.pairs)
         return report;
-    for (const auto &name : handTests) {
-        int other = armTests.indexOf(name);
-        if (other != test && inspect(next, mask, other).pairs > inspect(study, mask, other).pairs) {
+    for (const auto &name : tests) {
+        int other = poses.indexOf(name);
+        if (other != test &&
+            inspect(next, mask, other, foot).pairs > inspect(study, mask, other, foot).pairs) {
             report["blockedBy"] = name;
             return report;
         }

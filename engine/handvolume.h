@@ -26,5 +26,5 @@ struct HandVolume {
     std::array<HandFrame, 4> cameras;
     V world(QPointF p, float distance) const;
 };
-HandVolume handVolume(const Scene &study, bool left, int test);
+HandVolume handVolume(const Scene &study, bool left, int test, bool foot = false);
 } // namespace deylam

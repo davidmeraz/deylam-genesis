@@ -103,7 +103,7 @@ struct SurfaceHit {
     int object = -1;
     V point, normal;
 };
-SurfaceHit trace(const Scene &, V origin, V ray, int skip = -1);
+SurfaceHit trace(const Scene &, V origin, V ray, int skip = -1, const QList<int> &subset = {});
 struct History {
     struct Item {
         Scene before, after;

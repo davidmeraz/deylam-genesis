@@ -1,4 +1,5 @@
 #include "polish.h"
+#include "feet.h"
 #include "anatomy.h"
 #include "intelligence.h"
 #include "master.h"
@@ -510,6 +511,34 @@ QList<float> bodyMask(const Mesh &m, int level, QString region) {
     for (int i = 0; i < base.points.size(); ++i)
         weights << Landmark(base.points[i]).weight(r, digits[i]);
     return weights;
+}
+QList<float> footMask(const Mesh &m, int level, QString zone, bool left, bool mirror) {
+    require(footZones.contains(zone), "Zona de pie desconocida");
+    auto mask = bodyMask(m, level, zone == "ankles" || zone == "forefeet" ? zone : "feet");
+    const auto &base = atlas(level);
+    for (int i = 0; i < mask.size(); ++i) {
+        if (!mirror && (base.points[i].x() > 0) != left)
+            mask[i] = 0;
+        if (!mask[i])
+            continue;
+        Landmark p(base.points[i]);
+        if (zone == "heel")
+            mask[i] *= ease(14, -30, p.z) * ease(106, 58, p.y);
+        if (zone == "arch")
+            mask[i] *= band(p.z, -16, 114, 34) * ease(65, 18, p.y);
+        if (zone == "instep")
+            mask[i] *= band(p.z, -14, 153, 38) * ease(14, 42, p.y);
+        if (zone == "toes" || zone == "bigToe" || zone == "littleToe") {
+            // The outer toes recede towards the ankle. Use the neutral atlas
+            // so the falloff stays put across strokes and pose changes.
+            mask[i] *= ease(103, 146, p.z + .56f * std::abs(p.x - 119)) * ease(63, 36, p.y);
+            if (zone == "bigToe")
+                mask[i] *= ease(106, 86, p.x);
+            if (zone == "littleToe")
+                mask[i] *= ease(137, 159, p.x);
+        }
+    }
+    return mask;
 }
 J polishBody(Scene &s, const J &j, Scene *candidate) {
     auto study = bodyStudy(s);

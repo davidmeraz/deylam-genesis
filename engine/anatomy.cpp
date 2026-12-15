@@ -232,8 +232,9 @@ Scene bodyStudy(const Scene &source) {
 }
 J anatomyCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
-    if (cmd == "anatomy.handCheck" || cmd == "anatomy.handRepair")
-        return handCommand(s, j);
+    if (cmd == "anatomy.handCheck" || cmd == "anatomy.handRepair" || cmd == "anatomy.footCheck" ||
+        cmd == "anatomy.footRepair")
+        return limbCommand(s, j);
     if (cmd == "anatomy.polish" || cmd == "anatomy.diagnose")
         return polishBody(s, j);
     if (cmd == "anatomy.detail") {

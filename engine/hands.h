@@ -14,5 +14,5 @@ HandFrame handFrame(const Rig &, bool left, int view);
 QList<QImage> handPlates(const QImage &);
 QList<float> handMask(const Mesh &, int level, QString zone, bool left, bool mirror);
 QPointF alignHand(const Mesh &, bool left, const HandFrame &, const QImage &);
-J handCommand(Scene &, const J &);
+J limbCommand(Scene &, const J &);
 } // namespace deylam

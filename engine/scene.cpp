@@ -62,7 +62,7 @@ J Mesh::update() {
             {"boundary", bound}};
 }
 // Keep ray parameters in world units even when the object uses nonuniform scaling.
-SurfaceHit trace(const Scene &scene, V origin, V ray, int skip) {
+SurfaceHit trace(const Scene &scene, V origin, V ray, int skip, const QList<int> &subset) {
     SurfaceHit hit;
     float closest = std::numeric_limits<float>::max();
     for (int i = 0; i < scene.meshes.size(); i++) {
@@ -74,7 +74,11 @@ SurfaceHit trace(const Scene &scene, V origin, V ray, int skip) {
         auto mat = m.transform.matrix();
         auto local = mat.inverted();
         auto o = local.map(origin), d = local.mapVector(ray);
-        for (auto &f : m.faces)
+        require(subset.empty() || subset.size() == m.points.size(), "Máscara de selección incompatible");
+        for (auto &f : m.faces) {
+            if (!subset.empty() &&
+                std::any_of(f.begin(), f.end(), [&](int j) { return subset.at(j) < 0; }))
+                continue;
             for (int j = 2; j < f.size(); j++) {
                 V a = m.points[f[0]], b = m.points[f[j - 1]] - a, c = m.points[f[j]] - a;
                 V p = V::crossProduct(d, c);
@@ -95,6 +99,7 @@ SurfaceHit trace(const Scene &scene, V origin, V ray, int skip) {
                     hit = {i, o + d * depth, V::crossProduct(b, c).normalized()};
                 }
             }
+        }
     }
     return hit;
 }

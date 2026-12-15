@@ -1,5 +1,6 @@
 #include "intelligence.h"
 #include "handcomparison.h"
+#include "feet.h"
 #include "motion.h"
 #include "anatomy.h"
 #include <QPainter>
@@ -107,19 +108,22 @@ void compareTop(Comparison &result, const QImage &image, const QList<Projected> 
     result.report["views"] = views;
 }
 } // namespace
-Comparison compareHand(const Scene &study, bool left, int test, const std::array<Reference, 4> &refs) {
-    require(motionReady(study) && study.meshes.size() == 1, "Abre una mano de un cuerpo nativo");
-    require(handTests.contains(armTests.value(test)), "Prueba de mano desconocida");
+static Comparison compareLimb(bool foot, const Scene &study, bool left, int test,
+                              const std::array<Reference, 4> &refs) {
+    require(motionReady(study) && study.meshes.size() == 1, "Abre una extremidad de un cuerpo nativo");
+    require(foot ? test >= 0 && test < legTests.size() : handTests.contains(armTests.value(test)),
+            "Prueba desconocida");
     for (const auto &r : refs)
-        require(!r.image.isNull() && r.scale > 0, "Carga una lámina de manos con las cuatro vistas");
+        require(!r.image.isNull() && r.scale > 0, "Carga una lámina con las cuatro vistas");
     const auto &mesh = study.meshes.first();
     auto rig = skeleton(study);
-    const auto pose = test ? armTestPose(rig, test) : Pose{};
+    const auto pose = test ? (foot ? legTestPose(rig, test) : armTestPose(rig, test)) : Pose{};
     auto skin = test ? bindSkin(rig, mesh) : QList<Skin>{};
     auto mat = mesh.transform.matrix();
-    auto mask = handMask(mesh, study.anatomy.detailLevel, "hands", left, false);
-    auto wrist = handMask(mesh, study.anatomy.detailLevel, "wrists", left, false);
-    // Compact the active hand once. No other limbs can enter the side profiles.
+    auto mask = foot ? footMask(mesh, study.anatomy.detailLevel, "feet", left, false)
+                     : handMask(mesh, study.anatomy.detailLevel, "hands", left, false);
+    auto wrist = foot ? mask : handMask(mesh, study.anatomy.detailLevel, "wrists", left, false);
+    // Compact the active limb once. No other limbs can enter the side profiles.
     Mesh part;
     QList<int> indices(mesh.points.size(), -1);
     for (int i = 0; i < indices.size(); ++i) {
@@ -135,7 +139,7 @@ Comparison compareHand(const Scene &study, bool left, int test, const std::array
         indices[i] = part.points.size();
         part.points << point;
     }
-    require(!part.points.empty(), "Mano sin geometría");
+    require(!part.points.empty(), "Extremidad sin geometría");
     for (const auto &face : mesh.faces) {
         if (indices[face.first()] < 0)
             continue;
@@ -147,13 +151,13 @@ Comparison compareHand(const Scene &study, bool left, int test, const std::array
             part.faces << f;
     }
     const QList<Projected> geometry{{part.points, &part}};
-    const int bone = left ? HandL : HandR;
+    const int bone = foot ? (left ? FootL : FootR) : (left ? HandL : HandR);
     const auto &motion = pose.skin[bone];
     Comparison result;
     J views;
     for (int i = 0; i < 4; ++i) {
-        auto frame = handFrame(rig, left, i);
-        auto origin = motion.map(frame.center);
+        auto frame = foot ? footFrame(rig, left, i, pose) : handFrame(rig, left, i);
+        auto origin = foot ? frame.center : motion.map(frame.center);
         auto inverse = frame.orientation.conjugated();
         auto project = [&](V p) {
             V local = inverse.rotatedVector(p - origin) * (768.f / frame.span);
@@ -164,14 +168,15 @@ Comparison compareHand(const Scene &study, bool left, int test, const std::array
         QRectF target(ref.x * h - w / 2, ref.y * h - h / 2, w, h);
         // Include overhangs in both directions, even when the model extends
         // beyond the cropped drawing. Stop both silhouettes at the wrist.
-        double x0 = target.left(), x1 = target.right(), y0 = target.top();
+        double x0 = target.left(), x1 = target.right(), y0 = target.top(), y1 = target.bottom();
         for (V point : std::as_const(part.points)) {
             auto p = project(point);
             x0 = std::min(x0, p.x());
             x1 = std::max(x1, p.x());
             y0 = std::min(y0, p.y());
+            y1 = std::max(y1, p.y());
         }
-        double bottom = project(motion.map(rig[bone])).y();
+        double bottom = foot ? y1 : project(motion.map(rig[bone])).y();
         require(x1 - x0 < 4096 && bottom - y0 < 4096 && bottom > y0, "Revisa la escala de la lámina");
         const QPointF offset(8 - std::floor(x0), 8 - std::floor(y0));
         int width = qCeil(x1 + offset.x()) + 8, rows = qCeil(bottom + offset.y());
@@ -207,9 +212,10 @@ Comparison compareHand(const Scene &study, bool left, int test, const std::array
             if (last >= first)
                 bounds |= QRect(first, y, last - first + 1, 1);
         }
-        const auto &name = handViews[i];
+        const auto &name = (foot ? footViews : handViews)[i];
         if (!area.intersection && !referenceOnly) {
-            views[name] = J{{"warning", "La referencia queda vacía por encima de la muñeca"}};
+            views[name] = J{{"warning", foot ? "La vista del pie está vacía"
+                                             : "La referencia queda vacía por encima de la muñeca"}};
             continue;
         }
         views[name] = J{{"iou", area.percent()},
@@ -220,10 +226,16 @@ Comparison compareHand(const Scene &study, bool left, int test, const std::array
         result.images[name] = combined.copy(bounds.adjusted(-6, -6, 6, 0).intersected(combined.rect()));
     }
     result.report = {{"side", left ? "left" : "right"},
-                     {"pose", armTests.at(test)},
+                     {"pose", (foot ? legTests : armTests).at(test)},
                      {"level", study.anatomy.detailLevel},
                      {"views", views}};
     return result;
+}
+Comparison compareHand(const Scene &study, bool left, int test, const std::array<Reference, 4> &refs) {
+    return compareLimb(false, study, left, test, refs);
+}
+Comparison compareFoot(const Scene &study, bool left, int test, const std::array<Reference, 4> &refs) {
+    return compareLimb(true, study, left, test, refs);
 }
 QString bodyReferencePrefix(const Scene &s) {
     // Never combine different sets just because one of the views is missing.
