@@ -280,12 +280,12 @@ class Studio : public QMainWindow {
             if (j.value("wardrobeOnly").toBool()) {
                 require(!j.value("activeOnly").toBool() && !s.anatomy.outfit.empty() && currentMaster(s),
                         "Selecciona el vestuario completo de una base activa");
-                Scene part;
+                Scene part = s;
                 part.meshes = s.meshes.mid(wardrobeStart(s), wardrobeEnd(s) - wardrobeStart(s));
                 exportModel(part, file);
             } else if (j.value("activeOnly").toBool()) {
-                Scene part;
-                part.append(s.active());
+                Scene part = s;
+                part.meshes = {s.active()};
                 exportModel(part, file);
             } else
                 exportModel(s, file);

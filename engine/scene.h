@@ -74,6 +74,7 @@ struct Anatomy {
 };
 struct Scene {
     Anatomy anatomy;
+    J celestial, materials;
     QList<Mesh> meshes;
     Selection selection;
     Camera cam;

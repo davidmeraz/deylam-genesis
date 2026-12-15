@@ -1,3 +1,4 @@
+#include "celestial.h"
 #include "atelier.h"
 #include "strands.h"
 #include "identity.h"
@@ -76,7 +77,18 @@ void exportModel(const Scene &s, QString path) {
         b->mMaterialIndex = i;
         b->mName.Set(m.name.toStdString());
         auto *material = a.mMaterials[i] = new aiMaterial;
-        aiColor3D c(m.color.redF(), m.color.greenF(), m.color.blueF());
+        const auto finish = surface(s, m);
+        bool enabled = s.celestial.value("enabled").toBool();
+        QColor color = enabled ? finish.color : m.color;
+        aiColor3D c(color.redF(), color.greenF(), color.blueF());
+        if (glb && enabled) {
+            float metal = finish.role == 3 ? 1.f : 0.f;
+            float roughness = 1.f - finish.shine * .009f;
+            auto glow = c * (finish.emission * .01f);
+            material->AddProperty(&metal, 1, AI_MATKEY_METALLIC_FACTOR);
+            material->AddProperty(&roughness, 1, AI_MATKEY_ROUGHNESS_FACTOR);
+            material->AddProperty(&glow, 1, AI_MATKEY_COLOR_EMISSIVE);
+        }
         material->AddProperty(&c, 1, AI_MATKEY_COLOR_DIFFUSE);
         b->mNumVertices = m.points.size();
         b->mVertices = new aiVector3D[b->mNumVertices];
@@ -134,6 +146,8 @@ void save(const Scene &s, QString path, QImage preview) {
         require(ok == ARCHIVE_OK && archive_write_data(w, data.data(), data.size()) == data.size(),
                 "Error ZIP");
     };
+    if (!s.celestial.empty() || !s.materials.empty())
+        put("celestial.json", json({{"lighting", lighting(s)}, {"materials", s.materials}}));
     put("manifest.json", json({{"format", 1}, {"version", GENESIS_VERSION}}));
     if (!preview.isNull())
         put("preview.png", png(preview.scaledToWidth(480)));
@@ -232,6 +246,8 @@ Scene load(QString path) {
     require(get("manifest")["format"].toInt() == 1, "Versión incompatible");
     auto j = get("scene");
     Scene s;
+    if (files.contains("celestial.json"))
+        loadCelestial(s, get("celestial"));
     auto &c = s.cam;
     c.target = vec(j["target"]);
     c.yaw = j["yaw"].toDouble();

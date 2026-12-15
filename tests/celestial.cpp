@@ -1,0 +1,67 @@
+#include "celestial.h"
+#include <QTemporaryDir>
+#include <iostream>
+using namespace deylam;
+#define CHECK(x) require((x), QString("Celestial line %1").arg(__LINE__))
+static void reject(Scene &s, J j) {
+    auto before = s;
+    bool failed = false;
+    try {
+        execute(s, j);
+    } catch (std::runtime_error &) {
+        failed = true;
+    }
+    CHECK(failed && s.celestial == before.celestial && s.materials == before.materials);
+}
+int main() {
+    try {
+        QTemporaryDir dir;
+        Scene s;
+        execute(s, {{"command", "atelier.create"}, {"profile", "female"}, {"style", "astral"}});
+        auto path = dir.filePath("dress.dgen");
+        save(s, path, {});
+        s = load(path);
+        CHECK(s.celestial.empty() && s.materials.empty());
+        CHECK(surface(s, s.meshes.front()).settings()["role"] == "skin");
+        for (auto preset : {"studio", "sunset", "moon"}) {
+            execute(s, {{"command", "celestial.apply"}, {"preset", preset}});
+            CHECK(lighting(s)["enabled"].toBool());
+        }
+        reject(s, {{"command", "celestial.apply"}, {"preset", "fog"}});
+        for (auto bad : {J{{"width", 41}}, J{{"enabled", 1}}, J{{"angle", 2}}, J{{"softness", 1.5}},
+                         J{{"ink", "#xyz"}}})
+            reject(s, {{"command", "celestial.set"}, {"values", bad}});
+        execute(s, {{"command", "celestial.set"}, {"values", J{{"azimuth", -95}, {"ink", "#112233"}}}});
+        execute(s, {{"command", "scene.select"}, {"object", "Wear.Doublet"}});
+        auto orig = s.active().color;
+        for (auto bad :
+             {J{{"role", "glass"}}, J{{"color", "blue"}}, J{{"outline", 5}}, J{{"shine", -1}}})
+            reject(s, {{"command", "celestial.material"}, {"values", bad}});
+        reject(s,
+               {{"command", "celestial.material"}, {"object", "Unknown"}, {"values", J{{"shine", 2}}}});
+        execute(s, {{"command", "celestial.material"},
+                    {"values",
+                     J{{"role", "metal"}, {"color", "#4488ff"}, {"shine", 24}, {"emission", 35}}}});
+        execute(s, {{"command", "atelier.set"}, {"values", J{{"sleeve", 3}}}});
+        auto f = surface(s, s.active());
+        CHECK(f.role == 3 && f.color.name() == "#4488ff" && f.shine == 24 && s.active().color == orig);
+        save(s, path, {});
+        auto t = load(path);
+        CHECK(t.celestial == s.celestial && t.materials == s.materials);
+        Scene part = t;
+        part.meshes = {s.active()};
+        auto file = dir.filePath("part.glb");
+        exportModel(part, file);
+        bool rig = false;
+        auto meshes = loadModel(file, rig);
+        CHECK(meshes.size() == 1 && meshes.first().color.name() == "#4488ff");
+        execute(s, {{"command", "celestial.clearMaterial"}});
+        CHECK(s.materials.empty() && surface(s, s.active()).color == orig);
+        execute(t, {{"command", "celestial.reset"}});
+        CHECK(t.celestial.empty() && t.materials.empty());
+        return 0;
+    } catch (std::exception &e) {
+        std::cerr << e.what() << '\n';
+        return 1;
+    }
+}

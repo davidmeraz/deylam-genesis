@@ -1,0 +1,154 @@
+#include "celestial.h"
+#include <QRegularExpression>
+
+namespace deylam {
+static J preset(QString name) {
+    J p{{"enabled", true},    {"clean", true},
+        {"azimuth", -35},     {"elevation", 36},
+        {"threshold", 18},    {"softness", 7},
+        {"shadow", 66},       {"rim", 45},
+        {"gloss", 70},        {"width", 13},
+        {"shade", "#8173a2"}, {"light", "#fff5ea"},
+        {"ink", "#291d39"},   {"background", "#a6bfd6"}};
+    if (name == "sunset") {
+        p["light"] = "#ffce94";
+        p["shade"] = "#834879";
+        p["background"] = "#eaad94";
+        p["azimuth"] = 54;
+        p["elevation"] = 22;
+        p["rim"] = 76;
+        p["shadow"] = 74;
+    } else if (name == "moon") {
+        p["light"] = "#adcaff";
+        p["shade"] = "#454593";
+        p["background"] = "#394874";
+        p["azimuth"] = -58;
+        p["elevation"] = 46;
+        p["rim"] = 88;
+        p["shadow"] = 81;
+        p["ink"] = "#130e27";
+    } else
+        require(name == "studio", "Iluminación desconocida");
+    return p;
+}
+J lighting(const Scene &s) {
+    if (!s.celestial.empty())
+        return s.celestial;
+    auto p = preset("studio");
+    p["enabled"] = false;
+    return p;
+}
+static int category(QString name) {
+    if (name == "Body" || name == "Face.Ears")
+        return 1;
+    if (name.startsWith("Hair."))
+        return 2;
+    if (name.startsWith("Face.")) {
+        static const QSet<QString> eyes{"Iris", "Pupil", "Gleam", "Sclera",
+                                        "Halo", "Light", "Shade", "Rim"};
+        return eyes.contains(name.mid(5)) ? 6 : 7;
+    }
+    if (name.startsWith("Wear.")) {
+        auto piece = name.mid(5);
+        static const QSet<QString> metals{"Brass", "Settings",   "Braid",   "Piping",
+                                          "Cuffs", "Embroidery", "Insignia"};
+        static const QSet<QString> leather{"Boots", "Belt", "Soles", "Bracers", "Shoulders", "Collar"};
+        if (piece.endsWith("Trim") || metals.contains(piece))
+            return 3;
+        if (piece == "Jewels")
+            return 4;
+        if (leather.contains(piece))
+            return 5;
+    }
+    return 0;
+}
+Surface surface(const Scene &s, const Mesh &m) {
+    const auto a = s.materials.value(m.name).toObject();
+    int role = a.contains("role") ? int(finishes.indexOf(a["role"].toString())) : category(m.name);
+    static constexpr int shine[]{14, 12, 68, 95, 100, 37, 50, 0};
+    return {a.contains("color") ? QColor(a["color"].toString()) : m.color, role,
+            a["shine"].toInt(shine[role]), a["emission"].toInt(role == 4 ? 24 : 0),
+            a["outline"].toBool(role < 6)};
+}
+J Surface::settings() const {
+    return {{"role", finishes.at(role)},
+            {"color", color.name()},
+            {"shine", shine},
+            {"emission", emission},
+            {"outline", outline}};
+}
+static J merge(J base, const J &values, bool material) {
+    static const QRegularExpression color("^#[0-9a-fA-F]{6}$");
+    for (auto it = values.begin(); it != values.end(); ++it) {
+        const auto k = it.key();
+        auto v = it.value();
+        bool valid = false;
+        if (material) {
+            if (k == "role")
+                valid = finishes.contains(v.toString());
+            if (k == "color")
+                valid = color.match(v.toString()).hasMatch();
+            if (k == "outline")
+                valid = v.isBool();
+            if (k == "shine" || k == "emission")
+                valid = v.toInt(-1) >= 0 && v.toInt() <= 100;
+        } else if (base.contains(k)) {
+            if (base[k].isBool())
+                valid = v.isBool();
+            else if (base[k].isString())
+                valid = color.match(v.toString()).hasMatch();
+            else {
+                int limit = k == "azimuth" ? 180 : k == "elevation" ? 90 : k == "width" ? 40 : 100;
+                int min = k == "azimuth" || k == "elevation" || k == "threshold" ? -limit : 0;
+                int n = v.toInt(-999);
+                valid = n >= min && n <= limit;
+            }
+        }
+        require(valid, "Valor Celestial inválido: " + k);
+        base[k] = v;
+    }
+    return base;
+}
+void loadCelestial(Scene &s, const J &j) {
+    require(j["lighting"].isObject() && j["materials"].isObject(), "Celestial inválido");
+    auto p = merge(preset("studio"), j["lighting"].toObject(), false);
+    auto materials = j["materials"].toObject();
+    for (auto it = materials.constBegin(); it != materials.constEnd(); ++it) {
+        require(!it.key().isEmpty() && it.value().isObject(), "Material inválido");
+        merge({}, it.value().toObject(), true);
+    }
+    s.celestial = p;
+    s.materials = materials;
+}
+J celestialCommand(Scene &s, J j) {
+    auto cmd = j["command"].toString();
+    auto values = j["values"].toObject();
+    if (cmd == "celestial.apply")
+        s.celestial = preset(j.contains("preset") ? j["preset"].toString() : "studio");
+    else if (cmd == "celestial.set") {
+        require(!values.empty(), "Faltan ajustes de luz");
+        s.celestial = merge(lighting(s), values, false);
+    } else if (cmd == "celestial.material" || cmd == "celestial.clearMaterial") {
+        QString name = j.contains("object") ? j["object"].toString() : s.active().name;
+        auto m = std::ranges::find(std::as_const(s.meshes), name, &Mesh::name);
+        require(m != s.meshes.cend(), "Objeto desconocido");
+        if (cmd == "celestial.clearMaterial")
+            s.materials.remove(name);
+        else {
+            require(!values.empty(), "Faltan ajustes de material");
+            s.materials[name] = merge(s.materials.value(name).toObject(), values, true);
+        }
+        return {{"object", name}, {"material", surface(s, *m).settings()}};
+    } else if (cmd == "celestial.reset") {
+        s.celestial = {};
+        s.materials = {};
+    } else
+        require(cmd == "celestial.stats", "Comando Celestial desconocido");
+    J result{{"lighting", lighting(s)}, {"materials", s.materials}};
+    if (s.selection.object >= 0 && s.selection.object < s.meshes.size()) {
+        result["object"] = s.active().name;
+        result["material"] = surface(s, s.active()).settings();
+    }
+    return result;
+}
+} // namespace deylam
