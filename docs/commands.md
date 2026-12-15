@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.8
+# Comandos de Genesis 0.9
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -232,3 +232,46 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 **Material por pieza** admite role (cloth, skin, hair, metal, gem, leather, eye o ink), color (#RRGGBB), shine y emission (enteros de 0 a 100) y outline (booleano). Un cambio parcial conserva las propiedades que ya se editaron. El resto sigue el tipo de acabado y el color de la malla. El proyecto conserva los ajustes por nombre, incluso si una prenda se oculta o se regenera. Si otra pieza reutiliza ese nombre, heredará sus ajustes.
 
 En un proyecto anterior utiliza celestial.apply o activa enabled mediante celestial.set para visualizar los cambios. Al desactivar enabled se recuperan también los colores originales en la exportación. GLB incluye el nombre de pieza y acabado, color, metalicidad, rugosidad y emisión aproximadas. OBJ utiliza el color difuso. Las bandas, el contorno y la iluminación del visor se conservan en el .dgen y se ven en las capturas PNG.
+
+## Motion
+
+[Ejemplo ejecutable](../examples/motion.json) para una escena vacía. El siguiente lote parte de un personaje nativo con el vínculo de Anatomía activo.
+
+```json
+[
+    {"command":"motion.create","clip":"wave"},
+    {"command":"motion.set","values":{"physics":true,"wind":24,"damping":55}},
+    {"command":"motion.key","bone":"Head","frame":0,"rotation":[0,0,0]},
+    {"command":"motion.key","bone":"Head","frame":36,"rotation":[-5,12,0]},
+    {"command":"motion.seek","frame":18},
+    {"command":"motion.mode","bones":true},
+    {"command":"view.capture","path":"esqueleto.png"},
+    {"command":"motion.export","path":"saludo.glb"}
+]
+```
+
+| Operación | Efecto |
+|---|---|
+| motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto. Por defecto abre sin guías |
+| motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer |
+| motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, physics, wind y damping |
+| motion.play | Reproduce en bucle en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
+| motion.seek | Pausa y muestra frame. La navegación no genera entradas de historial |
+| motion.key | Añade o sustituye una clave para bone en frame. rotation es el ajuste local [X,Y,Z] en grados de −120 a 120 por eje |
+| motion.remove | Elimina la clave de bone en frame |
+| motion.set | Actualiza uno o más campos de values. physics es booleano, wind y damping son enteros de 0 a 100 |
+| motion.clear | Retira el clip y sus claves. Conserva las mallas |
+| motion.export | Guarda las mallas visibles, el esqueleto, sus pesos y el clip completo en path con extensión .glb |
+
+Los clips avanzan a 30 fotogramas por segundo. El índice empieza en cero.
+
+| clip | Fotogramas | Uso |
+|---|---|---|
+| idle | 0–89 | Respiración, predeterminado |
+| wave | 0–71 | Saludo con la mano derecha |
+| walk | 0–35 | Marcha en el sitio |
+| rest | 0–59 | Pose base para crear una animación propia. Desactiva physics para mantener los accesorios inmóviles |
+
+Las claves se suman como rotaciones locales a la acción del clip. Cada articulación se interpola por separado mediante cuaterniones, también entre la última y la primera clave. Una única clave aplica el mismo ajuste a todo el ciclo. Los nombres de los huesos principales son Hips, Spine, Chest, Neck y Head. Los pares UpperArm, Forearm, Hand, Thigh, Shin y Foot llevan sufijos .L y .R según el lado del personaje. HairSwing y CoatSwing controlan el movimiento secundario.
+
+El archivo .dgen guarda en motion.json el clip, el fotograma, las claves y los ajustes físicos. Los pesos y las transformaciones se recalculan con las proporciones actuales. Si se pierde el vínculo nativo, se conserva el clip y se desactiva su evaluación. Para recuperar el vínculo deshaz la edición o abre una copia previa. La exportación animada muestrea las rotaciones y la traslación de la pelvis, con una muestra final que repite la primera. scene.export mantiene su comportamiento estático.

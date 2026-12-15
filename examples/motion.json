@@ -1,0 +1,13 @@
+[
+    {"command":"atelier.create","profile":"male","style":"astral"},
+    {"command":"identity.set","values":{"ears":80,"smile":42}},
+    {"command":"celestial.apply","preset":"studio"},
+    {"command":"motion.create","clip":"wave"},
+    {"command":"motion.key","bone":"Head","frame":0,"rotation":[0,0,0]},
+    {"command":"motion.key","bone":"Head","frame":18,"rotation":[-5,0,0]},
+    {"command":"motion.key","bone":"Head","frame":36,"rotation":[2,0,0]},
+    {"command":"motion.key","bone":"Head","frame":54,"rotation":[-4,0,0]},
+    {"command":"motion.set","values":{"physics":true,"wind":26,"damping":56}},
+    {"command":"motion.seek","frame":9},
+    {"command":"motion.play","enabled":true}
+]

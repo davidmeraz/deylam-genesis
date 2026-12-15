@@ -1,5 +1,14 @@
 # Historial
 
+## 0.9.0 · Motion
+
+- Esqueleto automático de 19 huesos y deformación de cuerpo, rostro, cabello y ropa en Vulkan.
+- Panel Motion con tecla M, selección de articulaciones, línea de tiempo y reproducción con Espacio.
+- Respiración, saludo, caminata en el sitio y pose base con claves de rotación local e interpolación cíclica.
+- Movimiento secundario de cabello y faldón mediante resortes con viento y amortiguación ajustables.
+- Sección opcional motion.json en proyectos de formato 1. Las versiones anteriores pueden descartar el clip al guardar.
+- Exportación GLB animada y pruebas del esqueleto, persistencia, captura de fotogramas, selección y reproducción.
+
 ## 0.8.0 · Celestial
 
 - Sombreado anime en Vulkan con bandas de luz, brillo de cabello, reflejos, contraluz y contornos de grosor ajustable en pantalla.
