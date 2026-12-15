@@ -74,11 +74,13 @@ void animate(Pose &p, const Motion &m, float phase, float height) {
         rotate(arm + 1, -10, 0, 0);
         if (walk) {
             float bend = 5 + 32 * std::max(0.f, side * y);
-            rotate(leg, -side * 23 * x - bend * .48f, 0, 0);
+            rotate(leg, -side * 19 * x - bend * .48f, 0, 0);
             rotate(leg + 1, bend, 0, 0);
-            rotate(leg + 2, side * 19 * x - .55f * bend, 0, 0);
+            rotate(leg + 2, side * 16 * x - .55f * bend, 0, 0);
         }
     }
+    if (walk)
+        rotate(CoatTip, -3 - 4 * x * x, 0, 0);
     if (wave) {
         rotate(ArmR, -10, 6, -27 + 3 * x);
         rotate(ElbowR, -9, 0, -100 + 13 * std::sin(phase * 2));
@@ -145,6 +147,21 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
             mat.translate(rig[j]);
             mat.rotate(p.rotations[j]);
             mat.translate(-rig[j]);
+        }
+        if (m.clip == "walk") {
+            // Align the lower sole with the ground without changing the bind pose.
+            float lowest = 1e6f;
+            for (int foot : {FootL, FootR}) {
+                for (float z : {-.55f, 1.95f}) {
+                    auto sole = V(rig[foot].x(), 0, z * rig[foot].y());
+                    lowest = std::min(lowest, p.skin[foot].map(sole).y());
+                }
+            }
+            p.offset -= V(0, lowest, 0);
+            QMatrix4x4 lift;
+            lift.translate(0, -lowest, 0);
+            for (auto &matrix : p.skin)
+                matrix = lift * matrix;
         }
     }
     return result;

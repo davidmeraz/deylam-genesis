@@ -41,7 +41,9 @@ Skin blend(int a, int b, float t) {
 } // namespace
 QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
     const bool face = m.name.startsWith("Face."), hair = m.name.startsWith("Hair.");
-    const bool coat = m.name == "Wear.Coat" || m.name == "Wear.Hem" || m.name == "Wear.Tabard";
+    const bool panel =
+        m.name == "Wear.Tabard" || m.name == "Wear.Insignia" || m.name == "Wear.Embroidery";
+    const bool coat = m.name == "Wear.Coat" || m.name == "Wear.Hem" || m.name == "Wear.Piping";
     const bool arms = m.name == "Body" || m.name == "Wear.Doublet" || m.name == "Wear.Cuffs" ||
                       m.name == "Wear.Brass" || m.name == "Wear.Bracers" ||
                       m.name.startsWith("Wear.Shoulder");
@@ -61,7 +63,10 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
         if (arms && y < r[Neck].y() + 30 * unit && y > r[Hips].y() - 130 * unit) {
             float t = along(arm, arm + 1);
             float lateral = (std::abs(p.x()) - std::abs(r[arm].x())) / unit;
-            float shoulder = ramp(-55, 40, lateral) * ramp(-.16f, .18f, t);
+            // Below the armpit the torso and thighs project along the same axis
+            // as the sleeve. Reject points too far inside that axis.
+            float inner = (r[arm].y() - y) / unit - lateral * .9f;
+            float shoulder = ramp(-55, 40, lateral) * ramp(-.16f, .18f, t) * (1 - ramp(90, 157, inner));
             if (shoulder > 0) {
                 if (t < .6f)
                     return blend(Chest, arm, shoulder);
@@ -70,14 +75,18 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 return blend(arm + 1, arm + 2, ramp(.83f, 1.17f, along(arm + 1, arm + 2)));
             }
         }
-        if (coat) {
-            float w = ramp(0, 380 * unit, r[CoatTip].y() - y);
-            // Follow the nearest thigh, retaining a free swinging hem.
-            auto result = blend(CoatTip, leg, .48f * w);
-            result.joints[2] = Hips;
-            result.weights[2] = qRound(255 * (1 - w));
-            result.weights[0] = 255 - result.weights[1] - result.weights[2];
-            return result;
+        if (coat || panel) {
+            // Gold edging and embroidery follow the cloth. Fade smoothly across
+            // the centre so opposite strides cannot split the back seam.
+            float w = ramp(0, 320 * unit, r[CoatTip].y() - y);
+            if (panel)
+                return blend(Hips, CoatTip, w);
+            int total = qRound(255 * w);
+            int thigh = qRound(total * .78f);
+            int left = qRound(thigh * ramp(-104 * unit, 104 * unit, p.x()));
+            return Skin{
+                {Hips, CoatTip, ThighL, ThighR},
+                {quint8(255 - total), quint8(total - thigh), quint8(left), quint8(thigh - left)}};
         }
         if (y < r[Hips].y() + 60 * unit) {
             float t = along(leg, leg + 1);
