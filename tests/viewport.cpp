@@ -1,3 +1,5 @@
+#include "motion.h"
+#include "motionpanel.h"
 #include "celestialpanel.h"
 #include "atelierpanel.h"
 #include <QCheckBox>
@@ -381,6 +383,47 @@ int main(int argc, char **argv) {
     if (v.celestialMode || !s.celestial["enabled"].toBool())
         return 61;
     std::cout << "OK Celestial inspector, outline pass, light, undo and mode switching\n";
+    QTest::keyClick(&v, Qt::Key_M);
+    if (!v.motionMode || v.celestialMode)
+        return 62;
+    execute(s, {{"command", "celestial.frame"}, {"region", "full"}});
+    execute(s, {{"command", "motion.create"}, {"clip", "wave"}});
+    auto originalBody = s.meshes.at(0).points;
+    MotionPanel playback(v, [&](J cmd) {
+        execute(s, cmd);
+        v.updatePose();
+        return true;
+    });
+    auto startPose = grab();
+    int geometry = v.geom;
+    QTest::keyClick(&v, Qt::Key_Space);
+    QTest::qWait(220);
+    QTest::keyClick(&v, Qt::Key_Space);
+    if (!s.motion.frame || v.geom != geometry || v.grab() == startPose)
+        return 63;
+    auto *track = playback.findChild<QSlider *>("timeline");
+    auto *bones = playback.findChild<QCheckBox *>("bones");
+    if (!track || !bones)
+        return 64;
+    track->setValue(0);
+    if (s.motion.frame || v.grab() != startPose)
+        return 65;
+    bones->click();
+    if (!v.showBones || v.grab() == startPose)
+        return 66;
+    auto rig = skeleton(s);
+    auto pose = sampleClip(rig, s.motion).first();
+    auto pane = v.panes().first();
+    auto hand = pane.vp.map(pose.skin[HandR].map(rig[HandR]));
+    QTest::mouseClick(&v, Qt::LeftButton, {},
+                      pane.rect.center() + QPoint(qRound(hand.x() * pane.rect.width() / 2),
+                                                  qRound(-hand.y() * pane.rect.height() / 2)));
+    if (v.selectedBone != HandR)
+        return 67;
+    QTest::keyClick(&v, Qt::Key_Escape);
+    if (v.motionMode || s.meshes.at(0).points != originalBody)
+        return 68;
+    std::cout << "OK Motion playback, GPU skinning, frame seek, bone overlay and picking\n";
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
     return 0;
 }

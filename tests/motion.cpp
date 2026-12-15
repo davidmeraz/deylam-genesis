@@ -1,0 +1,137 @@
+#include "motion.h"
+#include "identity.h"
+#include <QFile>
+#include <QJsonDocument>
+#include <QTemporaryDir>
+#include <QtEndian>
+#include <iostream>
+#include <numeric>
+using namespace deylam;
+#define CHECK(x) require((x), QString("Motion line %1").arg(__LINE__))
+static void reject(Scene &s, J j) {
+    auto before = motionData(s.motion);
+    bool failed = false;
+    try {
+        execute(s, j);
+    } catch (std::runtime_error &) {
+        failed = true;
+    }
+    CHECK(failed && before == motionData(s.motion));
+}
+static void checkExport(const Scene &s, QString file) {
+    exportMotion(s, file);
+    QFile f(file);
+    CHECK(f.open(QIODevice::ReadOnly));
+    const auto bytes = f.readAll();
+    CHECK(bytes.startsWith("glTF") && bytes.size() > 20);
+    auto len = qFromLittleEndian<quint32>(bytes.constData() + 12);
+    auto doc = QJsonDocument::fromJson(bytes.mid(20, len)).object();
+    auto anim = doc["animations"].toArray().at(0).toObject();
+    CHECK(anim["name"] == s.motion.clip && anim["channels"].toArray().size() == JointCount + 1);
+    auto skin = doc["skins"].toArray().at(0).toObject();
+    CHECK(skin["joints"].toArray().size() == JointCount);
+    const auto accessors = doc["accessors"].toArray();
+    auto data = [&](int id) {
+        auto a = accessors.at(id).toObject();
+        CHECK(a["count"] == duration(s.motion) + 1);
+        auto view = doc["bufferViews"].toArray().at(a["bufferView"].toInt()).toObject();
+        return bytes.mid(28 + len + view["byteOffset"].toInt(), view["byteLength"].toInt());
+    };
+    for (auto sampler : anim["samplers"].toArray()) {
+        int id = sampler.toObject()["output"].toInt();
+        auto track = data(id);
+        int stride = accessors.at(id).toObject()["type"] == "VEC4" ? 16 : 12;
+        CHECK(track.size() == stride * (duration(s.motion) + 1));
+        CHECK(track.left(stride) == track.right(stride));
+    }
+    bool animated = false;
+    auto read = loadModel(file, animated);
+    CHECK(animated && read.size() == s.meshes.size());
+}
+int main() {
+    try {
+        Scene s;
+        reject(s, {{"command", "motion.create"}});
+        QTemporaryDir dir;
+        for (QString profile : {"male", "female"}) {
+            s = {};
+            execute(s, {{"command", "atelier.create"}, {"profile", profile}, {"style", "astral"}});
+            auto original = s.meshes.first().points;
+            auto rig = skeleton(s);
+            for (int i = 0; i < JointCount; i++) {
+                CHECK(parentJoint[i] < i);
+                if (i > 0)
+                    CHECK(rig[i].distanceToPoint(rig[parentJoint[i]]) > .01);
+            }
+            for (const auto &mesh : std::as_const(s.meshes)) {
+                auto weights = bindSkin(rig, mesh);
+                CHECK(weights.size() == mesh.points.size());
+                for (auto &w : weights) {
+                    CHECK(std::accumulate(w.weights.begin(), w.weights.end(), 0) == 255);
+                    for (auto j : w.joints)
+                        CHECK(j < JointCount);
+                }
+            }
+            for (QString name : {"idle", "wave", "walk", "rest"}) {
+                execute(s, {{"command", "motion.create"}, {"clip", name}});
+                auto a = sampleClip(rig, s.motion);
+                auto b = sampleClip(rig, s.motion);
+                CHECK(a.size() == duration(s.motion));
+                for (int i = 0; i < a.size(); i++)
+                    for (int j = 0; j < JointCount; j++) {
+                        auto &mat = a[i].skin[j];
+                        CHECK(mat == b[i].skin[j] && std::abs(mat.determinant() - 1) < .0001);
+                        if (j != Hips)
+                            CHECK(mat.map(rig[j]).distanceToPoint(
+                                      a[i].skin[parentJoint[j]].map(rig[j])) < 1e-5);
+                    }
+                if (name == "wave")
+                    CHECK(a[0].skin[HandR].map(rig[HandR]).y() > rig[ArmR].y());
+                if (name == "rest")
+                    CHECK(a[15].skin[HairTip] != a[0].skin[HairTip]);
+            }
+            execute(s, {{"command", "motion.set"}, {"values", J{{"physics", false}}}});
+            auto rest = sampleClip(rig, s.motion);
+            for (auto &mat : rest.at(0).skin)
+                CHECK(mat.isIdentity());
+            CHECK(currentMaster(s) && original == s.meshes.first().points);
+            reject(s, {{"command", "motion.create"}, {"clip", "invalid"}});
+            reject(s, {{"command", "motion.seek"}, {"frame", 60}});
+            reject(s, {{"command", "motion.set"}, {"values", J{{"wind", 43}, {"physics", 1}}}});
+            reject(s, {{"command", "motion.key"},
+                       {"frame", 2},
+                       {"bone", "Missing"},
+                       {"rotation", A{0, 0, 0}}});
+            reject(
+                s,
+                {{"command", "motion.key"}, {"frame", 0}, {"bone", "Head"}, {"rotation", A{0, 0, 121}}});
+            for (int f : {0, 30})
+                execute(s, {{"command", "motion.key"},
+                            {"frame", f},
+                            {"bone", "Head"},
+                            {"rotation", A{0, f, 0}}});
+            auto poses = sampleClip(rig, s.motion);
+            for (int f : {15, 45})
+                CHECK(std::abs(poses[f].rotations[Head].toEulerAngles().y() - 15) < .01);
+            execute(s, {{"command", "motion.seek"}, {"frame", 15}});
+            auto path = dir.filePath("pose.dgen");
+            save(s, path, {});
+            auto t = load(path);
+            CHECK(motionData(t.motion) == motionData(s.motion) && motionReady(t));
+            execute(t, {{"command", "motion.remove"}, {"frame", 30}, {"bone", "Head"}});
+            CHECK(t.motion.keys[Head].size() == 1);
+            execute(t, {{"command", "anatomy.set"}, {"values", J{{"height", 154}, {"arms", 111}}}});
+            CHECK(skeleton(t)[Head] != rig[Head] && t.motion.keys[Head].size() == 1);
+            if (profile == "female") {
+                execute(t, {{"command", "motion.create"}, {"clip", "wave"}});
+                checkExport(t, dir.filePath("wave.glb"));
+            }
+            execute(t, {{"command", "motion.clear"}});
+            CHECK(t.motion.clip.isEmpty() && t.motion.keys.empty());
+        }
+        return 0;
+    } catch (std::exception &e) {
+        std::cerr << e.what() << '\n';
+        return 1;
+    }
+}
