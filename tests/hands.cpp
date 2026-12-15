@@ -1,11 +1,18 @@
 #include "handcomparison.h"
 #include "anatomy.h"
 #include "master.h"
+#include "handvolume.h"
 #include <iostream>
 using namespace deylam;
 #define CHECK(x) require((x), QString("Hands line %1").arg(__LINE__))
 int main() {
     try {
+        HandVolume::Surface testSurface;
+        testSurface.points = {{-4, 0, 1}, {4, 0, 1}, {4, 10, -1}, {-4, 10, -1}};
+        testSurface.triangles = {{0, 1, 2}, {0, 2, 3}};
+        auto cut = testSurface.section(5);
+        CHECK(cut.lines.size() == 2 && cut.bounds.width() == 8 && cut.bounds.height() == 0);
+        CHECK(testSurface.section(12).lines.empty());
         QImage sheet(200, 96, QImage::Format_ARGB32);
         sheet.fill(Qt::black);
         for (int i = 0; i < 4; ++i)
@@ -31,6 +38,35 @@ int main() {
             auto clean = execute(s, cmd);
             CHECK(s.anatomy.rest == start);
             auto study = bodyStudy(s);
+            for (bool left : {false, true}) {
+                auto volume = handVolume(study, left, 0);
+                CHECK(volume.length > 110 && volume.length < 260);
+                CHECK(volume.indices.size() == study.active().points.size());
+                for (const auto &camera : volume.cameras) {
+                    auto dir = camera.orientation * V(0, 0, 1);
+                    CHECK(camera.span > 0 && qAbs(dir.length() - 1) < 1e-5);
+                }
+                CHECK(V::dotProduct(volume.cameras[2].orientation * V(0, 0, 1), volume.reach) > .999f);
+                auto level = volume.length * .32f;
+                auto section = volume.active.section(level);
+                CHECK(!section.lines.empty() && section.bounds.width() > 30 &&
+                      section.bounds.height() > 8);
+                CHECK(section.lines == volume.rest.section(level).lines);
+                auto mirrored = volume.opposite.section(level);
+                CHECK(qAbs(mirrored.bounds.width() - section.bounds.width()) < .25);
+                CHECK(qAbs(mirrored.bounds.left() - section.bounds.left()) < .25);
+                for (const auto &line : section.lines) {
+                    auto world = volume.world(line.p1(), level);
+                    CHECK(qAbs(1000 * V::dotProduct(world - volume.wrist, volume.reach) - level) <
+                          .001f);
+                }
+                auto posed = handVolume(study, left, armTests.indexOf("grip"));
+                CHECK(posed.active.section(volume.length * .75f).lines !=
+                      posed.rest.section(volume.length * .75f).lines);
+                auto flex = handVolume(study, left, armTests.indexOf("wristFlex"));
+                CHECK(V::dotProduct(flex.reach, volume.reach) < .95f);
+                CHECK(!flex.active.section(level).lines.empty());
+            }
             std::array<Reference, 4> refs;
             for (auto &r : refs) {
                 r.image = QImage(110, 256, QImage::Format_ARGB32);
