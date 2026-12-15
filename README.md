@@ -11,6 +11,15 @@ En **Manos**, elige derecha o izquierda y cambia entre dorso, palma y los perfil
 3. Prueba el agarre, los dedos abiertos y la flexión o extensión de la muñeca. **Revisar cruces** señala intersecciones en la mano activa. **Corregir cruces** intenta reducirlas y comprueba las otras poses antes de aplicar el cambio. Usa **Ctrl+Z** para deshacer.
 4. Selecciona la zona y pulsa **B** para esculpir en reposo. Puedes aislar un dedo o trabajar la muñeca. **Shift** suaviza y **B** vuelve a las pruebas. Revisa **Simetría X** antes de retocar un solo lado. Para cambios visibles en animación, trabaja en **Base**. Las dos capas de detalle se ven en la escultura y en la exportación estática del cuerpo.
 
+### Revisar el volumen de la mano
+
+En **Manos → Volumen**, prueba **Palma inclinada** para ver el hueco central y **Desde las yemas** para revisar la curvatura de los dedos. Las dos vistas a 45° muestran los lados del pulgar y del meñique. **4 vistas** reúne las cuatro cámaras de volumen. Pulsa **F** para volver al encuadre seleccionado tras girar.
+
+- Mueve el corte turquesa o elige **Base**, **Palma**, **Nudillos** o **Dedos**. El porcentaje indica la posición del plano desde la muñeca hasta la punta del dedo medio en reposo.
+- En el gráfico, el dorso queda arriba y el lado del pulgar a la izquierda para ambas manos. Cada cuadro mide 10 mm. La anchura y la profundidad abarcan todos los contornos del corte, incluidos los dedos que lo atraviesan.
+- Compara el corte con el de la otra mano reflejada o el de la misma mano en reposo, en violeta. Para ver cómo cambia el volumen al doblar los dedos, elige **Dedos** y alterna entre **Reposo** y **Agarre**.
+- **Abrir imagen del ángulo…** carga una guía opcional para la mano y la cámara elegidas. Ajusta su escala, posición y opacidad con **Superponer**. Cada guía dura hasta que cambias de proyecto o cierras la sesión. **Comparar** vuelve a las cuatro siluetas de la lámina.
+
 En **Cuerpo**, pulsa **Mano izq.**, **Mano der.**, **Pie izq.** o **Pie der.** según el lado del personaje. El encuadre sigue la extremidad durante las pruebas de pose. Desplaza el centro de la cámara para dejar de seguirla.
 
 - El selector de brazos incluye **Separar dedos**, **Agarre suave**, **Flexionar muñecas** y **Extender muñecas**. El de piernas incorpora **Elevar puntas** y **Estirar pies**. Estas pruebas conservan el clip y el historial.
