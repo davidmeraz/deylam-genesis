@@ -209,9 +209,12 @@ struct Renderer : QVulkanWindowRenderer {
             line({0, 0, -10}, {0, 0, 10}, {.32, .45, .74});
             line({0, 0, 0}, {0, 1, 0}, {.26, .66, .49});
         }
+        bool isolated = w->topologyMode && s.selection.object >= 0 &&
+                        !s.meshes[s.selection.object].source.isEmpty() &&
+                        s.meshes[s.selection.object].visible;
         int overlay = w->drawing ? retopoIndex(s) : -1;
         for (int i = 0; i < s.meshes.size(); i++) {
-            if (i == overlay)
+            if (i == overlay || (isolated && i != s.selection.object))
                 continue;
             const Mesh &m = s.meshes[i];
             if (!m.visible)

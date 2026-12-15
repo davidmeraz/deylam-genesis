@@ -87,6 +87,20 @@ int main() {
         save(drawing, file, {});
         auto reopened = load(file);
         CHECK(retopoIndex(reopened) == 1 && reopened.meshes[1].faces == drawing.meshes[1].faces);
+        reopened.selection.object = 1;
+        reopened.active().points[0].setY(.2f);
+        execute(reopened, {{"command", "topology.project"}});
+        CHECK(reopened.active().points[0].y() == 0);
+        Scene ball;
+        ball.append(primitive("sphere"));
+        draw["corners"] = A{A{-.15, -.15, .5}, A{.15, -.15, .5}, A{.15, .15, .5}, A{-.15, .15, .5}};
+        execute(ball, draw);
+        ball.selection.object = 1;
+        sub["levels"] = 2;
+        execute(ball, sub);
+        execute(ball, {{"command", "topology.project"}});
+        for (auto pt : ball.active().points)
+            CHECK(pt.length() > .49 && pt.length() < .501);
         s.append(primitive("sculpt_sphere"));
         sub["levels"] = 3;
         CHECK(fails(s, sub));

@@ -228,6 +228,8 @@ J topologyCommand(Scene &s, const J &j) {
     if (cmd == "topology.stats")
         return topologyStats(m);
     require(m.visible, "La pieza está oculta");
+    if (cmd == "topology.project")
+        return reproject(s);
     Mesh result = m;
     if (cmd == "topology.subdivide") {
         QString method = j.value("method").toString("catmull_clark");

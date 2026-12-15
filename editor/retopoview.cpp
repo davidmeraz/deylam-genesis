@@ -5,7 +5,7 @@ namespace deylam {
 void View::setTopology(bool enable, bool draw) {
     finish(false);
     topologyMode = enable;
-    drawing = enable && draw;
+    drawing = enable && draw && scene.selection.object >= 0 && scene.active().source.isEmpty();
     corners = {};
     if (enable) {
         sculptMode = false;

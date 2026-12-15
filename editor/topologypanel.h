@@ -8,7 +8,7 @@ namespace deylam {
 class TopologyPanel : public QWidget {
     View &view;
     QLabel *summary, *forecast, *hint;
-    QPushButton *draw, *subdivide, *select;
+    QPushButton *project, *draw, *subdivide, *select;
     QSpinBox *levels;
     int next = 0;
     void predict();

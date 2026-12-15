@@ -50,6 +50,9 @@ void View::pick(QPointF pos, bool multi) {
     auto inv = pane.vp.inverted();
     auto origin = inv.map(V(x, y, -1));
     auto ray = (inv.map(V(x, y, 1)) - origin).normalized();
+    if (topologyMode && scene.selection.object >= 0 && !scene.active().source.isEmpty() &&
+        scene.active().visible)
+        return;
     int hit = scene.edit ? -1 : trace(scene, origin, ray).object;
     float closest = 1e12;
     // Pick the nearest surface with a local-space ray. Vertex mode allows selection through wireframe.

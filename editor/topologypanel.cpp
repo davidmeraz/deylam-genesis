@@ -46,6 +46,10 @@ TopologyPanel::TopologyPanel(View &v, std::function<bool(J)> command) : view(v) 
             view.setTopology(true);
         }
     });
+    project = new QPushButton("Ajustar al origen");
+    layout->addWidget(project);
+    connect(project, &QPushButton::clicked, this,
+            [command] { command({{"command", "topology.project"}}); });
     auto *pairRow = row();
     auto *pair = new QPushButton("Unir triángulos");
     auto *angle = new QSpinBox;
@@ -96,6 +100,7 @@ void TopologyPanel::sync() {
     if (!active) {
         summary->setText("Selecciona una pieza visible");
         hint->clear();
+        project->hide();
         select->hide();
         next = 0;
         predict();
@@ -114,6 +119,9 @@ void TopologyPanel::sync() {
                          .arg(count("ngons"))
                          .arg(count("boundary"))
                          .arg(count("nonManifold") + count("orientation")));
+    bool result = !s.active().source.isEmpty();
+    project->setVisible(result);
+    draw->setVisible(!result);
     int target = retopoIndex(s);
     select->setVisible(target >= 0 || !s.active().source.isEmpty());
     if (target >= 0)
@@ -122,7 +130,9 @@ void TopologyPanel::sync() {
     else
         select->setText("Volver al origen");
     hint->setText(
-        view.drawing ? "Cuatro clics en orden sobre la pieza. Usa puntos verdes para compartir esquinas."
-                     : "Traza una malla nueva sobre la pieza activa.");
+        result ? "Vista aislada. Ajusta los vértices al origen tras subdividir."
+        : view.drawing
+            ? "Cuatro clics en orden sobre la pieza. Usa puntos verdes para compartir esquinas."
+            : "Traza una malla nueva sobre la pieza activa.");
 }
 } // namespace deylam
