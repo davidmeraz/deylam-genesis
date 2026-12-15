@@ -62,6 +62,21 @@ int main() {
         missing["back"] = dir.filePath("missing.png");
         reject(s, missing);
         execute(s, paths);
+        J extra = paths;
+        extra["top"] = dir.filePath("missing.png");
+        reject(s, extra);
+        QImage top(512, 200, QImage::Format_RGB32);
+        top.fill(Qt::white);
+        {
+            QPainter painter(&top);
+            painter.fillRect(12, 60, 488, 30, Qt::black);
+        }
+        CHECK(overheadMask(top).size() == QSize(488, 30));
+        extra["top"] = dir.filePath("top.png");
+        CHECK(top.save(extra["top"].toString()));
+        CHECK(execute(s, extra)["views"] == 4 && s.refs.contains("top"));
+        execute(s, paths);
+        CHECK(!s.refs.contains("top"));
         reject(s, {{"command", "intelligence.compare"}});
         auto blank = s;
         blank.refs["front"].image.fill(Qt::white);
@@ -94,6 +109,12 @@ int main() {
         execute(s, {{"command", "celestial.apply"}});
         auto overlay = compareViews(s, false, true);
         CHECK(overlay.images.size() == 3 && overlay.report["posed"].toBool());
+        CHECK(overlay.report["referenceIoU"] == 100);
+        for (auto &key : plateNames) {
+            auto score = overlay.report["views"].toObject()[key].toObject();
+            CHECK(score["regions"].toObject().size() == 6);
+            CHECK(score["regions"].toObject()["head"] == score["headIoU"]);
+        }
         auto flat = compareViews(s, false, false);
         CHECK(flat.images["front"] != overlay.images["front"]);
         auto clothed = compareViews(s, true, true);

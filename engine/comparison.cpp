@@ -16,7 +16,7 @@ float horizontal(V v, int side) { return side == 0 ? v.x() : side == 1 ? -v.z() 
 } // namespace
 // Intersection over union of two full silhouettes, registered by height and
 // horizontal centre. The reference mask retains gaps between arms and legs.
-Comparison compareViews(const Scene &s, bool outfit, bool motion) {
+Comparison compareViews(const Scene &s, bool outfit, bool motion, Registration *registration) {
     require(!s.meshes.isEmpty(), "Abre un personaje antes de comparar");
     bool posed = motion && duration(s.motion) > 0 && motionReady(s);
     Rig rig{};
@@ -59,6 +59,10 @@ Comparison compareViews(const Scene &s, bool outfit, bool motion) {
             "Se requiere un personaje vertical");
     Comparison result;
     result.report = {{"posed", posed}, {"outfit", outfit}};
+    Registration local;
+    auto &frame = registration ? *registration : local;
+    frame.low = lo;
+    frame.high = hi;
     J views;
     for (int side = 0; side < 3; side++) {
         const auto &name = plateNames.at(side);
@@ -95,8 +99,13 @@ Comparison compareViews(const Scene &s, bool outfit, bool motion) {
         auto target = mask.copy(ref.bounds).scaled(refWidth, height);
         auto plate = original.copy(ref.bounds)
                          .scaled(refWidth, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        Area full, head;
+        frame.targets[side] = target;
+        Area full;
+        std::array<Area, bandEdges.size() - 1> zones{};
+        int zone = 0;
         for (int y = 0; y < height; y++) {
+            if (y == bandEdges[zone + 1])
+                ++zone;
             auto pixels = reinterpret_cast<QRgb *>(model.scanLine(y));
             for (int x = 0; x < w; x++) {
                 int xx = x - (w - refWidth) / 2;
@@ -105,10 +114,8 @@ Comparison compareViews(const Scene &s, bool outfit, bool motion) {
                 if (mesh || reference) {
                     ++full.total;
                     full.intersection += mesh && reference;
-                    if (y < height * .15) {
-                        ++head.total;
-                        head.intersection += mesh && reference;
-                    }
+                    ++zones[zone].total;
+                    zones[zone].intersection += mesh && reference;
                 }
                 pixels[x] = mesh && reference ? (plate.pixel(xx, y) | 0xff000000u)
                             : mesh            ? qRgb(44, 213, 193)
@@ -117,8 +124,26 @@ Comparison compareViews(const Scene &s, bool outfit, bool motion) {
             }
         }
         result.images[name] = model;
-        views[name] = J{{"iou", full.percent()}, {"headIoU", head.percent()}};
+        J regions;
+        for (int i = 0; i < bandNames.size(); i++)
+            regions[bandNames[i]] = zones[i].percent();
+        views[name] = J{{"iou", full.percent()}, {"headIoU", zones[0].percent()}, {"regions", regions}};
     }
+    // A single orthographic body has one contour when seen from opposite directions.
+    // Centre the two masks and reflect the back before measuring disagreement.
+    const auto &front = frame.targets[0], &back = frame.targets[2];
+    Area agreement;
+    int width = std::max(front.width(), back.width());
+    for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++) {
+            int a = x - (width - front.width()) / 2;
+            int b = back.width() - 1 - (x - (width - back.width()) / 2);
+            bool f = a >= 0 && a < front.width() && qRed(front.pixel(a, y));
+            bool r = b >= 0 && b < back.width() && qRed(back.pixel(b, y));
+            agreement.total += f || r;
+            agreement.intersection += f && r;
+        }
+    result.report["referenceIoU"] = agreement.percent();
     result.report["views"] = views;
     return result;
 }

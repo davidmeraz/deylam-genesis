@@ -46,7 +46,7 @@ double Silhouette::width(double f) const {
     }
     return double(median(widths)) / bounds.height();
 }
-Silhouette silhouette(const QImage &source, QImage *mask) {
+static Silhouette extract(const QImage &source, QImage *mask, bool overhead) {
     require(source.height() >= 96 && source.width() >= 24, "Vista demasiado pequeña");
     auto image = (std::max(source.width(), source.height()) > 1024
                       ? source.scaled(1024, 1024, Qt::KeepAspectRatio, Qt::SmoothTransformation)
@@ -137,6 +137,11 @@ Silhouette silhouette(const QImage &source, QImage *mask) {
         centers << (a + b) / 2;
     }
     out.bounds = QRect(QPoint(left, top), QPoint(right, bottom));
+    if (overhead) {
+        require(out.bounds.width() > w * .55 && out.bounds.width() > out.bounds.height() * 1.7,
+                "La vista superior requiere los dos brazos extendidos y un fondo uniforme");
+        return out;
+    }
     int height = out.bounds.height();
     require(height >= 96 && height >= h * .55 && out.bounds.width() > height * .06 &&
                 out.bounds.width() < height * 1.18,
@@ -196,5 +201,11 @@ Silhouette silhouette(const QImage &source, QImage *mask) {
         }
     }
     return out;
+}
+Silhouette silhouette(const QImage &source, QImage *mask) { return extract(source, mask, false); }
+QImage overheadMask(const QImage &source) {
+    QImage mask;
+    auto bounds = extract(source, &mask, true).bounds;
+    return mask.copy(bounds);
 }
 } // namespace deylam

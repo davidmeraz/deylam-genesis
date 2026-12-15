@@ -90,15 +90,20 @@ J intelligenceCommand(Scene &s, const J &j) {
     }
     if (cmd == "intelligence.load") {
         auto refs = s.refs;
-        for (auto &name : plateNames) {
+        auto names = plateNames;
+        if (j.contains("top"))
+            names << "top";
+        for (auto &name : names) {
             Reference r;
             r.image = readPlate(j[name].toString());
             r.anchor = s.cam.target;
             r.height = s.cam.span / 1.28f;
             refs.insert(name, r);
         }
+        if (!j.contains("top"))
+            refs.remove("top");
         s.refs = refs;
-        return {{"views", 3}};
+        return {{"views", names.size()}};
     }
     require(cmd == "intelligence.analyze" || cmd == "intelligence.fit",
             "Comando de inteligencia desconocido");

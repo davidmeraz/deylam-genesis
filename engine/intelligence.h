@@ -14,7 +14,15 @@ struct Comparison {
     J report;
     QMap<QString, QImage> images;
 };
-Comparison compareViews(const Scene &, bool outfit, bool motion);
+QImage overheadMask(const QImage &);
+inline const QStringList bandNames{"head", "arms", "torso", "thighs", "calves", "feet"};
+inline constexpr std::array<int, 7> bandEdges{0, 77, 125, 258, 383, 480, 512};
+// Registered masks and true extents for solving residuals in the same frame as the score.
+struct Registration {
+    V low, high;
+    std::array<QImage, 3> targets;
+};
+Comparison compareViews(const Scene &, bool outfit, bool motion, Registration * = nullptr);
 QImage readPlate(QString path);
 // Neck and crotch positions, four transverse widths and three sagittal widths,
 // in fractions of total figure height.
