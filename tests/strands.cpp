@@ -1,0 +1,115 @@
+#include "identity.h"
+#include "strands.h"
+#include "topology.h"
+#include <QTemporaryDir>
+#include <iostream>
+using namespace deylam;
+#define CHECK(x) require((x), QString("Strands line %1").arg(__LINE__))
+void rejects(Scene &s, J j) {
+    auto old = s;
+    bool failed = false;
+    try {
+        execute(s, j);
+    } catch (std::exception &) {
+        failed = true;
+    }
+    CHECK(failed && old.anatomy.hair == s.anatomy.hair && old.anatomy.evaluated == s.anatomy.evaluated);
+}
+void validate(Scene &s) {
+    CHECK(currentMaster(s));
+    CHECK(s.meshes[firstLock(s) - 1].name == "Hair.Cap");
+    for (int i = firstLock(s) - 1; i < s.meshes.size(); i++) {
+        auto &mesh = s.meshes[i];
+        auto r = mesh.update();
+        CHECK(r["isolated"] == 0 && r["boundary"] == 0 && r["degenerate"] == 0 && r["nonManifold"] == 0);
+        auto t = topologyStats(mesh);
+        CHECK(t["orientation"] == 0 && mesh.points.size() - t["edges"].toInt() + mesh.faces.size() == 2);
+        double volume = 0;
+        V base = mesh.points[0];
+        for (auto &f : mesh.faces)
+            for (int k = 2; k < f.size(); k++)
+                volume +=
+                    V::dotProduct(mesh.points[f[0]] - base, V::crossProduct(mesh.points[f[k - 1]] - base,
+                                                                            mesh.points[f[k]] - base));
+        CHECK(volume > 0);
+    }
+}
+int main() {
+    try {
+        Scene s;
+        rejects(s, {{"command", "strands.create"}, {"style", "bad"}, {"profile", "male"}});
+        CHECK(s.meshes.empty());
+        execute(s, {{"command", "anatomy.create"}, {"profile", "female"}});
+        execute(s, {{"command", "strands.create"}, {"style", "bob"}});
+        CHECK(firstLock(s) == 2 && selectedLock(s) == 0);
+        validate(s);
+        auto prior = s.active().points;
+        execute(s, {{"command", "identity.create"}});
+        CHECK(firstLock(s) > 2 && prior == s.active().points);
+        execute(s, {{"command", "strands.create"}, {"style", "long"}});
+        validate(s);
+        execute(s,
+                {{"command", "strands.set"},
+                 {"values", J{{"length", 112}, {"wave", 30}, {"volume", 111}, {"color", "#27a297"}}}});
+        auto original = s.anatomy.hair;
+        auto shape = s.active().points;
+        auto knots = guidePoints(s.anatomy, 0);
+        for (int i = 0; i < knots.size(); i++)
+            CHECK(guidePosition(s.anatomy, 0, i, knots[i]).distanceToPoint(original.locks[0].points[i]) <
+                  .001);
+        execute(s, {{"command", "identity.expression"}, {"name", "closed"}});
+        CHECK(selectedLock(s) == 0 && s.active().points == shape);
+        execute(s, {{"command", "anatomy.set"}, {"values", J{{"height", 202}, {"heads", 7}}}});
+        CHECK(s.active().points != shape && s.anatomy.hair == original);
+        execute(s, {{"command", "anatomy.reset"}});
+        CHECK(s.active().points == shape);
+        auto other = s.meshes.last().points;
+        execute(s, {{"command", "strands.edit"},
+                    {"index", 0},
+                    {"values", J{{"width", 52}, {"twist", 60}, {"shade", 80}}}});
+        CHECK(s.active().points != shape && s.meshes.last().points == other);
+        rejects(s, {{"command", "strands.set"}, {"values", J{{"length", 500}}}});
+        rejects(s, {{"command", "strands.set"}, {"values", J{{"color", "#abcd"}}}});
+        rejects(s, {{"command", "strands.edit"}, {"index", 0}, {"values", J{{"unknown", true}}}});
+        rejects(s, {{"command", "strands.add"},
+                    {"points", A{arr({0, 0, 0}), arr({0, 0, 0}), arr({1, 0, 0})}}});
+        rejects(s, {{"command", "strands.remove"}, {"index", -1}});
+        execute(s, {{"command", "strands.add"},
+                    {"points", A{arr({3, 222, 10}), arr({22, 231, 10}), arr({30, 211, 16})}}});
+        int id = selectedLock(s);
+        CHECK(id == original.locks.size());
+        execute(s, {{"command", "strands.duplicate"}, {"index", id}});
+        CHECK(selectedLock(s) == id + 1);
+        execute(s, {{"command", "strands.remove"}, {"index", id + 1}});
+        execute(s, {{"command", "strands.mirror"}, {"index", id}});
+        CHECK(selectedLock(s) == id + 1 && s.anatomy.hair.locks.last().points[0].x() == -3);
+        QTemporaryDir temp;
+        CHECK(temp.isValid());
+        auto file = temp.filePath("hair.dgen");
+        save(s, file, {});
+        auto copy = load(file);
+        CHECK(copy.anatomy.hair == s.anatomy.hair && copy.anatomy.evaluated == s.anatomy.evaluated);
+        execute(copy, {{"command", "strands.set"}, {"values", J{}}});
+        CHECK(copy.anatomy.evaluated == s.anatomy.evaluated);
+        execute(copy, {{"command", "strands.clear"}});
+        CHECK(copy.anatomy.hair.locks.empty() && currentMaster(copy) &&
+              copy.meshes.size() == firstLock(s) - 1);
+        s.active().points[0].setZ(.2);
+        rejects(s, {{"command", "strands.clear"}});
+        save(s, file, {});
+        CHECK(load(file).anatomy.hair.locks.empty());
+        Scene male;
+        execute(male, {{"command", "strands.create"}, {"profile", "male"}, {"style", "short"}});
+        validate(male);
+        auto path = temp.filePath("hair.glb");
+        exportModel(male, path);
+        bool rig = false;
+        auto imported = loadModel(path, rig);
+        CHECK(!rig && imported.size() == male.meshes.size());
+        std::cout
+            << "OK closed locks, profiles, guide operations, expression, proportions, DGEN and GLB\n";
+    } catch (std::exception &e) {
+        std::cerr << e.what() << "\n";
+        return 1;
+    }
+}
