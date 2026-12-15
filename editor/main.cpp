@@ -67,11 +67,11 @@ class Studio : public QMainWindow {
     QLabel *stats = new QLabel, *fps = new QLabel, *active = new QLabel;
     QTimer clock;
     QLabel *connection = new QLabel;
-    bool receiving = false;
+    bool receiving = false, comparingBody = false;
     McpHandler editorEndpoint(QString root) {
         connection->setObjectName("liveBadge");
         connection->setText("MCP disponible");
-        statusBar()->insertPermanentWidget(0, connection);
+        statusBar()->addPermanentWidget(connection);
         EditorHooks hooks;
         hooks.status = [this] {
             return J{{"file", QFileInfo(path).fileName()},
@@ -246,7 +246,11 @@ class Studio : public QMainWindow {
         motionMode->setChecked(v->motionMode);
         motion->sync();
         intelligence->sync();
-        comparison->schedule();
+        if (comparingBody != v->bodyMode) {
+            comparingBody = v->bodyMode;
+            comparison->configure(false, true, false, comparingBody);
+        } else
+            comparison->schedule();
         celestialMode->setChecked(v->celestialMode);
         if (v->celestialMode)
             celestial->sync();
@@ -332,19 +336,21 @@ class Studio : public QMainWindow {
         style->setCurrentIndex(QStringList{"solid", "wire", "edges"}.indexOf(s.style));
         auto j = v->display().stats();
         stats->setText(
-            QString(
-                "   %1    ·    %2 objetos    |    %3 vértices    |    %4 caras    |    %5 seleccionados")
+            QString("   %1    ·    %2    |    %3 vértices    |    %4 caras    |    %5 seleccionados")
                 .arg(v->motionMode      ? "Motion"
                      : v->celestialMode ? "Celestial"
                      : v->atelierMode   ? "Vestuario"
                      : v->strandsMode   ? "Cabello"
                      : v->identityMode  ? "Identidad"
+                     : v->bodyMode      ? (v->sculptMode ? "Escultura corporal" : "Cuerpo")
                      : v->anatomyMode   ? "Anatomía"
                      : v->topologyMode  ? "Topología"
                      : v->sculptMode    ? "Escultura"
                      : s.edit           ? "Edición"
                                         : "Objeto")
-                .arg(v->display().meshes.size())
+                .arg(v->display().meshes.size() == 1
+                         ? "1 objeto"
+                         : QString("%1 objetos").arg(v->display().meshes.size()))
                 .arg(j["vertices"].toInt())
                 .arg(j["faces"].toInt())
                 .arg(s.selection.vertices.size()));
@@ -711,8 +717,8 @@ class Studio : public QMainWindow {
                                                                 {"animation", "Animación"},
                                                                 {"preview", "Vista final"}}) {
             auto *action = menu->addAction(title, [this, id] {
-                dispatch({{"command", "workspace.set"}, {"name", id}});
-                sync();
+                if (!dispatch({{"command", "workspace.set"}, {"name", id}}))
+                    sync();
                 v->requestActivate();
             });
             action->setCheckable(true);

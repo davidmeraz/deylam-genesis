@@ -427,6 +427,8 @@ struct Renderer : QVulkanWindowRenderer {
             if (clean())
                 continue;
             auto r = s.refs.value(pane.side);
+            if ((w->strandsMode || w->identityMode) && !w->comparePlates)
+                r = {};
             if (w->bodyMode) {
                 r = w->bodyOverlay ? s.refs.value(bodyReferencePrefix(s) + pane.side) : Reference{};
                 if (!r.image.isNull() && r.anchor.isNull() && currentMaster(s)) {

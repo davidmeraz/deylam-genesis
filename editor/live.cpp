@@ -36,6 +36,7 @@ QString stepName(QString cmd) {
                                                {"genesis_refine", "Afinar silueta"},
                                                {"genesis_fit", "Ajuste multivista"},
                                                {"anatomy.create", "Cuerpo base"},
+                                               {"anatomy.sculpt", "Escultura corporal"},
                                                {"anatomy.refine", "Refinar anatomía"},
                                                {"anatomy.set", "Proporciones"},
                                                {"identity.create", "Rostro"},

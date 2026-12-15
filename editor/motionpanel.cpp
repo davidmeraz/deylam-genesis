@@ -66,7 +66,7 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     layout->addWidget(bones);
     connect(bones, &QCheckBox::clicked, this, [this](bool show) {
         view.showBones = show;
-        view.refresh(false);
+        view.changed();
     });
     auto *tabs = new QTabWidget;
     layout->addWidget(tabs);
