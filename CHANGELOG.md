@@ -1,5 +1,13 @@
 # Historial
 
+## 0.8.0 · Celestial
+
+- Sombreado anime en Vulkan con bandas de luz, brillo de cabello, reflejos, contraluz y contornos de grosor ajustable en pantalla.
+- Panel Celestial con tecla C, tres ambientes de luz, ocho acabados, controles por pieza y retrato ajustado al peinado.
+- Ajustes opcionales en celestial.json dentro del .dgen de formato 1. Un lector anterior puede perder estos ajustes al volver a guardar.
+- Exportación de color en OBJ y materiales con nombres de pieza, metalicidad, rugosidad y emisión en GLB.
+- Pruebas de comandos, persistencia, GLB, historial, cambios de modo y capturas Vulkan.
+
 ## 0.7.0 · Atelier
 
 - Tres conjuntos para los cuerpos nativos con prendas de grosor definido y accesorios opcionales.

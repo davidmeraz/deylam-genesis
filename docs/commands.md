@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.7
+# Comandos de Genesis 0.8
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -192,3 +192,43 @@ El ejemplo [atelier.json](../examples/atelier.json) parte de una escena vacía. 
 Los controles numéricos aceptan enteros. Las distancias de corte se refieren a la base de 180 cm y se escalan con la estatura. La holgura usa milímetros de referencia y el largo usa centímetros.
 
 `{"command":"scene.export","path":"vestuario.glb","wardrobeOnly":true}` exporta todas las piezas del conjunto activo, incluidas las ocultas en el árbol. No se puede combinar con `activeOnly`. Guarda los parámetros editables mediante project.save en un archivo .dgen.
+
+## Celestial
+
+[celestial.json](../examples/celestial.json) crea un personaje y ajusta su retrato. Este lote aplica luz y cambia una pieza de un proyecto de Atelier abierto.
+
+```json
+[
+    {"command":"celestial.apply","preset":"moon"},
+    {"command":"celestial.set","values":{"azimuth":-45,"width":15,"ink":"#221d38"}},
+    {"command":"celestial.material","object":"Wear.Jewels","values":{"role":"gem","color":"#56cbee","emission":22}},
+    {"command":"celestial.frame","region":"portrait"},
+    {"command":"view.capture","path":"retrato.png"}
+]
+```
+
+| Operación | Efecto |
+|---|---|
+| celestial.mode | Abre el panel. Usa enabled false para cerrarlo sin afectar al sombreado |
+| celestial.apply | Activa el sombreado y sustituye los ajustes globales con preset studio (predeterminado), sunset o moon. Conserva los ajustes por pieza |
+| celestial.set | Cambia solo los campos de iluminación indicados en values |
+| celestial.material | Modifica los campos de values de la malla object o de la selección actual |
+| celestial.clearMaterial | Restaura el material automático de object o de la selección |
+| celestial.frame | region portrait encuadra un cuerpo nativo activo. full encuadra toda la escena. Ambas opciones pasan a vista frontal sólida |
+| celestial.stats | Devuelve lighting, materials y, si hay selección, object y el material resuelto |
+| celestial.reset | Desactiva el sombreado y borra los ajustes de Celestial. Admite deshacer |
+
+**Iluminación** admite enteros, booleanos y colores hexadecimales completos.
+
+| Campos de values | Dominio y unidad |
+|---|---|
+| enabled, clean | Booleanos. clean oculta la cuadrícula, los ejes, las referencias y los rótulos en la vista de presentación |
+| azimuth, elevation | De −180 a 180 y de −90 a 90 grados respecto a la cámara |
+| threshold | De −100 a 100. Al subirlo aumenta el área de sombra |
+| softness, shadow, rim, gloss | De 0 a 100 para transición, intensidad de sombra, contraluz y reflejos |
+| width | De 0 a 40 décimas de píxel. Cero desactiva el pase de tinta |
+| light, shade, ink, background | #RRGGBB para luz, sombra, contornos y fondo |
+
+**Material por pieza** admite role (cloth, skin, hair, metal, gem, leather, eye o ink), color (#RRGGBB), shine y emission (enteros de 0 a 100) y outline (booleano). Un cambio parcial conserva las propiedades que ya se editaron. El resto sigue el tipo de acabado y el color de la malla. El proyecto conserva los ajustes por nombre, incluso si una prenda se oculta o se regenera. Si otra pieza reutiliza ese nombre, heredará sus ajustes.
+
+En un proyecto anterior utiliza celestial.apply o activa enabled mediante celestial.set para visualizar los cambios. Al desactivar enabled se recuperan también los colores originales en la exportación. GLB incluye el nombre de pieza y acabado, color, metalicidad, rugosidad y emisión aproximadas. OBJ utiliza el color difuso. Las bandas, el contorno y la iluminación del visor se conservan en el .dgen y se ven en las capturas PNG.

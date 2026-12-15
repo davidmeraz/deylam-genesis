@@ -1,0 +1,10 @@
+[
+    {"command":"atelier.create","profile":"male","style":"astral"},
+    {"command":"identity.set","values":{"ears":80,"smile":31,"irisColor":"#43d1ce"}},
+    {"command":"celestial.apply","preset":"studio"},
+    {"command":"celestial.set","values":{"width":16,"rim":51,"background":"#9badcd"}},
+    {"command":"celestial.material","object":"Wear.Jewels","values":{"role":"gem","color":"#45cacc","emission":20}},
+    {"command":"celestial.frame","region":"portrait"},
+    {"command":"camera.set","view":"orbit"},
+    {"command":"celestial.stats"}
+]
