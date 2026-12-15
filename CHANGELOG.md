@@ -1,5 +1,14 @@
 # Historial
 
+## 0.7.0 · Atelier
+
+- Tres conjuntos para los cuerpos nativos con prendas de grosor definido y accesorios opcionales.
+- Panel Vestuario, tecla V, ajustes por gesto, selección de piezas y cinco colores.
+- Adaptación al cambiar proporciones y conservación del vestuario al cambiar la expresión o el cabello.
+- Exportación de ropa y accesorios por separado en GLB u OBJ.
+- Parámetros opcionales en anatomy/atelier.json del formato .dgen 1. Los proyectos antiguos se leen directamente. Los lectores anteriores pueden rechazar o perder las capas nuevas.
+- Pruebas de superficies cerradas, ajuste del bajo, historial, guardado y exportación.
+
 ## 0.6.0 · Strands
 
 - Cabello para cuerpos nativos con tres peinados y guías Catmull–Rom centrípetas.

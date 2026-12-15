@@ -8,10 +8,10 @@
 | 0.4.0 Anatomy | Mallas maestras y proporciones |
 | 0.5.0 Identity | Rostros, ojos y expresiones |
 | 0.6.0 Strands | Cabello guiado por curvas |
-| 0.7 Atelier | Ropa y accesorios |
+| 0.7.0 Atelier | Ropa y accesorios |
 | 0.8 Celestial | Materiales y sombreado anime |
 | 0.9 Motion | Rigging, animación y física |
 | 0.10 Intelligence | IA multivista e integración MCP |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.6.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.7.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

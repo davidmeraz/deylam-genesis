@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.6
+# Comandos de Genesis 0.7
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -155,3 +155,40 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 Los índices empiezan en 0 y se admiten hasta 128 guías. Los parámetros de ajuste numéricos son enteros. La lista `points` contiene de 3 a 16 posiciones XYZ desde la raíz a la punta. Se usan coordenadas locales con el origen a la altura del mentón, 225 unidades hasta la coronilla, +Y hacia arriba y +Z hacia el frente. Cada punto debe estar a menos de 1000 unidades del origen y separado al menos una unidad de sus vecinos. Los ajustes globales se aplican después de leer los puntos.
 
 Cada guía admite `width` de 2 a 85 unidades, `twist` de −180 a 180 grados, `shade` de 55 a 155 y `axis` como vector inicial de anchura de longitud mayor que 0,01 y menor que 10. El campo booleano `mirrored` indica el sentido de la ondulación. Al exportar con scene.export se incluyen las mallas resultantes. Las guías solo se conservan mediante project.save con el vínculo activo.
+
+## Vestuario
+
+El ejemplo [atelier.json](../examples/atelier.json) parte de una escena vacía. Sobre una base nativa con vínculo activo, omite `profile` para vestir al personaje actual. Ejecutar `atelier.create` otra vez reemplaza el conjunto y sus ajustes.
+
+```json
+[
+    {"command":"atelier.create","profile":"female","style":"ranger"},
+    {"command":"atelier.set","values":{"length":48,"sleeve":5,"fabric":"#23726d","brooch":false}},
+    {"command":"atelier.frame","region":"waist"},
+    {"command":"atelier.stats"}
+]
+```
+
+| Operación | Efecto |
+|---|---|
+| atelier.create | style admite astral, ranger o academy. En una escena vacía se requiere profile male o female, que también crea rostro y cabello |
+| atelier.mode | enabled activa o desactiva el panel. Al activarlo encuadra la figura |
+| atelier.frame | region admite full, bust, waist o boots. Por defecto usa full |
+| atelier.set | values actualiza una o más propiedades de la tabla siguiente |
+| atelier.reset | Restablece el corte, los accesorios y colores del conjunto actual |
+| atelier.clear | Retira todo el vestuario |
+| atelier.stats | Devuelve current, values y parts, el número de mallas de vestuario vinculadas |
+
+| Campo | Valores |
+|---|---|
+| ease | Holgura de 5 a 23 |
+| sleeve | De 2 a 12 filas de la manga |
+| length | Longitud del faldón de 22 a 84. El bajo se limita según la altura disponible |
+| flare, folds | Vuelo e intensidad de los pliegues de 0 a 100 |
+| jewel | Tamaño del broche de 60 a 140 % |
+| coat, collar, belt, bracers, boots, brooch | Booleanos para faldón, cuello y hombros, cinturón, brazales, botas y broche |
+| fabric, lining, leather, metal, stone | Colores #RRGGBB de tela, forro, cuero, metal y piedra |
+
+Los controles numéricos aceptan enteros. Las distancias de corte se refieren a la base de 180 cm y se escalan con la estatura. La holgura usa milímetros de referencia y el largo usa centímetros.
+
+`{"command":"scene.export","path":"vestuario.glb","wardrobeOnly":true}` exporta todas las piezas del conjunto activo, incluidas las ocultas en el árbol. No se puede combinar con `activeOnly`. Guarda los parámetros editables mediante project.save en un archivo .dgen.

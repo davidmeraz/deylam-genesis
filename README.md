@@ -1,6 +1,6 @@
-# Deylam Genesis 0.6.0 · Strands
+# Deylam Genesis 0.7.0 · Atelier
 
-Editor de geometría 3D para personajes anime. Permite crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+Editor de geometría 3D para personajes anime. Permite crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
 ## Inicio rápido
 
@@ -8,6 +8,7 @@ En Arch Linux las dependencias se distribuyen en los paquetes gcc, cmake, ninja,
 
 ```sh
 ./scripts/deylam-genesis
+./scripts/deylam-genesis --script examples/atelier.json
 ./scripts/deylam-genesis --script examples/strands.json
 ./scripts/deylam-genesis --script examples/identity.json
 ./scripts/deylam-genesis --script examples/anatomy.json
@@ -23,6 +24,24 @@ ctest --test-dir build/release --output-on-failure
 ```
 
 El preset debug utiliza el mismo procedimiento. La prueba del visor se registra al configurar con DISPLAY o WAYLAND_DISPLAY. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio. La interfaz en reposo solo repinta cuando hay cambios.
+
+## Vestuario
+
+Pulsa **V** con el foco en el visor o elige **Vestuario**. Si empiezas en una escena vacía, elige el cuerpo y el conjunto. Genesis añade también un rostro y un peinado. Sobre un personaje nativo editable, **Vestir** conserva el cuerpo, el rostro y el cabello actuales.
+
+| Conjunto | Corte inicial |
+|---|---|
+| Astral | Manga larga, faldón abierto, panel bordado y detalles dorados |
+| Explorador | Manga corta, faldón con picos, solapas diagonales y brazales |
+| Academia | Chaqueta con forro claro, manga intermedia y falda de pliegues sobre el pantalón |
+
+1. En **Corte**, ajusta la holgura, el largo de manga, el largo y vuelo del faldón, los pliegues y el tamaño de la gema. Arrastra o escribe un valor y pulsa Enter. Ctrl + Z deshace un gesto.
+2. **Piezas** permite añadir o retirar el faldón, cuello y hombros, cinturón, brazales, botas y broche. Los ajustes de una pieza desactivada se conservan. En **Color** puedes cambiar tela, forro, cuero, metal y piedra.
+3. Los botones **Todo**, **Pecho**, **Cintura** y **Botas** encuadran cada zona. Gira con el botón central para revisar la espalda. En **Anatomía** cambia las proporciones y vuelve con **V** para ver el ajuste.
+4. **Reemplazar** aplica otro conjunto con sus valores iniciales. **Restablecer** recupera los ajustes del conjunto actual. **Quitar conjunto** conserva las demás capas del personaje.
+5. Guarda el personaje editable en .dgen. **Archivo → Exportar vestuario** guarda solo ropa y accesorios en GLB u OBJ. **Exportar escena** incluye al personaje completo. Ambas opciones incluyen las piezas ocultas en el árbol. Para excluir un accesorio del archivo, desactívalo en **Piezas**.
+
+El corte sigue la topología de las bases nativas en pose A. Las prendas son mallas estáticas y el ajuste no simula la caída de tela ni las colisiones. Comprueba los cruces al combinar proporciones extremas, pelo largo y prendas anchas. El panel requiere un vínculo activo con la base original. Conserva una copia del proyecto editable antes de esculpir o modificar la topología.
 
 ## Cabello
 

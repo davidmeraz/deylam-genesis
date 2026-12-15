@@ -1,0 +1,7 @@
+[
+    {"command":"atelier.create","profile":"male","style":"astral"},
+    {"command":"identity.set","values":{"ears":80,"smile":31,"irisColor":"#43d1ce"}},
+    {"command":"atelier.set","values":{"length":65,"flare":74,"fabric":"#3a4978","stone":"#47e4ec"}},
+    {"command":"atelier.frame","region":"full"},
+    {"command":"atelier.stats"}
+]
