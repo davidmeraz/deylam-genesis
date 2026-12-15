@@ -18,6 +18,11 @@ int main() {
         QTemporaryDir dir;
         Scene s;
         execute(s, {{"command", "atelier.create"}, {"profile", "female"}, {"style", "astral"}});
+        execute(s, {{"command", "celestial.frame"}});
+        CHECK(s.cam.ortho && s.cam.span > .3 && s.cam.span < 1);
+        auto span = s.cam.span;
+        execute(s, {{"command", "celestial.frame"}, {"region", "full"}});
+        CHECK(s.cam.span > span);
         auto path = dir.filePath("dress.dgen");
         save(s, path, {});
         s = load(path);

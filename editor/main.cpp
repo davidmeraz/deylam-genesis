@@ -376,10 +376,11 @@ class Studio : public QMainWindow {
             v->corners = {};
             s.edit = false;
         }
-        if (c == "celestial.stats" || c == "atelier.frame" || c == "atelier.stats" ||
-            c == "strands.frame" || c == "strands.stats" || c == "identity.stats" ||
-            c == "identity.frame" || c == "anatomy.stats" || c == "camera.set" || c == "scene.select" ||
-            c == "scene.stats" || c == "mesh.validate" || c == "topology.stats" || c == "view.set" ||
+        if (c == "celestial.frame" || c == "celestial.stats" || c == "atelier.frame" ||
+            c == "atelier.stats" || c == "strands.frame" || c == "strands.stats" ||
+            c == "identity.stats" || c == "identity.frame" || c == "anatomy.stats" ||
+            c == "camera.set" || c == "scene.select" || c == "scene.stats" || c == "mesh.validate" ||
+            c == "topology.stats" || c == "view.set" ||
             (c == "sculpt.dab" && result.value("modified").toInt() == 0))
             sync();
         else

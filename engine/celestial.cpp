@@ -1,3 +1,4 @@
+#include "identity.h"
 #include "celestial.h"
 #include <QRegularExpression>
 
@@ -123,6 +124,35 @@ void loadCelestial(Scene &s, const J &j) {
 J celestialCommand(Scene &s, J j) {
     auto cmd = j["command"].toString();
     auto values = j["values"].toObject();
+    if (cmd == "celestial.frame") {
+        auto region = j.contains("region") ? j["region"].toString() : QString("portrait");
+        require(region == "portrait" || region == "full", "Encuadre Celestial desconocido");
+        require(region == "full" || (nativeBody(s) && currentMaster(s)),
+                "Retrato requiere un cuerpo nativo activo");
+        execute(s, {{"command", "camera.set"}, {"view", "front"}});
+        s.quad = false;
+        s.style = "solid";
+        if (region == "full") {
+            s.frame();
+            s.cam.span *= .89f;
+        } else {
+            auto &params = s.anatomy.params;
+            float height = params["height"].toDouble() * .01, head = height / params["heads"].toDouble();
+            float top = height;
+            for (const auto &mesh : std::as_const(s.meshes)) {
+                if (!mesh.visible || !mesh.name.startsWith("Hair."))
+                    continue;
+                auto transform = mesh.transform.matrix();
+                for (auto point : mesh.points)
+                    top = std::max(top, transform.map(point).y());
+            }
+            float bottom = height - 2.22f * head;
+            top += .18f * head;
+            s.cam.target = {0, (top + bottom) * .5f, 0};
+            s.cam.span = top - bottom;
+        }
+        return {};
+    }
     if (cmd == "celestial.apply")
         s.celestial = preset(j.contains("preset") ? j["preset"].toString() : "studio");
     else if (cmd == "celestial.set") {

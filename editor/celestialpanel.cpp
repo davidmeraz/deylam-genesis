@@ -1,3 +1,4 @@
+#include "identity.h"
 #include "celestialpanel.h"
 #include "celestial.h"
 #include <QtWidgets>
@@ -142,6 +143,18 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
         reset->setEnabled(view.scene.materials.contains(object));
         role->setCurrentIndex(finishes.indexOf(m["role"].toString()));
     });
+    auto *frames = new QHBoxLayout;
+    layout->addLayout(frames);
+    for (QString region : {"portrait", "full"}) {
+        auto *btn = new QPushButton(region == "portrait" ? "Retrato" : "Cuerpo entero");
+        frames->addWidget(btn);
+        connect(btn, &QPushButton::clicked, this,
+                [this, region] { dispatch({{"command", "celestial.frame"}, {"region", region}}); });
+        updates.append([=, this](const J &, const J &) {
+            btn->setEnabled(region == "portrait" ? nativeBody(view.scene) && currentMaster(view.scene)
+                                                 : !view.scene.meshes.empty());
+        });
+    }
     layout->addStretch();
     sync();
 }
