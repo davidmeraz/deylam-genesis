@@ -1,0 +1,373 @@
+#include "view.h"
+#include <QPainter>
+#include <QFile>
+namespace deylam {
+struct Vertex {
+    V p, n, c;
+};
+struct Push {
+    float vp[16];
+    int width, mode;
+};
+static void check(VkResult r) {
+    if (r)
+        qFatal("Vulkan error %d", r);
+}
+struct Buffer {
+    VkBuffer handle{};
+    VkDeviceMemory memory{};
+    void *ptr{};
+    size_t capacity{};
+    void free(VkDevice d) {
+        if (handle) {
+            vkUnmapMemory(d, memory);
+            vkDestroyBuffer(d, handle, nullptr);
+            vkFreeMemory(d, memory, nullptr);
+            *this = {};
+        }
+    }
+    void upload(View *w, const void *data, size_t size) {
+        auto d = w->device();
+        if (capacity < size) {
+            free(d);
+            capacity = size;
+            VkBufferCreateInfo b{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+            b.size = size;
+            b.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+            check(vkCreateBuffer(d, &b, nullptr, &handle));
+            VkMemoryRequirements req;
+            vkGetBufferMemoryRequirements(d, handle, &req);
+            VkPhysicalDeviceMemoryProperties mem;
+            vkGetPhysicalDeviceMemoryProperties(w->physicalDevice(), &mem);
+            unsigned i = 0;
+            for (; i < mem.memoryTypeCount; i++)
+                if ((req.memoryTypeBits & (1u << i)) && (mem.memoryTypes[i].propertyFlags & 6) == 6)
+                    break;
+            VkMemoryAllocateInfo a{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            a.allocationSize = req.size;
+            a.memoryTypeIndex = i;
+            check(vkAllocateMemory(d, &a, nullptr, &memory));
+            check(vkBindBufferMemory(d, handle, memory, 0));
+            check(vkMapMemory(d, memory, 0, size, 0, &ptr));
+        }
+        memcpy(ptr, data, size);
+    }
+};
+struct Frame {
+    Buffer vertices, hud;
+    VkDescriptorSet set{};
+    int geom = 0, revision = 0;
+};
+struct Renderer : QVulkanWindowRenderer {
+    View *w;
+    VkDevice d;
+    VkPipelineLayout layout;
+    VkDescriptorSetLayout desc;
+    VkDescriptorPool pool;
+    VkPipeline pipes[4]{};
+    Frame frames[3];
+    QList<Vertex> vertices;
+    int counts[3]{}, built = 0, painted = 0;
+    QImage overlay;
+    Renderer(View *v) : w(v) {}
+    void initResources() override {
+        d = w->device();
+        VkDescriptorSetLayoutBinding binding{0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1,
+                                             VK_SHADER_STAGE_FRAGMENT_BIT};
+        VkDescriptorSetLayoutCreateInfo di{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        di.bindingCount = 1;
+        di.pBindings = &binding;
+        check(vkCreateDescriptorSetLayout(d, &di, nullptr, &desc));
+        VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3};
+        VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        pi.maxSets = 3;
+        pi.poolSizeCount = 1;
+        pi.pPoolSizes = &size;
+        check(vkCreateDescriptorPool(d, &pi, nullptr, &pool));
+        for (auto &f : frames) {
+            VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            ai.descriptorPool = pool;
+            ai.descriptorSetCount = 1;
+            ai.pSetLayouts = &desc;
+            check(vkAllocateDescriptorSets(d, &ai, &f.set));
+        }
+        VkPushConstantRange range{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                                  sizeof(Push)};
+        VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        li.pPushConstantRanges = &range;
+        li.pushConstantRangeCount = 1;
+        li.setLayoutCount = 1;
+        li.pSetLayouts = &desc;
+        check(vkCreatePipelineLayout(d, &li, nullptr, &layout));
+        VkPipelineShaderStageCreateInfo stages[2]{};
+        for (int i = 0; i < 2; i++) {
+            QFile file(i ? ":/scene.frag.spv" : ":/scene.vert.spv");
+            if (!file.open(QFile::ReadOnly))
+                qFatal("Shader missing");
+            auto bytes = file.readAll();
+            VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+            mi.codeSize = bytes.size();
+            mi.pCode = reinterpret_cast<const uint32_t *>(bytes.constData());
+            auto &st = stages[i];
+            st.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+            st.stage = i ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT;
+            st.pName = "main";
+            check(vkCreateShaderModule(d, &mi, nullptr, &st.module));
+        }
+        VkVertexInputBindingDescription bb{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
+        VkVertexInputAttributeDescription attrs[3];
+        for (unsigned i = 0; i < 3; i++)
+            attrs[i] = {i, 0, VK_FORMAT_R32G32B32_SFLOAT, i * 12};
+        VkPipelineVertexInputStateCreateInfo vi{
+            VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        vi.vertexBindingDescriptionCount = 1;
+        vi.pVertexBindingDescriptions = &bb;
+        vi.vertexAttributeDescriptionCount = 3;
+        vi.pVertexAttributeDescriptions = attrs;
+        VkPipelineInputAssemblyStateCreateInfo ia{
+            VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+        VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        vp.viewportCount = vp.scissorCount = 1;
+        VkPipelineRasterizationStateCreateInfo rs{
+            VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        rs.lineWidth = 1;
+        VkPipelineMultisampleStateCreateInfo ms{
+            VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        ms.rasterizationSamples = w->sampleCountFlagBits();
+        VkPipelineDepthStencilStateCreateInfo ds{
+            VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        ds.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+        VkPipelineColorBlendAttachmentState attachment{};
+        attachment.colorWriteMask = 15;
+        attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        VkPipelineColorBlendStateCreateInfo blend{
+            VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        blend.attachmentCount = 1;
+        blend.pAttachments = &attachment;
+        VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dy{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dy.dynamicStateCount = 2;
+        dy.pDynamicStates = dyn;
+        VkGraphicsPipelineCreateInfo g{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+        g.layout = layout;
+        g.stageCount = 2;
+        g.pStages = stages;
+        g.pVertexInputState = &vi;
+        g.pInputAssemblyState = &ia;
+        g.pViewportState = &vp;
+        g.pRasterizationState = &rs;
+        g.pMultisampleState = &ms;
+        g.pDepthStencilState = &ds;
+        g.pColorBlendState = &blend;
+        g.pDynamicState = &dy;
+        g.renderPass = w->defaultRenderPass();
+        for (int i = 0; i < 4; i++) {
+            ia.topology = i == 1   ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST
+                          : i == 2 ? VK_PRIMITIVE_TOPOLOGY_POINT_LIST
+                                   : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+            ds.depthTestEnable = ds.depthWriteEnable = i != 3;
+            attachment.blendEnable = i == 3;
+            check(vkCreateGraphicsPipelines(d, {}, 1, &g, nullptr, &pipes[i]));
+        }
+        for (auto &st : stages)
+            vkDestroyShaderModule(d, st.module, nullptr);
+    }
+    void initSwapChainResources() override { w->revision++; }
+    void releaseResources() override {
+        for (auto &f : frames) {
+            f.vertices.free(d);
+            f.hud.free(d);
+            f.geom = f.revision = 0;
+        }
+        for (auto p : pipes)
+            vkDestroyPipeline(d, p, nullptr);
+        vkDestroyPipelineLayout(d, layout, nullptr);
+        vkDestroyDescriptorPool(d, pool, nullptr);
+        vkDestroyDescriptorSetLayout(d, desc, nullptr);
+    }
+    void build() {
+        const Scene &s = w->scene;
+        QList<Vertex> lines, points;
+        vertices.clear();
+        auto line = [&](V a, V b, V c) {
+            lines.append({a, {}, c});
+            lines.append({b, {}, c});
+        };
+        if (s.grid)
+            for (int i = -40; i <= 40; i++) {
+                float t = i * .25;
+                V c = i % 4 ? V(.17, .18, .22) : V(.22, .23, .28);
+                line({t, 0, -10}, {t, 0, 10}, c);
+                line({-10, 0, t}, {10, 0, t}, c);
+            }
+        if (s.axes) {
+            line({-10, 0, 0}, {10, 0, 0}, {.65, .28, .36});
+            line({0, 0, -10}, {0, 0, 10}, {.32, .45, .74});
+            line({0, 0, 0}, {0, 1, 0}, {.26, .66, .49});
+        }
+        for (int i = 0; i < s.meshes.size(); i++) {
+            const Mesh &m = s.meshes[i];
+            if (!m.visible)
+                continue;
+            bool active = i == s.selection.object;
+            auto mat = m.transform.matrix();
+            auto nm = mat.inverted().transposed();
+            V c(m.color.redF(), m.color.greenF(), m.color.blueF());
+            if (active)
+                c = .81f * c + .19f * V(.72, .56, 1);
+            QList<Vertex> temp;
+            for (int j = 0; j < m.points.size(); j++) {
+                Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(), c};
+                temp.append(v);
+                if (active && s.edit)
+                    points.append({v.p, {}, V(.89, .76, 1)});
+            }
+            for (auto &f : m.faces) {
+                if (s.style != "wire")
+                    for (int j = 2; j < f.size(); j++)
+                        vertices << temp[f[0]] << temp[f[j - 1]] << temp[f[j]];
+                if (s.style != "solid" || (active && s.edit))
+                    for (int j = 0; j < f.size(); j++)
+                        line(temp[f[j]].p, temp[f[(j + 1) % f.size()]].p,
+                             active ? V(.47, .34, .75) : V(.27, .27, .35));
+            }
+        }
+        counts[0] = vertices.size();
+        counts[1] = lines.size();
+        counts[2] = points.size();
+        vertices += lines;
+        vertices += points;
+        vertices.resize(std::max<qsizetype>(3, vertices.size()));
+        built = w->geom;
+    }
+    void paint() {
+        auto sz = w->swapChainImageSize();
+        overlay = QImage(sz, QImage::Format_RGBA8888);
+        overlay.fill(Qt::transparent);
+        QPainter p(&overlay);
+        p.scale(w->devicePixelRatio(), w->devicePixelRatio());
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        const auto &s = w->scene;
+        for (auto pane : w->panes()) {
+            auto rect = pane.rect;
+            p.setClipRect(rect);
+            auto r = s.refs.value(pane.side);
+            float h = rect.height() * .82f, cy = rect.center().y();
+            if (!r.image.isNull()) {
+                auto origin = pane.vp.map(r.anchor);
+                h = r.height * r.scale / pane.pixel;
+                float b = h * r.image.width() / r.image.height();
+                float cx = rect.center().x() + origin.x() * rect.width() / 2 + r.x * h;
+                cy = rect.center().y() - origin.y() * rect.height() / 2 + r.y * h;
+                p.setOpacity(r.opacity);
+                p.drawImage(QRectF(cx - b / 2, cy - h / 2, b, h), r.image);
+                p.setOpacity(1);
+            }
+            if (s.guides)
+                for (int i = 0; i <= s.divisions; i++) {
+                    int y = cy + h * (float(i) / s.divisions - .5f);
+                    p.setPen(QColor(218, 189, 255, 110));
+                    p.drawLine(rect.left() + 30, y, rect.right() - 15, y);
+                    p.drawText(rect.left() + 10, y + 4, QString::number(i));
+                }
+            if (s.edit && s.selection.object >= 0 && s.meshes[s.selection.object].visible) {
+                auto &m = s.meshes[s.selection.object];
+                for (int j : s.selection.vertices) {
+                    auto a = pane.vp * m.transform.matrix() * QVector4D(m.points[j], 1);
+                    if (a.w() <= 0)
+                        continue;
+                    p.setPen(QColor("#201632"));
+                    p.setBrush(w->missing.contains(j) ? QColor("#ff5252") : QColor("#ffbc63"));
+                    p.drawEllipse(QPointF(rect.center().x() + a.x() / a.w() * rect.width() / 2,
+                                          rect.center().y() - a.y() / a.w() * rect.height() / 2),
+                                  4, 4);
+                }
+            }
+            p.setPen(QColor("#111117"));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(rect.adjusted(0, 0, -1, -1));
+            p.setFont(QFont("Sans Serif", 9, QFont::DemiBold));
+            p.setPen(QColor("#d6d3ed"));
+            p.drawText(rect.left() + 17, rect.top() + 26, pane.label);
+            if (!w->tool.isEmpty())
+                p.drawText(rect.left() + 17, rect.bottom() - 20,
+                           w->tool + "  " + QStringList{"Libre", "X", "Y", "Z"}[w->axis + 1] +
+                               "    ·    Clic para confirmar    Esc para cancelar");
+        }
+        painted = w->revision;
+    }
+    void startNextFrame() override {
+        // Serialize presentation on Qt 6.12 when the swapchain has more images than frame slots.
+        check(vkQueueWaitIdle(w->graphicsQueue()));
+        auto sz = w->swapChainImageSize();
+        auto &f = frames[w->currentFrame()];
+        if (built != w->geom)
+            build();
+        if (f.geom != built) {
+            f.vertices.upload(w, vertices.constData(), vertices.size() * sizeof(Vertex));
+            f.geom = built;
+        }
+        if (painted != w->revision)
+            paint();
+        if (f.revision != painted) {
+            f.hud.upload(w, overlay.constBits(), overlay.sizeInBytes());
+            f.revision = painted;
+            VkDescriptorBufferInfo info{f.hud.handle, 0, VkDeviceSize(overlay.sizeInBytes())};
+            VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            wr.dstSet = f.set;
+            wr.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            wr.descriptorCount = 1;
+            wr.pBufferInfo = &info;
+            vkUpdateDescriptorSets(d, 1, &wr, 0, nullptr);
+        }
+        auto cb = w->currentCommandBuffer();
+        VkClearValue cv[2]{};
+        cv[0].color = {{.114, .119, .152, 1}};
+        cv[1].depthStencil = {1, 0};
+        VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+        begin.renderPass = w->defaultRenderPass();
+        begin.framebuffer = w->currentFramebuffer();
+        begin.renderArea.extent = {unsigned(sz.width()), unsigned(sz.height())};
+        begin.clearValueCount = 2;
+        begin.pClearValues = cv;
+        vkCmdBeginRenderPass(cb, &begin, VK_SUBPASS_CONTENTS_INLINE);
+        VkDeviceSize offset = 0;
+        vkCmdBindVertexBuffers(cb, 0, 1, &f.vertices.handle, &offset);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &f.set, 0, nullptr);
+        auto draw = [&](QRect r, QMatrix4x4 mat, int mode, int first, int count) {
+            if (!count)
+                return;
+            VkViewport v{float(r.x()), float(r.y()), float(r.width()), float(r.height()), 0, 1};
+            VkRect2D sc{{r.x(), r.y()}, {unsigned(r.width()), unsigned(r.height())}};
+            vkCmdSetViewport(cb, 0, 1, &v);
+            vkCmdSetScissor(cb, 0, 1, &sc);
+            Push push;
+            memcpy(push.vp, mat.constData(), 64);
+            push.width = sz.width();
+            push.mode = mode;
+            vkCmdPushConstants(cb, layout, 17, 0, sizeof(push), &push);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipes[mode]);
+            vkCmdDraw(cb, count, 1, first, 0);
+        };
+        for (auto pane : w->panes()) {
+            auto r = pane.rect;
+            auto ratio = w->devicePixelRatio();
+            QRect dst(r.topLeft() * ratio, r.size() * ratio);
+            dst = dst.intersected(QRect({}, sz));
+            int first = 0;
+            for (int i = 0; i < 3; i++) {
+                draw(dst, w->clipCorrectionMatrix() * pane.vp, i, first, counts[i]);
+                first += counts[i];
+            }
+        }
+        draw(QRect({}, sz), {}, 3, 0, 3);
+        vkCmdEndRenderPass(cb);
+        w->frames++;
+        w->frameReady();
+    }
+};
+QVulkanWindowRenderer *View::createRenderer() { return new Renderer(this); }
+} // namespace deylam

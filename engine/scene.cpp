@@ -1,0 +1,318 @@
+#include "scene.h"
+#include <QQuaternion>
+#include <map>
+#include <numbers>
+namespace deylam {
+V vec(QJsonValue v) {
+    auto a = v.toArray();
+    require(a.size() == 3, "Se requieren tres coordenadas");
+    for (auto c : a)
+        require(c.isDouble() && std::abs(c.toDouble()) < 1e8, "Coordenada inválida");
+    return V(a[0].toDouble(), a[1].toDouble(), a[2].toDouble());
+}
+QMatrix4x4 Transform::matrix() const {
+    QMatrix4x4 m;
+    m.translate(position);
+    m.rotate(QQuaternion::fromEulerAngles(rotation));
+    m.scale(scale);
+    return m;
+}
+J Mesh::update() {
+    normals = QList<V>(points.size());
+    QSet<int> used;
+    QHash<Edge, int> edges;
+    int bad = 0, non = 0, bound = 0;
+    for (const auto &f : std::as_const(faces)) {
+        require(f.size() >= 3, "Polígono incompleto");
+        V n;
+        for (int i = 0; i < f.size(); i++) {
+            int a = f[i], b = f[(i + 1) % f.size()];
+            require(a >= 0 && b >= 0 && a < points.size() && b < points.size(), "Índice fuera de malla");
+            used.insert(a);
+            edges[std::minmax(a, b)]++;
+            n += V::crossProduct(points[a] - points[f[0]], points[b] - points[f[0]]);
+        }
+        if (n.lengthSquared() < 1e-24f)
+            bad++;
+        for (int i : f)
+            normals[i] += n;
+    }
+    for (auto &n : normals) {
+        auto l = n.length();
+        if (l > 0)
+            n /= l;
+    }
+    for (int count : edges) {
+        non += count > 2;
+        bound += count == 1;
+    }
+    return {{"object", name},
+            {"isolated", points.size() - used.size()},
+            {"degenerate", bad},
+            {"nonManifold", non},
+            {"boundary", bound}};
+}
+Mesh &Scene::active() {
+    require(selection.object >= 0 && selection.object < meshes.size(), "Selecciona un objeto");
+    return meshes[selection.object];
+}
+void Scene::append(Mesh m) {
+    if (m.name.isEmpty())
+        m.name = "Mesh";
+    QString base = m.name;
+    int i = 1;
+    while (std::ranges::any_of(meshes, [&](auto &o) { return o.name == m.name; }))
+        m.name = base + "." + QString::number(i++);
+    m.update();
+    selection = {int(meshes.size()), {}};
+    meshes << m;
+}
+void Scene::frame(bool selected) {
+    V lo(1e15, 1e15, 1e15), hi = -lo;
+    for (int i = 0; i < meshes.size(); i++) {
+        const Mesh &m = meshes.at(i);
+        if (!m.visible || (selected && i != selection.object))
+            continue;
+        auto mat = m.transform.matrix();
+        for (int j = 0; j < m.points.size(); j++) {
+            if (selected && edit && !selection.vertices.isEmpty() && !selection.vertices.contains(j))
+                continue;
+            V p = mat.map(m.points[j]);
+            for (int k = 0; k < 3; k++) {
+                lo[k] = std::min(lo[k], p[k]);
+                hi[k] = std::max(hi[k], p[k]);
+            }
+        }
+    }
+    if (lo.x() <= hi.x()) {
+        cam.target = (lo + hi) / 2;
+        V size = hi - lo;
+        cam.span = std::max({size.x(), size.y(), size.z(), .035f}) * 1.28f;
+    }
+}
+J Scene::stats() const {
+    int v = 0, f = 0;
+    A names;
+    for (auto &m : meshes) {
+        v += m.points.size();
+        f += m.faces.size();
+        names.append(m.name);
+    }
+    return {{"objects", names}, {"vertices", v}, {"faces", f}};
+}
+void History::record(Scene a, Scene b, QString label) {
+    items.resize(cursor);
+    items.append({a, b, label});
+    if (items.size() > 40)
+        items.removeFirst();
+    cursor = items.size();
+}
+void History::step(Scene &s, int d) {
+    require(d < 0 ? cursor > 0 : cursor < items.size(), "Fin del historial");
+    auto cam = s.cam;
+    auto style = s.style;
+    bool quad = s.quad, grid = s.grid, axes = s.axes, guides = s.guides, sym = s.sym;
+    int divisions = s.divisions;
+    s = d < 0 ? items[--cursor].before : items[cursor++].after;
+    s.cam = cam;
+    s.style = style;
+    s.quad = quad;
+    s.grid = grid;
+    s.axes = axes;
+    s.guides = guides;
+    s.divisions = divisions;
+    s.sym = sym;
+}
+Mesh primitive(QString type) {
+    Mesh m;
+    m.name = type;
+    if (type == "cube" || type == "plane") {
+        for (float y : {-.5f, .5f}) {
+            if (type == "plane")
+                y = 0;
+            m.points << V(-.5, y, -.5) << V(.5, y, -.5) << V(.5, y, .5) << V(-.5, y, .5);
+            if (type == "plane")
+                break;
+        }
+        if (type == "plane")
+            m.faces = {{3, 2, 1, 0}};
+        else
+            m.faces = {{0, 1, 2, 3}, {7, 6, 5, 4}, {0, 4, 5, 1},
+                       {1, 5, 6, 2}, {2, 6, 7, 3}, {3, 7, 4, 0}};
+    } else {
+        bool sphere = type == "sphere";
+        require(sphere || type == "cylinder", "Primitiva desconocida");
+        constexpr int N = 32;
+        int rings = sphere ? 15 : 2;
+        Face bottom, top;
+        for (int j = 0; j < rings; j++) {
+            double a = (j + 1) * std::numbers::pi / 16;
+            float y = sphere ? -.5 * cos(a) : j - .5, r = sphere ? .5 * sin(a) : .5;
+            for (int i = 0; i < N; i++) {
+                double t = i * 2 * std::numbers::pi / N;
+                m.points << V(r * cos(t), y, r * sin(t));
+                int b = j * N + i, c = j * N + (i + 1) % N;
+                if (j)
+                    m.faces.append({b - N, b, c, c - N});
+                if (!j)
+                    bottom << b;
+                if (j == rings - 1)
+                    top.prepend(b);
+            }
+        }
+        if (sphere) {
+            int b = m.points.size();
+            m.points << V(0, -.5, 0) << V(0, .5, 0);
+            for (int i = 0; i < N; i++) {
+                int k = (i + 1) % N;
+                m.faces.append({b, i, k});
+                m.faces.append({b + 1, top[i], top[k]});
+            }
+        } else {
+            m.faces << bottom << top;
+        }
+    }
+    return m;
+}
+static QSet<int> indices(const Mesh &m, QJsonValue value) {
+    require(value.isArray(), "Se requiere vertices");
+    QSet<int> result;
+    for (auto v : value.toArray()) {
+        int i = v.toInt(-1);
+        require(i >= 0 && i < m.points.size(), "Vértice inválido");
+        result.insert(i);
+    }
+    return result;
+}
+J execute(Scene &s, J j) {
+    QString cmd = j["command"].toString();
+    if (cmd == "scene.stats")
+        return s.stats();
+    if (cmd == "scene.import") {
+        bool rig = false;
+        auto models = loadModel(j["path"].toString(), rig);
+        for (auto &m : models)
+            s.append(m);
+        s.frame();
+        auto result = s.stats();
+        if (rig)
+            result["warning"] = "Importación estática. Se omiten huesos, animación y morphs.";
+        return result;
+    }
+    if (cmd == "mesh.create") {
+        s.append(primitive(j["type"].toString()));
+        s.frame();
+        return s.stats();
+    }
+    if (cmd == "camera.set") {
+        QString side = j["view"].toString();
+        require(QStringList{"front", "back", "side", "top", "orbit"}.contains(side), "Vista inválida");
+        s.cam.side = side;
+        s.cam.ortho = side != "orbit";
+        s.cam.yaw = side == "back" ? 180 : side == "side" ? 90 : side == "orbit" ? 25 : 0;
+        s.cam.pitch = side == "top" ? 90 : side == "orbit" ? 13 : 0;
+        return {};
+    }
+    if (cmd == "mesh.validate") {
+        A r;
+        for (auto &m : s.meshes)
+            r.append(m.update());
+        return {{"results", r}};
+    }
+    if (j.contains("object")) {
+        int idx = -1;
+        for (int i = 0; i < s.meshes.size(); i++)
+            if (s.meshes.at(i).name == j["object"].toString())
+                idx = i;
+        require(idx != -1, "Objeto desconocido");
+        if (idx != s.selection.object)
+            s.selection = {idx, {}};
+    }
+    auto &m = s.active();
+    if (j.contains("vertices"))
+        s.selection.vertices = indices(m, j["vertices"]);
+    if (cmd == "scene.select") {
+        s.edit = j.contains("vertices");
+        return {{"selected", m.name}};
+    }
+    if (cmd == "object.set") {
+        auto &t = m.transform;
+        if (j.contains("position"))
+            t.position = vec(j["position"]);
+        if (j.contains("rotation"))
+            t.rotation = vec(j["rotation"]);
+        if (j.contains("scale")) {
+            V scale = vec(j["scale"]);
+            for (int i = 0; i < 3; i++)
+                require(std::abs(scale[i]) >= .0001, "Escala nula");
+            t.scale = scale;
+        }
+        if (j.contains("visible"))
+            m.visible = j["visible"].toBool();
+        return {};
+    }
+    require(cmd == "mesh.move_vertices" || cmd == "mesh.transform", "Comando desconocido");
+    auto set = s.selection.vertices;
+    require(!set.empty(), "Selecciona vértices");
+    V center;
+    for (int i : set)
+        center += m.points[i];
+    center /= set.size();
+    Transform t;
+    t.position = vec(j["offset"]);
+    if (j.contains("rotation"))
+        t.rotation = vec(j["rotation"]);
+    if (j.contains("scale"))
+        t.scale = vec(j["scale"]);
+    bool sym = j["symmetry"].toBool(s.sym);
+    constexpr float eps = .0001f;
+    using Key = std::array<long, 3>;
+    auto key = [](V p) -> Key {
+        return {lround(p.x() / eps), lround(p.y() / eps), lround(p.z() / eps)};
+    };
+    std::map<Key, QList<int>> lookup;
+    if (sym)
+        for (int i = 0; i < m.points.size(); i++)
+            lookup[key(m.points[i])] << i;
+    // Use the original mesh for mirror queries and apply a selected pair only once.
+    auto old = m.points;
+    QSet<int> done;
+    A unmatched;
+    auto order = set.values();
+    std::sort(order.begin(), order.end(), [&](int a, int b) { return old[a].x() > old[b].x(); });
+    auto mat = t.matrix();
+    for (int i : order) {
+        if (done.contains(i))
+            continue;
+        V p = old[i], q = center + mat.map(p - center);
+        if (sym) {
+            if (std::abs(p.x()) < eps)
+                q.setX(0);
+            else {
+                p.setX(-p.x());
+                auto k = key(p);
+                bool found = false;
+                for (int x = -1; x <= 1; x++)
+                    for (int y = -1; y <= 1; y++)
+                        for (int z = -1; z <= 1; z++) {
+                            auto it = lookup.find({k[0] + x, k[1] + y, k[2] + z});
+                            if (it == lookup.end())
+                                continue;
+                            for (int b : it->second)
+                                if ((old[b] - p).length() < eps) {
+                                    m.points[b] = V(-q.x(), q.y(), q.z());
+                                    done.insert(b);
+                                    found = true;
+                                }
+                        }
+                if (!found)
+                    unmatched.append(i);
+            }
+        }
+        m.points[i] = q;
+        done.insert(i);
+    }
+    m.update();
+    return {{"unmatched", unmatched}};
+}
+} // namespace deylam

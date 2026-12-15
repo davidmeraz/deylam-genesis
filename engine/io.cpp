@@ -1,0 +1,257 @@
+#include "scene.h"
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <QBuffer>
+#include <archive.h>
+#include <archive_entry.h>
+#include <assimp/Importer.hpp>
+#include <assimp/Exporter.hpp>
+#include <assimp/scene.h>
+#include <assimp/postprocess.h>
+namespace deylam {
+QList<Mesh> loadModel(QString path, bool &rig) {
+    Assimp::Importer importer;
+    auto *scene = importer.ReadFile(path.toStdString(),
+                                    aiProcess_JoinIdenticalVertices | aiProcess_ValidateDataStructure);
+    require(scene, importer.GetErrorString());
+    rig = scene->HasAnimations();
+    QList<Mesh> list;
+    auto visit = [&](auto &&self, aiNode *n, aiMatrix4x4 mat, QString parent) -> void {
+        mat *= n->mTransformation;
+        for (unsigned i = 0; i < n->mNumMeshes; i++) {
+            auto *src = scene->mMeshes[n->mMeshes[i]];
+            Mesh m;
+            m.name = src->mName.C_Str();
+            m.parent = parent;
+            rig |= src->HasBones() || src->mNumAnimMeshes;
+            aiColor3D c;
+            if (scene->mMaterials[src->mMaterialIndex]->Get(AI_MATKEY_COLOR_DIFFUSE, c) == AI_SUCCESS)
+                m.color = QColor::fromRgbF(qBound(0.f, c.r, 1.f), qBound(0.f, c.g, 1.f),
+                                           qBound(0.f, c.b, 1.f));
+            for (unsigned k = 0; k < src->mNumVertices; k++) {
+                auto v = mat * src->mVertices[k];
+                m.points << V(v.x, v.y, v.z);
+            }
+            for (unsigned k = 0; k < src->mNumFaces; k++) {
+                auto &f = src->mFaces[k];
+                if (f.mNumIndices < 3)
+                    continue;
+                Face face;
+                for (unsigned j = 0; j < f.mNumIndices; j++)
+                    face << int(f.mIndices[j]);
+                m.faces << face;
+            }
+            if (!m.faces.empty())
+                list << m;
+        }
+        for (unsigned i = 0; i < n->mNumChildren; i++)
+            self(self, n->mChildren[i], mat, parent + "/" + QString(n->mName.C_Str()));
+    };
+    visit(visit, scene->mRootNode, aiMatrix4x4(), {});
+    require(!list.empty(), "Sin superficies");
+    return list;
+}
+void exportModel(const Scene &s, QString path) {
+    require(!s.meshes.empty(), "Escena vacía");
+    bool glb = path.endsWith(".glb", Qt::CaseInsensitive);
+    require(glb || path.endsWith(".obj", Qt::CaseInsensitive), "Usa .obj o .glb");
+    aiScene a;
+    a.mRootNode = new aiNode("Genesis");
+    auto n = s.meshes.size();
+    a.mNumMeshes = a.mNumMaterials = a.mRootNode->mNumChildren = n;
+    a.mMeshes = new aiMesh *[n] {};
+    a.mMaterials = new aiMaterial *[n] {};
+    a.mRootNode->mChildren = new aiNode *[n] {};
+    for (int i = 0; i < n; i++) {
+        auto &m = s.meshes[i];
+        auto child = a.mRootNode->mChildren[i] = new aiNode(m.name.toStdString());
+        child->mParent = a.mRootNode;
+        child->mNumMeshes = 1;
+        child->mMeshes = new unsigned[1]{unsigned(i)};
+        auto *b = a.mMeshes[i] = new aiMesh;
+        b->mMaterialIndex = i;
+        b->mName.Set(m.name.toStdString());
+        auto *material = a.mMaterials[i] = new aiMaterial;
+        aiColor3D c(m.color.redF(), m.color.greenF(), m.color.blueF());
+        material->AddProperty(&c, 1, AI_MATKEY_COLOR_DIFFUSE);
+        b->mNumVertices = m.points.size();
+        b->mVertices = new aiVector3D[b->mNumVertices];
+        auto mat = m.transform.matrix();
+        for (int j = 0; j < m.points.size(); j++) {
+            auto p = mat.map(m.points[j]);
+            b->mVertices[j] = {p.x(), p.y(), p.z()};
+        }
+        b->mNumFaces = m.faces.size();
+        b->mFaces = new aiFace[b->mNumFaces];
+        for (int j = 0; j < m.faces.size(); j++) {
+            auto &f = b->mFaces[j];
+            f.mNumIndices = m.faces[j].size();
+            f.mIndices = new unsigned[f.mNumIndices];
+            std::copy(m.faces[j].begin(), m.faces[j].end(), f.mIndices);
+            b->mPrimitiveTypes |=
+                f.mNumIndices == 3 ? aiPrimitiveType_TRIANGLE : aiPrimitiveType_POLYGON;
+        }
+    }
+    Assimp::Exporter exporter;
+    auto status = exporter.Export(&a, glb ? "glb2" : "obj", path.toStdString(),
+                                  aiProcess_GenSmoothNormals | (glb ? aiProcess_Triangulate : 0));
+    require(status == AI_SUCCESS, exporter.GetErrorString());
+}
+static QByteArray png(QImage image) {
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    require(image.save(&buffer, "PNG"), "Error PNG");
+    return bytes;
+}
+static QByteArray json(J j) { return QJsonDocument(j).toJson(); }
+void save(const Scene &s, QString path, QImage preview) {
+    QSaveFile file(path);
+    require(file.open(QIODevice::WriteOnly), file.errorString());
+    std::unique_ptr<archive, decltype(&archive_write_free)> writer(archive_write_new(),
+                                                                   archive_write_free);
+    auto *w = writer.get();
+    archive_write_set_format_zip(w);
+    require(archive_write_open(
+                w, &file, nullptr,
+                [](archive *, void *f, const void *p, size_t n) -> la_ssize_t {
+                    return static_cast<QSaveFile *>(f)->write((const char *)p, n);
+                },
+                nullptr) == ARCHIVE_OK,
+            "Error de escritura");
+    auto put = [&](QString name, QByteArray data) {
+        auto *e = archive_entry_new();
+        archive_entry_set_pathname(e, name.toUtf8());
+        archive_entry_set_filetype(e, AE_IFREG);
+        archive_entry_set_perm(e, 0644);
+        archive_entry_set_size(e, data.size());
+        int ok = archive_write_header(w, e);
+        archive_entry_free(e);
+        require(ok == ARCHIVE_OK && archive_write_data(w, data.data(), data.size()) == data.size(),
+                "Error ZIP");
+    };
+    put("manifest.json", json({{"format", 1}, {"version", GENESIS_VERSION}}));
+    if (!preview.isNull())
+        put("preview.png", png(preview.scaledToWidth(480)));
+    A meshes, refs;
+    for (auto &m : s.meshes) {
+        QString key = QString::number(meshes.size());
+        QByteArray data;
+        QDataStream stream(&data, QIODevice::WriteOnly);
+        stream.setVersion(QDataStream::Qt_6_0);
+        stream << m.points << m.faces;
+        put("meshes/" + key + ".bin", data);
+        put("materials/" + key + ".json", json({{"color", m.color.name()}}));
+        auto &t = m.transform;
+        meshes.append(J{{"name", m.name},
+                        {"parent", m.parent},
+                        {"position", arr(t.position)},
+                        {"rotation", arr(t.rotation)},
+                        {"scale", arr(t.scale)},
+                        {"visible", m.visible}});
+    }
+    for (auto it = s.refs.begin(); it != s.refs.end(); ++it) {
+        auto &r = it.value();
+        put("references/" + it.key() + ".png", png(r.image));
+        refs.append(J{{"anchor", arr(r.anchor)},
+                      {"height", r.height},
+                      {"side", it.key()},
+                      {"x", r.x},
+                      {"y", r.y},
+                      {"opacity", r.opacity},
+                      {"scale", r.scale}});
+    }
+    auto &c = s.cam;
+    put("scene.json", json({{"meshes", meshes},
+                            {"references", refs},
+                            {"target", arr(c.target)},
+                            {"yaw", c.yaw},
+                            {"pitch", c.pitch},
+                            {"span", c.span},
+                            {"side", c.side},
+                            {"ortho", c.ortho},
+                            {"grid", s.grid},
+                            {"axes", s.axes},
+                            {"style", s.style},
+                            {"quad", s.quad},
+                            {"guides", s.guides},
+                            {"divisions", s.divisions},
+                            {"sym", s.sym},
+                            {"active", s.selection.object}}));
+    require(archive_write_close(w) == ARCHIVE_OK && file.commit(), "No se pudo guardar");
+}
+Scene load(QString path) {
+    std::unique_ptr<archive, decltype(&archive_read_free)> reader(archive_read_new(), archive_read_free);
+    auto *r = reader.get();
+    archive_read_support_format_zip(r);
+    require(archive_read_open_filename(r, path.toUtf8(), 10240) == ARCHIVE_OK, "Proyecto ilegible");
+    QHash<QString, QByteArray> files;
+    archive_entry *e;
+    int status;
+    qint64 total = 0;
+    while ((status = archive_read_next_header(r, &e)) == ARCHIVE_OK) {
+        auto size = archive_entry_size(e);
+        require(size >= 0 && size <= 256 * 1024 * 1024 && (total += size) <= 512 * 1024 * 1024,
+                "Proyecto demasiado grande");
+        QByteArray data(size, Qt::Uninitialized);
+        require(archive_read_data(r, data.data(), size) == size, "ZIP incompleto");
+        files.insert(archive_entry_pathname(e), data);
+    }
+    require(status == ARCHIVE_EOF, "ZIP dañado");
+    auto get = [&](QString key) {
+        auto doc = QJsonDocument::fromJson(files.value(key + ".json"));
+        require(doc.isObject(), "JSON inválido");
+        return doc.object();
+    };
+    require(get("manifest")["format"].toInt() == 1, "Versión incompatible");
+    auto j = get("scene");
+    Scene s;
+    auto &c = s.cam;
+    c.target = vec(j["target"]);
+    c.yaw = j["yaw"].toDouble();
+    c.pitch = j["pitch"].toDouble();
+    c.span = j["span"].toDouble();
+    require(c.span > 0 && c.span <= 1e7, "Cámara inválida");
+    c.side = j["side"].toString();
+    c.ortho = j["ortho"].toBool();
+    s.grid = j["grid"].toBool();
+    s.axes = j["axes"].toBool();
+    s.style = j["style"].toString();
+    s.quad = j["quad"].toBool();
+    s.guides = j["guides"].toBool();
+    s.divisions = qBound(2, j["divisions"].toInt(), 16);
+    s.sym = j["sym"].toBool();
+    require(j["meshes"].isArray(), "Faltan mallas");
+    for (auto item : j["meshes"].toArray()) {
+        auto o = item.toObject();
+        Mesh m;
+        m.name = o["name"].toString();
+        m.parent = o["parent"].toString();
+        m.transform = {vec(o["position"]), vec(o["rotation"]), vec(o["scale"])};
+        m.visible = o["visible"].toBool();
+        QString k = QString::number(s.meshes.size());
+        m.color = QColor(get("materials/" + k)["color"].toString());
+        QDataStream in(files.value("meshes/" + k + ".bin"));
+        in.setVersion(QDataStream::Qt_6_0);
+        in >> m.points >> m.faces;
+        require(in.status() == QDataStream::Ok && !m.faces.empty(), "Malla dañada");
+        s.append(m);
+    }
+    int id = j["active"].toInt(-1);
+    if (id >= -1 && id < s.meshes.size())
+        s.selection.object = id;
+    for (auto v : j["references"].toArray()) {
+        auto o = v.toObject();
+        QString k = o["side"].toString();
+        auto &r = s.refs[k];
+        require(r.image.loadFromData(files.value("references/" + k + ".png")), "Referencia dañada");
+        r.anchor = vec(o["anchor"]);
+        r.height = o["height"].toDouble();
+        r.x = o["x"].toDouble();
+        r.y = o["y"].toDouble();
+        r.scale = o["scale"].toDouble();
+        r.opacity = o["opacity"].toDouble();
+    }
+    return s;
+}
+} // namespace deylam

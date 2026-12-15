@@ -1,0 +1,79 @@
+#pragma once
+#include <QImage>
+#include <QMatrix4x4>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QSet>
+#include <QFileInfo>
+#include <cmath>
+namespace deylam {
+using V = QVector3D;
+using J = QJsonObject;
+using A = QJsonArray;
+using Face = QList<int>;
+using Edge = std::pair<int, int>;
+inline void require(bool ok, QString message) {
+    if (!ok)
+        throw std::runtime_error(message.toStdString());
+}
+inline A arr(V v) { return {v.x(), v.y(), v.z()}; }
+V vec(QJsonValue);
+struct Transform {
+    V position, rotation, scale{1, 1, 1};
+    QMatrix4x4 matrix() const;
+};
+struct Mesh {
+    QString name, parent;
+    QList<V> points, normals;
+    QList<Face> faces;
+    QColor color{"#b2acca"};
+    Transform transform;
+    bool visible = true;
+    J update();
+};
+struct Reference {
+    QImage image;
+    V anchor;
+    float height = 1;
+    float opacity = .38, scale = 1, x = 0, y = 0;
+};
+struct Camera {
+    float yaw = 25, pitch = 13, span = 3;
+    V target;
+    bool ortho = false;
+    QString side = "orbit";
+};
+struct Selection {
+    int object = -1;
+    QSet<int> vertices;
+};
+struct Scene {
+    QList<Mesh> meshes;
+    Selection selection;
+    Camera cam;
+    QMap<QString, Reference> refs;
+    bool grid = true, axes = true, quad = false, guides = false, sym = false, edit = false;
+    int divisions = 8;
+    QString style = "solid";
+    Mesh &active();
+    void frame(bool selected = false);
+    void append(Mesh);
+    J stats() const;
+};
+struct History {
+    struct Item {
+        Scene before, after;
+        QString label;
+    };
+    QList<Item> items;
+    int cursor = 0;
+    void record(Scene before, Scene after, QString label);
+    void step(Scene &, int);
+};
+J execute(Scene &, J);
+Mesh primitive(QString);
+QList<Mesh> loadModel(QString, bool &rig);
+void exportModel(const Scene &, QString);
+void save(const Scene &, QString, QImage);
+Scene load(QString);
+} // namespace deylam

@@ -1,0 +1,22 @@
+* {font-family:"Inter","Noto Sans";font-size:13px;color:#d9d9e6;}
+QMainWindow,QDialog,QMenuBar,QStatusBar,QWidget#panel,QTabWidget::pane {background:#21212b;}
+QMainWindow::separator {background:#13131a;width:3px;height:3px;}
+QDockWidget::title {background:#292936;padding:9px;color:#c3b5fb;font-weight:600;}
+QDockWidget::close-button,QDockWidget::float-button {background:#444457;}
+QMenuBar {padding:3px;} QMenuBar::item {padding:5px 9px;}
+QMenuBar::item:selected,QMenu::item:selected,QToolButton:hover,QPushButton:hover {background:#423858;}
+QMenu {background:#2a2936;border:1px solid #4a465c;padding:6px;}
+QMenu::item {padding:7px 22px;}
+QToolBar {background:#252530;spacing:6px;padding:6px;border:0;}
+QToolButton,QPushButton,QTabBar::tab {padding:6px 10px;background:#323240;border:1px solid transparent;border-radius:5px;}
+QToolButton:checked,QPushButton:checked,QTabBar::tab:selected {background:#503e78;color:#e3d8ff;border-color:#8566ca;}
+QTreeWidget,QListWidget,QPlainTextEdit,QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox {background:#191922;selection-background-color:#504078;border:1px solid #363544;padding:5px;border-radius:4px;}
+QTreeView::item,QListView::item{height:24px;}
+QComboBox QAbstractItemView {background:#282833;}
+QStatusBar {color:#b4aec8;padding:3px;}
+QLabel#brand {font-weight:700;font-size:15px;padding:0 13px 0 4px;color:#f4efff;}
+QLabel#sub {color:#aba7bf;font-size:12px;}
+QTabBar::tab {margin:3px;}
+QPlainTextEdit {font-family:monospace;font-size:12px;}
+QScrollBar:vertical {width:10px;background:#20202b;}
+QScrollBar::handle:vertical {background:#514f66;border-radius:4px;min-height:24px;}

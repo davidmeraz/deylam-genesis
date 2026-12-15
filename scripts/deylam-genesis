@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+binary="$root/build/release/deylam-genesis"
+if [ ! -x "$binary" ]; then
+  (cd "$root" && cmake --preset release && cmake --build --preset release)
+fi
+exec "$binary" "$@"

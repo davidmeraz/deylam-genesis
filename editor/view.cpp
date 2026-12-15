@@ -1,0 +1,260 @@
+#include "view.h"
+#include <QQuaternion>
+#include <QMouseEvent>
+#include <QKeyEvent>
+#include <QCursor>
+namespace deylam {
+QList<Pane> View::panes() const {
+    QList<Pane> result;
+    for (int i = 0; i < (scene.quad ? 4 : 1); i++) {
+        auto c = scene.cam;
+        if (scene.quad && i < 3) {
+            c.ortho = true;
+            c.side = QStringList{"front", "side", "back"}[i];
+            c.yaw = i * 90;
+            c.pitch = 0;
+        }
+        auto r = scene.quad ? QRect(i % 2 * width() / 2, i / 2 * height() / 2, width() / 2, height() / 2)
+                            : QRect(0, 0, width(), height());
+        float aspect = float(r.width()) / std::max(r.height(), 1);
+        float h = c.span / std::min(1.f, std::max(.1f, aspect)), b = h * aspect;
+        auto q = QQuaternion::fromEulerAngles(-c.pitch, c.yaw, 0);
+        V dir = q * V(0, 0, 1), up = q * V(0, 1, 0), right = q * V(1, 0, 0);
+        QMatrix4x4 vp;
+        if (c.ortho)
+            vp.ortho(-b / 2, b / 2, -h / 2, h / 2, -10000, 10000);
+        else
+            vp.perspective(35, aspect, h * .005, h * 100);
+        vp.lookAt(c.target + dir * (h * 1.5858f), c.target, up);
+        static QMap<QString, QString> names = {{"front", "Frontal"},
+                                               {"side", "Lateral"},
+                                               {"back", "Trasera"},
+                                               {"top", "Superior"},
+                                               {"orbit", "Libre"}};
+        result.append({r, vp,
+                       names.value(c.side) + (c.ortho ? "   ·   Ortográfica" : "   ·   Perspectiva"),
+                       c.side, right, up, h / std::max(1, r.height())});
+    }
+    return result;
+}
+Pane View::at(QPointF pos) const {
+    for (auto p : panes())
+        if (p.rect.contains(pos.toPoint()))
+            return p;
+    return panes().last();
+}
+void View::pick(QPointF pos, bool multi) {
+    auto pane = at(pos);
+    auto r = pane.rect;
+    float x = (pos.x() - r.x()) * 2 / r.width() - 1, y = 1 - (pos.y() - r.y()) * 2 / r.height();
+    auto inv = pane.vp.inverted();
+    auto origin = inv.map(V(x, y, -1));
+    auto ray = (inv.map(V(x, y, 1)) - origin).normalized();
+    int hit = -1;
+    float closest = 1e12;
+    // Pick the nearest surface with a local-space ray. Vertex mode allows selection through wireframe.
+    for (int i = 0; i < scene.meshes.size(); i++) {
+        const Mesh &m = scene.meshes.at(i);
+        if (!m.visible)
+            continue;
+        auto mat = m.transform.matrix();
+        if (scene.edit && i == scene.selection.object) {
+            for (int j = 0; j < m.points.size(); j++) {
+                auto p = pane.vp * mat * QVector4D(m.points[j], 1);
+                if (p.w() <= 0)
+                    continue;
+                auto a = p.toVector3DAffine();
+                float dist = std::hypot((a.x() - x) * r.width() / 2, (a.y() - y) * r.height() / 2);
+                float depth = V::dotProduct(mat.map(m.points[j]) - origin, ray);
+                float score = dist + depth / pane.pixel * .09f;
+                if (dist < 10 && score < closest) {
+                    hit = j;
+                    closest = score;
+                }
+            }
+            break;
+        }
+        if (scene.edit)
+            continue;
+        auto local = mat.inverted();
+        auto o = local.map(origin), d = local.mapVector(ray);
+        for (auto &f : m.faces)
+            for (int j = 2; j < f.size(); j++) {
+                V a = m.points[f[0]], b = m.points[f[j - 1]] - a, c = m.points[f[j]] - a;
+                V p = V::crossProduct(d, c);
+                float det = V::dotProduct(b, p);
+                if (std::abs(det) < 1e-14)
+                    continue;
+                V t = o - a;
+                float u = V::dotProduct(t, p) / det;
+                if (u < 0 || u > 1)
+                    continue;
+                V q = V::crossProduct(t, b);
+                float v = V::dotProduct(d, q) / det;
+                if (v < 0 || u + v > 1)
+                    continue;
+                float depth = V::dotProduct(c, q) / det;
+                if (depth > 0 && depth < closest) {
+                    closest = depth;
+                    hit = i;
+                }
+            }
+    }
+    if (scene.edit) {
+        auto &v = scene.selection.vertices;
+        if (!multi)
+            v.clear();
+        if (hit >= 0) {
+            if (v.contains(hit))
+                v.remove(hit);
+            else
+                v.insert(hit);
+        }
+    } else
+        scene.selection = {hit, {}};
+    missing.clear();
+    changed();
+}
+void View::begin(QString op) {
+    finish(false);
+    if (scene.selection.object < 0 || (scene.edit && scene.selection.vertices.empty())) {
+        info("Selecciona primero un objeto o sus vértices");
+        return;
+    }
+    base = scene;
+    tool = op;
+    axis = -1;
+    start = last = mapFromGlobal(QCursor::pos());
+    if (!QRect(0, 0, width(), height()).contains(start.toPoint()))
+        start = last = QPoint(width() / 2, height() / 2);
+    refresh(false);
+}
+void View::finish(bool accept) {
+    if (tool.isEmpty())
+        return;
+    auto label = tool;
+    tool.clear();
+    if (accept)
+        commit(base, label);
+    else {
+        scene = base;
+        missing.clear();
+        changed();
+    }
+    base = {};
+}
+void View::mousePressEvent(QMouseEvent *e) {
+    requestActivate();
+    last = e->position();
+    if (!tool.isEmpty()) {
+        finish(e->button() == Qt::LeftButton);
+        return;
+    }
+    if (e->button() == Qt::LeftButton)
+        pick(last, e->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier));
+}
+void View::mouseMoveEvent(QMouseEvent *e) {
+    auto pos = e->position(), delta = pos - last;
+    last = pos;
+    if (!tool.isEmpty()) {
+        auto p = at(start);
+        auto diff = pos - start;
+        V move = (p.right * diff.x() - p.up * diff.y()) * p.pixel;
+        V dir = V::crossProduct(p.right, p.up);
+        V scale(1, 1, 1);
+        float amount = diff.x() - diff.y();
+        if (axis >= 0) {
+            dir = {};
+            dir[axis] = 1;
+            move = dir * (amount * p.pixel);
+        }
+        if (tool == "S")
+            scale += (axis < 0 ? V(1, 1, 1) : dir) * (std::exp(qBound(-5., amount * .006, 5.)) - 1);
+        V turn = tool == "R" ? dir * (amount * .5) : V();
+        if (tool != "G")
+            move = {};
+        scene = base;
+        if (scene.edit) {
+            auto local = scene.active().transform.matrix().inverted().mapVector(move);
+            try {
+                auto result = execute(scene, {{"command", "mesh.transform"},
+                                              {"offset", arr(local)},
+                                              {"rotation", arr(turn)},
+                                              {"scale", arr(scale)}});
+                missing.clear();
+                for (auto j : result["unmatched"].toArray())
+                    missing.insert(j.toInt());
+            } catch (std::exception &e) {
+                finish(false);
+                info(e.what());
+                return;
+            }
+        } else {
+            auto &t = scene.active().transform;
+            t.position += move;
+            t.rotation += turn;
+            t.scale *= scale;
+        }
+        refresh();
+        return;
+    }
+    if (e->buttons() & Qt::MiddleButton) {
+        auto &c = scene.cam;
+        auto p = at(pos);
+        if (e->modifiers() & Qt::ShiftModifier)
+            c.target -= (p.right * delta.x() - p.up * delta.y()) * p.pixel;
+        else {
+            c.side = "orbit";
+            c.yaw -= delta.x() * .35;
+            c.pitch = qBound(-89.f, float(c.pitch + delta.y() * .35), 89.f);
+        }
+        refresh(false);
+    }
+}
+void View::wheelEvent(QWheelEvent *e) {
+    if (!tool.isEmpty())
+        return;
+    auto &h = scene.cam.span;
+    h = qBound(.001f, float(h * std::pow(.85, e->angleDelta().y() / 120.)), 10000.f);
+    refresh(false);
+}
+void View::keyPressEvent(QKeyEvent *e) {
+    int k = e->key();
+    if (!tool.isEmpty()) {
+        if (k == Qt::Key_Escape)
+            finish(false);
+        else if (k == Qt::Key_Return || k == Qt::Key_Enter)
+            finish(true);
+        else if (k >= Qt::Key_X && k <= Qt::Key_Z) {
+            axis = k - Qt::Key_X;
+            refresh(false);
+        }
+        return;
+    }
+    if (e->modifiers() & Qt::KeypadModifier) {
+        QString side;
+        if (k == Qt::Key_1)
+            side = e->modifiers() & Qt::ControlModifier ? "back" : "front";
+        if (k == Qt::Key_3)
+            side = "side";
+        if (k == Qt::Key_7)
+            side = "top";
+        if (!side.isEmpty())
+            execute(scene, {{"command", "camera.set"}, {"view", side}});
+        if (k == Qt::Key_5)
+            scene.cam.ortho = !scene.cam.ortho;
+        if (k == Qt::Key_Period || k == Qt::Key_Comma)
+            scene.frame(true);
+        refresh(false);
+        return;
+    }
+    if (e->modifiers() & Qt::ControlModifier)
+        return;
+    if (k == Qt::Key_Tab && scene.selection.object >= 0) {
+        scene.edit = !scene.edit;
+        changed();
+    }
+    if (k == Qt::Key_G || k == Qt::Key_S || k == Qt::Key_R)
+        begin(QString(QChar(k)));
+}
+} // namespace deylam

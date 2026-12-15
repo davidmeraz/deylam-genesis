@@ -1,0 +1,4 @@
+{"version":5,"configurePresets":[
+{"name":"debug","generator":"Ninja","binaryDir":"${sourceDir}/build/debug","cacheVariables":{"CMAKE_BUILD_TYPE":"Debug"}},
+{"name":"release","inherits":"debug","binaryDir":"${sourceDir}/build/release","cacheVariables":{"CMAKE_BUILD_TYPE":"Release"}}],
+"buildPresets":[{"name":"debug","configurePreset":"debug","jobs":4},{"name":"release","configurePreset":"release","jobs":4}]}

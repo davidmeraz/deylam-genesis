@@ -1,0 +1,677 @@
+#include "view.h"
+#include <QtWidgets>
+#include <QSvgRenderer>
+using namespace deylam;
+class Studio : public QMainWindow {
+  public:
+    View *v = new View;
+    Scene &s = v->scene;
+    History history;
+    QString path;
+    bool busy = false, dirty = false, automation;
+    QSettings settings;
+    QTreeWidget *tree = new QTreeWidget;
+    QListWidget *timeline = new QListWidget;
+    QPlainTextEdit *log = new QPlainTextEdit;
+    QLineEdit *input = new QLineEdit;
+    QTabWidget *tabs = new QTabWidget;
+    QComboBox *side = new QComboBox, *style = new QComboBox;
+    QCheckBox *lock = new QCheckBox("Bloquear ajuste"), *guide = new QCheckBox("Guías"),
+              *mirror = new QCheckBox("Simetría X");
+    QSpinBox *heads = new QSpinBox;
+    QDoubleSpinBox *fields[9], *offset[3], *ref[4];
+    QAction *edit, *quad, *grid, *axes;
+    QLabel *stats = new QLabel, *fps = new QLabel, *active = new QLabel;
+    QTimer clock;
+    QElapsedTimer elapsed;
+    int lastFrame = 0;
+    Studio(QVulkanInstance &instance, bool batch) : automation(batch) {
+        setWindowIcon(QIcon(":/assets/genesis.svg"));
+        resize(1440, 900);
+        v->setVulkanInstance(&instance);
+        auto devices = v->availablePhysicalDevices();
+        require(!devices.empty(), "Vulkan sin dispositivos");
+        for (int i = 0; i < devices.size(); i++)
+            if (devices[i].deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
+                v->setPhysicalDeviceIndex(i);
+                break;
+            }
+        v->setPreferredColorFormats({VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM});
+        auto *container = QWidget::createWindowContainer(v);
+        container->setMinimumSize(360, 260);
+        setCentralWidget(container);
+        v->info = [this](QString msg) { message(msg); };
+        v->changed = [this] { sync(); };
+        v->commit = [this](Scene old, QString label) { record(old, label); };
+        buildMenus();
+        buildPanels();
+        statusBar()->addWidget(stats, 1);
+        statusBar()->addPermanentWidget(fps);
+        if (!automation) {
+            restoreGeometry(settings.value("geometry").toByteArray());
+            restoreState(settings.value("layout").toByteArray());
+            s.grid = settings.value("grid", true).toBool();
+            s.style = settings.value("style", "solid").toString();
+        }
+        elapsed.start();
+        connect(&clock, &QTimer::timeout, this, [this] {
+            if (v->isValid()) {
+                auto n = v->frames;
+                double rate = (n - lastFrame) * 1000. / std::max<qint64>(1, elapsed.restart());
+                lastFrame = n;
+                fps->setText(
+                    QString("Vulkan   ·   %1    |    %2    ")
+                        .arg(v->physicalDeviceProperties()->deviceName)
+                        .arg(n && rate > .1 ? QString::number(rate, 'f', 0) + " FPS" : "En reposo"));
+            }
+        });
+        clock.start(1000);
+        sync();
+    }
+    void message(QString msg) {
+        log->appendPlainText(msg);
+        statusBar()->showMessage(msg, 5500);
+    }
+    void record(Scene old, QString label) {
+        history.record(old, s, label);
+        dirty = true;
+        sync();
+    }
+    void sync() {
+        busy = true;
+        setWindowTitle(
+            QString("%1%2  —  Deylam Genesis  " GENESIS_VERSION)
+                .arg(dirty ? "* " : "", path.isEmpty() ? "Sin título" : QFileInfo(path).fileName()));
+        tree->clear();
+        QMap<QString, QTreeWidgetItem *> roots;
+        for (int i = 0; i < s.meshes.size(); i++) {
+            const auto &m = s.meshes.at(i);
+            auto key = m.parent.isEmpty() ? QString("Escena") : m.parent;
+            if (!roots.contains(key)) {
+                auto *root = new QTreeWidgetItem(tree, {key.section('/', -1)});
+                root->setData(0, Qt::UserRole, -1);
+                root->setExpanded(true);
+                roots[key] = root;
+            }
+            auto *node = new QTreeWidgetItem(roots[key], {m.name, QString::number(m.points.size())});
+            node->setData(0, Qt::UserRole, i);
+            node->setCheckState(0, m.visible ? Qt::Checked : Qt::Unchecked);
+            if (i == s.selection.object)
+                tree->setCurrentItem(node);
+        }
+        timeline->clear();
+        for (int i = 0; i < history.items.size(); i++)
+            timeline->addItem((i < history.cursor ? "✓  " : "    ") + history.items[i].label);
+        timeline->setCurrentRow(history.cursor - 1);
+        bool has = s.selection.object >= 0;
+        active->setText(has ? s.active().name : "Sin selección");
+        Transform t = has ? s.active().transform : Transform{};
+        for (int i = 0; i < 9; i++) {
+            fields[i]->setEnabled(has && !s.edit);
+            fields[i]->setValue((i < 3 ? t.position : i < 6 ? t.rotation : t.scale)[i % 3]);
+        }
+        grid->setChecked(s.grid);
+        axes->setChecked(s.axes);
+        quad->setChecked(s.quad);
+        edit->setChecked(s.edit);
+        mirror->setChecked(s.sym);
+        guide->setChecked(s.guides);
+        heads->setValue(s.divisions);
+        style->setCurrentIndex(QStringList{"solid", "wire", "edges"}.indexOf(s.style));
+        auto j = s.stats();
+        stats->setText(
+            QString(
+                "   %1    ·    %2 objetos    |    %3 vértices    |    %4 caras    |    %5 seleccionados")
+                .arg(s.edit ? "Edición" : "Objeto")
+                .arg(s.meshes.size())
+                .arg(j["vertices"].toInt())
+                .arg(j["faces"].toInt())
+                .arg(s.selection.vertices.size()));
+        syncRef();
+        busy = false;
+        v->refresh();
+    }
+    QString key() const { return QStringList{"front", "side", "back", "top"}[side->currentIndex()]; }
+    void syncRef() {
+        auto r = s.refs.value(key());
+        double vals[] = {r.opacity, r.scale, r.x, r.y};
+        for (int i = 0; i < 4; i++) {
+            QSignalBlocker block(ref[i]);
+            ref[i]->setValue(vals[i]);
+            ref[i]->setEnabled(!lock->isChecked() && !r.image.isNull());
+        }
+    }
+    QImage snap() {
+        require(v->supportsGrab(), "Captura no disponible");
+        auto img = v->grab();
+        return img;
+    }
+    J run(J j) {
+        v->finish(false);
+        auto c = j["command"].toString(), file = j["path"].toString();
+        require(!c.isEmpty(), "Falta command");
+        if (c == "view.capture")
+            require(file.endsWith(".png", Qt::CaseInsensitive), "Usa .png");
+        if (c == "project.save") {
+            require(file.endsWith(".dgen"), "Usa .dgen");
+            save(s, file, v->supportsGrab() ? snap() : QImage());
+            path = file;
+            dirty = false;
+            sync();
+            return {};
+        }
+        if (c == "project.open" || c == "project.new") {
+            if (!automation && !discard())
+                return {};
+            s = c == "project.open" ? load(file) : Scene{};
+            history = {};
+            path = file;
+            dirty = false;
+            v->missing.clear();
+            sync();
+            return s.stats();
+        }
+        if (c == "scene.export") {
+            exportModel(s, file);
+            return {};
+        }
+        if (c == "view.capture") {
+            require(snap().save(file), "No se pudo guardar la captura");
+            return {};
+        }
+        if (c == "history.undo" || c == "history.redo") {
+            history.step(s, c.endsWith("undo") ? -1 : 1);
+            dirty = true;
+            v->missing.clear();
+            sync();
+            return {};
+        }
+        Scene next = s;
+        J result;
+        if (c == "reference.load") {
+            QString k = j["view"].toString();
+            require(QStringList{"front", "side", "back", "top"}.contains(k), "Vista incorrecta");
+            Reference r;
+            r.anchor = s.cam.target;
+            r.height = s.cam.span / 1.28f;
+            require(r.image.load(file), "Imagen ilegible");
+            next.refs[k] = r;
+            execute(next, {{"command", "camera.set"}, {"view", k}});
+        } else if (c == "view.set") {
+            next.quad = j["quad"].toBool(s.quad);
+            next.guides = j["guides"].toBool(s.guides);
+            next.grid = j["grid"].toBool(s.grid);
+            next.style = j["style"].toString(s.style);
+            require(QStringList{"wire", "solid", "edges"}.contains(next.style), "Estilo desconocido");
+        } else
+            result = execute(next, j);
+        auto old = s;
+        s = next;
+        v->missing.clear();
+        for (auto i : result.value("unmatched").toArray())
+            v->missing.insert(i.toInt());
+        if (c == "camera.set" || c == "scene.select" || c == "scene.stats" || c == "mesh.validate" ||
+            c == "view.set")
+            sync();
+        else
+            record(old, c);
+        if (result.contains("warning"))
+            message(result["warning"].toString());
+        if (!v->missing.empty())
+            message(QString("%1 vértices sin pareja simétrica").arg(v->missing.size()));
+        return result;
+    }
+    bool dispatch(J j, bool verbose = false) {
+        try {
+            auto r = run(j);
+            r["ok"] = true;
+            auto text = QString::fromUtf8(QJsonDocument(r).toJson(QJsonDocument::Compact));
+            if (verbose || automation)
+                log->appendPlainText(text);
+            if (automation)
+                QTextStream(stdout) << text << Qt::endl;
+            return true;
+        } catch (std::exception &e) {
+            auto text = QString::fromUtf8(
+                QJsonDocument(J{{"ok", false}, {"error", e.what()}}).toJson(QJsonDocument::Compact));
+            message(text);
+            if (automation)
+                QTextStream(stderr) << text << Qt::endl;
+            return false;
+        }
+    }
+    bool discard() {
+        v->finish(false);
+        if (!dirty)
+            return true;
+        auto b = QMessageBox::question(this, "Proyecto modificado", "¿Guardar los cambios?",
+                                       QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+        return b == QMessageBox::Discard || (b == QMessageBox::Save && write());
+    }
+    bool write(bool as = false) {
+        QString f = path;
+        if (f.isEmpty() || as)
+            f = QFileDialog::getSaveFileName(this, "Guardar proyecto", path, "Genesis (*.dgen)");
+        if (f.isEmpty())
+            return false;
+        if (!f.endsWith(".dgen"))
+            f += ".dgen";
+        return dispatch({{"command", "project.save"}, {"path", f}});
+    }
+    void closeEvent(QCloseEvent *e) override {
+        if (!automation && !discard()) {
+            e->ignore();
+            return;
+        }
+        if (!automation) {
+            settings.setValue("geometry", saveGeometry());
+            settings.setValue("layout", saveState());
+            settings.setValue("grid", s.grid);
+            settings.setValue("style", s.style);
+        }
+        e->accept();
+    }
+    QMenu *windows;
+    void buildMenus() {
+        auto *file = menuBar()->addMenu("Archivo");
+        auto *modify = menuBar()->addMenu("Editar");
+        auto *view = menuBar()->addMenu("Vista");
+        auto *mesh = menuBar()->addMenu("Malla");
+        auto *tools = menuBar()->addMenu("Herramientas");
+        windows = menuBar()->addMenu("Ventana");
+        auto *help = menuBar()->addMenu("Ayuda");
+        auto *bar = addToolBar("Principal");
+        bar->setObjectName("main");
+        bar->setMovable(false);
+        auto *brand = new QLabel("Deylam Genesis");
+        brand->setObjectName("brand");
+        auto *logo = new QLabel;
+        logo->setPixmap(windowIcon().pixmap(26));
+        bar->addWidget(logo);
+        bar->addWidget(brand);
+        file->addAction("Nuevo", QKeySequence::New, [this] { dispatch({{"command", "project.new"}}); });
+        file->addAction("Abrir…", QKeySequence::Open, [this] {
+            auto f = QFileDialog::getOpenFileName(this, "Abrir", {}, "Genesis (*.dgen)");
+            if (!f.isEmpty())
+                dispatch({{"command", "project.open"}, {"path", f}});
+        });
+        file->addAction("Guardar", QKeySequence::Save, [this] { write(); });
+        file->addAction("Guardar como…", QKeySequence::SaveAs, [this] { write(true); });
+        bar->addAction(file->addAction("Importar", QKeySequence("Ctrl+I"), [this] {
+            auto f = QFileDialog::getOpenFileName(this, "Importar geometría estática", {},
+                                                  "Modelos (*.obj *.fbx *.glb *.gltf)");
+            if (!f.isEmpty())
+                dispatch({{"command", "scene.import"}, {"path", f}});
+        }));
+        file->addAction("Exportar…", QKeySequence("Ctrl+E"), [this] {
+            QString filter;
+            auto f = QFileDialog::getSaveFileName(this, "Exportar geometría", {},
+                                                  "GLB (*.glb);;OBJ (*.obj)", &filter);
+            if (!f.isEmpty()) {
+                if (QFileInfo(f).suffix().isEmpty())
+                    f += filter.startsWith("GLB") ? ".glb" : ".obj";
+                dispatch({{"command", "scene.export"}, {"path", f}});
+            }
+        });
+        file->addAction("Capturar PNG…", [this] {
+            auto f = QFileDialog::getSaveFileName(this, "Capturar", {}, "PNG (*.png)");
+            if (!f.isEmpty())
+                dispatch({{"command", "view.capture"}, {"path", f}});
+        });
+        file->addAction("Salir", QKeySequence::Quit, [this] { close(); });
+        modify->addAction("Deshacer", QKeySequence::Undo,
+                          [this] { dispatch({{"command", "history.undo"}}); });
+        modify->addAction("Rehacer", QKeySequence("Ctrl+Shift+Z"),
+                          [this] { dispatch({{"command", "history.redo"}}); });
+        auto toggle = [this](bool *value) {
+            return [this, value] {
+                if (!busy) {
+                    v->finish(false);
+                    *value = !*value;
+                    sync();
+                    v->requestActivate();
+                }
+            };
+        };
+        edit = modify->addAction("Editar vértices", [this] {
+            v->finish(false);
+            if (s.selection.object >= 0)
+                s.edit = !s.edit;
+            sync();
+            v->requestActivate();
+        });
+        edit->setCheckable(true);
+        bar->addAction(edit);
+        QStringList labels = {"Frontal", "Lateral", "Trasera", "Superior", "Perspectiva"};
+        int idx = 0;
+        for (QString side : QStringList{"front", "side", "back", "top", "orbit"})
+            view->addAction(labels[idx++],
+                            [this, side] { dispatch({{"command", "camera.set"}, {"view", side}}); });
+        quad = view->addAction("4 vistas", toggle(&s.quad));
+        quad->setCheckable(true);
+        bar->addAction(quad);
+        grid = view->addAction("Cuadrícula", toggle(&s.grid));
+        grid->setCheckable(true);
+        axes = view->addAction("Ejes", toggle(&s.axes));
+        axes->setCheckable(true);
+        bar->addAction(view->addAction("Encuadrar", QKeySequence("F"), [this] {
+            s.frame();
+            v->refresh(false);
+        }));
+        style->addItems({"Sólido", "Alambre", "Con aristas"});
+        bar->addWidget(style);
+        connect(style, &QComboBox::currentIndexChanged, this, [this](int i) {
+            if (!busy && i >= 0) {
+                s.style = QStringList{"solid", "wire", "edges"}[i];
+                v->refresh();
+            }
+        });
+        auto *add = new QToolButton;
+        add->setText("+ Añadir");
+        add->setMenu(mesh);
+        add->setPopupMode(QToolButton::InstantPopup);
+        bar->addWidget(add);
+        idx = 0;
+        for (QString type : QStringList{"cube", "plane", "sphere", "cylinder"})
+            mesh->addAction(QStringList{"Cubo", "Plano", "Esfera", "Cilindro"}[idx++],
+                            [this, type] { dispatch({{"command", "mesh.create"}, {"type", type}}); });
+        tools->addAction("Recalcular normales y validar", [this] {
+            tabs->setCurrentIndex(1);
+            dispatch({{"command", "mesh.validate"}}, true);
+        });
+        auto *left = new QToolBar("Transformación");
+        left->setObjectName("tools");
+        left->setMovable(false);
+        addToolBar(Qt::LeftToolBarArea, left);
+        idx = 0;
+        for (QString op : QStringList{"G", "R", "S"}) {
+            auto name = QStringList{"Mover", "Rotar", "Escalar"}[idx] + " (" + op + ")";
+            auto *a = tools->addAction(name, [this, op] {
+                v->requestActivate();
+                v->begin(op);
+            });
+            QString shape = QStringList{
+                "M12 2V22M2 12H22M9 5L12 2 15 5M9 19L12 22 15 19M5 9L2 12 5 15M19 9L22 12 19 15",
+                "M20 10A8 8 0 1 0 19 17M20 4V10H14", "M4 14V20H10M14 4H20V10M4 20L20 4"}[idx++];
+            QPixmap pix(48, 48);
+            pix.fill(Qt::transparent);
+            QPainter p(&pix);
+            QSvgRenderer icon(
+                QString("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='none' "
+                        "stroke='#cebaff' stroke-width='1.7' d='%1'/></svg>")
+                    .arg(shape)
+                    .toUtf8());
+            icon.render(&p);
+            p.end();
+            a->setIcon(QIcon(pix));
+            left->addAction(a);
+        }
+        help->addAction("Controles", [this] {
+            QMessageBox::information(
+                this, "Deylam Genesis " GENESIS_VERSION,
+                "Centro para orbitar · Shift + centro para desplazar · Rueda para acercar\nTab para "
+                "editar · Shift + clic para sumar vértices\nG mover · R rotar · S escalar · X/Y/Z "
+                "restringir · Esc cancelar\nTeclado numérico 1/3/7 vistas · Ctrl + 1 trasera · 5 "
+                "proyección · Punto enfocar\nImportación estática sin rig ni texturas.");
+        });
+    }
+    void buildPanels() {
+        auto dock = [this](QString title, QWidget *body, Qt::DockWidgetArea area) {
+            auto *d = new QDockWidget(title, this);
+            d->setObjectName(title);
+            body->setObjectName("panel");
+            d->setWidget(body);
+            addDockWidget(area, d);
+            windows->addAction(d->toggleViewAction());
+            return d;
+        };
+        tree->setHeaderHidden(true);
+        tree->setColumnCount(2);
+        tree->setColumnWidth(0, 180);
+        tree->setMinimumWidth(260);
+        tree->setIndentation(13);
+        dock("Escena", tree, Qt::RightDockWidgetArea);
+        connect(tree, &QTreeWidget::itemSelectionChanged, this, [this] {
+            if (busy || !tree->currentItem())
+                return;
+            if (!v->tool.isEmpty()) {
+                QTimer::singleShot(0, this, [this] { v->finish(false); });
+                return;
+            }
+            int id = tree->currentItem()->data(0, Qt::UserRole).toInt();
+            if (id < 0 || id >= s.meshes.size())
+                return;
+            s.selection = {id, {}};
+            v->missing.clear();
+            QTimer::singleShot(0, this, [this] { sync(); });
+        });
+        connect(tree, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *node, int) {
+            if (busy)
+                return;
+            if (!v->tool.isEmpty()) {
+                QTimer::singleShot(0, this, [this] { v->finish(false); });
+                return;
+            }
+            int i = node->data(0, Qt::UserRole).toInt();
+            if (i < 0)
+                return;
+            auto old = s;
+            s.meshes[i].visible = node->checkState(0) == Qt::Checked;
+            history.record(old, s, "Visibilidad");
+            dirty = true;
+            QTimer::singleShot(0, this, [this] { sync(); });
+        });
+        auto *panel = new QWidget;
+        auto *layout = new QVBoxLayout(panel);
+        layout->addWidget(active);
+        auto *g = new QGridLayout;
+        layout->addLayout(g);
+        auto spin = [](int decimals = 3) {
+            auto *b = new QDoubleSpinBox;
+            b->setDecimals(decimals);
+            b->setRange(-10000, 10000);
+            b->setSingleStep(.01);
+            b->setButtonSymbols(QAbstractSpinBox::NoButtons);
+            b->setMaximumWidth(93);
+            b->setMinimumWidth(54);
+            return b;
+        };
+        for (int i = 0; i < 3; i++) {
+            auto *l = new QLabel(QString("XYZ")[i]);
+            l->setStyleSheet("color:" + QStringList{"#fd939e", "#72d7aa", "#8fb5ff"}[i]);
+            g->addWidget(l, 0, i + 1);
+            g->addWidget(new QLabel(QStringList{"Pos.", "Rot.", "Esc."}[i]), i + 1, 0);
+        }
+        for (int i = 0; i < 9; i++) {
+            auto *b = fields[i] = spin(4);
+            g->addWidget(b, i / 3 + 1, i % 3 + 1);
+            connect(b, &QDoubleSpinBox::editingFinished, this, [this, i, b] {
+                if (busy || s.selection.object < 0)
+                    return;
+                auto t = s.active().transform;
+                V x = i < 3 ? t.position : i < 6 ? t.rotation : t.scale;
+                if (qAbs(x[i % 3] - b->value()) < .00005)
+                    return;
+                x[i % 3] = b->value();
+                if (!dispatch({{"command", "object.set"},
+                               {QStringList{"position", "rotation", "scale"}[i / 3], arr(x)}}))
+                    sync();
+            });
+        }
+        layout->addWidget(mirror);
+        connect(mirror, &QCheckBox::clicked, this, [this](bool b) { s.sym = b; });
+        auto *hint = new QLabel("Desplazar vértices · XYZ");
+        hint->setObjectName("sub");
+        layout->addWidget(hint);
+        auto *row = new QHBoxLayout;
+        layout->addLayout(row);
+        for (auto &b : offset) {
+            b = spin(4);
+            row->addWidget(b);
+        }
+        auto *apply = new QPushButton("Aplicar desplazamiento");
+        layout->addWidget(apply);
+        connect(apply, &QPushButton::clicked, this, [this] {
+            dispatch({{"command", "mesh.move_vertices"},
+                      {"offset", A{offset[0]->value(), offset[1]->value(), offset[2]->value()}}});
+        });
+        layout->addStretch();
+        dock("Transformación", panel, Qt::RightDockWidgetArea);
+        auto *refs = new QWidget;
+        auto *gridLayout = new QGridLayout(refs);
+        side->addItems({"Frontal", "Lateral", "Trasera", "Superior"});
+        gridLayout->addWidget(side, 0, 0);
+        auto *load = new QPushButton("Cargar imagen…");
+        gridLayout->addWidget(load, 1, 0);
+        connect(load, &QPushButton::clicked, this, [this] {
+            auto f = QFileDialog::getOpenFileName(this, "Referencia", {}, "Imagen (*.png *.jpg *.jpeg)");
+            if (!f.isEmpty())
+                dispatch({{"command", "reference.load"}, {"view", key()}, {"path", f}});
+        });
+        connect(side, &QComboBox::activated, this,
+                [this] { dispatch({{"command", "camera.set"}, {"view", key()}}); });
+        for (int i = 0; i < 4; i++) {
+            auto *b = ref[i] = spin(2);
+            b->setButtonSymbols(QAbstractSpinBox::UpDownArrows);
+            b->setRange(i == 0 ? 0 : i == 1 ? .01 : -5, i == 0 ? 1 : 5);
+            gridLayout->addWidget(new QLabel(QStringList{"Opacidad", "Escala", "Pos. X", "Pos. Y"}[i]),
+                                  i % 2, 1 + 2 * (i / 2));
+            gridLayout->addWidget(b, i % 2, 2 + 2 * (i / 2));
+            b->setKeyboardTracking(false);
+            connect(b, &QDoubleSpinBox::valueChanged, this, [this, i](double val) {
+                if (busy || !s.refs.contains(key()))
+                    return;
+                auto old = s;
+                auto &r = s.refs[key()];
+                float *values[] = {&r.opacity, &r.scale, &r.x, &r.y};
+                *values[i] = val;
+                record(old, "Ajustar referencia");
+            });
+        }
+        gridLayout->addWidget(lock, 0, 5);
+        connect(lock, &QCheckBox::clicked, this, [this] { syncRef(); });
+        gridLayout->addWidget(guide, 1, 5);
+        heads->setRange(2, 16);
+        heads->setSuffix(" cabezas");
+        gridLayout->addWidget(heads, 1, 6);
+        gridLayout->setColumnStretch(7, 1);
+        connect(guide, &QCheckBox::clicked, this, [this](bool b) {
+            s.guides = b;
+            v->refresh(false);
+        });
+        connect(heads, &QSpinBox::valueChanged, this, [this](int x) {
+            if (!busy) {
+                s.divisions = x;
+                v->refresh(false);
+            }
+        });
+        tabs->addTab(refs, "Referencias");
+        auto *console = new QWidget;
+        auto *box = new QVBoxLayout(console);
+        box->addWidget(log);
+        log->setReadOnly(true);
+        log->setMaximumBlockCount(500);
+        box->addWidget(input);
+        input->setPlaceholderText(R"({"command":"scene.stats"})");
+        connect(input, &QLineEdit::returnPressed, this, [this] {
+            auto j = QJsonDocument::fromJson(input->text().toUtf8());
+            if (!j.isObject()) {
+                message("Se requiere un objeto JSON");
+                return;
+            }
+            if (dispatch(j.object(), true))
+                input->clear();
+        });
+        tabs->addTab(console, "Consola");
+        tabs->addTab(timeline, "Historial");
+        auto *d = dock("Estudio", tabs, Qt::BottomDockWidgetArea);
+        resizeDocks({d}, {175}, Qt::Vertical);
+    }
+};
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    app.setApplicationName("Deylam Genesis");
+    app.setOrganizationName("Deylam");
+    app.setApplicationVersion(GENESIS_VERSION);
+    app.setStyle("Fusion");
+    QFile css(":/assets/theme.qss");
+    if (!css.open(QFile::ReadOnly))
+        return 1;
+    app.setStyleSheet(css.readAll());
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addOption({"script", "Secuencia JSON", "archivo"});
+    parser.addOption({"benchmark", "Medir durante 5 segundos"});
+    parser.addOption({"quit", "Cerrar al completar"});
+    parser.addPositionalArgument("archivo", "Proyecto o modelo", "[archivo]");
+    parser.process(app);
+    QVulkanInstance instance;
+    instance.setApiVersion({1, 2, 0});
+    if (instance.supportedExtensions().contains("VK_EXT_swapchain_colorspace"))
+        instance.setExtensions({"VK_EXT_swapchain_colorspace"});
+    if (!instance.create()) {
+        qCritical("No se pudo iniciar Vulkan");
+        return 1;
+    }
+    try {
+        bool batch = parser.isSet("quit") || parser.isSet("benchmark");
+        Studio w(instance, batch);
+        w.show();
+        if (parser.isSet("benchmark")) {
+            w.centralWidget()->setFixedSize(1920, 1080);
+            w.adjustSize();
+        }
+        A jobs;
+        if (!parser.positionalArguments().empty()) {
+            auto path = parser.positionalArguments().first();
+            jobs.append(J{{"command", path.endsWith(".dgen") ? "project.open" : "scene.import"},
+                          {"path", path}});
+        }
+        if (parser.isSet("script")) {
+            QFile f(parser.value("script"));
+            require(f.open(QFile::ReadOnly), "Script inaccesible");
+            auto doc = QJsonDocument::fromJson(f.readAll());
+            require(doc.isArray(), "Se requiere una lista de comandos");
+            for (auto j : doc.array())
+                jobs.append(j);
+        }
+        QTimer::singleShot(600, &w, [&] {
+            if (!w.v->isValid()) {
+                qCritical("Viewport Vulkan no disponible");
+                app.exit(2);
+                return;
+            }
+            for (auto j : jobs)
+                if (!w.dispatch(j.toObject(), true)) {
+                    if (batch)
+                        app.exit(1);
+                    return;
+                }
+            if (parser.isSet("benchmark")) {
+                auto *timer = new QTimer(&w);
+                QObject::connect(timer, &QTimer::timeout, &w, [&] {
+                    w.v->scene.cam.yaw += .4f;
+                    w.v->refresh(false);
+                });
+                timer->start(0);
+                int start = w.v->frames;
+                auto time = std::make_shared<QElapsedTimer>();
+                time->start();
+                QTimer::singleShot(5000, &w, [&, start, time, timer] {
+                    timer->stop();
+                    QTextStream(stdout)
+                        << w.v->physicalDeviceProperties()->deviceName << " "
+                        << w.v->swapChainImageSize().width() << "x" << w.v->swapChainImageSize().height()
+                        << " FPS " << (w.v->frames - start) * 1000. / time->elapsed() << Qt::endl;
+                    app.quit();
+                });
+            } else if (batch)
+                app.quit();
+        });
+        return app.exec();
+    } catch (std::exception &e) {
+        qCritical("%s", e.what());
+        return 1;
+    }
+}
