@@ -1,3 +1,4 @@
+#include "strands.h"
 #include "identity.h"
 #include "scene.h"
 #include "anatomy.h"
@@ -137,6 +138,8 @@ void save(const Scene &s, QString path, QImage preview) {
         put("preview.png", png(preview.scaledToWidth(480)));
     const auto &a = s.anatomy;
     if (currentMaster(s)) {
+        if (!a.hair.locks.empty())
+            put("anatomy/strands.json", json(hairData(a.hair)));
         put("anatomy/profile.json", json({{"profile", a.profile},
                                           {"values", a.params},
                                           {"identity", a.identity},
@@ -264,16 +267,29 @@ Scene load(QString path) {
         a.profile = config["profile"].toString();
         a.params = config["values"].toObject();
         checkProportions(a.params);
+        int bodyParts = s.meshes.size();
+        if (files.contains("anatomy/strands.json")) {
+            a.hair = readHair(get("anatomy/strands"));
+            bodyParts = firstLock(s) - 1;
+            require(nativeBody(s) && bodyParts >= 1 && s.meshes.at(bodyParts).name == "Hair.Cap",
+                    "Falta el casquete");
+            for (int i = 0; i < a.hair.locks.size(); i++)
+                require(s.meshes.at(bodyParts + 1 + i).name ==
+                            QString("Hair.%1").arg(i + 1, 3, 10, QChar('0')),
+                        "Mechón inválido");
+        }
         if (config.contains("identity")) {
             require(config["identity"].isObject(), "Identidad inválida");
             a.identity = config["identity"].toObject();
             if (!a.identity.isEmpty()) {
                 checkIdentity(a.identity);
-                require(nativeBody(s) && s.meshes.size() > 1, "Base facial inválida");
-                for (int i = 1; i < s.meshes.size(); ++i)
+                require(nativeBody(s) && bodyParts > 1, "Base facial inválida");
+                for (int i = 1; i < bodyParts; ++i)
                     require(s.meshes[i].name.startsWith("Face."), "Pieza facial inválida");
             }
         }
+        require(a.hair.locks.empty() || !a.identity.isEmpty() || bodyParts == 1,
+                "Base de cabello inválida");
         a.origin = vec(config["origin"]);
         a.height = config["height"].toDouble();
         a.heads = config["heads"].toDouble();
