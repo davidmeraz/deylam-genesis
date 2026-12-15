@@ -104,15 +104,15 @@ Mesh hairCap(const Anatomy &a) {
     for (int j = 1; j <= rings; j++) {
         for (int i = 0; i < sides; i++) {
             float az = 2 * pi * i / sides;
-            float cut = 1.94f - .55f * std::cos(az);
+            float cut = 1.78f - .55f * std::cos(az) + .06f * std::sin(az * 7);
             float phi = cut * j / rings;
-            m.points << world(a, {96 * std::sin(az) * std::sin(phi), 128 + 111 * std::cos(phi),
+            m.points << world(a, {96 * std::sin(az) * std::sin(phi), 128 + 112 * std::cos(phi),
                                   -5 + 115 * std::cos(az) * std::sin(phi)});
         }
         if (j > 1)
             bridge(m, (j - 2) * sides, sides);
     }
-    m.points << world(a, {0, 239, -5}) << world(a, {0, 110, 0});
+    m.points << world(a, {0, 240, -5}) << world(a, {0, 110, 0});
     pole(m, 0, sides, rings * sides, false);
     pole(m, (rings - 1) * sides, sides, rings * sides + 1, true);
     // Ring longitude increases clockwise as seen from below.

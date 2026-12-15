@@ -41,13 +41,13 @@ Hair hairstyle(QString style) {
                  {x * .64f, 210, 86 - std::abs(i) * 3.f},
                  {x, 162, 116 - i * i * 2.3f},
                  {x + 5, 129 + std::sin(i * 4.f) * 8, 119 - i * i * 2.4f},
-                 {x - 2, 114 + std::cos(i * 2.f) * 8, 114 - i * i * 2.4f}},
+                 {x - 2, 114 + std::cos(i * 2.f) * 8, 123 - i * i * 2.4f}},
                 i * 7);
         }
     }
     for (int sign : {-1, 1}) {
         float s = sign;
-        float bottom = crop ? 33 : flowing ? -104 : -12;
+        float bottom = crop ? 33 : flowing ? -37 : -12;
         add(29, 103,
             {{12 * s, 229, 28},
              {61 * s, 209, 63},
@@ -63,26 +63,47 @@ Hair hairstyle(QString style) {
              {70 * s, 67, 79},
              {s * (crop ? 77 : 66), bottom + 11, 76}},
             -sign * 30);
+        if (flowing) {
+            add(33, 106,
+                {{22 * s, 232, 40},
+                 {65 * s, 215, 73},
+                 {90 * s, 155, 72},
+                 {93 * s, 91, 70},
+                 {84 * s, 34, 82},
+                 {86 * s, -24, 103},
+                 {100 * s, -86, 117},
+                 {84 * s, -153, 137}},
+                sign * 32, {1, 0, -s * .6f});
+            add(12, 114,
+                {{70 * s, 179, 92},
+                 {79 * s, 122, 93},
+                 {75 * s, 55, 87},
+                 {80 * s, 1, 104},
+                 {91 * s, -55, 120},
+                 {82 * s, -118, 131}},
+                -sign * 25);
+        }
         if (!crop) {
             add(35, 92,
                 {{18 * s, 230, 32},
                  {72 * s, 207, 41},
                  {94 * s, 154, 43},
                  {98 * s, 93, 42},
-                 {95 * s, 38, 30},
-                 {s * (flowing ? 109 : 93), bottom - 15, 52},
-                 {s * (flowing ? 94 : 72), bottom - 47, 72}},
+                 {95 * s, 38, flowing ? 72.f : 30.f},
+                 {s * (flowing ? 109 : 93), bottom - 15, flowing ? 112.f : 52.f},
+                 {s * (flowing ? 94 : 72), bottom - 47, flowing ? 135.f : 72.f}},
                 -sign * 35, {1, 0, -s});
         }
     }
-    // Two offset layers over the crown and nape. A tangential root axis
+    // Three offset layers over the crown and nape. A tangential root axis
     // keeps the broad faces of the locks aligned with the head.
     constexpr float pi = std::numbers::pi_v<float>;
-    for (int layer = 0; layer < 2; layer++) {
-        int count = layer ? 16 : 19;
+    for (int layer = 0; layer < 3; layer++) {
+        int count = layer == 2 ? 12 : layer ? 16 : 19;
         for (int i = 0; i < count; i++) {
-            float f = float(i) / (count - 1),
-                  angle = 1.03f + f * (2 * pi - 2.06f) + .035f * std::sin(i * 3.7f);
+            float f = float(i) / (count - 1), angle = (flowing ? 1.37f : 1.03f) +
+                                                      f * (2 * pi - (flowing ? 2.74f : 2.06f)) +
+                                                      .035f * std::sin(i * 3.7f);
             float swish = std::sin(i * 8.3f + layer), side = std::sin(angle);
             float rear = std::max(0.f, -std::cos(angle));
             float y = crop      ? 40 - 23 * rear + 16 * swish
@@ -94,25 +115,69 @@ Hair hairstyle(QString style) {
                 float a = angle + shift;
                 return V(rx * std::sin(a), h, rz * std::cos(a) - 6);
             };
-            float lift = layer * 9;
-            QList<V> line{polar(16, 17, 231, .2f) + V(-13, 0, 11), polar(57, 66, 222 + lift * .7f, .11f),
+            float lift = layer == 2 ? 13 : layer * 8;
+            QList<V> line{polar(12, 13, 236 + lift * .3f, .2f) + V(-9, 0, 6),
+                          polar(56, 65, 221 + lift * .55f, .11f),
                           polar(87 + lift * .65f, 103 + lift * .65f, 184 + lift * .4f, .02f),
                           polar(96 + lift, 116 + lift, 136, 0)};
             if (crop) {
-                line << polar(97 + lift, 114 + lift, (y + 136) * .5f, .06f * swish)
-                     << polar(100 + lift + swish * 9, 106 + lift + swish * 11, y, .17f * swish);
+                if (layer == 0)
+                    y += 17 * rear;
+                if (layer == 2)
+                    y -= 32;
+                line << polar(97 + lift, 114 + lift, (y + 136) * .5f, .1f * swish)
+                     << polar(101 + lift + swish * 11, 109 + lift + swish * 13, y, .26f * swish);
             } else {
                 line << polar(100 + lift, 117 + lift, 75, .04f * swish);
                 if (flowing) {
-                    line << polar(104 + lift, 129 + lift, 12, .08f * swish)
-                         << polar(113 + lift, 146 + lift, y * .48f, .025f * swish)
-                         << polar(107 + lift, 151 + lift, y * .78f, -.08f * swish);
-                }
-                line << polar((flowing ? 125 : 92) + lift + swish * 6, (flowing ? 147 : 99) + lift, y,
-                              .11f * swish);
+                    // Fan the lower layers behind the shoulders instead of through them.
+                    y = -184 - 64 * rear + swish * 37 + layer * 34;
+                    auto lower = [&](float h, float shift, float back) {
+                        V p = polar(119 + lift, 145 + lift, h, shift);
+                        p.setZ(-back - lift - 42 * rear + swish * 7);
+                        return p;
+                    };
+                    line << polar(106 + lift, 126 + lift, 27, .08f * swish)
+                         << lower(-36, .09f * swish, 84) << lower(y * .57f, .12f * swish, 110)
+                         << lower(y * .82f, -.09f * swish, 118) << lower(y, .04f * swish, 128);
+                } else
+                    line << polar(92 + lift + swish * 6, 99 + lift, y, .11f * swish);
             }
-            add((layer ? 25 : 41) + int(swish * 5), (layer ? 105 : 91) + int(7 * swish), line,
-                int(31 * swish), {std::cos(angle), 0, -side});
+            add((layer == 2 ? 11
+                 : layer    ? 30
+                            : 48) +
+                    int(swish * 4),
+                (layer == 2 ? 116
+                 : layer    ? 103
+                            : 88) +
+                    int(7 * swish),
+                line, int(31 * swish), {std::cos(angle), 0, -side});
+        }
+    }
+    // Fill the nape with a soft underlayer that ends at different heights.
+    for (int i = -6; i <= 6; i++) {
+        float u = i / 6.f;
+        float x = u * 83;
+        float z = -110 + 51 * u * u;
+        float bend = std::sin(i * 7.7f);
+        QList<V> p{{x * .64f, 178, z * .9f}, {x, 134, z}, {x * 1.06f, 84, z - 6}};
+        if (flowing) {
+            p << V(x * 1.12f, 13, z - 12) << V(x * 1.22f, -47, -112 + u * u * 21)
+              << V(x * 1.2f + 10 * bend, -132, -134 + 13 * u * u)
+              << V(x * 1.18f - 8 * bend, -216 + 25 * bend + 35 * u * u, -148 + u * u * 17);
+        } else {
+            p << V(x * 1.05f, 53, z + 1)
+              << V(x * .98f + 6 * bend, (crop ? 16 : -29) + u * u * 22 + 10 * bend, z + 27);
+        }
+        add(flowing ? 44 : 32, 80 + int(5 * bend), p, int(bend * 24), V(1, 0, u));
+    }
+    if (crop) {
+        for (int sign : {-1, 1}) {
+            float s = sign;
+            add(18, 104, {{48 * s, 214, 52}, {85 * s, 175, 76}, {100 * s, 138, 53}, {119 * s, 130, 30}},
+                sign * 32);
+            add(14, 97, {{69 * s, 204, -38}, {98 * s, 153, -53}, {99 * s, 116, -64}, {123 * s, 91, -78}},
+                -sign * 28);
         }
     }
     return hair;
