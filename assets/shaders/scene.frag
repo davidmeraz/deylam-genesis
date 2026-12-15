@@ -1,7 +1,11 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "state.glsl"
 layout(location=0) in vec3 tint;
 layout(location=0) out vec4 outColor;
-layout(push_constant) uniform State { mat4 vp; int width; int mode; } pc;
+layout(location=1) in vec3 viewNormal;
+layout(location=2) in flat vec4 material;
+layout(location=3) in float strand;
 layout(binding=0,std430) readonly buffer Overlay { uint pixels[]; };
 
 vec3 clay(vec3 n) {
@@ -12,11 +16,70 @@ vec3 clay(vec3 n) {
     return mix(vec3(.26,.23,.32),vec3(.93,.85,.79),diffuse)
         + vec3(.13,.12,.1)*sheen + vec3(.34,.36,.46)*rim;
 }
+float band(float x, float threshold, float feather) {
+    float w=max(feather, .55*fwidth(x)+.0001);
+    return smoothstep(threshold-w,threshold+w,x);
+}
+vec3 celestial() {
+    int role=int(material.x);
+    vec3 n=length(viewNormal)>.0001 ? normalize(viewNormal) : vec3(0,0,1);
+    vec3 key=pc.sun.xyz;
+    vec3 light=unpackUnorm4x8(pc.light).rgb;
+    vec3 shade=unpackUnorm4x8(pc.shade).rgb;
+    float facing=clamp(n.z,0.,1.);
+    float diffuse=dot(n,key);
+    float softness=pc.style.x;
+    float split=pc.sun.w;
+    // Broad lit cheeks and a warmer terminator on the face.
+    if (role==1) {
+        split-=.19;
+        softness+=.07;
+        shade=mix(shade,vec3(1.,.62,.59),.48);
+    }
+    float lit=band(diffuse,split,softness);
+    float halfTone=band(diffuse,split+.37,softness+.06);
+    float gloss=material.y*pc.style.w;
+    float spec=dot(n,normalize(key+vec3(0,0,1.001)));
+    float rim=band(1.-facing,.68,.09)*smoothstep(-.65,.65,dot(n.xy,-key.xy));
+    vec3 base=tint*mix(mix(vec3(1),shade,pc.style.y),light,lit);
+    base*=.96+.09*halfTone;
+    float shine=.42*band(spec,.958,.023);
+    if (role==2) {
+        // Broken highlight across the locks with a soft secondary fringe.
+        float level=strand>0. ? (strand-952.)*.09 : (spec-.94)*18.;
+        float streak=1.-band(abs(level-.38*n.x),.58,.14);
+        shine=(.47*streak+.18*exp(-level*level))*facing+.22*band(spec,.937,.018);
+        base*=.88+.17*facing;
+    } else if (role==3 || role==4) {
+        float reflection=reflect(vec3(0,0,-1),n).y+.24*n.x;
+        float stripe=1.-band(abs(reflection-.32),.14,.035);
+        base*=.79+.32*band(reflection,.04,.04);
+        shine=.58*stripe+.78*band(spec,.935,.015)+.23*band(-reflection,.74,.04);
+        if(role==4) base+=tint*.38*band(-n.y,.15,.08);
+    } else if (role==6 || role==7) {
+        // The drawn lashes and iris layers must remain legible even in shadow.
+        base=mix(tint,base,.16);
+        shine=role==6 ? .26*band(spec,.986,.006) : 0.;
+        rim=0.;
+    }
+    vec3 glint=mix(tint,light,role==2 ? .63 : .9)*shine*gloss;
+    return base+glint+rim*pc.style.z*mix(tint,light,.65)*.62+tint*material.z;
+}
+
 void main() {
     if (pc.mode==3)
         outColor=unpackUnorm4x8(pixels[int(gl_FragCoord.y)*pc.width+int(gl_FragCoord.x)]);
     else if(pc.mode==4)
         outColor=vec4(clay(length(tint)>0.0001 ? normalize(tint) : vec3(0,0,1)),1);
-    else
+    else if(pc.mode==5)
+        outColor=vec4(celestial(),1);
+    else if(pc.mode==6) {
+        if (material.w<.5) discard;
+        outColor=vec4(mix(unpackUnorm4x8(pc.ink).rgb,tint,.10),1);
+    } else if(pc.mode==7) {
+        vec3 bg=unpackUnorm4x8(pc.background).rgb;
+        float halo=1.-smoothstep(.0,1.36,length(tint.xy+vec2(0,.16)));
+        outColor=vec4(mix(bg*(.77-.11*tint.y),vec3(1),.37*halo),1);
+    } else
         outColor=vec4(tint,1);
 }

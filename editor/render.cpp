@@ -1,3 +1,4 @@
+#include "celestial.h"
 #include "strands.h"
 #include "view.h"
 #include "anatomy.h"
@@ -44,11 +45,39 @@ static void bodyGuides(QPainter &p, const Pane &pane, const Anatomy &a) {
 struct Vertex {
     V p, n, c;
     float fiber = 0;
+    QVector4D finish;
 };
 struct Push {
     float vp[16];
     int width, mode;
+    float dx, dy;
+    float sun[4], style[4];
+    uint32_t shade, ink, background, light;
 };
+static_assert(sizeof(Push) == 128);
+static Push lightState(const Scene &s) {
+    auto p = lighting(s);
+    auto number = [&](QString key) { return float(p[key].toInt()); };
+    auto color = [&](QString key) {
+        QColor c(p[key].toString());
+        return uint32_t(c.red() | (c.green() << 8) | (c.blue() << 16));
+    };
+    float a = qDegreesToRadians(number("azimuth")), b = qDegreesToRadians(number("elevation"));
+    Push push{};
+    push.sun[0] = std::sin(a) * std::cos(b);
+    push.sun[1] = std::sin(b);
+    push.sun[2] = std::cos(a) * std::cos(b);
+    push.sun[3] = number("threshold") * .01f;
+    push.style[0] = number("softness") * .01f;
+    push.style[1] = number("shadow") * .01f;
+    push.style[2] = number("rim") * .01f;
+    push.style[3] = number("gloss") * .01f;
+    push.shade = color("shade");
+    push.ink = color("ink") | (uint32_t(number("width")) << 24);
+    push.background = color("background");
+    push.light = color("light");
+    return push;
+}
 static void check(VkResult r) {
     if (r)
         qFatal("Vulkan error %d", r);
@@ -104,10 +133,10 @@ struct Renderer : QVulkanWindowRenderer {
     VkPipelineLayout layout;
     VkDescriptorSetLayout desc;
     VkDescriptorPool pool;
-    VkPipeline pipes[4]{};
+    VkPipeline pipes[5]{};
     Frame frames[3];
     QList<Vertex> vertices;
-    int gridCount = 0, counts[3]{}, built = 0, painted = 0;
+    int helpers = 0, gridCount = 0, counts[3]{}, built = 0, painted = 0;
     QImage overlay;
     Renderer(View *v) : w(v) {}
     void initResources() override {
@@ -155,7 +184,7 @@ struct Renderer : QVulkanWindowRenderer {
             check(vkCreateShaderModule(d, &mi, nullptr, &st.module));
         }
         VkVertexInputBindingDescription bb{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
-        VkVertexInputAttributeDescription attrs[4];
+        VkVertexInputAttributeDescription attrs[5];
         for (unsigned i = 0; i < 3; i++)
             attrs[i] = {i, 0, VK_FORMAT_R32G32B32_SFLOAT, i * 12};
         attrs[3] = {3, 0, VK_FORMAT_R32_SFLOAT, offsetof(Vertex, fiber)};
@@ -163,7 +192,8 @@ struct Renderer : QVulkanWindowRenderer {
             VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
         vi.vertexBindingDescriptionCount = 1;
         vi.pVertexBindingDescriptions = &bb;
-        vi.vertexAttributeDescriptionCount = 4;
+        attrs[4] = {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Vertex, finish)};
+        vi.vertexAttributeDescriptionCount = 5;
         vi.pVertexAttributeDescriptions = attrs;
         VkPipelineInputAssemblyStateCreateInfo ia{
             VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -204,7 +234,9 @@ struct Renderer : QVulkanWindowRenderer {
         g.pColorBlendState = &blend;
         g.pDynamicState = &dy;
         g.renderPass = w->defaultRenderPass();
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
+            rs.cullMode = i == 4 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE;
+            rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
             ia.topology = i == 1   ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST
                           : i == 2 ? VK_PRIMITIVE_TOPOLOGY_POINT_LIST
                                    : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -249,6 +281,7 @@ struct Renderer : QVulkanWindowRenderer {
             line({0, 0, -10}, {0, 0, 10}, {.32, .45, .74});
             line({0, 0, 0}, {0, 1, 0}, {.26, .66, .49});
         }
+        helpers = lines.size();
         bool isolated = w->topologyMode && s.selection.object >= 0 &&
                         !s.meshes[s.selection.object].source.isEmpty() &&
                         s.meshes[s.selection.object].visible;
@@ -262,8 +295,10 @@ struct Renderer : QVulkanWindowRenderer {
             bool active = i == s.selection.object;
             auto mat = m.transform.matrix();
             auto nm = mat.inverted().transposed();
-            V c(m.color.redF(), m.color.greenF(), m.color.blueF());
-            if (active && s.anatomy.outfit.isEmpty() && s.anatomy.identity.isEmpty() &&
+            auto finish = surface(s, m);
+            auto color = celestial() ? finish.color : m.color;
+            V c(color.redF(), color.greenF(), color.blueF());
+            if (!celestial() && active && s.anatomy.outfit.isEmpty() && s.anatomy.identity.isEmpty() &&
                 s.anatomy.hair.locks.empty())
                 c = .81f * c + .19f * V(.72, .56, 1);
             const bool hair =
@@ -273,6 +308,8 @@ struct Renderer : QVulkanWindowRenderer {
             QList<Vertex> temp;
             for (int j = 0; j < m.points.size(); j++) {
                 Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(), c};
+                v.finish = QVector4D(finish.role, finish.shine * .01f, finish.emission * .01f,
+                                     finish.outline ? 1.f : 0.f);
                 if (hair) {
                     float h = (v.p.y() - top) / unit;
                     v.fiber = 1000 + h + 7 * std::sin(i * 9.f) + 4 * std::sin(v.p.x() / unit * .24f);
@@ -301,6 +338,14 @@ struct Renderer : QVulkanWindowRenderer {
         vertices.resize(std::max<qsizetype>(3, vertices.size()));
         built = w->geom;
     }
+    bool celestial() const {
+        return w->scene.celestial.value("enabled").toBool() && !w->sculptMode && !w->anatomyMode &&
+               !w->topologyMode && !w->scene.edit && w->scene.style != "wire";
+    }
+    bool clean() const {
+        return celestial() && w->scene.celestial.value("clean").toBool() && !w->strandsMode &&
+               w->tool.isEmpty();
+    }
     void paint() {
         auto sz = w->swapChainImageSize();
         overlay = QImage(sz, QImage::Format_RGBA8888);
@@ -311,6 +356,8 @@ struct Renderer : QVulkanWindowRenderer {
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         const auto &s = w->scene;
         for (auto pane : w->panes()) {
+            if (clean())
+                continue;
             auto rect = pane.rect;
             p.setClipRect(rect);
             auto r = s.refs.value(pane.side);
@@ -418,6 +465,7 @@ struct Renderer : QVulkanWindowRenderer {
         VkDeviceSize offset = 0;
         vkCmdBindVertexBuffers(cb, 0, 1, &f.vertices.handle, &offset);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &f.set, 0, nullptr);
+        Push push = lightState(w->scene);
         auto draw = [&](QRect r, QMatrix4x4 mat, int mode, int first, int count) {
             if (!count)
                 return;
@@ -425,12 +473,16 @@ struct Renderer : QVulkanWindowRenderer {
             VkRect2D sc{{r.x(), r.y()}, {unsigned(r.width()), unsigned(r.height())}};
             vkCmdSetViewport(cb, 0, 1, &v);
             vkCmdSetScissor(cb, 0, 1, &sc);
-            Push push;
+            push.dx = 2.f / v.width;
+            push.dy = 2.f / v.height;
             memcpy(push.vp, mat.constData(), 64);
             push.width = sz.width();
             push.mode = mode == 0 && (w->sculptMode && w->clay || w->anatomyMode) ? 4 : mode;
             vkCmdPushConstants(cb, layout, 17, 0, sizeof(push), &push);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipes[mode]);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                              pipes[mode == 6   ? 4
+                                    : mode >= 5 ? 0
+                                                : mode]);
             vkCmdDraw(cb, count, 1, first, 0);
         };
         for (auto pane : w->panes()) {
@@ -438,13 +490,25 @@ struct Renderer : QVulkanWindowRenderer {
             auto ratio = w->devicePixelRatio();
             QRect dst(r.topLeft() * ratio, r.size() * ratio);
             dst = dst.intersected(QRect({}, sz));
+            if (dst.isEmpty())
+                continue;
+            if (celestial())
+                draw(dst, {}, 7, 0, 3);
             int first = 0;
             for (int i = 0; i < 3; i++) {
                 // A ground grid seen edge-on collapses to a line through the mesh.
                 bool edgeOn = pane.vp(3, 3) == 1.f &&
                               qAbs(QVector3D::crossProduct(pane.right, pane.up).y()) < 1e-5;
                 int skip = i == 1 && edgeOn ? gridCount : 0;
-                draw(dst, w->clipCorrectionMatrix() * pane.vp, i, first + skip, counts[i] - skip);
+                if (i == 1 && clean())
+                    skip = helpers;
+                auto mat = w->clipCorrectionMatrix() * pane.vp;
+                if (i == 0 && celestial()) {
+                    draw(dst, mat, 5, first, counts[i]);
+                    if (push.ink >> 24)
+                        draw(dst, mat, 6, first, counts[i]);
+                } else
+                    draw(dst, mat, i, first + skip, counts[i] - skip);
                 first += counts[i];
             }
         }

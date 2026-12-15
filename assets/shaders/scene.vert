@@ -1,24 +1,39 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "state.glsl"
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec3 color;
 layout(location=3) in float fiber;
 layout(location=0) out vec3 tint;
-layout(push_constant) uniform State { mat4 vp; int width; int mode; } pc;
+layout(location=1) out vec3 viewNormal;
+layout(location=2) out flat vec4 material;
+layout(location=3) out float strand;
+
+layout(location=4) in vec4 finish;
 
 void main() {
     gl_PointSize=1;
-    if (pc.mode==3) {
+    if (pc.mode==3 || pc.mode==7) {
         gl_Position=vec4(gl_VertexIndex==1?3:-1,gl_VertexIndex==2?3:-1,0,1);
-        tint=vec3(1);
+        gl_Position.z=1.;
+        tint=vec3(gl_Position.xy,1);
         return;
     }
     gl_Position=pc.vp*vec4(pos,1);
-    if (pc.mode==4) {
+    if (pc.mode==4 || pc.mode==5 || pc.mode==6) {
         // Recover the camera basis from the corrected projection (Vulkan flips Y).
         mat3 rows=transpose(mat3(pc.vp));
         vec3 right=normalize(rows[0]), up=-normalize(rows[1]);
-        tint=normal*mat3(right,up,cross(right,up));
+        viewNormal=normal*mat3(right,up,cross(right,up));
+        tint=pc.mode==4 ? viewNormal : color;
+        material=finish;
+        strand=fiber;
+        if (pc.mode==6) {
+            float width=float(pc.ink>>24)*.1*(finish.x==2. ? .74 : 1.);
+            gl_Position.xy+=viewNormal.xy*vec2(1,-1)*pc.pixel*width*gl_Position.w;
+            gl_Position.z+=(pc.vp[3][3]==1. ? .000002 : .000025)*gl_Position.w;
+        }
     } else if (pc.mode==0) {
         float light=0.64+0.38*max(0,dot(normal,normalize(vec3(-.55,.8,.65))))
                         +0.17*max(0,dot(normal,normalize(vec3(1,.2,-.75))));

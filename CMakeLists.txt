@@ -17,7 +17,7 @@ target_link_libraries(deylam-genesis PRIVATE genesis Qt6::Widgets Qt6::Svg Vulka
 foreach(stage vert frag)
  set(src ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/scene.${stage})
  set(out ${CMAKE_CURRENT_BINARY_DIR}/scene.${stage}.spv)
- add_custom_command(OUTPUT ${out} COMMAND Vulkan::glslc ${src} -o ${out} DEPENDS ${src})
+ add_custom_command(OUTPUT ${out} COMMAND Vulkan::glslc ${src} -o ${out} DEPENDS ${src} assets/shaders/state.glsl)
  list(APPEND shaders ${out})
 endforeach()
 qt_add_resources(deylam-genesis shaders PREFIX "/" BASE ${CMAKE_CURRENT_BINARY_DIR} FILES ${shaders})
