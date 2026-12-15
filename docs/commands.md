@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.16.1
+# Comandos de Genesis 0.17.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -97,7 +97,7 @@ Con `bodyOnly` se exporta una única malla estática en reposo. En consola se ad
 
 ### Pulido anatómico
 
-Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas para `region` son `all` (predeterminada), `neck`, `shoulders`, `chest`, `back`, `abdomen`, `pelvis`, `arms`, `legs`, `hands`, `feet`, `head`, `deltoids`, `axillae`, `clavicles`, `trapezius` y `neckBase`. Las máscaras se calculan sobre la topología de referencia y se atenúan en los bordes. `anatomy.sculpt` acepta la misma opción.
+Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas para `region` son `all` (predeterminada), `neck`, `shoulders`, `chest`, `back`, `abdomen`, `pelvis`, `arms`, `legs`, `hands`, `feet`, `head`, `deltoids`, `axillae`, `clavicles`, `trapezius`, `neckBase`, `glutes`, `thighs`, `knees` y `calves`. Las máscaras se calculan sobre la topología de referencia y se atenúan en los bordes. `anatomy.sculpt` acepta la misma opción.
 
 | Operación | Parámetros y resultado |
 |---|---|
@@ -117,6 +117,19 @@ El modo protegido conserva los extremos del cuerpo y comprueba la irregularidad 
     {"command":"anatomy.polish","region":"shoulders","strength":65,"iterations":4,"definition":10,"preview":false}
 ]
 ```
+
+En `pelvis`, el suavizado redistribuye las filas de la cadera. La definición modela las crestas ilíacas y la transición al muslo. Usa `glutes` para el volumen posterior y el pliegue inferior, `thighs` para cuádriceps e isquiotibiales, `knees` para rótula y corva y `calves` para gemelos y tendón. Con `protect:true`, el pulido de glúteos estima el contorno posterior en 128 cortes horizontales y compensa los cambios de profundidad. En las piernas se atenúan los desplazamientos cerca de los contornos frontal y lateral.
+
+```json
+[
+    {"command":"celestial.frame","region":"pelvis"},
+    {"command":"anatomy.polish","region":"glutes","strength":100,"iterations":8,"definition":30,"protect":true,"preview":true}
+]
+```
+
+En el editor conectado usa `genesis_view` con `{"workspace":"body","region":"legs","view":"orbit","legTest":"squat"}`. Para revisar la cadera llama a `genesis_view` con `{"region":"pelvis","view":"back","legTest":"normal"}` y a `genesis_polish` con `{"region":"glutes","strength":100,"iterations":8,"definition":30,"review":true}`.
+
+`legTest` admite `strideLeft`, `strideRight`, `liftLeft`, `liftRight`, `squat` y `normal`. Requiere un cuerpo nativo en Cuerpo. Solo puede estar activa una prueba de brazos o piernas. Elegir otra la sustituye. Enviar `bodyPose` sin prueba, entrar en escultura o salir de Cuerpo la cancela. La prueba se ve en capturas y giros, sin modificar el diagnóstico en reposo, el historial, el clip ni la exportación.
 
 En `neckBase`, el suavizado redistribuye vértices entre el cuello y el tórax con compensación de volumen. La definición positiva desplaza la parte frontal hacia delante y mantiene una pequeña depresión entre las clavículas. Los valores negativos profundizan el surco. La máscara sigue la base anatómica aunque cambien la altura y las proporciones. Los proyectos anteriores conservan su geometría hasta aplicar el pulido.
 
@@ -313,7 +326,7 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 | celestial.set | Cambia solo los campos de iluminación indicados en values |
 | celestial.material | Modifica los campos de values de la malla object o de la selección actual |
 | celestial.clearMaterial | Restaura el material automático de object o de la selección |
-| celestial.frame | `region` admite `portrait` para retrato, `shoulders` para los hombros, `neckBase` para la unión del cuello con el pecho y `full` para la escena completa. Todas pasan a vista frontal sólida |
+| celestial.frame | `region` admite `portrait` para retrato, `shoulders` para los hombros, `neckBase` para la unión del cuello con el pecho, `pelvis` para la cadera, `legs` para ambas piernas y `full` para la escena completa. Todas pasan a vista frontal sólida |
 | celestial.stats | Devuelve lighting, materials y, si hay selección, object y el material resuelto |
 | celestial.reset | Desactiva el sombreado y borra los ajustes de Celestial. Admite deshacer |
 
@@ -492,7 +505,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
 | genesis_save | path de un nuevo .dgen sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion o bodyOnly true para la base estática |
-| genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. armTest permite probar la elevación de los brazos. region puede ser current, full, portrait, shoulders, neckBase o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
+| genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. armTest permite probar la elevación de los brazos. legTest permite probar pasos, elevación de rodilla y sentadilla. region puede ser current, full, portrait, shoulders, neckBase, pelvis, legs o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
 | genesis_compare | Devuelve el informe y tres PNG en orden frontal, lateral y posterior. Admite outfit, motion, head y body. Con editor, show activa el panel en la misma ventana |
 | genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |
 

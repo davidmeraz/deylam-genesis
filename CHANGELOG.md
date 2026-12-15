@@ -1,5 +1,11 @@
 # Historial
 
+## 0.17.0 · Pelvis, glúteos y piernas
+
+- Pulido de la pelvis y cuatro zonas nuevas para diagnóstico, pinceles y definición de glúteos, muslos, rodillas y pantorrillas. El pulido protegido de glúteos toma como guía el perfil lateral por secciones.
+- Ajuste del eje de las rodillas y de los pesos de cadera y pierna en el visor y la exportación animada. Se conserva la estructura del esqueleto.
+- Encuadres de pelvis y piernas y cinco pruebas temporales de flexión en Cuerpo y por MCP, sin introducir fotogramas en el clip.
+
 ## 0.16.1 · Base del cuello
 
 - Corrección localizada del surco entre garganta y clavículas mediante relleno frontal y redistribución de vértices.

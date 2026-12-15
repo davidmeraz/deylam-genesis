@@ -19,6 +19,7 @@
 | 0.15.0 Anatomical Sculpting | Pulido regional, capas de detalle, diagnóstico de relieve y revisión en ocho ángulos |
 | 0.16.0 Hombros y cuello | Clavículas articuladas, pulido de axilas y deltoides, ajuste de hombros y pruebas de brazos |
 | 0.16.1 Base del cuello | Transición entre garganta, clavículas y pecho con pulido y encuadre local |
+| 0.17.0 Pelvis, glúteos y piernas | Pulido local, flexión de cadera y rodilla, pruebas de marcha y sentadilla |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.16.1 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.17.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
