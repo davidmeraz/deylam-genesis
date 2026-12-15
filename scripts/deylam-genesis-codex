@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+# Limit the server registration to this invocation of Codex.
+exec codex -c "mcp_servers.deylam-genesis.command=\"$root/scripts/deylam-genesis-mcp\"" "$@"
