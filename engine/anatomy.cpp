@@ -3,6 +3,7 @@
 #include "identity.h"
 #include "anatomy.h"
 #include "master.h"
+#include "topology.h"
 #include "sculpt.h"
 namespace deylam {
 bool currentMaster(const Scene &s) {
@@ -210,10 +211,36 @@ Scene bodyStudy(const Scene &source) {
             if (!offset[i].isNull())
                 points[i] += offset[i] * (a.height / 1.8f);
     evaluateBody(study, a.params);
+    // Detail never replaces the rigged cage. Reconstruct in order so that
+    // subsequent edits of a coarse level carry its finer layers with them.
+    auto &mesh = study.meshes[0];
+    for (int i = 0; i < a.detailLevel; ++i) {
+        subdivideSurface(mesh);
+        const auto &layer = a.detail.at(i);
+        if (layer.isEmpty())
+            continue;
+        require(layer.size() == mesh.points.size(), "Capa incompatible con la base");
+        for (int k = 0; k < layer.size(); ++k)
+            mesh.points[k] += layer[k] * float(a.params["height"].toDouble() * .01);
+        mesh.update();
+    }
+    if (a.detailLevel)
+        a.evaluated[0] = mesh.points;
     return study;
 }
 J anatomyCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
+    if (cmd == "anatomy.detail") {
+        int level = j["level"].toInt(-1);
+        require(nativeBody(s) && currentMaster(s) && level >= 0 && level <= 2,
+                "Elige un nivel de cuerpo de 0 a 2");
+        require(!j.contains("clear") || (j["clear"].isBool() && (level || !j["clear"].toBool())),
+                "Solo se pueden borrar capas de detalle");
+        if (j["clear"].toBool())
+            s.anatomy.detail.at(level - 1).clear();
+        s.anatomy.detailLevel = level;
+        return {{"level", level}};
+    }
     if (cmd == "anatomy.sculpt") {
         Scene study = bodyStudy(s);
         auto before = study.active();
@@ -250,6 +277,8 @@ J anatomyCommand(Scene &s, const J &j) {
         auto &a = next.anatomy;
         for (auto &p : master.points)
             p *= a.height / 1.8f;
+        a.detail = {};
+        a.detailLevel = 0;
         a.rest[0] = master.points;
         evaluateBody(next, a.params);
         s = std::move(next);
@@ -269,7 +298,8 @@ J anatomyCommand(Scene &s, const J &j) {
     } else
         require(cmd == "anatomy.stats", "Comando de anatomía desconocido");
     auto &a = s.anatomy;
-    return {{"profile", a.profile},
+    return {{"level", a.detailLevel},
+            {"profile", a.profile},
             {"values", a.params},
             {"current", currentMaster(s)},
             {"parts", a.rest.size()}};

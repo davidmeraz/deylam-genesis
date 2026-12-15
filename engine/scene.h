@@ -6,6 +6,7 @@
 #include <QSet>
 #include <QFileInfo>
 #include <cmath>
+#include <array>
 namespace deylam {
 using V = QVector3D;
 using J = QJsonObject;
@@ -64,6 +65,9 @@ struct Hair {
     bool operator==(const Hair &) const = default;
 };
 struct Anatomy {
+    // Body-only displacements in units of character height, one field per refinement.
+    int detailLevel = 0;
+    std::array<QList<V>, 2> detail;
     Hair hair;
     QString profile;
     J params, identity, outfit;

@@ -199,6 +199,10 @@ void weld(Mesh &m) {
     require(!graph.nonManifold && !graph.orientation, "La unión crearía aristas incompatibles");
 }
 } // namespace
+void subdivideSurface(Mesh &mesh) {
+    refine(mesh, true);
+    mesh.update();
+}
 J topologyStats(const Mesh &m) {
     Graph g(m);
     int tris = 0, quads = 0;

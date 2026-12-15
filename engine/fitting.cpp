@@ -339,6 +339,20 @@ bool improves(const J &before, const J &after) {
 }
 } // namespace
 void applyBodyStroke(Scene &s, const Mesh &before, const Mesh &after) {
+    if (s.anatomy.detailLevel) {
+        auto &a = s.anatomy;
+        auto &layer = a.detail.at(a.detailLevel - 1);
+        const float height = a.params["height"].toDouble() * .01;
+        require(nativeBody(s) && currentMaster(s) && before.points.size() == before.faces.size() + 2 &&
+                    (layer.empty() || layer.size() == before.points.size()) &&
+                    safe(before, after, height),
+                "El trazo pliega la capa de detalle");
+        if (layer.empty())
+            layer.resize(before.points.size());
+        for (int i = 0; i < layer.size(); ++i)
+            layer[i] += (after.points[i] - before.points[i]) / height;
+        return;
+    }
     require(nativeBody(s) && currentMaster(s) && s.meshes.first().transform.matrix().isIdentity() &&
                 before.points.size() == s.meshes.first().points.size() &&
                 before.faces == s.meshes.first().faces && safe(before, after, s.anatomy.height),
@@ -374,6 +388,7 @@ J refineSilhouette(Scene &s, const J &j) {
         require(!j.contains(key) || j[key].isBool(), "Se esperaba un booleano");
     bool preview = j["preview"].toBool(), motion = j.value("motion").toBool(true);
     bool body = j["body"].toBool();
+    require(!body || !s.anatomy.detailLevel, "Vuelve al nivel Base para afinar la silueta");
     require(!body || region != "head", "Cuerpo y cráneo son ajustes distintos");
     auto measure = [&](const Scene &candidate, Registration &frame) {
         return body ? compareBody(candidate, motion, &frame)

@@ -162,7 +162,19 @@ void save(const Scene &s, QString path, QImage preview) {
             put("anatomy/atelier.json", json(a.outfit));
         if (!a.hair.locks.empty())
             put("anatomy/strands.json", json(hairData(a.hair)));
-        put("anatomy/profile.json", json({{"profile", a.profile},
+        for (int i = 0; i < 2; i++) {
+            const auto &layer = a.detail[i];
+            if (layer.empty())
+                continue;
+            QByteArray bytes;
+            QDataStream out(&bytes, QIODevice::WriteOnly);
+            out.setFloatingPointPrecision(QDataStream::SinglePrecision);
+            for (auto p : layer)
+                out << p.x() << p.y() << p.z();
+            put(QString("anatomy/detail%1.bin").arg(i + 1), bytes);
+        }
+        put("anatomy/profile.json", json({{"detailLevel", a.detailLevel},
+                                          {"profile", a.profile},
                                           {"values", a.params},
                                           {"identity", a.identity},
                                           {"origin", arr(a.origin)},
@@ -331,6 +343,32 @@ Scene load(QString path) {
         }
         require((a.hair.locks.empty() && a.outfit.empty()) || !a.identity.isEmpty() || bodyParts == 1,
                 "Base de cabello inválida");
+        a.detailLevel = config.value("detailLevel").toInt(-1);
+        if (!config.contains("detailLevel"))
+            a.detailLevel = 0;
+        require(a.detailLevel >= 0 && a.detailLevel <= 2 && (!a.detailLevel || nativeBody(s)),
+                "Nivel de detalle inválido");
+        // A closed genus-zero quad cage has F+2 vertices. Each pass quadruples F.
+        for (int i = 0; i < 2; ++i) {
+            auto key = QString("anatomy/detail%1.bin").arg(i + 1);
+            if (!files.contains(key))
+                continue;
+            auto bytes = files.value(key);
+            qsizetype count = s.meshes.first().faces.size() * (i ? 16 : 4) + 2;
+            require(nativeBody(s) && count <= 400002 && bytes.size() == 12 * count,
+                    "Tamaño de capa incorrecto");
+            QDataStream in(bytes);
+            in.setFloatingPointPrecision(QDataStream::SinglePrecision);
+            auto &layer = a.detail[i];
+            layer.resize(count);
+            for (auto &p : layer) {
+                float x, y, z;
+                in >> x >> y >> z;
+                p = {x, y, z};
+                require(std::isfinite(p.lengthSquared()), "Detalle inválido");
+            }
+            require(in.status() == QDataStream::Ok, "Capa truncada");
+        }
         a.origin = vec(config["origin"]);
         a.height = config["height"].toDouble();
         a.heads = config["heads"].toDouble();
