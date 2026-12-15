@@ -1,5 +1,13 @@
 # Historial
 
+## 0.12.0 · Multi-View Anatomical Fitting
+
+- Ajuste iterativo de la malla de reposo por cuerpo, torso, brazos o piernas. Conserva el rig, la identidad y las caras de la base. Acompaña el movimiento de las prendas cercanas.
+- El panel Comparación permite simular cambios, revisar las puntuaciones antes y después y aplicar cada ajuste con un único paso de deshacer.
+- Seis franjas de comparación y medición de la coincidencia entre las referencias frontal y posterior. Vista superior opcional para el grosor de los brazos en pose T.
+- Apertura de carpetas con nombres de vistas en español. Nuevas operaciones `intelligence.refine` y `genesis_refine` en consola y MCP.
+- El botón que reemplaza la malla personalizada por la de fábrica ahora se llama **Restaurar base anatómica**. Se mantiene el formato de los proyectos existentes.
+
 ## 0.11.0 · Anatomy & Identity Refinement
 
 - Bases masculina y femenina con mandíbula definida, cuello perfilado y manos con dedos flexionados en reposo. Actualización opcional de cuerpos nativos compatibles.

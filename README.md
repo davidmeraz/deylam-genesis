@@ -1,4 +1,4 @@
-# Deylam Genesis 0.11.0 · Anatomy & Identity Refinement
+# Deylam Genesis 0.12.0 · Multi-View Anatomical Fitting
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -29,12 +29,21 @@ El preset debug utiliza el mismo procedimiento. La prueba del visor se registra 
 
 ## Refinamiento del personaje
 
-1. Abre tu personaje. Si procede de una versión anterior, usa **Anatomía → Refinar base anatómica** para actualizar la mandíbula, el cuello y las manos. Guarda cuando hayas revisado el resultado.
+1. Abre tu personaje. Usa **Anatomía → Restaurar base anatómica** únicamente si quieres reemplazar la forma personalizada por la malla de fábrica. Para conservar el trabajo existente, usa **Comparar → Afinar silueta**.
 2. En **Identidad → Perfil** ajusta el ángulo de mandíbula, los pómulos y el mentón. En **Párpados** controla los dos bordes y el grosor del trazo.
 3. En **Cabello** selecciona cuántos mechones secundarios necesitas y usa **+ Capa**. Cada guía se puede retocar por separado.
-4. Abre **IA multivista → Comparar**. El panel se actualiza al confirmar cambios. El turquesa indica dónde sobresale la malla y el coral dónde asoma la referencia. Activa **Cabeza** para revisar la zona superior, **Pose** para considerar Motion y **Vestuario** para incluir las prendas.
+4. Abre **IA multivista → Comparar**. El panel se actualiza al confirmar cambios. El turquesa indica dónde sobresale la malla y el coral dónde asoma la referencia. Elige **Cabeza** en la lista para revisar la zona superior. Activa **Pose** para considerar Motion y **Vestuario** para incluir las prendas.
 
 La medida es el solapamiento de las siluetas. Los rasgos internos, la expresión y los materiales requieren una revisión visual. Consulta los [controles y comandos](docs/commands.md) y la [prueba de expresiones](examples/expressions.json).
+
+## Afinar una base existente
+
+1. En **IA multivista**, abre la carpeta de referencias. Genesis reconoce `Frente.png`, `Perfil.png`, `Atras.png` y, opcionalmente, `Arriba.png`. También admite JPG y nombres como `front_ortho.png`.
+2. Alinea la pose del personaje con la del dibujo. En **Comparar**, marca **Pose** para evaluar el fotograma activo, desmarca **Vestuario** y selecciona la franja que quieras revisar.
+3. En **Afinar silueta**, elige cuerpo, torso, brazos o piernas. Para una pose T puedes usar la referencia superior para ajustar el grosor de los brazos. Empieza con tres pasos al 75 %.
+4. Pulsa **Simular** para ver los contornos y las puntuaciones previstas en el panel. **Actualizar** devuelve la comparación actual. **Aplicar** modifica la base editable en una sola operación reversible con **Ctrl+Z**. Guarda con **Ctrl+S**.
+
+Cada paso aceptado mejora la puntuación global en al menos una vista y mantiene o mejora las otras dos a la precisión mostrada. Los dibujos de frente y espalda pueden diferir entre sí. El indicador de coincidencia entre referencias ayuda a interpretar ese límite. La forma del rostro y el peinado se conservan. Examina los pliegues de la ropa y la postura de las manos después del ajuste.
 
 ## Intelligence
 
@@ -44,9 +53,9 @@ Pulsa **Ctrl+Mayús+I** o abre **Herramientas → IA multivista**. Carga tres im
 2. Revisa la intensidad y activa **Aproximar brazos con Motion** si quieres un clip de pose y todavía no tienes otro.
 3. Pulsa **Ajustar base** para crear o modificar un cuerpo nativo y comparar las vistas. Usa **Ctrl+Z** para deshacer el ajuste. Guarda el .dgen para conservar la malla y las referencias.
 
-El regresor local aprende siete proporciones de ejemplos sintéticos. Funciona sin pesos descargados y sin API. La forma se limita a los controles anatómicos de Genesis. La cara, el pelo, las prendas y las texturas se diseñan por separado.
+El regresor local aprende siete proporciones de ejemplos sintéticos. Funciona sin pesos descargados y sin API. El ajuste inicial modifica los controles anatómicos. El refinamiento posterior trabaja sobre los vértices de la base. La cara, el pelo, las prendas y las texturas se diseñan por separado.
 
-Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y usa `./scripts/deylam-genesis-codex`. En el escritorio, las once herramientas MCP operan en la [escena activa](docs/commands.md#vista-en-vivo-y-repetición), con rutas relativas a `projects/`. Cada edición se puede deshacer. Usa `genesis_view` para encuadrar y `genesis_capture` para revisar el visor sin guardar capturas. Consulta los [comandos y la configuración de MCP](docs/commands.md#servidor-mcp-local).
+Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y usa `./scripts/deylam-genesis-codex`. En el escritorio, las doce herramientas MCP operan en la [escena activa](docs/commands.md#vista-en-vivo-y-repetición), con rutas relativas a `projects/`. Cada edición se puede deshacer. Usa `genesis_view` para encuadrar y `genesis_capture` para revisar el visor sin guardar capturas. Consulta los [comandos y la configuración de MCP](docs/commands.md#servidor-mcp-local).
 
 ## Motion
 

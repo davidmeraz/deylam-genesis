@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.11
+# Comandos de Genesis 0.12
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -67,7 +67,7 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 
 - `{"command":"anatomy.create","profile":"male"}` crea un cuerpo en una escena vacía. También admite `female`.
 - `{"command":"anatomy.bind","heads":8,"legs":50}` vincula todas las piezas de la escena a una base común. Asume una figura centrada, de pie en metros, eje Y vertical y brazos en A o T. Configura la proporción inicial de cabezas y el porcentaje de altura hasta la entrepierna.
-- `{"command":"anatomy.refine"}` actualiza la base nativa de una escena previa con la nueva anatomía. Requiere topología compatible y vínculo activo. Conserva proporciones, identidad, guías, vestuario, pose y referencias. Abrir un archivo existente conserva las mallas guardadas.
+- `{"command":"anatomy.refine"}` restaura la base nativa de fábrica y reemplaza el modelado personalizado. Para afinar la forma existente usa `intelligence.refine`. Requiere topología compatible y vínculo activo. Conserva proporciones, identidad, guías, vestuario, pose y referencias. Abrir un archivo existente conserva las mallas guardadas.
 - `{"command":"anatomy.set","values":{"height":176,"heads":7.8,"shoulders":105}}` cambia las medidas indicadas. La altura se mide en cm y legs en porcentaje de altura. shoulders, chest, waist, hips, arms y depth son porcentajes relativos a la base.
 - `anatomy.stats` devuelve el perfil, las medidas y la vigencia del vínculo. `anatomy.reset` restablece las proporciones de la base y conserva los rasgos activos.
 - `{"command":"anatomy.mode","enabled":true}` muestra los controles y la iluminación de anatomía sin alterar la malla.
@@ -301,12 +301,13 @@ El [ejemplo del elfo](../examples/intelligence.json) usa tres archivos locales q
 | Operación | Efecto |
 |---|---|
 | intelligence.mode | Abre la pestaña IA multivista en Estudio. enabled false vuelve a Referencias |
-| intelligence.load | Lee front, side y back. Si alguna falla, conserva las tres vistas anteriores. También puedes cargarlas una a una con reference.load |
+| intelligence.load | Carga front, side, back y opcionalmente top en una operación. Al omitir top se retira la vista superior del conjunto anterior. Un error de lectura conserva las vistas anteriores. También puedes cargarlas una a una con reference.load |
 | intelligence.compare | Calcula la superposición de las tres siluetas. outfit incluye vestuario, desactivado por defecto. motion usa el fotograma del clip activo si lo hay, activado por defecto |
 | intelligence.analyze | Estima las proporciones sin cambiar la escena ni crear historial. profile puede ser male o female. Por defecto usa el perfil activo o male en una escena vacía |
 | intelligence.fit | Aplica la propuesta en una operación reversible y alinea las imágenes en cuatro vistas. Acepta profile, height, strength y pose |
+| intelligence.refine | Afina una base nativa existente por regiones. Acepta region, iterations, strength, motion, top y preview |
 
-**Parámetros de ajuste**
+**Parámetros de ajuste inicial de intelligence.fit**
 
 - height establece una estatura de 130 a 220 cm. Si se omite, conserva la actual o la predeterminada del perfil.
 - strength es un entero de 0 a 100. Cero solo alinea referencias y aplica la estatura indicada. El valor predeterminado de 100 aplica la predicción completa. Los cambios parciales se calculan desde el estado actual.
@@ -324,6 +325,29 @@ Usa una sola figura vertical por imagen, con pies y cabeza visibles, fondo unifo
 En el editor, pulsa **Comparar** en IA multivista. El panel se actualiza al confirmar una edición o cambiar de fotograma manualmente. **Actualizar** fuerza un nuevo cálculo. En consola interactiva, `{"command":"intelligence.compare"}` abre el panel. En un lote con `--quit` o al indicar opciones explícitas, devuelve el informe sin abrir paneles.
 
 La comparación separa la figura principal en cada referencia y proyecta las mallas visibles en vista ortográfica. Alinea ambas figuras por altura y centro horizontal. Los píxeles comunes muestran la referencia, los exclusivos del modelo se pintan en turquesa y los exclusivos de la referencia en coral. El campo `views` contiene `front`, `side` y `back`. Para cada vista, `iou` es la intersección dividida por la unión en porcentaje y `headIoU` aplica el mismo cálculo al 15 % superior. La pose, el cabello y las prendas afectan al resultado. El cálculo ignora el parecido de ojos, boca y texturas y no modifica la malla.
+
+El campo `referenceIoU` compara las máscaras de frente y espalda alineadas por altura y centro, con la espalda reflejada. En cada vista, `regions` desglosa la puntuación por franjas horizontales aproximadas. Para la altura normalizada de 512 píxeles, los límites superiores incluidos son 0, 77, 125, 258, 383 y 480. Las claves respectivas son `head`, `arms`, `torso`, `thighs`, `calves` y `feet`. Las franjas son orientativas para una figura vertical en pose T. Una mano baja puede aparecer en la franja del torso.
+
+### Ajuste de la malla maestra
+
+Sobre una escena con base nativa activa, cuerpo visible y las tres vistas verticales, prueba primero una simulación.
+
+```json
+{"command":"intelligence.refine","preview":true,"region":"all","iterations":3,"strength":75,"motion":true}
+```
+
+| Campo | Efecto |
+|---|---|
+| region | `all` por defecto, `arms`, `torso` o `legs`. Los límites de edición tienen transiciones graduales y preservan el rostro. |
+| iterations | De 1 a 6 pasos, con 3 por defecto. Se detiene antes si no hay mejora segura. |
+| strength | Intensidad inicial entera de 1 a 100, con 75 por defecto. En un intento fallido se reduce a la mitad. |
+| motion | `true` por defecto. Usa el fotograma activo si existe y devuelve los desplazamientos a la malla de reposo. Con `false` trabaja directamente en reposo. |
+| top | Activa la imagen superior para el grosor de los brazos en `all` o `arms`. Se activa por defecto cuando está cargada. Requiere brazos extendidos en el modelo y los dibujos. Usa `false` para omitirla. |
+| preview | `true` calcula el informe sin modificar la escena ni su historial. Con `false`, valor predeterminado, se aplica el mejor resultado aceptado. |
+
+El informe incluye `before`, `after`, las puntuaciones aceptadas en `steps`, la zona `region` y las banderas `top`, `preview` y `applied`. El ajuste ignora el vestuario en la medición. La vista superior complementa las secciones de los brazos y carece de puntuación independiente. Utiliza el perfil mirando hacia la izquierda y una postura simétrica. El programa combina ambos lados, descarta secciones contradictorias, suaviza desplazamientos y limita el cambio por vértice. Valida el sentido y el área de los triángulos del cuerpo y mantiene las caras originales. Acepta cada paso si mejora al menos una de las tres puntuaciones globales sin empeorar las demás, redondeadas a una décima. Una zona concreta puede retroceder.
+
+El ajuste conserva la pose, los controles anatómicos y los rasgos de identidad. Las prendas cercanas acompañan el desplazamiento sin regenerar patrones. Revisa posibles intersecciones al animar. Si después modificas las proporciones con `anatomy.set` o vuelves a generar el vestuario, Genesis puede sustituir prendas personalizadas por piezas del patrón.
 
 ## Servidor MCP local
 
@@ -345,9 +369,10 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | Herramienta | Argumentos |
 |---|---|
 | genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía, rostro y clip. La conexión al editor incluye archivo, PID, cámara, número de pasos de deshacer y estado de cambios |
-| genesis_views | front, side y back en PNG o JPEG |
+| genesis_views | front, side y back en PNG o JPEG. top es opcional |
 | genesis_analyze | profile opcional |
 | genesis_fit | profile, height, strength y pose opcionales |
+| genesis_refine | Admite los campos de `intelligence.refine`. Con `preview:true` devuelve la propuesta sin modificar la escena |
 | genesis_edit | commands con 1 a 16 operaciones. Si una falla, el lote se descarta. Consulta tools/list para ver las operaciones admitidas |
 | genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
 | genesis_save | path de un nuevo .dgen sin miniatura |
@@ -381,4 +406,4 @@ Para activar la interfaz desde un cliente stdio que filtra el entorno, permite q
 env_vars = ["DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY", "LANG", "DEYLAM_LIVE"]
 ```
 
-El lanzador usa `deylam-genesis-mcp --attach <ruta-a-projects>` en el escritorio. Sin DISPLAY ni WAYLAND_DISPLAY, o con `DEYLAM_LIVE=0`, utiliza el servidor sin ventana con nueve herramientas. El modo anterior `deylam-genesis --live-mcp <carpeta>` sigue disponible para solicitar explícitamente una vista independiente de solo lectura.
+El lanzador usa `deylam-genesis-mcp --attach <ruta-a-projects>` en el escritorio. Sin DISPLAY ni WAYLAND_DISPLAY, o con `DEYLAM_LIVE=0`, utiliza el servidor sin ventana con diez herramientas. El modo anterior `deylam-genesis --live-mcp <carpeta>` sigue disponible para solicitar explícitamente una vista independiente de solo lectura.
