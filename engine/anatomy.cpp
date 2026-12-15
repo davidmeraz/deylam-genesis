@@ -117,15 +117,22 @@ struct Shape {
 void evaluateBody(Scene &s, J params) {
     auto &a = s.anatomy;
     checkProportions(params);
+    const bool resizeHead =
+        a.params["height"] != params["height"] || a.params["heads"] != params["heads"];
     a.params = params;
     Shape shape(a);
     bool reset = params == neutral(a);
     // Facial surfaces are reconstructed after shaping the original body.
     const int locks = a.hair.locks.size();
     const int count = a.identity.isEmpty() && !locks ? s.meshes.size() : 1;
-    const int activeLock = selectedLock(s);
+    const int activeLock = s.selection.object - firstLock(s);
+    // Expressions can change the number of face meshes. Keep the hair suffix
+    // shared across history snapshots unless its head frame actually changes.
+    QList<Mesh> cached;
+    if (locks && !resizeHead && !a.identity.isEmpty())
+        cached = s.meshes.mid(firstLock(s) - 1);
     QSet<QString> hidden;
-    if (locks)
+    if (locks && resizeHead)
         for (const auto &m : std::as_const(s.meshes))
             if (!m.visible)
                 hidden.insert(m.name);
@@ -149,12 +156,21 @@ void evaluateBody(Scene &s, J params) {
     if (!a.identity.isEmpty())
         buildFace(s);
     if (locks) {
-        rebuildHair(s, a.identity.isEmpty() ? locks : 0);
-        if (activeLock >= 0)
+        if (resizeHead) {
+            rebuildHair(s, a.identity.isEmpty() ? locks : 0);
+            for (auto &m : s.meshes)
+                if (hidden.contains(m.name))
+                    m.visible = false;
+        } else if (!cached.empty()) {
+            for (const auto &m : std::as_const(cached)) {
+                a.rest << m.points;
+                a.evaluated << m.points;
+                a.transforms << m.transform.matrix();
+            }
+            s.meshes.append(cached);
+        }
+        if (activeLock >= -1)
             s.selection = {firstLock(s) + activeLock, {}};
-        for (auto &m : s.meshes)
-            if (hidden.contains(m.name))
-                m.visible = false;
     }
 }
 J anatomyCommand(Scene &s, const J &j) {

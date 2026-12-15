@@ -59,6 +59,7 @@ int main() {
                   .001);
         execute(s, {{"command", "identity.expression"}, {"name", "closed"}});
         CHECK(selectedLock(s) == 0 && s.active().points == shape);
+        CHECK(s.active().points.constData() == shape.constData());
         execute(s, {{"command", "anatomy.set"}, {"values", J{{"height", 202}, {"heads", 7}}}});
         CHECK(s.active().points != shape && s.anatomy.hair == original);
         execute(s, {{"command", "anatomy.reset"}});
