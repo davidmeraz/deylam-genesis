@@ -1,6 +1,6 @@
-# Deylam Genesis 0.2.0 · Sculpt
+# Deylam Genesis 0.3.0 · Topology
 
-Editor de geometría 3D para personajes anime. Permite esculpir superficies, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+Editor de geometría 3D para personajes anime. Permite trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
 ## Inicio rápido
 
@@ -8,7 +8,7 @@ En Arch Linux las dependencias se distribuyen en los paquetes gcc, cmake, ninja,
 
 ```sh
 ./scripts/deylam-genesis
-./scripts/deylam-genesis --script examples/sculpt.json
+./scripts/deylam-genesis --script examples/topology.json
 ./scripts/deylam-genesis "/ruta/a/mi personaje.fbx"
 ```
 
@@ -21,6 +21,25 @@ ctest --test-dir build/release --output-on-failure
 ```
 
 El preset debug utiliza el mismo procedimiento. La prueba del visor se registra al configurar con DISPLAY o WAYLAND_DISPLAY. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio. La interfaz en reposo solo repinta cuando hay cambios.
+
+## Topología
+
+Selecciona una pieza visible y pulsa **T** o **Topología**. El panel cuenta caras y aristas de la pieza activa y estima cuántas caras generará una subdivisión. Los bordes abiertos son normales en un parche sin cerrar. Los conflictos incluyen aristas con más de dos caras o con orientaciones inconsistentes.
+
+### Dibujar una superficie nueva
+
+1. Pulsa **Trazar cuadriláteros** y haz cuatro clics siguiendo el perímetro de una cara sobre el modelo. El cuarto clic crea una pieza vinculada con el sufijo `.Retopo`. El original conserva sus vértices.
+2. Continúa sobre la pieza original. Pulsa cerca de un punto verde para compartir una esquina. El ajuste busca en un radio de 10 píxeles y descarta puntos alejados de la superficie pulsada.
+3. Clic derecho o Retroceso quitan el último punto pendiente. Esc cancela la cara incompleta. Ctrl + Z deshace una cara confirmada. El trazado se superpone al modelo, por lo que puedes ver también las caras del reverso.
+4. **Seleccionar resultado** aísla y encuadra la pieza nueva. Puedes subdividirla y pulsar **Ajustar al origen** para acercar sus vértices a la superficie inicial. Mantén las transformaciones de ambas piezas iguales. Cerca de labios, dedos o pliegues, comprueba que la proyección al punto más próximo haya quedado en el lado esperado.
+5. Usa **Volver al origen** para continuar dibujando o **Archivo → Exportar pieza activa** para guardar solo el resultado en OBJ o GLB. El proyecto .dgen conserva el vínculo entre las piezas.
+
+### Operaciones sobre la pieza activa
+
+- **Soldar vértices coincidentes** une coordenadas locales idénticas. Revisa las costuras antes de soldar.
+- **Unir triángulos** empareja caras vecinas que forman un cuadrilátero convexo dentro del ángulo máximo. Puede dejar triángulos sueltos. Para definir los bucles de una cara destinada a animación, usa el trazado manual.
+- **Catmull–Clark** suaviza y subdivide. **Lineal** mantiene las posiciones de los vértices originales. Los dos métodos agregan un punto por arista y uno por cara. Elige de uno a tres niveles y pulsa **Aplicar subdivisión**. El límite es de 400 000 caras resultantes por pieza.
+- Estas operaciones cambian la geometría y los índices, limpian la selección de vértices y se deshacen con Ctrl + Z. Guarda una copia antes de cambiar una malla maestra.
 
 ## Esculpir
 
@@ -42,7 +61,7 @@ Elige **Añadir → Esfera de escultura** para practicar con 12.642 vértices. E
 - La iluminación de arcilla sigue a la cámara. Desactívala para ver los colores de las piezas. No modifica los materiales guardados.
 - La escultura utiliza los vértices existentes. Una cara grande sin vértices dentro del aro requiere ampliar el radio o importar una superficie más densa. El suavizado repetido puede reducir el volumen. Trabaja en una copia si deseas conservar la forma base.
 
-Los proyectos de la versión 0.1.0 se abren directamente. Guardar conserva las posiciones esculpidas. Los pinceles, su radio y el historial solo duran durante la sesión.
+Los proyectos de las versiones 0.1.0 y 0.2.0 se abren directamente. Guardar conserva las posiciones esculpidas. Los pinceles, su radio y el historial solo duran durante la sesión.
 
 ## Primera edición
 
@@ -59,7 +78,7 @@ En el teclado numérico, 1, 3 y 7 muestran frente, lateral y superior. Ctrl + 1 
 
 El archivo .dgen es un ZIP de formato 1. Contiene manifest.json, scene.json, polígonos en QDataStream Qt 6.0, colores, imágenes y una miniatura cuando Vulkan admite captura. Se escribe con QSaveFile. El historial vive en memoria. El lector limita el contenido descomprimido a 512 MiB y cada entrada a 256 MiB. Abre únicamente archivos de confianza.
 
-La importación conserva superficies estáticas, nombres, grupos de origen y color difuso. Se aplican las transformaciones de los nodos a la geometría. El árbol agrupa las piezas por ruta de origen. Los huesos, animaciones, UV, texturas y expresiones quedan fuera del formato inicial. Conserva tus originales. OBJ puede generar un archivo MTL junto al modelo. Se exportan todas las piezas, incluidas las ocultas.
+La importación conserva superficies estáticas, nombres, grupos de origen y color difuso. Se aplican las transformaciones de los nodos a la geometría. El árbol agrupa las piezas por ruta de origen. Los huesos, animaciones, UV, texturas y expresiones quedan fuera del formato inicial. Conserva tus originales. OBJ puede generar un archivo MTL junto al modelo. Exportar escena incluye todas las piezas, incluso las ocultas. Exportar pieza activa incluye únicamente la seleccionada.
 
 La vista triangula en abanico para dibujar y seleccionar. Los polígonos cóncavos complejos pueden requerir triangulación previa. Los recuentos editables de polígonos y vértices pueden diferir de los de una importación triangulada con costuras.
 

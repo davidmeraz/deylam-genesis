@@ -1,5 +1,14 @@
 # Historial
 
+## 0.3.0 · Topology
+
+- Panel Topología con análisis de caras, límites y previsión de subdivisión.
+- Trazado de cuadriláteros conectados sobre una pieza original y ajuste de la nueva superficie tras subdividir.
+- Subdivisión Catmull–Clark y lineal, soldado exacto de vértices y unión de triángulos compatibles.
+- Inspección aislada, encuadre y exportación de la pieza activa en OBJ o GLB.
+- Formato .dgen 1 con el campo opcional source. Las versiones antiguas pueden perder el vínculo al volver a guardar.
+- Comandos JSON y pruebas de geometría, proyección, historial, guardado e interacción.
+
 ## 0.2.0 · Sculpt
 
 - Seis pinceles con radio, intensidad, simetría X, previsualización e historial por trazo.
