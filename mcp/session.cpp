@@ -1,4 +1,6 @@
 #include "session.h"
+#include "polish.h"
+#include <QPainter>
 #include "anatomy.h"
 #include "intelligence.h"
 #include "motion.h"
@@ -8,11 +10,12 @@
 
 using namespace deylam;
 namespace {
-const QStringList edits{"anatomy.sculpt",  "anatomy.create", "anatomy.refine",      "anatomy.set",
-                        "identity.create", "identity.set",   "identity.expression", "strands.create",
-                        "strands.layer",   "strands.set",    "atelier.create",      "atelier.set",
-                        "celestial.apply", "celestial.set",  "celestial.material",  "motion.create",
-                        "motion.key",      "motion.set",     "motion.seek",         "motion.remove"};
+const QStringList edits{"anatomy.detail", "anatomy.sculpt",  "anatomy.create", "anatomy.refine",
+                        "anatomy.set",    "identity.create", "identity.set",   "identity.expression",
+                        "strands.create", "strands.layer",   "strands.set",    "atelier.create",
+                        "atelier.set",    "celestial.apply", "celestial.set",  "celestial.material",
+                        "motion.create",  "motion.key",      "motion.set",     "motion.seek",
+                        "motion.remove"};
 A tools(bool attached) {
     A list;
     auto add = [&](QString name, QString description, J properties = J{}, A required = A{}) {
@@ -68,6 +71,26 @@ A tools(bool attached) {
          {"top", J{{"type", "boolean"}}},
          {"motion", J{{"type", "boolean"}}},
          {"preview", J{{"type", "boolean"}}}});
+    J region{{"type", "string"}, {"enum", A::fromStringList(bodyRegions)}};
+    add("genesis_diagnose",
+        "Mide el relieve de la región en reposo y la irregularidad según ocho direcciones.",
+        {{"region", region}});
+    J polish{{"region", region},
+             {"strength", J{{"type", "integer"}, {"minimum", 0}, {"maximum", 100}}},
+             {"definition", J{{"type", "integer"}, {"minimum", -100}, {"maximum", 100}}},
+             {"iterations", J{{"type", "integer"}, {"minimum", 1}, {"maximum", 8}}},
+             {"preview", J{{"type", "boolean"}, {"default", true}}},
+             {"protect", J{{"type", "boolean"}, {"default", true}}}};
+    if (attached) {
+        polish["review"] =
+            J{{"type", "boolean"}, {"description", "Ocho pares de capturas antes y después en Cuerpo"}};
+        add("genesis_turntable",
+            "Captura ocho PNG ortográficos del visor a intervalos de 45 grados y restaura la cámara.");
+    }
+    add("genesis_polish",
+        "Simula el pulido por defecto. Usa preview=false para aplicar y protect=true para rechazar "
+        "retrocesos.",
+        polish);
     add("genesis_edit",
         "Aplica en orden de 1 a 16 comandos de Genesis. Se descartan todos los cambios si uno falla.",
         {{"commands",
@@ -89,7 +112,8 @@ A tools(bool attached) {
     if (attached) {
         add("genesis_capture", "Devuelve un PNG del visor actual del editor, sin guardar archivos.");
         add("genesis_view", "Encuadra la escena en el editor sin modificar la geometría.",
-            {{"workspace", J{{"type", "string"},
+            {{"reliefMap", J{{"type", "boolean"}}},
+             {"workspace", J{{"type", "string"},
                              {"enum", A{"body", "face", "hair", "expression", "outfit", "material",
                                         "rig", "animation", "preview"}}}},
              {"bodyPose",
@@ -132,11 +156,16 @@ class Session {
             J info{{"scene", scene.stats()},
                    {"identity", scene.anatomy.identity},
                    {"anatomy", scene.anatomy.params},
+                   {"detailLevel", scene.anatomy.detailLevel},
                    {"views", A::fromStringList(scene.refs.keys())},
                    {"motion", motionData(scene.motion)}};
             if (editor.status)
                 info["editor"] = editor.status();
             return info;
+        }
+        if (name == "genesis_diagnose") {
+            args["command"] = "anatomy.diagnose";
+            return execute(scene, args);
         }
         if (name == "genesis_view") {
             auto region = args.value("region").toString("current");
@@ -247,8 +276,15 @@ class Session {
                     auto v = it.value();
                     auto options = fields[it.key()].toObject()["enum"].toArray();
                     require(options.empty() || options.contains(v), "Opción desconocida en " + it.key());
+                    if (type == "integer") {
+                        auto field = fields[it.key()].toObject();
+                        require(v.isDouble() && v.toDouble() == v.toInt() &&
+                                    v.toInt() >= field["minimum"].toInt(0) &&
+                                    v.toInt() <= field["maximum"].toInt(100),
+                                "Entero fuera de rango");
+                        continue;
+                    }
                     require((type == "string" && v.isString()) || (type == "number" && v.isDouble()) ||
-                                (type == "integer" && v.isDouble() && v.toInt(-1) >= 0) ||
                                 (type == "boolean" && v.isBool()) || (type == "array" && v.isArray()),
                             "Argumento inválido: " + it.key());
                 }
@@ -262,7 +298,8 @@ class Session {
                 }
                 if (editor.read)
                     scene = editor.read(name);
-                if (name == "genesis_capture" || name == "genesis_compare") {
+                if (name == "genesis_turntable" || name == "genesis_capture" ||
+                    name == "genesis_compare" || name == "genesis_polish") {
                     A content;
                     auto appendImage = [&](const QImage &img) {
                         QByteArray bytes;
@@ -273,18 +310,54 @@ class Session {
                                          {"mimeType", "image/png"},
                                          {"data", QString::fromLatin1(bytes.toBase64())}});
                     };
-                    if (name == "genesis_capture")
+                    auto report = [&](const J &data) {
+                        result["structuredContent"] = data;
+                        content.append(J{{"type", "text"},
+                                         {"text", QString::fromUtf8(QJsonDocument(data).toJson(
+                                                      QJsonDocument::Compact))}});
+                    };
+                    if (name == "genesis_turntable") {
+                        require(bool(editor.turntable), "Giro no disponible");
+                        for (const auto &frame : editor.turntable(nullptr))
+                            appendImage(frame);
+                    } else if (name == "genesis_polish") {
+                        args["command"] = "anatomy.polish";
+                        if (!args.contains("preview"))
+                            args["preview"] = true;
+                        bool review = args["review"].toBool();
+                        Scene candidate;
+                        auto data = polishBody(scene, args, review ? &candidate : nullptr);
+                        report(data);
+                        if (review) {
+                            require(bool(editor.turntable), "Giro no disponible");
+                            auto before = editor.turntable(nullptr),
+                                 after = editor.turntable(&candidate);
+                            require(before.size() == 8 && after.size() == 8, "Giro incompleto");
+                            for (int i = 0; i < 8; i++) {
+                                auto size = before[i].size();
+                                require(!size.isEmpty() && after[i].size() == size,
+                                        "Cambió el tamaño del visor");
+                                QImage pair(2 * size.width(), size.height(), QImage::Format_RGB32);
+                                QPainter canvas(&pair);
+                                canvas.drawImage(0, 0, before[i]);
+                                canvas.drawImage(size.width(), 0, after[i]);
+                                canvas.end();
+                                appendImage(pair);
+                            }
+                        }
+                        if (data["applied"].toBool()) {
+                            if (editor.commit)
+                                editor.commit(scene, name, args);
+                            if (publish)
+                                publish(scene, name);
+                        }
+                    } else if (name == "genesis_capture")
                         appendImage(editor.capture());
                     else {
                         auto comparison = compareSelection(scene, args);
                         if (args.value("show").toBool() && editor.commit)
                             editor.commit(scene, name, args);
-                        result["structuredContent"] = comparison.report;
-                        content.append(
-                            J{{"type", "text"},
-                              {"text",
-                               QString::fromUtf8(
-                                   QJsonDocument(comparison.report).toJson(QJsonDocument::Compact))}});
+                        report(comparison.report);
                         for (const auto &view : plateNames)
                             appendImage(comparison.images.value(view));
                     }

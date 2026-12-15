@@ -63,6 +63,7 @@ int main(int argc, char **argv) {
                 img.fill(Qt::green);
                 return img;
             };
+            editor.turntable = [&](const Scene *) { return QList<QImage>(8, editor.capture()); };
             auto endpoint = editorSession(dir.path(), editor);
             auto client = mcpSession(dir.path(), {}, endpoint);
             auto request = [&](QString name, J args = J{}) {
@@ -80,6 +81,16 @@ int main(int argc, char **argv) {
             CHECK(request("edit", {{"commands", A{J{{"command", "anatomy.create"},
                                                     {"profile", "male"}}}}})["isError"] == false);
             CHECK(commits == 1 && !document.meshes.empty());
+            CHECK(request("turntable")["content"].toArray().size() == 8);
+            auto check = request("diagnose", {{"region", "chest"}});
+            CHECK(
+                check["structuredContent"].toObject()["before"].toObject()["angles"].toArray().size() ==
+                8);
+            auto proposal =
+                request("polish", {{"review", true}, {"region", "chest"}, {"definition", -4}});
+            CHECK(proposal["content"].toArray().size() == 9 && commits == 1);
+            CHECK(request("polish", {{"iterations", 12}})["isError"] == true);
+            CHECK(request("polish", {{"region", "x"}})["isError"] == true);
             execute(document, {{"command", "anatomy.set"}, {"values", J{{"height", 191}}}});
             CHECK(request("inspect")["structuredContent"].toObject()["anatomy"].toObject()["height"] ==
                   191);
@@ -135,7 +146,7 @@ int main(int argc, char **argv) {
         CHECK(hello["result"].toObject()["serverInfo"].toObject()["version"] == GENESIS_VERSION);
         child.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
         CHECK(rpc("ping").contains("result"));
-        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 11);
+        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 13);
         auto call = [&](QString name, J args = J{}, bool fail = false) {
             auto r = rpc("tools/call", {{"name", "genesis_" + name}, {"arguments", args}})["result"]
                          .toObject();

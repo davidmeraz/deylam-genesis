@@ -9,6 +9,7 @@ struct EditorHooks {
     std::function<Scene(QString)> read;
     std::function<void(const Scene &, QString, J)> commit;
     std::function<QImage()> capture;
+    std::function<QList<QImage>(const Scene *)> turntable;
     std::function<J()> status;
 };
 McpHandler mcpSession(QString root, PreviewStep publish = {}, McpHandler forward = {});

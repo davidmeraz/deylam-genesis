@@ -81,6 +81,8 @@ class Studio : public QMainWindow {
                      {"view", s.cam.side},
                      {"workspace", v->workspace()},
                      {"bodyPose", v->posedBody()},
+                     {"reliefMap", v->reliefMap},
+                     {"region", v->sculptRegion},
                      {"hideHair", v->hideHair}};
         };
         hooks.read = [this](QString name) {
@@ -89,6 +91,18 @@ class Studio : public QMainWindow {
                     "Termina la operación en curso en el editor");
             require(name != "genesis_open" || !dirty, "Hay cambios sin guardar en el editor");
             return s;
+        };
+        hooks.turntable = [this](const Scene *candidate) {
+            if (!candidate)
+                return v->turntable();
+            require(v->bodyMode, "Abre Cuerpo para comparar el pulido");
+            QScopedValueRollback swap(v->body, *candidate);
+            auto restore = qScopeGuard([this] {
+                ++v->geom;
+                v->refresh(false);
+            });
+            ++v->geom;
+            return v->turntable();
         };
         hooks.capture = [this] {
             require(v->isExposed() && v->isValid(), "El visor debe estar visible");
@@ -110,6 +124,8 @@ class Studio : public QMainWindow {
             if (name == "genesis_view") {
                 if (args.contains("workspace"))
                     workspace(args["workspace"].toString());
+                if (args.contains("reliefMap"))
+                    v->reliefMap = args["reliefMap"].toBool();
                 if (args.contains("hideHair"))
                     v->hideHair = args["hideHair"].toBool();
                 if (args.contains("bodyPose"))

@@ -223,7 +223,7 @@ QList<float> bodyMask(const Mesh &m, int level, QString region) {
         weights << Landmark(p).weight(r);
     return weights;
 }
-J polishBody(Scene &s, const J &j) {
+J polishBody(Scene &s, const J &j, Scene *candidate) {
     auto study = bodyStudy(s);
     const auto &base = study.active();
     int level = s.anatomy.detailLevel;
@@ -296,6 +296,8 @@ J polishBody(Scene &s, const J &j) {
             if (proposed[k].toDouble() < prior[k].toDouble())
                 reason = "Empeora la silueta";
     }
+    if (candidate)
+        *candidate = std::move(evaluated);
     out["accepted"] = reason.isEmpty();
     out["reason"] = reason;
     if (reason.isEmpty() && !j["preview"].toBool()) {
