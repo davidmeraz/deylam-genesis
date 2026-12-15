@@ -1,0 +1,100 @@
+#include "identity.h"
+namespace deylam {
+bool nativeBody(const Scene &s) {
+    auto &a = s.anatomy;
+    return (a.profile == "male" || a.profile == "female") && !s.meshes.empty() &&
+           (s.meshes.size() == 1 || !a.identity.isEmpty());
+}
+static J defaults(bool female) {
+    J p{{"skinColor", "#ffdbc7"},
+        {"irisColor", female ? "#9774e0" : "#38bfc3"},
+        {"inkColor", "#362233"}};
+    for (auto t : traits)
+        p[t.key] = t.initial;
+    if (!female) {
+        p["jaw"] = 106;
+        p["opening"] = 82;
+        p["iris"] = 89;
+        p["tilt"] = 42;
+        p["nose"] = 110;
+    }
+    return p;
+}
+void checkIdentity(const J &p) {
+    for (auto t : traits) {
+        int value = p[t.key].toInt(t.min - 1);
+        require(value >= t.min && value <= t.max, QString("Rango inválido en %1").arg(t.label));
+    }
+    for (auto key : {"skinColor", "irisColor", "inkColor"}) {
+        auto c = p[key].toString();
+        require(c.size() == 7 && c.startsWith('#') && QColor(c).isValid(), "Usa un color #RRGGBB");
+    }
+    require(p.size() == std::size(traits) + 3, "Rasgo desconocido");
+}
+static void portrait(Scene &s) {
+    execute(s, {{"command", "camera.set"}, {"view", "front"}});
+    auto &p = s.anatomy.params;
+    float height = p["height"].toDouble() * .01, head = height / p["heads"].toDouble();
+    s.cam.target = {0, height - .55f * head, .02f};
+    s.cam.span = head * 1.45f;
+    s.quad = false;
+    s.style = "solid";
+}
+static void express(J &p, QString name, double intensity) {
+    struct Pose {
+        const char *key;
+        int blink, brow, smile, open;
+    };
+    static constexpr Pose poses[] = {{"neutral", 0, 0, 0, 0},     {"happy", 12, 36, 92, 44},
+                                     {"angry", 20, -94, -48, 0},  {"sad", 25, 82, -92, 12},
+                                     {"surprised", 0, 58, 0, 92}, {"closed", 100, 0, 28, 0}};
+    require(intensity >= 0 && intensity <= 1, "Intensidad fuera de 0–1");
+    for (auto pose : poses) {
+        if (name != pose.key)
+            continue;
+        p["blink"] = qRound(pose.blink * intensity);
+        p["brow"] = qRound(pose.brow * intensity);
+        p["smile"] = qRound(pose.smile * intensity);
+        p["open"] = qRound(pose.open * intensity);
+        return;
+    }
+    require(false, "Expresión desconocida");
+}
+J identityCommand(Scene &s, const J &j) {
+    auto cmd = j["command"].toString();
+    if (cmd != "identity.stats") {
+        bool create = cmd == "identity.create";
+        if (create && s.meshes.isEmpty())
+            anatomyCommand(s, {{"command", "anatomy.create"}, {"profile", j["profile"]}});
+        require(nativeBody(s) && currentMaster(s),
+                "Usa una base nativa de Anatomy sin ediciones manuales");
+        auto &a = s.anatomy;
+        if (cmd == "identity.frame")
+            portrait(s);
+        else {
+            require(create == a.identity.isEmpty(),
+                    create ? "Ya hay un rostro" : "Crea el rostro primero");
+            auto p = a.identity;
+            if (create || cmd == "identity.reset")
+                p = defaults(a.profile == "female");
+            else if (cmd == "identity.expression")
+                express(p, j["name"].toString(),
+                        j.value("intensity").toDouble(j.contains("intensity") ? -1 : 1));
+            else {
+                require(cmd == "identity.set" && j["values"].isObject(),
+                        "Se espera identity.set con values");
+                J values = j["values"].toObject();
+                for (auto it = values.begin(); it != values.end(); ++it)
+                    p[it.key()] = it.value();
+            }
+            checkIdentity(p);
+            a.identity = p;
+            evaluateBody(s, a.params);
+            if (create)
+                portrait(s);
+        }
+    }
+    return {{"values", s.anatomy.identity},
+            {"current", !s.anatomy.identity.isEmpty() && currentMaster(s)}};
+}
+} // namespace deylam

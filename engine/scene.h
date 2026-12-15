@@ -49,7 +49,7 @@ struct Selection {
 };
 struct Anatomy {
     QString profile;
-    J params;
+    J params, identity;
     V origin;
     float height = 0;
     double heads = 8, legs = 50;

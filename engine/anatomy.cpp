@@ -1,3 +1,4 @@
+#include "identity.h"
 #include "anatomy.h"
 #include "master.h"
 namespace deylam {
@@ -111,13 +112,16 @@ struct Shape {
                           std::lerp(zz, z * headScale, head));
     }
 };
-void apply(Scene &s, J params) {
+} // namespace
+void evaluateBody(Scene &s, J params) {
     auto &a = s.anatomy;
     checkProportions(params);
     a.params = params;
     Shape shape(a);
     bool reset = params == neutral(a);
-    for (int i = 0; i < s.meshes.size(); i++) {
+    // Facial surfaces are reconstructed after shaping the original body.
+    const int count = a.identity.isEmpty() ? s.meshes.size() : 1;
+    for (int i = 0; i < count; i++) {
         Mesh &m = s.meshes[i];
         auto &points = a.rest.at(i);
         m.points = points;
@@ -132,8 +136,9 @@ void apply(Scene &s, J params) {
         m.update();
         a.evaluated[i] = m.points;
     }
+    if (!a.identity.isEmpty())
+        buildFace(s);
 }
-} // namespace
 J anatomyCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
     if (cmd == "anatomy.create") {
@@ -165,7 +170,7 @@ J anatomyCommand(Scene &s, const J &j) {
             for (auto it = edits.begin(); it != edits.end(); ++it)
                 params[it.key()] = it.value();
         }
-        apply(s, params);
+        evaluateBody(s, params);
     } else
         require(cmd == "anatomy.stats", "Comando de anatomía desconocido");
     auto &a = s.anatomy;
