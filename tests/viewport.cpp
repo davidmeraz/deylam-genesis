@@ -45,8 +45,7 @@ int main(int argc, char **argv) {
     v.show();
     if (!QTest::qWaitForWindowExposed(&v))
         return 2;
-    QTest::qWait(200);
-    if (!v.isValid() || !v.frames)
+    if (!QTest::qWaitFor([&] { return v.isValid() && v.frames > 0; }, 5000))
         return 3;
     auto p = v.panes().first();
     auto center = p.rect.center();
