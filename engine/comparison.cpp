@@ -1,4 +1,5 @@
 #include "intelligence.h"
+#include "handcomparison.h"
 #include "motion.h"
 #include "anatomy.h"
 #include <QPainter>
@@ -106,6 +107,124 @@ void compareTop(Comparison &result, const QImage &image, const QList<Projected> 
     result.report["views"] = views;
 }
 } // namespace
+Comparison compareHand(const Scene &study, bool left, int test, const std::array<Reference, 4> &refs) {
+    require(motionReady(study) && study.meshes.size() == 1, "Abre una mano de un cuerpo nativo");
+    require(handTests.contains(armTests.value(test)), "Prueba de mano desconocida");
+    for (const auto &r : refs)
+        require(!r.image.isNull() && r.scale > 0, "Carga una lámina de manos con las cuatro vistas");
+    const auto &mesh = study.meshes.first();
+    auto rig = skeleton(study);
+    const auto pose = test ? armTestPose(rig, test) : Pose{};
+    auto skin = test ? bindSkin(rig, mesh) : QList<Skin>{};
+    auto mat = mesh.transform.matrix();
+    auto mask = handMask(mesh, study.anatomy.detailLevel, "hands", left, false);
+    auto wrist = handMask(mesh, study.anatomy.detailLevel, "wrists", left, false);
+    // Compact the active hand once. No other limbs can enter the side profiles.
+    Mesh part;
+    QList<int> indices(mesh.points.size(), -1);
+    for (int i = 0; i < indices.size(); ++i) {
+        if (!mask[i] && !wrist[i])
+            continue;
+        V point = mat.map(mesh.points[i]);
+        if (test) {
+            V deformed;
+            for (int j = 0; j < 4; ++j)
+                deformed += pose.skin[skin[i].joints[j]].map(point) * (skin[i].weights[j] / 255.f);
+            point = deformed;
+        }
+        indices[i] = part.points.size();
+        part.points << point;
+    }
+    require(!part.points.empty(), "Mano sin geometría");
+    for (const auto &face : mesh.faces) {
+        if (indices[face.first()] < 0)
+            continue;
+        Face f;
+        for (int i : face)
+            if (indices[i] >= 0)
+                f << indices[i];
+        if (f.size() == face.size())
+            part.faces << f;
+    }
+    const QList<Projected> geometry{{part.points, &part}};
+    const int bone = left ? HandL : HandR;
+    const auto &motion = pose.skin[bone];
+    Comparison result;
+    J views;
+    for (int i = 0; i < 4; ++i) {
+        auto frame = handFrame(rig, left, i);
+        auto origin = motion.map(frame.center);
+        auto inverse = frame.orientation.conjugated();
+        auto project = [&](V p) {
+            V local = inverse.rotatedVector(p - origin) * (768.f / frame.span);
+            return QPointF(local.x(), -local.y());
+        };
+        const auto &ref = refs[i];
+        double h = 768. * ref.scale, w = h * ref.image.width() / ref.image.height();
+        QRectF target(ref.x * h - w / 2, ref.y * h - h / 2, w, h);
+        // Include overhangs in both directions, even when the model extends
+        // beyond the cropped drawing. Stop both silhouettes at the wrist.
+        double x0 = target.left(), x1 = target.right(), y0 = target.top();
+        for (V point : std::as_const(part.points)) {
+            auto p = project(point);
+            x0 = std::min(x0, p.x());
+            x1 = std::max(x1, p.x());
+            y0 = std::min(y0, p.y());
+        }
+        double bottom = project(motion.map(rig[bone])).y();
+        require(x1 - x0 < 4096 && bottom - y0 < 4096 && bottom > y0, "Revisa la escala de la lámina");
+        const QPointF offset(8 - std::floor(x0), 8 - std::floor(y0));
+        int width = qCeil(x1 + offset.x()) + 8, rows = qCeil(bottom + offset.y());
+        auto model = raster(geometry, width, rows, [&](V p) { return project(p) + offset; });
+        QImage plate(width, rows, QImage::Format_ARGB32);
+        plate.fill(Qt::transparent);
+        {
+            QPainter painter(&plate);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform);
+            painter.drawImage(target.translated(offset), ref.image);
+        }
+        QImage combined(width, rows, QImage::Format_RGB32);
+        Area area;
+        int modelOnly = 0, referenceOnly = 0;
+        QRect bounds;
+        for (int y = 0; y < rows; ++y) {
+            auto line = reinterpret_cast<QRgb *>(combined.scanLine(y));
+            const auto *drawing = reinterpret_cast<const QRgb *>(plate.constScanLine(y));
+            const auto *shape = reinterpret_cast<const QRgb *>(model.constScanLine(y));
+            int first = width, last = -1;
+            for (int x = 0; x < width; ++x) {
+                bool a = qRed(shape[x]), b = qAlpha(drawing[x]) >= 128;
+                if (a || b) {
+                    first = std::min(x, first);
+                    last = x;
+                    ++area.total;
+                    area.intersection += a && b;
+                    modelOnly += a && !b;
+                    referenceOnly += b && !a;
+                }
+                line[x] = overlay(a, b, plate, x, y);
+            }
+            if (last >= first)
+                bounds |= QRect(first, y, last - first + 1, 1);
+        }
+        const auto &name = handViews[i];
+        if (!area.intersection && !referenceOnly) {
+            views[name] = J{{"warning", "La referencia queda vacía por encima de la muñeca"}};
+            continue;
+        }
+        views[name] = J{{"iou", area.percent()},
+                        {"modelOnly", modelOnly},
+                        {"referenceOnly", referenceOnly},
+                        {"intersection", area.intersection},
+                        {"union", area.total}};
+        result.images[name] = combined.copy(bounds.adjusted(-6, -6, 6, 0).intersected(combined.rect()));
+    }
+    result.report = {{"side", left ? "left" : "right"},
+                     {"pose", armTests.at(test)},
+                     {"level", study.anatomy.detailLevel},
+                     {"views", views}};
+    return result;
+}
 QString bodyReferencePrefix(const Scene &s) {
     // Never combine different sets just because one of the views is missing.
     for (QString prefix : {"body_", "head_"})

@@ -1,4 +1,4 @@
-#include "hands.h"
+#include "handcomparison.h"
 #include "anatomy.h"
 #include "master.h"
 #include <iostream>
@@ -31,6 +31,32 @@ int main() {
             auto clean = execute(s, cmd);
             CHECK(s.anatomy.rest == start);
             auto study = bodyStudy(s);
+            std::array<Reference, 4> refs;
+            for (auto &r : refs) {
+                r.image = QImage(110, 256, QImage::Format_ARGB32);
+                r.image.fill(QColor("#efbe91"));
+            }
+            auto comparison = compareHand(study, true, 0, refs);
+            CHECK(comparison.images.size() == 4);
+            auto scores = comparison.report["views"].toObject();
+            for (auto key : handViews) {
+                auto row = scores[key].toObject();
+                int both = row["intersection"].toInt(), total = row["union"].toInt();
+                CHECK(both > 0 && total > both);
+                CHECK(row["iou"].toDouble() == qRound(1000. * both / total) / 10.);
+                CHECK(total == both + row["modelOnly"].toInt() + row["referenceOnly"].toInt());
+            }
+            refs[0].x = .33f;
+            refs[1].opacity = 0;
+            auto shifted = compareHand(study, true, 0, refs);
+            CHECK(comparison.images["dorsal"] != shifted.images["dorsal"]);
+            CHECK(comparison.images["palm"] == shifted.images["palm"]);
+            auto grip = compareHand(study, true, armTests.indexOf("grip"), refs);
+            CHECK(grip.images["thumb"] != shifted.images["thumb"]);
+            refs[1].image.fill(Qt::transparent);
+            auto blank = compareHand(study, false, 0, refs);
+            CHECK(!blank.images.contains("palm") && blank.images.contains("dorsal"));
+            CHECK(blank.report["side"] == "right" && s.anatomy.rest == start);
             auto old = study.active();
             auto &mesh = study.active();
             const auto &map = fingerMap(mesh);
