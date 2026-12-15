@@ -1,3 +1,5 @@
+#include "atelierpanel.h"
+#include <QCheckBox>
 #include "strandpanel.h"
 #include "strands.h"
 #include "identitypanel.h"
@@ -292,6 +294,43 @@ int main(int argc, char **argv) {
     if (v.strandsMode || !v.identityMode)
         return 46;
     std::cout << "OK Strands guide drag, cancel, undo, inspector and mode switching\n";
+    execute(s, {{"command", "atelier.create"}, {"style", "astral"}});
+    QTest::keyClick(&v, Qt::Key_V);
+    if (!v.atelierMode || v.strandsMode || v.identityMode || s.cam.span < 1)
+        return 47;
+    AtelierPanel wardrobe(v, [&](J cmd) {
+        auto old = s;
+        execute(s, cmd);
+        v.commit(old, "atelier");
+        return true;
+    });
+    int step = changes.cursor;
+    auto *length = wardrobe.findChild<QSlider *>("length");
+    auto *coat = wardrobe.findChild<QCheckBox *>("coat");
+    if (!length || !coat || !coat->isChecked() || length->value() != 72)
+        return 48;
+    length->setSliderDown(true);
+    length->setValue(48);
+    length->setValue(45);
+    length->setSliderDown(false);
+    if (s.anatomy.outfit["length"] != 45 || changes.cursor != step + 1)
+        return 49;
+    changes.step(s, -1);
+    wardrobe.sync();
+    if (length->value() != 72 || s.anatomy.hair != initialHair)
+        return 50;
+    coat->click();
+    wardrobe.sync();
+    if (length->isEnabled() || s.anatomy.outfit["coat"] != false || changes.cursor != step + 1)
+        return 51;
+    v.refresh();
+    QTest::qWait(100);
+    if (v.grab().isNull())
+        return 52;
+    QTest::keyClick(&v, Qt::Key_H);
+    if (v.atelierMode || !v.strandsMode)
+        return 53;
+    std::cout << "OK Atelier slider, toggling garments, undo, viewport and mode switching\n";
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
     return 0;
 }
