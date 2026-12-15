@@ -65,6 +65,9 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
         return grid;
     };
     auto *poses = tab("Expresión"), *shape = tab("Rostro"), *eyes = tab("Ojos");
+    auto *bone = tab("Perfil"), *lids = tab("Párpados");
+    tabs->setUsesScrollButtons(true);
+    tabs->tabBar()->setExpanding(false);
     auto *choices = new QGridLayout;
     choices->setSpacing(4);
     poses->addLayout(choices, 0, 0, 1, 3);
@@ -79,8 +82,12 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
                 [this, name] { dispatch({{"command", "identity.expression"}, {"name", name}}); });
     }
     for (auto t : traits) {
-        int n = sliders.size();
-        auto *g = n < 4 ? shape : n < 9 ? eyes : poses;
+        QString key = t.key;
+        auto *g = key.endsWith("Lid") || key == "lash"                                       ? lids
+                  : refinementTrait(key)                                                     ? bone
+                  : QStringList{"jaw", "nose", "ears", "mouth"}.contains(key)                ? shape
+                  : QStringList{"width", "spacing", "iris", "opening", "tilt"}.contains(key) ? eyes
+                                                                                             : poses;
         auto *slider = new QSlider(Qt::Horizontal);
         sliders[t.key] = slider;
         slider->setObjectName(t.key);

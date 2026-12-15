@@ -54,6 +54,16 @@ int main() {
             rejects(s, {{"command", "identity.set"}, {"values", invalid}});
         rejects(s, {{"command", "identity.expression"}, {"name", "sad"}, {"intensity", -1}});
         rejects(s, {{"command", "identity.expression"}, {"name", "unknown"}});
+        CHECK(has(s, "Face.UpperLid") && has(s, "Face.LowerLid"));
+        for (QString key : {"jawAngle", "cheeks", "chinWidth", "chinLength", "chinDepth", "upperLid",
+                            "lowerLid", "lash"}) {
+            Scene changed = s;
+            execute(changed, {{"command", "identity.set"}, {"values", J{{key, 80}}}});
+            CHECK(changed.anatomy.evaluated != s.anatomy.evaluated);
+            bool surface = key.endsWith("Lid") || key == "lash";
+            CHECK((changed.meshes.first().points == s.meshes.first().points) == surface);
+            rejects(changed, {{"command", "identity.set"}, {"values", J{{key, 161}}}});
+        }
         const auto initial = s.anatomy.evaluated;
         execute(s, {{"command", "identity.set"},
                     {"values", J{{"ears", 100}, {"gazeX", 60}, {"jaw", 99}, {"irisColor", "#ffc833"}}}});

@@ -59,15 +59,29 @@ struct Portrait {
             auto v = (pt - chin) / scale;
             if (v.y() > -10) {
                 float x = v.x(), y = v.y(), z = v.z();
-                float front = qBound(0.f, (z + 10) / 80, 1.f);
-                v.setX(x * (1 + front * (get("jaw") - .12f - 1) * std::exp(-sq((y - 34) / 40))));
-                float nose = std::exp(-sq(x / 10) - sq((y - 64) / 10));
-                float philtrum = std::exp(-sq(x / 17) - sq((y - 50) / 8));
-                float cheek = std::exp(-sq(x / 44) - sq((y - 35) / 41));
-                float lip = std::exp(-sq(x / 26) - sq((y - 37) / 11));
+                // Fit paired landmarks in head units, with separate masks for the
+                // mandibular angle, the chin pad, the cheek arch and the orbital rim.
+                float lateral = std::abs(x);
+                float front = std::clamp((z + 8) / 84, 0.f, 1.f);
+                float jaw = std::exp(-sq((y - 32) / 35)) * std::clamp((z + 40) / 64, 0.f, 1.f);
+                float pad = std::exp(-sq(x / 34) - sq((y - 9) / 22)) * front;
+                float angle = jaw * std::exp(-sq((lateral - 53) / 24));
+                float cheek = std::exp(-sq((lateral - 53) / 24) - sq((y - 71) / 21)) *
+                              std::clamp((z + 12) / 62, 0.f, 1.f);
+                float orbit = std::exp(-sq((lateral - 35) / 20) - sq((y - 95) / 14));
+                float nose = std::exp(-sq(x / 9) - sq((y - 64) / 10));
+                float bridge = std::exp(-sq(x / 12) - sq((y - 81) / 19));
+                float groove = std::exp(-sq(x / 15) - sq((y - 49) / 8));
+                float lip = std::exp(-sq(x / 22) - sq((y - 37) / 8));
+                float lower = std::exp(-sq(x / 42) - sq((y - 35) / 40));
+                v.setX(x * (1 + (get("jaw") - 1.04f) * jaw + .10f * angle * get("jawAngle") +
+                            .11f * cheek * get("cheeks") + (.24f * get("chinWidth") - .11f) * pad));
+                v.setY(y + 8 * angle * get("jawAngle") - 7 * pad * get("chinLength") -
+                       front * get("open") * 6 * std::exp(-sq(y / 30)));
                 v.setZ(z +
-                       front * (nose * (get("nose") - .46f) * 15 - 6 * philtrum - 6 * cheek + lip * 2));
-                v.setY(y - front * get("open") * 6 * std::exp(-sq(y / 30)));
+                       front * (nose * (get("nose") - .88f) * 12 + bridge * (get("nose") - .83f) * 5 -
+                                4 * groove - 6 * lower + 2.6f * lip - 2 * orbit) +
+                       pad * (4 + 7 * get("chinDepth")) + cheek * (1.8f + 5 * get("cheeks")));
                 pt = chin + v * scale;
             }
             local << v;
@@ -102,7 +116,12 @@ struct Portrait {
                 break;
             for (int j = 0; j <= rows; j++) {
                 float y = std::lerp(lo, hi, float(j) / rows);
-                m.points << chin + V(side * x, y, skin.depth(side * x, y) + offset) * scale;
+                m.points << chin +
+                                V(side * x, y,
+                                  skin.depth(side * x, y) + offset +
+                                      (m.name.endsWith("Lid") ? .85f * std::sin(3.14159265f * j / rows)
+                                                              : 0.f)) *
+                                    scale;
                 if (prev >= 0 && j) {
                     Face f{prev + j - 1, start + j - 1, start + j, prev + j};
                     if (side < 0)
@@ -121,9 +140,27 @@ struct Portrait {
         auto lids = [&](float x) {
             float u = (x - center) / w;
             float aperture = (1 - blink) * h * std::pow(std::max(0.f, 1 - sq(u)), .73f);
-            return Bounds{base(u) - .72f * aperture, base(u) + aperture * (1 + .12f * u)};
+            float upper = 1 + .13f * u + get("upperLid") * (.36f - .14f * u);
+            float lower = .67f + get("lowerLid") * (.28f + .12f * u);
+            return Bounds{base(u) - lower * aperture, base(u) + upper * aperture};
         };
         float a = center - w, b = center + w;
+        // Both eyelids use the same aperture as the clipped iris. Their rolled
+        // margins track the skin and meet at the lash line during a blink.
+        for (bool upper : {true, false}) {
+            auto &lid = part(upper ? "UpperLid" : "LowerLid", tone.darker(upper ? 112 : 105));
+            band(
+                lid, a, b, .8f,
+                [&](float x) {
+                    float u = (x - center) / w, lift = arch(u);
+                    auto edge = lids(x);
+                    float size =
+                        lift * (upper ? 5.f + 2 * get("upperLid") + blink * 4 : 2.6f + get("lowerLid"));
+                    return upper ? Bounds{edge.high, edge.high + size}
+                                 : Bounds{edge.low - size, edge.low};
+                },
+                48, 4);
+        }
         auto &line = part("Liner", ink);
         band(
             part("Nose", tone.darker(144)), 1, 6.5f, .65f,
@@ -171,7 +208,7 @@ struct Portrait {
                 line, a, b, 2.55f,
                 [&](float x) {
                     float u = (x - center) / w, y = lids(x).low;
-                    return Bounds{y - .42f - .8f * std::max(u, 0.f), y + .16f};
+                    return Bounds{y - get("lash") * (.39f + .77f * std::max(u, 0.f)), y + .16f};
                 },
                 48);
         }
@@ -179,7 +216,7 @@ struct Portrait {
             line, a, b, 2.62f,
             [&](float x) {
                 float u = (x - center) / w, y = lids(x).high;
-                return Bounds{y - .55f, y + .22f + 2.7f * arch(u) + 1.3f * u};
+                return Bounds{y - .55f, y + get("lash") * (.22f + 2.7f * arch(u) + 1.3f * u)};
             },
             48);
         float tip = base(1);
@@ -191,12 +228,12 @@ struct Portrait {
             },
             18);
         band(part("Crease", tone.darker(136)), a + 3, b - 3, .65f, [&](float x) {
-            float u = (x - center) / w, y = lids(x).high + 7;
+            float u = (x - center) / w, y = lids(x).high + 7 + 1.7f * get("upperLid") + 3 * blink;
             return Bounds{y, y + .7f * arch(u)};
         });
         band(part("Brow", ink), center - 19, center + 23, .8f, [&](float x) {
             float u = (x - center - 2) / 21;
-            float y = 122 + 5 * (1 - sq(u - .18f)) + slope * u * .35f + mood * (3 - 8 * u);
+            float y = 117 + 4 * (1 - sq(u - .18f)) + slope * u * .35f + mood * (3 - 8 * u);
             return Bounds{y, y + .15f + (3.5f - 1.9f * u) * arch(u)};
         });
     }
@@ -251,8 +288,8 @@ struct Portrait {
             for (int i = 0; i < (radius == 0 ? 1 : 40); i++) {
                 float t = i * 6.2831853f / 40, u = radius * std::cos(t), v = radius * std::sin(t);
                 float point = tip * std::pow(std::max(0.f, .65f * u + .76f * v), 5);
-                float x = 88 + 13 * u + 6 * v + 43 * point;
-                float y = 80 + 25 * v + 4 * u + 29 * point;
+                float x = 88 + 13 * u + 6 * v + 53 * point;
+                float y = 80 + 25 * v + 4 * u + 17 * point;
                 float z = 3 + depth - (x - 87) * .51f;
                 m.points << chin + scale * V(x * side, y, z);
             }

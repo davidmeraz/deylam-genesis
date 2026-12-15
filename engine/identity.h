@@ -5,15 +5,33 @@ struct Trait {
     const char *key, *label;
     int min, max, initial;
 };
-inline constexpr Trait traits[] = {
-    {"jaw", "Mandíbula", 80, 115, 96},      {"nose", "Nariz", 40, 155, 85},
-    {"ears", "Punta élfica", 0, 100, 0},    {"mouth", "Boca", 70, 130, 100},
-    {"width", "Ancho", 80, 115, 100},       {"opening", "Altura", 70, 125, 100},
-    {"spacing", "Distancia", 88, 110, 100}, {"tilt", "Inclinación", -100, 100, 20},
-    {"iris", "Iris", 75, 120, 100},         {"gazeX", "Horizontal", -100, 100, 0},
-    {"gazeY", "Vertical", -100, 100, 0},    {"blink", "Parpadeo", 0, 100, 0},
-    {"brow", "Cejas", -100, 100, 0},        {"smile", "Sonrisa", -100, 100, 0},
-    {"open", "Apertura", 0, 100, 0}};
+inline constexpr Trait traits[] = {{"jaw", "Mandíbula", 80, 115, 96},
+                                   {"nose", "Nariz", 40, 155, 85},
+                                   {"ears", "Punta élfica", 0, 100, 0},
+                                   {"mouth", "Boca", 70, 130, 100},
+                                   {"width", "Ancho", 80, 115, 100},
+                                   {"opening", "Altura", 70, 125, 100},
+                                   {"spacing", "Distancia", 88, 110, 100},
+                                   {"tilt", "Inclinación", -100, 100, 20},
+                                   {"iris", "Iris", 75, 120, 100},
+                                   {"gazeX", "Horizontal", -100, 100, 0},
+                                   {"gazeY", "Vertical", -100, 100, 0},
+                                   {"blink", "Parpadeo", 0, 100, 0},
+                                   {"brow", "Cejas", -100, 100, 0},
+                                   {"smile", "Sonrisa", -100, 100, 0},
+                                   {"open", "Apertura", 0, 100, 0},
+                                   {"jawAngle", "Ángulo", -100, 100, 0},
+                                   {"cheeks", "Pómulos", -100, 100, 0},
+                                   {"chinWidth", "Ancho mentón", -100, 100, 0},
+                                   {"chinLength", "Largo mentón", -100, 100, 0},
+                                   {"chinDepth", "Proyección", -100, 100, 0},
+                                   {"upperLid", "Superior", -100, 100, 0},
+                                   {"lowerLid", "Inferior", -100, 100, 0},
+                                   {"lash", "Grosor", 50, 160, 100}};
+inline bool refinementTrait(QStringView key) {
+    return key == u"jawAngle" || key == u"cheeks" || key.startsWith(u"chin") || key.endsWith(u"Lid") ||
+           key == u"lash";
+}
 bool nativeBody(const Scene &);
 void checkIdentity(const J &);
 void buildFace(Scene &);
