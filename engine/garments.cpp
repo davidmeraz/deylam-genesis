@@ -121,7 +121,7 @@ struct Tailor {
             float a = 2 * pi * j / count;
             m.points << center + V(std::sin(a) * size.x(), std::cos(a) * size.y(), 0) * unit;
         }
-        m.points << center + V(0, 0, size.z()) * unit << center - V(0, 0, size.z() * .5f) * unit;
+        m.points << center + V(0, 0, size.z()) * unit << center - V(0, 0, size.z() * 1.6f) * unit;
         for (int j = 0; j < count; j++) {
             int a = first + j, b = first + (j + 1) % count;
             m.faces.append({b, a, first + count});
@@ -172,7 +172,8 @@ struct Tailor {
                 float x = u * 2 - 1, t = 1 - v;
                 float drop = length * (ranger ? .69f : .78f) * t * (1 - .21f * std::abs(x));
                 V top = onChest(0, 4.5f, ease + 11);
-                float z = qMax(top.z() / unit, depth + ease + 43) + t * flare * .55f + lift;
+                float z = std::lerp(top.z() / unit, depth + ease + 43, qMin(1.f, drop / 110)) +
+                          t * flare * .55f + lift;
                 return V(x * (59 + t * 13), top.y() / unit - drop, z - 6 * x * x) * unit;
             };
             surface(tabard, 12, 12, false, [&](float u, float v) { return panel(u, v, 0); });
@@ -180,6 +181,20 @@ struct Tailor {
                 surface(trim, 1, 12, false,
                         [&](float u, float v) { return panel(start + u * .06f, v, 2); });
             surface(trim, 12, 1, false, [&](float u, float v) { return panel(u, .04f + v * .025f, 3); });
+            // A double chevron follows the curved apron, including its pointed end.
+            Mesh motif;
+            for (float start : {.14f, .55f}) {
+                surface(motif, 16, 2, false, [&](float u, float v) {
+                    float x = u * 2 - 1;
+                    return panel(.5f + .4f * x, start + .12f * std::abs(x) + .025f * v, 3);
+                });
+            }
+            for (float sign : {-1.f, 1.f})
+                surface(motif, 2, 16, false, [&](float u, float v) {
+                    float x = sign * (.28f - .54f * std::abs(v - .5f)) + .05f * (u - .5f);
+                    return panel(.5f + x, .22f + .27f * v, 3);
+                });
+            finish(motif, "Insignia", fabric, 1.5f);
             finish(tabard, "Tabard", lining, 3);
             finish(trim, "Embroidery", gold, 1);
         }
@@ -211,21 +226,38 @@ struct Tailor {
         if (p["coat"].toBool())
             coat(fabric, lining, gold);
         if (p["collar"].toBool()) {
-            fit("Mantle", lining, ease + 9, [](Zone z, int r) {
-                return (z == Zone::Torso && r >= 14 && r <= 19) || (z == Zone::Arm && r == 1);
-            });
+            Mesh mantle, band;
+            // Keep the shoulder edge above the arm opening. Dip to a V over the
+            // sternum and down the spine, with a separate line of metal braid.
+            auto wrap = [&](float u, float v, float lift) {
+                float col = u * 32;
+                float along = std::abs(std::remainder(col, 16.f));
+                bool front = col < 8 || col > 24;
+                float drop = front ? (academy ? 5.7f : 4.8f) : 6.5f;
+                float edge = 16.4f - drop * std::max(0.f, 1 - along / 4.95f);
+                return onChest(col, std::lerp(edge, 18.9f, v), ease + 11 + lift);
+            };
+            surface(mantle, 128, 14, true, [&](float u, float v) { return wrap(u, v, 0); });
+            surface(band, 128, 2, true, [&](float u, float v) { return wrap(u, v * .07f, 3); });
+            finish(mantle, "Mantle", lining, 4);
+            finish(band, "MantleTrim", gold, 2);
+            if (!academy) {
+                fit("Shoulders", leather, ease + 9,
+                    [](Zone z, int r) { return z == Zone::Arm && r <= 2; });
+                fit("ShoulderTrim", gold, ease + 12,
+                    [](Zone z, int r) { return z == Zone::Arm && r == 2; });
+            }
             fit("Collar", leather, ease + 14, [](Zone z, int r) { return z == Zone::Torso && r == 19; });
         }
         Mesh filigree, panels, metal, stones;
         for (int side : {-1, 1}) {
             auto lapel = [&](float u, float v, float lift) {
-                float row = 4.25f + v * 12.6f;
-                float x = (academy ? .35f : 1.23f) + v * .46f + .28f * std::sin(5 * v);
+                float row = 4.25f + v * (p["collar"].toBool() ? 10.7f : 12.6f);
+                float x = (academy ? .58f : 1.18f) + v * .46f + .28f * std::sin(5 * v);
                 if (ranger)
-                    x = 1.3f + side * (v - .5f) * 2.4f;
+                    x = 1.52f + side * (v - .5f) * 2.f;
                 float offset = ease + 6 + lift;
-                if (p["collar"].toBool())
-                    offset += qBound(0.f, row - 12.f, 1.f) * 10;
+
                 return onChest(side * x + u * (academy ? 1.f : .67f), row, offset);
             };
             surface(panels, 4, 36, false, [&](float u, float v) { return lapel(u - .5f, v, 0); });
@@ -247,17 +279,29 @@ struct Tailor {
         }
         if (p["brooch"].toBool()) {
             float scale = p["jewel"].toInt() * .01f;
-            V center = onChest(0, 13.4f, ease + 30);
+            V center = onChest(0, 13.4f, ease + (p["collar"].toBool() ? 20 : 12));
             oval(metal, center, V(44, 54, 15) * scale, 4);
             oval(stones, center + V(0, 0, 15 * unit * scale), V(25, 36, 10) * scale, 4);
             for (int sign : {-1, 1})
                 for (int j = 0; j < 3; j++) {
-                    V anchor = center + V(sign * (39.f + 13 * j), 4 + 13 * j, -3) * unit * scale;
+                    V anchor = center + V(sign * (39.f + 13 * j), 4 + 13 * j, -4 - j * 3) * unit * scale;
                     oval(metal, anchor, V(13, 23, 8) * scale, 4);
                 }
         }
         for (float row : {6.2f, 7.5f, 8.8f, 10.1f})
-            oval(metal, onChest(0, row, ease + 11), {7, 10, 6}, 4);
+            oval(metal, onChest(0, row, ease + 5), {7, 10, 6}, 4);
+        // Geometric clasp and tails on the back seam.
+        for (float sign : {-1.f, 1.f}) {
+            surface(filigree, 2, 32, false, [&](float u, float v) {
+                float x = sign * (.16f + 1.34f * std::sin(pi * v)) + .13f * (u - .5f);
+                return onChest(16 + x, 4.9f + v * 7.4f, ease + 4);
+            });
+        }
+        if (p["brooch"].toBool()) {
+            auto pin = onChest(16, 13, ease + (p["collar"].toBool() ? 18 : 8));
+            oval(metal, pin, {40, 61, 12}, 4);
+            oval(stones, pin - V(0, 0, 18 * unit), {17, 32, 6}, 4);
+        }
         finish(panels, "Lapels", lining, 2);
         finish(filigree, "Braid", gold, 1);
         finish(metal, "Settings", gold);
