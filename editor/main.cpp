@@ -26,6 +26,7 @@ class Studio : public QMainWindow {
     BrushPanel *brushes = nullptr;
     QStackedWidget *inspector = new QStackedWidget;
     QDockWidget *properties = nullptr;
+    Qt::DockWidgetArea defaultCorner = Qt::BottomDockWidgetArea;
     IdentityPanel *identity;
     QAction *identityMode;
     AnatomyPanel *anatomy;
@@ -64,6 +65,7 @@ class Studio : public QMainWindow {
             s.grid = settings.value("grid", true).toBool();
             s.style = settings.value("style", "solid").toString();
         }
+        defaultCorner = corner(Qt::BottomRightCorner);
         elapsed.start();
         connect(&clock, &QTimer::timeout, this, [this] {
             if (v->isValid()) {
@@ -98,6 +100,11 @@ class Studio : public QMainWindow {
             v->drawing = false;
         if (!v->drawing)
             v->corners = {};
+        auto area = v->identityMode && dockWidgetArea(properties) == Qt::RightDockWidgetArea
+                        ? Qt::RightDockWidgetArea
+                        : defaultCorner;
+        if (corner(Qt::BottomRightCorner) != area)
+            setCorner(Qt::BottomRightCorner, area);
         identityMode->setChecked(v->identityMode);
         if (v->identityMode)
             identity->sync();
@@ -355,6 +362,7 @@ class Studio : public QMainWindow {
             return;
         }
         if (!automation) {
+            setCorner(Qt::BottomRightCorner, defaultCorner);
             settings.setValue("geometry", saveGeometry());
             settings.setValue("layout", saveState());
             settings.setValue("grid", s.grid);
