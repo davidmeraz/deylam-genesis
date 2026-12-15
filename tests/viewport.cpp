@@ -1,3 +1,5 @@
+#include "identitypanel.h"
+#include <QPushButton>
 #include "view.h"
 #include "anatomypanel.h"
 #include <QSlider>
@@ -201,6 +203,42 @@ int main(int argc, char **argv) {
     if (v.anatomyMode || !v.sculptMode)
         return 30;
     std::cout << "OK Anatomy slider, single-step undo, mode switching\n";
+    QTest::keyClick(&v, Qt::Key_I);
+    if (!v.identityMode || v.sculptMode || v.anatomyMode || v.topologyMode)
+        return 31;
+    execute(s, {{"command", "identity.create"}});
+    IdentityPanel face(v, [&](J cmd) {
+        auto old = s;
+        execute(s, cmd);
+        v.commit(old, "identity");
+        return true;
+    });
+    auto *blink = face.findChild<QSlider *>("blink");
+    auto *happy = face.findChild<QPushButton *>("happy");
+    if (!blink || !happy || s.cam.span > .4)
+        return 32;
+    auto rest = s.anatomy.evaluated;
+    blink->setSliderDown(true);
+    blink->setValue(55);
+    blink->setValue(100);
+    blink->setSliderDown(false);
+    if (s.anatomy.identity["blink"] != 100 || changes.cursor != 1 || s.anatomy.evaluated == rest)
+        return 33;
+    changes.step(s, -1);
+    face.sync();
+    if (blink->value() != 0 || s.anatomy.evaluated != rest)
+        return 34;
+    happy->click();
+    if (s.anatomy.identity["smile"] != 92 || changes.cursor != 1)
+        return 35;
+    v.refresh();
+    QTest::qWait(100);
+    if (v.grab().isNull())
+        return 36;
+    QTest::keyClick(&v, Qt::Key_A);
+    if (v.identityMode || !v.anatomyMode || s.cam.span < 1)
+        return 37;
+    std::cout << "OK Identity live blink, undo, pose and portrait mode\n";
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
     return 0;
 }
