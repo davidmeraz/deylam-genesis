@@ -2,6 +2,7 @@
 #include "anatomy.h"
 #include "topology.h"
 #include <iostream>
+#include <QTemporaryDir>
 #include <QJsonDocument>
 using namespace deylam;
 #define CHECK(x) require((x), QString("Anatomy line %1").arg(__LINE__))
@@ -31,6 +32,12 @@ int main() {
             {"command", "anatomy.set"},
             {"values", J{{"height", 182}, {"heads", 7.5}, {"legs", 52}, {"waist", 95}, {"arms", 104}}}};
         execute(body, shape);
+        QTemporaryDir tmp;
+        CHECK(tmp.isValid());
+        auto file = tmp.filePath("master.dgen");
+        save(body, file, {});
+        body = load(file);
+        CHECK(currentMaster(body) && body.anatomy.params["height"] == 182);
         auto edited = body.active().points;
         float lo = 9, hi = -9;
         for (auto pt : edited) {
@@ -51,6 +58,9 @@ int main() {
         CHECK(body.active().points == original.active().points);
         body.active().points[0].setZ(.1);
         CHECK(!currentMaster(body));
+        save(body, file, {});
+        auto sculpt = load(file);
+        CHECK(!currentMaster(sculpt) && sculpt.active().points == body.active().points);
         rejected = false;
         try {
             execute(body, shape);

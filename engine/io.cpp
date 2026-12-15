@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "anatomy.h"
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QBuffer>
@@ -133,6 +134,22 @@ void save(const Scene &s, QString path, QImage preview) {
     put("manifest.json", json({{"format", 1}, {"version", GENESIS_VERSION}}));
     if (!preview.isNull())
         put("preview.png", png(preview.scaledToWidth(480)));
+    const auto &a = s.anatomy;
+    if (currentMaster(s)) {
+        put("anatomy/profile.json", json({{"profile", a.profile},
+                                          {"values", a.params},
+                                          {"origin", arr(a.origin)},
+                                          {"height", a.height},
+                                          {"heads", a.heads},
+                                          {"legs", a.legs}}));
+        for (int i = 0; i < a.rest.size(); i++) {
+            QByteArray bytes;
+            QDataStream stream(&bytes, QIODevice::WriteOnly);
+            stream.setVersion(QDataStream::Qt_6_0);
+            stream << a.rest[i];
+            put("anatomy/" + QString::number(i) + ".bin", bytes);
+        }
+    }
     A meshes, refs;
     for (auto &m : s.meshes) {
         QString key = QString::number(meshes.size());
@@ -238,6 +255,36 @@ Scene load(QString path) {
         in >> m.points >> m.faces;
         require(in.status() == QDataStream::Ok && !m.faces.empty(), "Malla dañada");
         s.append(m);
+    }
+    if (files.contains("anatomy/profile.json")) {
+        auto &a = s.anatomy;
+        auto config = get("anatomy/profile");
+        a.profile = config["profile"].toString();
+        a.params = config["values"].toObject();
+        checkProportions(a.params);
+        a.origin = vec(config["origin"]);
+        a.height = config["height"].toDouble();
+        a.heads = config["heads"].toDouble();
+        a.legs = config["legs"].toDouble();
+        require(!s.meshes.isEmpty() && QStringList{"male", "female", "custom"}.contains(a.profile) &&
+                    a.height >= 1.29999 && a.height <= 2.20001 && a.heads >= 6 && a.heads <= 9 &&
+                    a.legs >= 44 && a.legs <= 56,
+                "Base anatómica inválida");
+        for (int i = 0; i < s.meshes.size(); i++) {
+            const auto &m = s.meshes.at(i);
+            QDataStream in(files.value("anatomy/" + QString::number(i) + ".bin"));
+            in.setVersion(QDataStream::Qt_6_0);
+            QList<V> points;
+            in >> points;
+            require(in.status() == QDataStream::Ok && points.size() == m.points.size() &&
+                        m.transform.matrix().determinant() != 0,
+                    "Datos anatómicos incompletos");
+            for (auto p : std::as_const(points))
+                require(std::isfinite(p.lengthSquared()), "Punto anatómico inválido");
+            a.rest << points;
+            a.evaluated << m.points;
+            a.transforms << m.transform.matrix();
+        }
     }
     int id = j["active"].toInt(-1);
     if (id >= -1 && id < s.meshes.size())
