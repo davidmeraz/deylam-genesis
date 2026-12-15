@@ -62,6 +62,7 @@ int main() {
         missing["back"] = dir.filePath("missing.png");
         reject(s, missing);
         execute(s, paths);
+        reject(s, {{"command", "intelligence.compare"}});
         auto blank = s;
         blank.refs["front"].image.fill(Qt::white);
         reject(blank, {{"command", "intelligence.fit"}});
@@ -91,6 +92,18 @@ int main() {
         execute(s, {{"command", "identity.create"}});
         execute(s, {{"command", "atelier.create"}, {"style", "academy"}});
         execute(s, {{"command", "celestial.apply"}});
+        auto overlay = compareViews(s, false, true);
+        CHECK(overlay.images.size() == 3 && overlay.report["posed"].toBool());
+        auto flat = compareViews(s, false, false);
+        CHECK(flat.images["front"] != overlay.images["front"]);
+        auto clothed = compareViews(s, true, true);
+        CHECK(clothed.images["front"] != overlay.images["front"]);
+        for (const auto &name : plateNames) {
+            auto score = overlay.report["views"].toObject()[name].toObject()["iou"].toDouble();
+            CHECK(score > 0 && score <= 100 && overlay.images[name].height() == 512);
+        }
+        CHECK(overlay.report == execute(s, {{"command", "intelligence.compare"}}));
+        reject(s, {{"command", "intelligence.compare"}, {"motion", 42}});
         auto before = s;
         execute(s, {{"command", "intelligence.fit"}, {"strength", 0}});
         CHECK(before.anatomy.params == s.anatomy.params &&

@@ -46,7 +46,7 @@ double Silhouette::width(double f) const {
     }
     return double(median(widths)) / bounds.height();
 }
-Silhouette silhouette(const QImage &source) {
+Silhouette silhouette(const QImage &source, QImage *mask) {
     require(source.height() >= 96 && source.width() >= 24, "Vista demasiado pequeña");
     auto image = (std::max(source.width(), source.height()) > 1024
                       ? source.scaled(1024, 1024, Qt::KeepAspectRatio, Qt::SmoothTransformation)
@@ -109,6 +109,14 @@ Silhouette silhouette(const QImage &source) {
         }
     }
     require(largest > w * h / 100 && largest < w * h * .78, "No se distingue la figura del fondo");
+    if (mask) {
+        *mask = QImage(w, h, QImage::Format_Grayscale8);
+        for (int y = 0; y < h; y++) {
+            auto row = mask->scanLine(y);
+            for (int x = 0; x < w; x++)
+                row[x] = labels.at(y * w + x) == best ? 255 : 0;
+        }
+    }
     Silhouette out;
     int left = w, right = -1, top = h, bottom = -1;
     QList<int> centers;

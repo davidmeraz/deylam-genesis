@@ -83,6 +83,11 @@ Study analyze(const Scene &s, QString profile) {
 } // namespace
 J intelligenceCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
+    if (cmd == "intelligence.compare") {
+        for (auto key : {"outfit", "motion"})
+            require(!j.contains(key) || j[key].isBool(), "Usa valores booleanos para comparar");
+        return compareViews(s, j["outfit"].toBool(false), j["motion"].toBool(true)).report;
+    }
     if (cmd == "intelligence.load") {
         auto refs = s.refs;
         for (auto &name : plateNames) {

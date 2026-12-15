@@ -65,6 +65,11 @@ IntelligencePanel::IntelligencePanel(View &v, std::function<bool(J)> fn)
     analyze->setObjectName("analyze");
     actions->addWidget(analyze);
     actions->addWidget(fit);
+    compare = new QPushButton("Comparar");
+    compare->setObjectName("compare");
+    actions->addWidget(compare);
+    connect(compare, &QPushButton::clicked, this,
+            [this] { dispatch({{"command", "intelligence.compare"}}); });
     status = new QLabel;
     status->setTextFormat(Qt::PlainText);
     status->setWordWrap(true);
@@ -124,6 +129,7 @@ void IntelligencePanel::sync() {
         pose->setChecked(false);
     pose->setEnabled(s.motion.clip.isEmpty());
     analyze->setEnabled(count == 3);
+    compare->setEnabled(count == 3 && !s.meshes.empty());
     fit->setEnabled(count == 3 && (s.meshes.empty() || native));
     if (count < 3)
         status->setText(
@@ -152,5 +158,91 @@ void IntelligencePanel::report(const J &result) {
         lines << QString("Diferencia máxima entre vistas · %1 %").arg(result["disagreement"].toInt());
     status->setText(lines.join("\n"));
     status->setToolTip(QJsonDocument(result).toJson(QJsonDocument::Indented));
+}
+ComparisonPanel::ComparisonPanel(View &v) : view(v) {
+    auto *box = new QVBoxLayout(this);
+    box->setContentsMargins(7, 6, 7, 6);
+    auto *options = new QHBoxLayout;
+    outfit = new QCheckBox("Vestuario");
+    head = new QCheckBox("Cabeza");
+    auto *update = new QPushButton("Actualizar");
+    options->addWidget(outfit);
+    options->addWidget(head);
+    options->addWidget(update);
+    box->addLayout(options);
+    auto *grid = new QGridLayout;
+    box->addLayout(grid, 1);
+    for (int i = 0; i < 3; i++) {
+        auto *caption = new QLabel(QStringList{"Frente", "Perfil", "Espalda"}[i]);
+        caption->setAlignment(Qt::AlignCenter);
+        grid->addWidget(caption, 0, i);
+        auto *img = pictures[i] = new QLabel;
+        img->setAlignment(Qt::AlignCenter);
+        img->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+        img->setMinimumSize(86, 92);
+        img->setObjectName("overlay_" + plateNames[i]);
+        grid->addWidget(img, 1, i);
+        scores[i] = new QLabel;
+        scores[i]->setAlignment(Qt::AlignCenter);
+        grid->addWidget(scores[i], 2, i);
+        grid->setColumnStretch(i, 1);
+    }
+    grid->setRowStretch(1, 1);
+    auto *legend = new QLabel(
+        "<font color='#2cd5c1'>■ Solo modelo</font>　<font color='#ff7768'>■ Solo referencia</font>");
+    legend->setAlignment(Qt::AlignCenter);
+    box->addWidget(legend);
+    summary = new QLabel;
+    summary->setWordWrap(true);
+    summary->setMinimumWidth(240);
+    box->addWidget(summary);
+    delay.setSingleShot(true);
+    connect(&delay, &QTimer::timeout, this, [this] {
+        if (isVisible())
+            refresh();
+    });
+    connect(update, &QPushButton::clicked, this, [this] { refresh(); });
+    connect(outfit, &QCheckBox::toggled, this, [this] { refresh(); });
+    connect(head, &QCheckBox::toggled, this, [this] { draw(); });
+}
+void ComparisonPanel::schedule() {
+    if (isVisible())
+        delay.start(320);
+}
+J ComparisonPanel::refresh() {
+    delay.stop();
+    try {
+        data = compareViews(view.scene, outfit->isChecked(), view.motionMode);
+        summary->setText(data.report["posed"].toBool() ? "Solapamiento de siluetas · Pose actual"
+                                                       : "Solapamiento de siluetas · Pose base");
+    } catch (const std::exception &e) {
+        data = {};
+        summary->setText(QString::fromUtf8(e.what()));
+    }
+    draw();
+    return data.report;
+}
+void ComparisonPanel::draw() {
+    for (int i = 0; i < 3; i++) {
+        auto key = plateNames[i];
+        auto img = data.images.value(key);
+        auto *label = pictures[i];
+        if (img.isNull()) {
+            label->clear();
+            scores[i]->clear();
+            continue;
+        }
+        if (head->isChecked()) {
+            int h = qRound(img.height() * .15);
+            img = img.copy((img.width() - 2 * h) / 2, 0, 2 * h, h);
+        }
+        auto percent = data.report["views"]
+                           .toObject()[key]
+                           .toObject()[head->isChecked() ? "headIoU" : "iou"]
+                           .toDouble();
+        scores[i]->setText(QString::number(percent, 'f', 1) + " %");
+        label->setPixmap(QPixmap::fromImage(
+            img.scaled(label->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    }
 }
 } // namespace deylam

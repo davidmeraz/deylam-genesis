@@ -42,6 +42,8 @@ class Studio : public QMainWindow {
     QAction *motionMode;
     MotionPanel *motion;
     IntelligencePanel *intelligence;
+    ComparisonPanel *comparison;
+    QDockWidget *comparisonDock;
     QDockWidget *studyDock;
     QAction *celestialMode;
     CelestialPanel *celestial;
@@ -203,6 +205,7 @@ class Studio : public QMainWindow {
         motionMode->setChecked(v->motionMode);
         motion->sync();
         intelligence->sync();
+        comparison->schedule();
         celestialMode->setChecked(v->celestialMode);
         if (v->celestialMode)
             celestial->sync();
@@ -347,6 +350,15 @@ class Studio : public QMainWindow {
             studyDock->show();
             studyDock->raise();
             return {};
+        }
+        if (c == "intelligence.compare") {
+            if (automation || j.contains("outfit") || j.contains("motion"))
+                return execute(s, j);
+            comparisonDock->show();
+            comparisonDock->raise();
+            auto report = comparison->refresh();
+            require(!report.empty(), "Revisa las tres referencias en Comparación");
+            return report;
         }
         if (c == "intelligence.analyze") {
             auto report = execute(s, j);
@@ -1063,6 +1075,9 @@ class Studio : public QMainWindow {
             v->refresh(false);
         });
         auto *d = studyDock = dock("Estudio", tabs, Qt::BottomDockWidgetArea);
+        comparison = new ComparisonPanel(*v);
+        comparisonDock = dock("Comparación", comparison, Qt::LeftDockWidgetArea);
+        comparisonDock->hide();
         resizeDocks({d}, {175}, Qt::Vertical);
     }
 };

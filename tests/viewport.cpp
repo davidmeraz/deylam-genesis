@@ -13,6 +13,7 @@
 #include "view.h"
 #include "anatomypanel.h"
 #include <QSlider>
+#include <QLabel>
 #include <QApplication>
 #include <QTest>
 #include <iostream>
@@ -447,6 +448,10 @@ int main(int argc, char **argv) {
     if (v.panes().size() != 4 || s.meshes.size() != 1 || s.refs.size() != 3)
         return 71;
     execute(s, {{"command", "celestial.apply"}});
+    ComparisonPanel comparison(v);
+    auto overlay = comparison.findChild<QLabel *>("overlay_front");
+    if (!overlay || comparison.refresh().isEmpty() || overlay->pixmap().isNull())
+        return 77;
     auto cleanPlate = grab();
     v.comparePlates = true;
     if (cleanPlate.isNull() || cleanPlate == grab())

@@ -1,6 +1,8 @@
 #pragma once
 #include "view.h"
 #include <QWidget>
+#include <QTimer>
+#include "intelligence.h"
 class QToolButton;
 class QSpinBox;
 class QComboBox;
@@ -16,7 +18,7 @@ class IntelligencePanel : public QWidget {
     QComboBox *profile;
     QSpinBox *height, *strength;
     QCheckBox *pose;
-    QPushButton *analyze, *fit;
+    QPushButton *analyze, *fit, *compare;
     QLabel *status;
     bool bound = false;
 
@@ -24,5 +26,20 @@ class IntelligencePanel : public QWidget {
     IntelligencePanel(View &, std::function<bool(J)>);
     void sync();
     void report(const J &);
+};
+class ComparisonPanel : public QWidget {
+    View &view;
+    QTimer delay;
+    QCheckBox *outfit, *head;
+    QLabel *pictures[3], *scores[3], *summary;
+    Comparison data;
+    void draw();
+    void showEvent(QShowEvent *) override { schedule(); }
+    void resizeEvent(QResizeEvent *) override { draw(); }
+
+  public:
+    explicit ComparisonPanel(View &);
+    void schedule();
+    J refresh();
 };
 } // namespace deylam

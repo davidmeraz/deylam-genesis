@@ -9,7 +9,12 @@ struct Silhouette {
     double neck = 0, gap = 0, center = 0;
     double width(double fraction) const;
 };
-Silhouette silhouette(const QImage &);
+Silhouette silhouette(const QImage &, QImage *mask = nullptr);
+struct Comparison {
+    J report;
+    QMap<QString, QImage> images;
+};
+Comparison compareViews(const Scene &, bool outfit, bool motion);
 QImage readPlate(QString path);
 // Neck and crotch positions, four transverse widths and three sagittal widths,
 // in fractions of total figure height.

@@ -126,7 +126,7 @@ int main(int argc, char **argv) {
         CHECK(hello["result"].toObject()["serverInfo"].toObject()["version"] == GENESIS_VERSION);
         child.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
         CHECK(rpc("ping").contains("result"));
-        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 8);
+        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 9);
         auto call = [&](QString name, J args = J{}, bool fail = false) {
             auto r = rpc("tools/call", {{"name", "genesis_" + name}, {"arguments", args}})["result"]
                          .toObject();
@@ -144,6 +144,14 @@ int main(int argc, char **argv) {
         CHECK(call("inspect")["anatomy"].toObject()["height"] == 170 &&
               !QFile::exists(outside.filePath("bad.glb")));
         call("edit", {{"commands", A{J{{"command", "anatomy.set"}, {"values", J{{"height", 175}}}}}}});
+        auto comparison = rpc("tools/call", {{"name", "genesis_compare"}})["result"].toObject();
+        CHECK(comparison["content"].toArray().size() == 4);
+        CHECK(comparison["structuredContent"].toObject()["views"].toObject().size() == 3);
+        for (int i = 1; i <= 3; i++) {
+            auto img = comparison["content"].toArray()[i].toObject();
+            CHECK(img["type"] == "image" &&
+                  !QImage::fromData(QByteArray::fromBase64(img["data"].toString().toLatin1())).isNull());
+        }
         call("save", {{"path", "../bad.dgen"}}, true);
         call("save", {{"path", "outside/bad.dgen"}}, true);
         call("save", {{"path", outside.filePath("bad.dgen")}}, true);

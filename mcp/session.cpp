@@ -27,6 +27,10 @@ A tools(bool attached) {
         "Carga tres imágenes PNG o JPEG locales de una figura completa. Rutas relativas a la carpeta de "
         "trabajo.",
         {{"front", str}, {"side", str}, {"back", str}}, A::fromStringList(plateNames));
+    add("genesis_compare",
+        "Compara las siluetas de frente, perfil y espalda. Devuelve tres PNG e intersección sobre unión "
+        "en porcentaje. Turquesa solo modelo, coral solo referencia.",
+        {{"outfit", J{{"type", "boolean"}}}, {"motion", J{{"type", "boolean"}}}});
     add("genesis_analyze", "Estima proporciones en las tres vistas sin modificar la escena.",
         {{"profile", profile}});
     add("genesis_fit",
@@ -178,7 +182,7 @@ class Session {
             result = {{"tools", tools(bool(forward) || bool(editor.read))}};
         else if (method == "tools/call") {
             auto name = params["name"].toString();
-            auto args = params["arguments"].toObject();
+            auto args = params.value("arguments").toObject();
             J schema;
             for (auto tool : tools(bool(forward) || bool(editor.read)))
                 if (tool.toObject()["name"] == name)
@@ -207,18 +211,34 @@ class Session {
                 }
                 if (editor.read)
                     scene = editor.read(name);
-                if (name == "genesis_capture") {
-                    auto img = editor.capture();
-                    QByteArray bytes;
-                    QBuffer out(&bytes);
-                    require(out.open(QIODevice::WriteOnly) && img.save(&out, "PNG"),
-                            "No se pudo capturar el visor");
-                    J image{{"type", "image"},
-                            {"mimeType", "image/png"},
-                            {"data", QString::fromLatin1(bytes.toBase64())}};
-                    return {{"jsonrpc", "2.0"},
-                            {"id", id},
-                            {"result", J{{"content", A{image}}, {"isError", false}}}};
+                if (name == "genesis_capture" || name == "genesis_compare") {
+                    A content;
+                    auto appendImage = [&](const QImage &img) {
+                        QByteArray bytes;
+                        QBuffer out(&bytes);
+                        require(out.open(QIODevice::WriteOnly) && img.save(&out, "PNG"),
+                                "No se pudo generar el PNG");
+                        content.append(J{{"type", "image"},
+                                         {"mimeType", "image/png"},
+                                         {"data", QString::fromLatin1(bytes.toBase64())}});
+                    };
+                    if (name == "genesis_capture")
+                        appendImage(editor.capture());
+                    else {
+                        auto comparison = compareViews(scene, args["outfit"].toBool(false),
+                                                       args["motion"].toBool(true));
+                        result["structuredContent"] = comparison.report;
+                        content.append(
+                            J{{"type", "text"},
+                              {"text",
+                               QString::fromUtf8(
+                                   QJsonDocument(comparison.report).toJson(QJsonDocument::Compact))}});
+                        for (const auto &view : plateNames)
+                            appendImage(comparison.images.value(view));
+                    }
+                    result["content"] = content;
+                    result["isError"] = false;
+                    return {{"jsonrpc", "2.0"}, {"id", id}, {"result", result}};
                 }
                 auto data = call(name, args);
                 if (editor.commit &&
