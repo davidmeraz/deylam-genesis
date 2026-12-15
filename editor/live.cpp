@@ -30,18 +30,29 @@ class PreviewView final : public View {
 };
 } // namespace
 QString stepName(QString cmd) {
-    static const QMap<QString, QString> labels{
-        {"genesis_open", "Proyecto abierto"},   {"genesis_views", "Referencias"},
-        {"genesis_fit", "Ajuste multivista"},   {"anatomy.create", "Cuerpo base"},
-        {"anatomy.refine", "Refinar anatomía"}, {"anatomy.set", "Proporciones"},
-        {"identity.create", "Rostro"},          {"identity.set", "Rasgos faciales"},
-        {"identity.expression", "Expresión"},   {"strands.layer", "Mechones secundarios"},
-        {"strands.create", "Peinado"},          {"strands.set", "Cabello"},
-        {"atelier.create", "Vestuario"},        {"atelier.set", "Detalles de vestuario"},
-        {"celestial.apply", "Iluminación"},     {"celestial.set", "Sombreado"},
-        {"celestial.material", "Material"},     {"motion.create", "Animación"},
-        {"motion.key", "Clave de pose"},        {"motion.seek", "Fotograma"},
-        {"motion.remove", "Eliminar clave"},    {"motion.set", "Física"}};
+    static const QMap<QString, QString> labels{{"genesis_open", "Proyecto abierto"},
+                                               {"genesis_views", "Referencias"},
+                                               {"genesis_refine", "Afinar silueta"},
+                                               {"genesis_fit", "Ajuste multivista"},
+                                               {"anatomy.create", "Cuerpo base"},
+                                               {"anatomy.refine", "Refinar anatomía"},
+                                               {"anatomy.set", "Proporciones"},
+                                               {"identity.create", "Rostro"},
+                                               {"identity.set", "Rasgos faciales"},
+                                               {"identity.expression", "Expresión"},
+                                               {"strands.layer", "Mechones secundarios"},
+                                               {"strands.create", "Peinado"},
+                                               {"strands.set", "Cabello"},
+                                               {"atelier.create", "Vestuario"},
+                                               {"atelier.set", "Detalles de vestuario"},
+                                               {"celestial.apply", "Iluminación"},
+                                               {"celestial.set", "Sombreado"},
+                                               {"celestial.material", "Material"},
+                                               {"motion.create", "Animación"},
+                                               {"motion.key", "Clave de pose"},
+                                               {"motion.seek", "Fotograma"},
+                                               {"motion.remove", "Eliminar clave"},
+                                               {"motion.set", "Física"}};
     return labels.value(cmd, cmd);
 }
 LiveWindow::LiveWindow(QVulkanInstance &instance, bool replay) : view(new PreviewView), demo(replay) {

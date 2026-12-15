@@ -24,9 +24,10 @@ A tools(bool attached) {
     const J str{{"type", "string"}}, profile{{"type", "string"}, {"enum", A{"male", "female"}}};
     add("genesis_inspect", "Consulta las mallas, referencias, anatomía y animación de esta sesión.");
     add("genesis_views",
-        "Carga tres imágenes PNG o JPEG locales de una figura completa. Rutas relativas a la carpeta de "
+        "Carga frente, perfil, espalda y opcionalmente vista superior (top). Rutas relativas a la "
+        "carpeta de "
         "trabajo.",
-        {{"front", str}, {"side", str}, {"back", str}}, A::fromStringList(plateNames));
+        {{"front", str}, {"side", str}, {"back", str}, {"top", str}}, A::fromStringList(plateNames));
     J comparisonOptions{{"outfit", J{{"type", "boolean"}}}, {"motion", J{{"type", "boolean"}}}};
     if (attached)
         comparisonOptions["show"] =
@@ -44,6 +45,15 @@ A tools(bool attached) {
          {"height", J{{"type", "number"}, {"minimum", 130}, {"maximum", 220}}},
          {"strength", J{{"type", "integer"}, {"minimum", 0}, {"maximum", 100}}},
          {"pose", J{{"type", "boolean"}}}});
+    add("genesis_refine",
+        "Afina la base editable por regiones en la pose actual. preview calcula las puntuaciones sin "
+        "editar. top usa la vista superior si está cargada.",
+        {{"region", J{{"type", "string"}, {"enum", A{"all", "torso", "arms", "legs"}}}},
+         {"iterations", J{{"type", "integer"}, {"minimum", 1}, {"maximum", 6}}},
+         {"strength", J{{"type", "integer"}, {"minimum", 1}, {"maximum", 100}}},
+         {"top", J{{"type", "boolean"}}},
+         {"motion", J{{"type", "boolean"}}},
+         {"preview", J{{"type", "boolean"}}}});
     add("genesis_edit",
         "Aplica en orden de 1 a 16 comandos de Genesis. Se descartan todos los cambios si uno falla.",
         {{"commands",
@@ -121,7 +131,13 @@ class Session {
         if (name == "genesis_views") {
             for (auto &view : plateNames)
                 args[view] = path(args.value(view).toString(), {"png", "jpg", "jpeg"});
+            if (args.contains("top"))
+                args["top"] = path(args["top"].toString(), {"png", "jpg", "jpeg"});
             args["command"] = "intelligence.load";
+            return execute(scene, args);
+        }
+        if (name == "genesis_refine") {
+            args["command"] = "intelligence.refine";
             return execute(scene, args);
         }
         if (name == "genesis_fit" || name == "genesis_analyze") {
@@ -247,15 +263,16 @@ class Session {
                     return {{"jsonrpc", "2.0"}, {"id", id}, {"result", result}};
                 }
                 auto data = call(name, args);
+                bool refined = name == "genesis_refine" && data["applied"].toBool();
                 if (editor.commit &&
-                    (name == "genesis_edit" || name == "genesis_view" || name == "genesis_open" ||
-                     name == "genesis_views" || name == "genesis_fit")) {
+                    (refined || name == "genesis_edit" || name == "genesis_view" ||
+                     name == "genesis_open" || name == "genesis_views" || name == "genesis_fit")) {
                     if (name == "genesis_open")
                         args["path"] = path(args["path"].toString(), {"dgen"});
                     editor.commit(scene, name, args);
                 }
-                if (publish &&
-                    (name == "genesis_open" || name == "genesis_fit" || name == "genesis_views"))
+                if (publish && (refined || name == "genesis_open" || name == "genesis_fit" ||
+                                name == "genesis_views"))
                     publish(scene, name);
                 result = {{"content", A{J{{"type", "text"},
                                           {"text", QString::fromUtf8(QJsonDocument(data).toJson(

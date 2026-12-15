@@ -92,6 +92,14 @@ int main(int argc, char **argv) {
             CHECK(QImage::fromData(QByteArray::fromBase64(png["data"].toString().toLatin1()))
                       .pixelColor(0, 0) == Qt::green);
             CHECK(request("open", {{"path", "../invalid.dgen"}})["isError"] == true && commits == 2);
+            for (const auto &name : plateNames)
+                document.refs[name].image = plate(name == "side");
+            J opts{{"region", "legs"}, {"iterations", 1}, {"preview", true}};
+            auto dry = request("refine", opts)["structuredContent"].toObject();
+            CHECK(dry["preview"] == true && commits == 2);
+            opts["preview"] = false;
+            auto actual = request("refine", opts)["structuredContent"].toObject();
+            CHECK(actual["applied"] == true && actual["after"] == dry["after"] && commits == 3);
         }
         for (auto &name : plateNames)
             CHECK(plate(name == "side").save(dir.filePath(name + ".png")));
@@ -126,7 +134,7 @@ int main(int argc, char **argv) {
         CHECK(hello["result"].toObject()["serverInfo"].toObject()["version"] == GENESIS_VERSION);
         child.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
         CHECK(rpc("ping").contains("result"));
-        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 9);
+        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 10);
         auto call = [&](QString name, J args = J{}, bool fail = false) {
             auto r = rpc("tools/call", {{"name", "genesis_" + name}, {"arguments", args}})["result"]
                          .toObject();
@@ -134,6 +142,9 @@ int main(int argc, char **argv) {
             return r["structuredContent"].toObject();
         };
         call("views", {{"front", "front.png"}, {"side", "side.png"}, {"back", "back.png"}});
+        call("views",
+             {{"front", "front.png"}, {"side", "side.png"}, {"back", "back.png"}, {"top", "../top.png"}},
+             true);
         CHECK(call("analyze")["values"].toObject().size() == 7);
         CHECK(call("inspect")["anatomy"].toObject().empty());
         call("fit", {{"height", 170}, {"pose", true}});
@@ -144,6 +155,9 @@ int main(int argc, char **argv) {
         CHECK(call("inspect")["anatomy"].toObject()["height"] == 170 &&
               !QFile::exists(outside.filePath("bad.glb")));
         call("edit", {{"commands", A{J{{"command", "anatomy.set"}, {"values", J{{"height", 175}}}}}}});
+        call("refine", {{"iterations", 7}}, true);
+        auto probe = call("refine", {{"preview", true}, {"iterations", 1}});
+        CHECK(probe["applied"] == false && probe["before"].isObject());
         auto comparison = rpc("tools/call", {{"name", "genesis_compare"}})["result"].toObject();
         CHECK(comparison["content"].toArray().size() == 4);
         CHECK(comparison["structuredContent"].toObject()["views"].toObject().size() == 3);
