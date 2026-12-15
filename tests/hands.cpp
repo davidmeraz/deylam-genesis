@@ -36,6 +36,12 @@ int main() {
             J cmd{{"command", "anatomy.handCheck"}, {"side", "left"}};
             auto start = s.anatomy.rest;
             auto clean = execute(s, cmd);
+            for (QString side : {"left", "right"}) {
+                auto pinch =
+                    execute(s, {{"command", "anatomy.handCheck"}, {"side", side}, {"pose", "pinch"}});
+                CHECK(pinch.contains("padGapMm") && pinch["padGapMm"].toDouble() < 4);
+            }
+            CHECK(!clean.contains("padGapMm"));
             CHECK(s.anatomy.rest == start);
             auto study = bodyStudy(s);
             for (bool left : {false, true}) {

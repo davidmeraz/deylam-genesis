@@ -101,7 +101,8 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     armTest = new QComboBox;
     armTest->setObjectName("armTest");
     armTest->addItems({"Sin prueba de brazos", "Brazos bajos", "Pose A", "Pose T", "Brazos elevados",
-                       "Separar dedos", "Agarre suave", "Flexionar muñecas", "Extender muñecas"});
+                       "Separar dedos", "Agarre suave", "Flexionar muñecas", "Extender muñecas",
+                       "Oposición del pulgar", "Pinza pulgar–índice"});
     armTest->setToolTip("Solo cambia el visor. La comparación usa el clip o el reposo. Al esculpir se "
                         "cancela la prueba.");
     actions->addWidget(armTest, 5, 0, 1, 2);

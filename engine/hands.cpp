@@ -141,6 +141,7 @@ struct Triangle {
 };
 struct Findings {
     int pairs = 0;
+    float gapMm = -1;
     QSet<int> vertices;
     A markers;
 };
@@ -180,6 +181,28 @@ Findings inspect(const Scene &study, const QList<float> &mask, int test) {
     }
     std::sort(tris.begin(), tris.end(), [](auto &a, auto &b) { return a.lo.y() < b.lo.y(); });
     Findings out;
+    if (armTests.at(test) == "pinch") {
+        // Sample the two distal pads only. The shared web would otherwise
+        // give a misleading zero distance, even with the fingers apart.
+        const auto &map = fingerMap(m);
+        QList<V> thumb, index;
+        for (int i = 0; i < map.size(); ++i) {
+            if (!mask[i])
+                continue;
+            auto [digit, row] = map[i];
+            if (digit % 5 == 0 && row >= 3)
+                thumb.append(point(i));
+            if (digit % 5 == 1 && row >= 5)
+                index.append(point(i));
+        }
+        if (!thumb.empty() && !index.empty()) {
+            float nearest = std::numeric_limits<float>::max();
+            for (V a : std::as_const(thumb))
+                for (V b : std::as_const(index))
+                    nearest = std::min(nearest, (a - b).lengthSquared());
+            out.gapMm = 1000 * std::sqrt(nearest);
+        }
+    }
     for (auto a = tris.begin(); a != tris.end(); ++a)
         for (auto b = a + 1; b != tris.end() && b->lo.y() <= a->hi.y(); ++b) {
             if (!a->intersects(*b))
@@ -215,6 +238,8 @@ J handCommand(Scene &scene, const J &j) {
              {"crossings", before.pairs},
              {"markers", before.markers},
              {"applied", false}};
+    if (before.gapMm >= 0)
+        report["padGapMm"] = before.gapMm;
     if (j["command"] == "anatomy.handCheck" || !before.pairs)
         return report;
     // Relax only vertices touching a crossing, never the complete fingers or the other hand.
@@ -272,6 +297,8 @@ J handCommand(Scene &scene, const J &j) {
     report["applied"] = true;
     report["markers"] = after.markers;
     report["crossings"] = after.pairs;
+    if (after.gapMm >= 0)
+        report["padGapMm"] = after.gapMm;
     return report;
 }
 } // namespace deylam

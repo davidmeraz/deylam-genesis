@@ -166,6 +166,8 @@ int main(int argc, char **argv) {
                                    {"handView", "palm"},
                                    {"handOverlay", true},
                                    {"armTest", "spread"}})["isError"] == false);
+            for (QString pose : {"opposition", "pinch"})
+                CHECK(request("view", {{"workspace", "hands"}, {"armTest", pose}})["isError"] == false);
             CHECK(request("view", {{"workspace", "hands"}, {"armTest", "raised"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "body"}, {"handView", "dorsal"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "hands"}, {"handSide", "bad"}})["isError"] == true);

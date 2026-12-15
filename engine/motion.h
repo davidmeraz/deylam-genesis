@@ -52,7 +52,11 @@ inline constexpr auto parentJoint = [] {
     }
     return parents;
 }();
-using Rig = std::array<V, JointCount>;
+// Fingertips follow the distal joints. Keep them out of the skin palette
+// and the keyframe indices of existing projects.
+struct Rig : std::array<V, JointCount> {
+    std::array<V, 10> tips;
+};
 struct Skin {
     std::array<quint8, 4> joints{}, weights{};
 };
@@ -65,8 +69,8 @@ bool motionReady(const Scene &);
 Rig skeleton(const Scene &);
 QList<Skin> bindSkin(const Rig &, const Mesh &);
 inline constexpr int motionFps = 30;
-inline const QStringList armTests{"normal", "down", "rest",      "horizontal", "raised",
-                                  "spread", "grip", "wristFlex", "wristExtend"};
+inline const QStringList armTests{"normal", "down",      "rest",        "horizontal", "raised", "spread",
+                                  "grip",   "wristFlex", "wristExtend", "opposition", "pinch"};
 Pose armTestPose(const Rig &, int test);
 inline const QStringList legTests{"normal",    "strideLeft", "strideRight", "liftLeft",
                                   "liftRight", "squat",      "ankleFlex",   "ankleExtend"};

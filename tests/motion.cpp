@@ -31,6 +31,14 @@ static void checkExport(const Scene &s, QString file) {
     CHECK(anim["name"] == s.motion.clip && anim["channels"].toArray().size() == JointCount + 1);
     auto skin = doc["skins"].toArray().at(0).toObject();
     CHECK(skin["joints"].toArray().size() == JointCount);
+    auto nodes = doc["nodes"].toArray();
+    for (int digit = 0; digit < 10; ++digit) {
+        int parent = fingerJoint(digit, 2);
+        int child = nodes[parent].toObject()["children"].toArray().first().toInt();
+        CHECK(child == JointCount + digit);
+        CHECK(nodes[child].toObject()["name"] == boneNames[parent] + ".Tip");
+        CHECK(vec(nodes[child].toObject()["translation"]).length() > .005f);
+    }
     const auto accessors = doc["accessors"].toArray();
     auto data = [&](int id) {
         auto a = accessors.at(id).toObject();
@@ -77,18 +85,41 @@ static void checkFingers(const Scene &s, const Rig &rig) {
     auto &map = fingerMap(body);
     CHECK(map.size() == weights.size());
     std::array<int, JointCount> influenced{};
+    // A sleeve sampled at the same vertices has the unmodified wrist weights.
+    Mesh sleeve = body;
+    sleeve.name = "Wear.Cuffs";
+    auto reference = bindSkin(rig, sleeve);
+    std::array<int, 2> pads{};
     for (int i = 0; i < map.size(); ++i) {
         for (int k = 0; k < 4; ++k) {
             if (!weights[i].weights[k])
                 continue;
             int j = weights[i].joints[k];
-            if (j >= FirstFinger)
+            if (j >= FirstFinger && map[i].digit < 0) {
+                int hand = body.points[i].x() > 0 ? 0 : 1;
+                CHECK(j == fingerJoint(hand * 5));
+                CHECK(body.points[i].distanceToPoint(rig[j]) < .11f);
+                CHECK(weights[i].joints[0] == (hand ? ElbowR : ElbowL));
+                CHECK(weights[i].weights[0] == reference[i].weights[0]);
+                ++pads[hand];
+            } else if (j >= FirstFinger)
                 CHECK(map[i].digit == (j - FirstFinger) / 3);
             ++influenced[j];
         }
     }
+    CHECK(pads[0] && pads[1]);
     for (int j = FirstFinger; j < JointCount; ++j)
         CHECK(influenced[j] > 0);
+    auto pinch = armTestPose(rig, armTests.indexOf("pinch"));
+    for (int d : {0, 5}) {
+        int base = fingerJoint(d);
+        CHECK(rig[base].distanceToPoint(rig[d ? HandR : HandL]) < .055f);
+        CHECK(rig[base].distanceToPoint(rig[base + 1]) > .025f);
+        CHECK(rig[base + 1].distanceToPoint(rig[base + 2]) > .018f);
+        auto tip = [&](int digit) { return pinch.skin[fingerJoint(digit, 2)].map(rig.tips[digit]); };
+        CHECK(tip(d).distanceToPoint(tip(d + 1)) < .012f);
+        CHECK(rig.tips[d].distanceToPoint(rig[base + 2]) > .012f);
+    }
     Motion m;
     m.clip = "rest";
     m.physics = false;
@@ -154,6 +185,31 @@ int main() {
             checkShoulders(rig);
             checkLegs(s, rig);
             checkFingers(s, rig);
+            {
+                Scene animated = s;
+                execute(animated, {{"command", "motion.create"}, {"clip", "rest"}});
+                J pose{
+                    {"command", "motion.handPose"}, {"side", "left"}, {"frame", 17}, {"pose", "pinch"}};
+                execute(animated, pose);
+                CHECK(animated.motion.keys.size() == 15);
+                auto keyed = sampleClip(rig, readMotion(motionData(animated.motion))).at(17);
+                auto preview = armTestPose(rig, armTests.indexOf("pinch"));
+                for (int k = 0; k < 15; ++k) {
+                    CHECK(keyed.skin[FirstFinger + k] == preview.skin[FirstFinger + k]);
+                    CHECK(keyed.skin[FirstFinger + 15 + k].isIdentity());
+                }
+                CHECK(keyed.skin[HandL].isIdentity() && animated.meshes.first().points == original);
+                pose["side"] = "both";
+                pose["strength"] = 50;
+                execute(animated, pose);
+                CHECK(animated.motion.keys.size() == 30);
+                CHECK(animated.motion.keys[fingerJoint(5)][17].length() > 0);
+                pose["strength"] = 101;
+                reject(animated, pose);
+                pose["strength"] = 100;
+                pose["pose"] = "bad";
+                reject(animated, pose);
+            }
             for (int i = 0; i < JointCount; i++) {
                 CHECK(parentJoint[i] < i);
                 if (i > 0)

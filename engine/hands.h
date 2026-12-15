@@ -3,7 +3,8 @@
 
 namespace deylam {
 inline const QStringList handViews{"dorsal", "palm", "thumb", "little"};
-inline const QStringList handTests{"normal", "spread", "grip", "wristFlex", "wristExtend"};
+inline const QStringList handTests{"normal",      "spread",     "grip", "wristFlex",
+                                   "wristExtend", "opposition", "pinch"};
 struct HandFrame {
     V center;
     QQuaternion orientation;

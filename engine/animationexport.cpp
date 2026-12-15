@@ -125,6 +125,14 @@ struct Glb {
             if (i == Hips)
                 channel(i, "translation", stream(positions, "VEC3", 3));
         }
+        for (int d = 0; d < int(rig.tips.size()); ++d) {
+            int distal = fingerJoint(d, 2);
+            auto parent = nodes.at(distal).toObject();
+            parent["children"] = A{nodes.size()};
+            nodes[distal] = parent;
+            nodes.append(J{{"name", boneNames.at(distal) + ".Tip"},
+                           {"translation", arr(rig.tips[d] - rig[distal])}});
+        }
         return {{"joints", joints},
                 {"skeleton", Hips},
                 {"inverseBindMatrices", stream(matrices, "MAT4", 16)}};

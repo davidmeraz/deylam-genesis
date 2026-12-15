@@ -123,7 +123,8 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     }
     pose = new QComboBox;
     pose->setObjectName("handPose");
-    pose->addItems({"Reposo", "Dedos abiertos", "Agarre", "Flexión de muñeca", "Extensión de muñeca"});
+    pose->addItems({"Reposo", "Dedos abiertos", "Agarre", "Flexión de muñeca", "Extensión de muñeca",
+                    "Oposición del pulgar", "Pinza pulgar–índice"});
     layout->addWidget(pose);
     connect(pose, &QComboBox::currentIndexChanged, this, [this](int i) {
         view.armTest = armTests.indexOf(handTests.at(i));
@@ -531,6 +532,9 @@ void HandPanel::report(const J &data, bool attempted) {
     int n = data["crossings"].toInt();
     repair->setEnabled(n > 0);
     QString text = n ? QString("%1 pares de triángulos cruzados.").arg(n) : "Sin cruces en esta pose.";
+    if (data.contains("padGapMm"))
+        text += QString(" Separación estimada entre yemas ≈ %1 mm.")
+                    .arg(data["padGapMm"].toDouble(), 0, 'f', 1);
     if (data["applied"].toBool())
         text += " Corrección aplicada. Ctrl+Z para deshacer.";
     else if (attempted && n)

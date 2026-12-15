@@ -40,8 +40,13 @@ Rig skeleton(const Scene &s) {
         auto [digit, t] = digits[i];
         if (digit < 0)
             continue;
-        for (int k = 0; k < 3; ++k) {
-            float row = digit % 5 == 0 ? 1 + k : 1 + 2 * k;
+        const bool thumb = digit % 5 == 0;
+        if (t == (thumb ? 6 : 7))
+            rig.tips[digit] = mat.map(body.points[i]);
+        // The thumb's first free ring is the MCP. Its metacarpal
+        // originates inside the palm, proximal to the web.
+        for (int k = thumb ? 1 : 0; k < 3; ++k) {
+            float row = thumb ? 2 * k - 1 : 1 + 2 * k;
             if (t != row)
                 continue;
             int j = fingerJoint(digit, k);
@@ -52,6 +57,11 @@ Rig skeleton(const Scene &s) {
     for (int j = FirstFinger; j < JointCount; ++j)
         if (counts[j])
             rig[j] /= counts[j];
+    for (int digit : {0, 5}) {
+        int base = fingerJoint(digit);
+        auto wrist = rig[digit ? HandR : HandL];
+        rig[base] = wrist + .41f * (rig[base + 1] - wrist);
+    }
     return rig;
 }
 namespace {
@@ -155,19 +165,53 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
             return blend(Chest, Neck, ramp(-24, 0, (y - r[Neck].y()) / unit));
         return blend(Neck, Head, ramp(r[Neck].y(), r[Head].y(), y));
     };
+    // Continue the first thumb joint into the thenar pad, fading to the
+    // hand before the wrist and the index. Use the same field on both
+    // sides of the shared palm seam, including subdivided vertices.
+    auto thenar = [&](int base, V p) {
+        auto axis = r[base + 1] - r[base];
+        auto from = p - r[base];
+        float u = V::dotProduct(from, axis) / std::max(axis.lengthSquared(), 1e-9f);
+        float distance = (from - axis * u).length();
+        return ramp(-.4f, .93f, u) * (1 - ramp(13 * unit, 40 * unit, distance)) *
+               (1 - ramp(1.08f, 1.86f, u));
+    };
     QList<Skin> result;
     result.reserve(m.points.size());
     const auto &digits = fingerMap(m);
     for (int i = 0; i < m.points.size(); ++i) {
         if (digits.empty() || digits[i].digit < 0) {
-            result.append(sample(mat.map(m.points[i])));
+            auto p = mat.map(m.points[i]);
+            auto skin = sample(p);
+            if (!digits.empty()) {
+                int base = fingerJoint(p.x() > 0 ? 0 : 5);
+                // Split only the hand's share. Replacing the entire skin here
+                // would snap the forearm blend to 100% hand at the pad boundary.
+                if (skin.joints[1] == parentJoint[base]) {
+                    int share = qRound(skin.weights[1] * thenar(base, p));
+                    skin.weights[1] -= share;
+                    skin.joints[2] = quint8(base);
+                    skin.weights[2] = quint8(share);
+                }
+            }
+            result.append(skin);
             continue;
         }
         auto [digit, t] = digits[i];
         int base = fingerJoint(digit);
         bool thumb = digit % 5 == 0;
-        float mid = thumb ? 2.f : 3.f, end = thumb ? 3.f : 5.f;
-        float width = thumb ? .5f : 1.f;
+        if (thumb) {
+            if (t < 2) {
+                float mcp = ramp(.4f, 2.f, t);
+                float cmc = std::lerp(thenar(base, mat.map(m.points[i])), 1.f, ramp(0, 1.4f, t));
+                int distal = qRound(255 * mcp), proximal = qRound((255 - distal) * cmc);
+                result.append(Skin{{quint8(parentJoint[base]), quint8(base), quint8(base + 1)},
+                                   {quint8(255 - distal - proximal), quint8(proximal), quint8(distal)}});
+            } else
+                result.append(blend(base + 1, base + 2, ramp(2.1f, 3.9f, t)));
+            continue;
+        }
+        constexpr float mid = 3, end = 5, width = 1;
         if (t < mid - width)
             result.append(blend(parentJoint[base], base, ramp(0, mid - width, t)));
         else if (t < end - width)

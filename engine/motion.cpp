@@ -140,6 +140,71 @@ void secondary(QList<Pose> &poses, const Motion &m, int bone) {
     }
 }
 } // namespace
+namespace {
+using FingerRotations = std::array<QQuaternion, 15>;
+
+FingerRotations gesture(const Rig &rig, int first, const QString &name) {
+    FingerRotations q{};
+    if (name == "normal")
+        return q;
+    const int hand = first ? HandR : HandL;
+    const auto joint = [&](int d) { return rig[fingerJoint(first + d)]; };
+    const float side = first ? -1.f : 1.f;
+    const V across = (joint(4) - joint(1)).normalized();
+    const V reach = (joint(2) - rig[hand]).normalized();
+    const V normal = V::crossProduct(reach, across).normalized();
+    const V bend = across * side;
+    auto turn = [](V axis, float degrees) { return QQuaternion::fromAxisAndAngle(axis, degrees); };
+    if (name == "spread") {
+        for (int d = 0; d < 5; ++d)
+            q[3 * d] = turn(normal, std::array<float, 5>{-13, -10, -3, 4, 13}[d]);
+        return q;
+    }
+    for (int d = 1; d < 5; ++d) {
+        float amount = name == "grip" ? 1.f : .15f + .075f * d;
+        q[3 * d] = turn(bend, amount * (22 + 3 * d));
+        q[3 * d + 1] = turn(bend, amount * 42);
+        q[3 * d + 2] = turn(bend, amount * 21);
+    }
+    if (name == "grip" || name == "opposition") {
+        bool oppose = name == "opposition";
+        q[0] = turn(normal, oppose ? 17 : 15) * turn(bend, oppose ? 6 : 5);
+        q[1] = turn(normal, oppose ? 20 : 15);
+        q[2] = turn(normal, oppose ? 35 : 9);
+        return q;
+    }
+
+    // Compute the articulated reach in the palm frame, before the wrist
+    // transform. Adjust index flexion to the actual thumb length.
+    auto offset = [&](int d) {
+        int j = fingerJoint(first + d);
+        V tip = rig.tips[first + d] - rig[j + 2];
+        for (int k = 2; k > 0; --k)
+            tip = rig[j + k] - rig[j + k - 1] + q[3 * d + k].rotatedVector(tip);
+        return q[3 * d].rotatedVector(tip);
+    };
+    q[1] = turn(normal, 18);
+    q[2] = turn(normal, 14);
+    V thumb = offset(0);
+    float low = 0, high = 1;
+    V target;
+    for (int i = 0; i < 12; ++i) {
+        float t = (low + high) * .5f;
+        q[3] = turn(normal, -5) * turn(bend, 18 + 24 * t);
+        q[4] = turn(bend, 38 + 38 * t);
+        q[5] = turn(bend, 20 + 22 * t);
+        target =
+            joint(1) + offset(1) - joint(0) -
+            (across * .057f + normal * (side * .035f) + reach * .024f) * (joint(2) - rig[hand]).length();
+        if (target.length() > thumb.length())
+            low = t;
+        else
+            high = t;
+    }
+    q[0] = QQuaternion::rotationTo(thumb, target);
+    return q;
+}
+} // namespace
 Pose armTestPose(const Rig &rig, int test) {
     constexpr std::array<float, 5> angles{0, -31, 0, 41, 85};
     require(test > 0 && test < armTests.size(), "Prueba de brazos desconocida");
@@ -151,31 +216,16 @@ Pose armTestPose(const Rig &rig, int test) {
         m.keys[ArmR][0] = V(0, 0, -angles[test]);
     } else
         for (int first : {0, 5}) {
-            int hand = first == 0 ? HandL : HandR;
-            auto across = (rig[fingerJoint(first + 4)] - rig[fingerJoint(first + 1)]).normalized();
-            auto reach = (rig[fingerJoint(first + 2)] - rig[hand]).normalized();
-            auto normal = V::crossProduct(reach, across).normalized();
-            auto turn = [&](int bone, V axis, float degrees) {
-                m.keys[bone][0] = QQuaternion::fromAxisAndAngle(axis, degrees).toEulerAngles();
-            };
-            if (test >= 7) {
-                turn(hand, across, (first == 0 ? 1 : -1) * (test == 7 ? 38 : -32));
+            if (test == 7 || test == 8) {
+                auto across = (rig[fingerJoint(first + 4)] - rig[fingerJoint(first + 1)]).normalized();
+                m.keys[first ? HandR : HandL][0] =
+                    QQuaternion::fromAxisAndAngle(across, (first ? -1 : 1) * (test == 7 ? 38 : -32))
+                        .toEulerAngles();
                 continue;
             }
-            for (int d = 0; d < 5; ++d) {
-                int j = fingerJoint(first + d);
-                if (test == 5) {
-                    turn(j, normal, std::array<float, 5>{-13, -10, -3, 4, 13}[d]);
-                } else {
-                    // Curl toward the palm in the local metacarpal plane.
-                    auto axis = across * (first == 0 ? 1 : -1);
-                    if (!d)
-                        axis = normal;
-                    turn(j, axis, d ? 22 + 3 * d : 18);
-                    turn(j + 1, axis, d ? 42 : 15);
-                    turn(j + 2, axis, d ? 21 : 9);
-                }
-            }
+            auto rotations = gesture(rig, first, armTests.at(test));
+            for (int k = 0; k < int(rotations.size()); ++k)
+                m.keys[fingerJoint(first) + k][0] = rotations[k].toEulerAngles();
         }
     return sampleClip(rig, m).first();
 }
@@ -312,7 +362,31 @@ J motionCommand(Scene &s, const J &j) {
             m.frame = frameIndex(m, j["frame"]);
         else if (cmd == "motion.key")
             insertKey(m, j, true);
-        else if (cmd == "motion.remove") {
+        else if (cmd == "motion.handPose") {
+            const auto side = j["side"].toString(), name = j["pose"].toString();
+            int strength = j.value("strength").toInt(-1);
+            if (!j.contains("strength"))
+                strength = 100;
+            const int frame = frameIndex(m, j["frame"]);
+            require(side == "left" || side == "right" || side == "both", "Elige una mano o ambas");
+            require(QStringList{"normal", "spread", "grip", "opposition", "pinch"}.contains(name),
+                    "Gesto de mano desconocido");
+            require(strength >= 0 && strength <= 100, "Intensidad de mano fuera de 0–100");
+            auto rig = skeleton(s);
+            for (int first : {0, 5}) {
+                if ((first && side == "left") || (!first && side == "right"))
+                    continue;
+                const auto rotations = gesture(rig, first, name);
+                for (int k = 0; k < int(rotations.size()); ++k) {
+                    auto angles =
+                        QQuaternion::slerp(QQuaternion(), rotations[k], strength * .01f).toEulerAngles();
+                    int bone = fingerJoint(first) + k;
+                    insertKey(m,
+                              {{"bone", boneNames[bone]}, {"frame", frame}, {"rotation", arr(angles)}},
+                              true);
+                }
+            }
+        } else if (cmd == "motion.remove") {
             int bone = boneIndex(j);
             require(m.keys[bone].remove(frameIndex(m, j["frame"])), "No hay clave en este fotograma");
             if (m.keys[bone].empty())
