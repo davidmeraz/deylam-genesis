@@ -17,6 +17,8 @@ class View : public QVulkanWindow {
   public:
     Scene scene, base;
     int revision = 1, geom = 1, frames = 0;
+    bool anatomyMode = false, measurements = true;
+    void setAnatomy(bool);
     bool topologyMode = false, drawing = false;
     A corners;
     void setTopology(bool, bool draw = false);

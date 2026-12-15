@@ -69,3 +69,13 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 - `{"command":"anatomy.bind","heads":8,"legs":50}` vincula todas las piezas de la escena a una base común. Asume una figura centrada, de pie en metros, eje Y vertical y brazos en A o T. Configura la proporción inicial de cabezas y el porcentaje de altura hasta la entrepierna.
 - `{"command":"anatomy.set","values":{"height":176,"heads":7.8,"shoulders":105}}` cambia las medidas indicadas. La altura se mide en cm y legs en porcentaje de altura. shoulders, chest, waist, hips, arms y depth son porcentajes relativos a la base.
 - `anatomy.stats` devuelve el perfil, las medidas y la vigencia del vínculo. `anatomy.reset` recupera los vértices guardados al crear o vincular la base.
+- `{"command":"anatomy.mode","enabled":true}` muestra los controles y la iluminación de anatomía sin alterar la malla.
+
+| Campo | Rango |
+|---|---|
+| height | 130–220 cm |
+| heads | 6–9 |
+| legs | 44–56 % |
+| shoulders, arms | 85–115 % |
+| chest, hips, depth | 80–120 % |
+| waist | 75–125 % |

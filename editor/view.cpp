@@ -93,7 +93,20 @@ void View::pick(QPointF pos, bool multi) {
     missing.clear();
     changed();
 }
+void View::setAnatomy(bool enable) {
+    finish(false);
+    anatomyMode = enable;
+    if (enable) {
+        scene.edit = false;
+        drawing = topologyMode = sculptMode = false;
+        corners = {};
+        cursorVisible = false;
+    }
+    changed();
+}
 void View::begin(QString op) {
+    if (anatomyMode)
+        setAnatomy(false);
     finish(false);
     if (sculptMode)
         setSculpt(false);
@@ -244,6 +257,14 @@ void View::keyPressEvent(QKeyEvent *e) {
         }
         return;
     }
+    if (k == Qt::Key_A && !e->modifiers()) {
+        setAnatomy(!anatomyMode);
+        return;
+    }
+    if (anatomyMode && k == Qt::Key_Escape) {
+        setAnatomy(false);
+        return;
+    }
     if (k == Qt::Key_T && !e->modifiers()) {
         setTopology(!topologyMode);
         return;
@@ -295,7 +316,7 @@ void View::keyPressEvent(QKeyEvent *e) {
     if (e->modifiers() & Qt::ControlModifier)
         return;
     if (k == Qt::Key_Tab && scene.selection.object >= 0) {
-        topologyMode = drawing = false;
+        anatomyMode = topologyMode = drawing = false;
         corners = {};
         sculptMode = false;
         scene.edit = !scene.edit;

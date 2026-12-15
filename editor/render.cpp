@@ -1,8 +1,45 @@
 #include "view.h"
+#include "anatomy.h"
 #include "topology.h"
 #include <QPainter>
 #include <QFile>
 namespace deylam {
+// The ruler is anchored to the master, not to the viewport or reference image.
+static void bodyGuides(QPainter &p, const Pane &pane, const Anatomy &a) {
+    if (pane.side == "top" || pane.side == "orbit" || pane.vp(3, 3) != 1)
+        return;
+    auto rect = pane.rect;
+    auto height = a.params["height"].toDouble();
+    auto heads = a.params["heads"].toDouble();
+    auto legs = a.params["legs"].toDouble();
+    auto projected = pane.vp.map(a.origin);
+    double floor = rect.top() + (1 - projected.y()) * rect.height() * .5;
+    double span = height * .01 / pane.pixel;
+    int left = rect.left() + 28, right = rect.right() - 26;
+    if (span < 1 || span > 1e6)
+        return;
+    p.save();
+    p.setFont(QFont("Sans Serif", 9));
+    for (int i = 0; i < heads - .001; i++) {
+        double y = floor - span + i * span / heads;
+        if (y < rect.top() + 40 || y > rect.bottom() - 8)
+            continue;
+        p.setPen(QPen(QColor(185, 176, 236, 80), 1, Qt::DashLine));
+        p.drawLine(QPointF(left, y), QPointF(right, y));
+        p.setPen(QColor("#afa8cc"));
+        p.drawText(QPointF(left - 17, y + 4), QString::number(i));
+    }
+    double y = floor - span * legs * .01;
+    p.setPen(QPen(QColor(114, 231, 198, 155), 1));
+    p.drawLine(QPointF(left, y), QPointF(right, y));
+    p.drawLine(QPointF(left, floor), QPointF(right, floor));
+    p.drawLine(QPointF(right, floor), QPointF(right, floor - span));
+    p.setPen(QColor("#8ce8d1"));
+    p.drawText(QPointF(right - 66, y - 7), QString::number(height * legs * .01, 'f', 1) + " cm");
+    p.drawText(QPointF(right - 66, std::max(double(rect.top() + 25), floor - span - 7)),
+               QString::number(height, 'f', 1) + " cm");
+    p.restore();
+}
 struct Vertex {
     V p, n, c;
 };
@@ -276,7 +313,9 @@ struct Renderer : QVulkanWindowRenderer {
                 p.drawImage(QRectF(cx - b / 2, cy - h / 2, b, h), r.image);
                 p.setOpacity(1);
             }
-            if (s.guides)
+            if (w->anatomyMode && w->measurements && currentMaster(s))
+                bodyGuides(p, pane, s.anatomy);
+            else if (s.guides)
                 for (int i = 0; i <= s.divisions; i++) {
                     int y = cy + h * (float(i) / s.divisions - .5f);
                     p.setPen(QColor(218, 189, 255, 110));
@@ -375,7 +414,7 @@ struct Renderer : QVulkanWindowRenderer {
             Push push;
             memcpy(push.vp, mat.constData(), 64);
             push.width = sz.width();
-            push.mode = mode == 0 && w->sculptMode && w->clay ? 4 : mode;
+            push.mode = mode == 0 && (w->sculptMode && w->clay || w->anatomyMode) ? 4 : mode;
             vkCmdPushConstants(cb, layout, 17, 0, sizeof(push), &push);
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipes[mode]);
             vkCmdDraw(cb, count, 1, first, 0);
