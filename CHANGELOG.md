@@ -1,5 +1,11 @@
 # Historial
 
+## 0.20.0 · Pies
+
+- El espacio Pies aísla un pie en el visor y permite esculpir nueve zonas en tres niveles de detalle.
+- Las referencias del pie izquierdo se alinean por longitud. La comparación por vista muestra la intersección sobre unión de las siluetas. Volumen permite inspeccionar cortes desde el talón y contrastar los dos pies sin lámina.
+- Se pueden revisar y corregir cruces en reposo y siete pruebas de piernas. El editor y MCP comparten las mismas vistas, medidas y pruebas. Se conserva el formato de proyecto y el esqueleto.
+
 ## 0.19.0 · Advanced Hand Rig
 
 - El pulgar articula CMC, MCP e IP con pesos progresivos en la base de la palma. El visor y el GLB muestran el extremo de los diez dedos manteniendo 51 huesos animables.

@@ -1,6 +1,15 @@
-# Deylam Genesis 0.19.0 · Advanced Hand Rig
+# Deylam Genesis 0.20.0 · Pies
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Pies
+
+Abre un cuerpo nativo y pulsa **Pies** junto a **Manos**. Elige el lado y usa **4 vistas** para ver el empeine, la planta y ambos perfiles. **F** centra la vista activa.
+
+- **Volumen** permite comparar un corte del pie con el otro pie reflejado o con el mismo pie en reposo. Desliza el plano desde el talón o pulsa **Talón**, **Arco**, **Antepié** o **Dedos**. La cuadrícula mide 10 mm. La línea turquesa corresponde al pie activo.
+- En **Pies · Corrección**, elige una de las ocho poses y pulsa **Revisar cruces**. **Corregir cruces** solo aplica un cambio si reduce el número de cruces de esa pose sin aumentar el de las demás. Usa **Ctrl+Z** para deshacer.
+- Para esculpir, elige el nivel y la zona, pulsa **B** y usa **Shift** para suavizar. Desactiva **Simetría X** para modificar un solo pie. Pulsa **B** para volver a las pruebas. Las zonas de los dedos son máscaras de escultura sobre la malla continua. El esqueleto conserva una articulación por pie en el tobillo.
+- Para **Comparar**, guarda una lámina en `referencia/Pies.png` junto al proyecto o pulsa **Abrir lámina…**. Dibuja el pie izquierdo en cuatro columnas separadas, sobre fondo uniforme o transparente. Coloca primero el empeine y la planta con los dedos hacia arriba, luego el perfil interno con los dedos hacia la derecha y el externo con los dedos hacia la izquierda. Incluye el tobillo hasta la misma altura en ambas vistas laterales. La guía se refleja al cambiar de lado. Ajusta la superposición antes de interpretar el porcentaje de coincidencia de silueta.
 
 ## Pulgares y gestos
 
@@ -197,7 +206,7 @@ Pulsa **I** con el foco en el visor o elige **Identidad**. En una escena vacía,
 2. Elige los colores de piel, iris y trazo. En **Rostro** ajusta la mandíbula, la nariz, el tamaño de la boca y la punta de las orejas. En **Ojos** cambia las dimensiones, separación, inclinación y tamaño del iris.
 3. En **Expresión**, elige una de las seis poses y modifica mirada, parpadeo, cejas, sonrisa y apertura de boca. **Neutral** conserva la dirección de la mirada, las proporciones y los colores. **Restablecer rostro** recupera todos los valores faciales del perfil.
 4. Pulsa **A** para ajustar la anatomía y **I** para volver al retrato. Cada cambio parte de la base original. Ctrl + Z deshace el último gesto.
-5. Para conservar los controles al esculpir, entra en **Cuerpo** o **Manos** antes de pulsar **B**. La escultura directa fuera de este espacio y los cambios de topología pueden bloquear los controles para proteger la geometría. Deshaz el cambio para recuperarlos. Vincular la escena de nuevo crea una base personalizada con el rostro fijo.
+5. Para conservar los controles al esculpir, entra en **Cuerpo**, **Manos** o **Pies** antes de pulsar **B**. La escultura directa fuera de este espacio y los cambios de topología pueden bloquear los controles para proteger la geometría. Deshaz el cambio para recuperarlos. Vincular la escena de nuevo crea una base personalizada con el rostro fijo.
 
 La mandíbula, la nariz y el mentón deforman la cabeza. Los ojos y la boca combinan superficies de color ajustadas al rostro. Estas capas tienen bordes abiertos y cambian de topología al parpadear o abrir la boca. Las orejas son piezas cerradas independientes. **Exportar escena** conserva la pose estática en GLB u OBJ. La animación facial, las cavidades de boca y ojos y los controles de rig quedan pendientes.
 
