@@ -25,7 +25,8 @@ Rig skeleton(const Scene &s) {
                  std::max(0.f, t - 302) * .145f);
         }
         mark(leg, side * (female ? 91 : 83), 893);
-        mark(leg + 1, side * 108, 465, 12);
+        // Put the hinge behind the patella so the back of the knee can fold.
+        mark(leg + 1, side * 108, 465, -16);
         mark(leg + 2, side * 120, 92);
     }
     return rig;
@@ -103,11 +104,22 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 {quint8(255 - total), quint8(total - thigh), quint8(left), quint8(thigh - left)}};
         }
         if (y < r[Hips].y() + 60 * unit) {
-            float t = along(leg, leg + 1);
-            if (t < .48f)
-                return blend(Hips, leg, ramp(-.16f, .27f, t) * ramp(0, 54 * unit, std::abs(p.x())));
-            if (t < 1.38f)
-                return blend(leg, leg + 1, ramp(.83f, 1.17f, t));
+            float t = (r[leg].y() - y) / (r[leg].y() - r[leg + 1].y());
+            if (t < .55f) {
+                // Keep the central bridge attached to the pelvis, then release
+                // the inner thigh gradually as the two legs separate.
+                float inside = ramp(0, std::abs(r[leg].x()), std::abs(p.x()));
+                float release = ramp(0, .33f, t);
+                float flexion = ramp(-.2f, .44f, t);
+                return blend(Hips, leg, flexion * std::lerp(inside, 1.f, release));
+            }
+            if (t < 1.45f) {
+                // A wider transition on the compressed side avoids a hard
+                // crease. Keep the front tighter to retain the kneecap.
+                float front = ramp(-30, 50, p.z() / unit);
+                float width = std::lerp(.42f, .26f, front);
+                return blend(leg, leg + 1, ramp(1 - width, 1 + width, t));
+            }
             return blend(leg + 1, leg + 2, ramp(.87f, 1.11f, along(leg + 1, leg + 2)));
         }
         if (y < r[Spine].y() + 70 * unit)

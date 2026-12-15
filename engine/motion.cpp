@@ -150,6 +150,37 @@ Pose armTestPose(const Rig &rig, int test) {
     m.keys[ArmR][0] = V(0, 0, -angles[test]);
     return sampleClip(rig, m).first();
 }
+Pose legTestPose(const Rig &rig, int test) {
+    require(test > 0 && test < legTests.size(), "Prueba de piernas desconocida");
+    Motion m;
+    m.physics = false;
+    if (test <= 2) {
+        m.clip = "walk";
+        return sampleClip(rig, m).at(duration(m) * (test == 1 ? 1 : 3) / 4);
+    }
+    m.clip = "rest";
+    if (test == 3 || test == 4) {
+        int leg = test == 3 ? ThighL : ThighR;
+        m.keys[leg][0] = V(-60, 0, leg == ThighL ? 3 : -3);
+        m.keys[leg + 1][0] = V(80, 0, 0);
+        m.keys[leg + 2][0] = V(-20, 0, 0);
+        return sampleClip(rig, m).first();
+    }
+    for (int leg : {ThighL, ThighR}) {
+        m.keys[leg][0] = V(-48, 0, 0);
+        m.keys[leg + 1][0] = V(75, 0, 0);
+        m.keys[leg + 2][0] = V(-27, 0, 0);
+    }
+    m.keys[Spine][0] = V(17, 0, 0);
+    auto pose = sampleClip(rig, m).first();
+    // Align both feet in the symmetric squat, including non-default proportions.
+    pose.offset = rig[FootL] - pose.skin[FootL].map(rig[FootL]);
+    QMatrix4x4 ground;
+    ground.translate(pose.offset);
+    for (auto &matrix : pose.skin)
+        matrix = ground * matrix;
+    return pose;
+}
 V keyAngles(const Motion &m, int joint) {
     auto keys = m.keys.value(joint);
     if (keys.empty() || keys.contains(m.frame))

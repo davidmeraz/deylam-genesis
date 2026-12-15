@@ -69,6 +69,42 @@ static void checkShoulders(const Rig &rig) {
     CHECK(keyed.skin[ArmR].map(rig[ArmR]).y() > rig[ArmR].y());
     CHECK(keyed.skin[ArmL] == high.skin[ArmL]);
 }
+static void checkLegs(const Scene &s, const Rig &rig) {
+    const auto &body = s.meshes.first();
+    const auto weights = bindSkin(rig, body);
+    for (int k = 1; k < legTests.size(); ++k) {
+        auto pose = legTestPose(rig, k);
+        if (k == 3 || k == 4) {
+            int foot = k == 3 ? FootL : FootR;
+            CHECK(pose.skin[foot].map(rig[foot]).y() > rig[foot].y() + .1f);
+            CHECK(pose.skin[foot == FootL ? FootR : FootL].isIdentity());
+        }
+        if (k == 5) {
+            CHECK(pose.offset.y() < -.1f);
+            for (int foot : {FootL, FootR})
+                CHECK(pose.skin[foot].map(rig[foot]).distanceToPoint(rig[foot]) < 1e-5f);
+        }
+        // Check the compressed side of every knee under the same skin
+        // matrices used for export, including both sides of each quad.
+        auto posed = [&](int i) {
+            V p;
+            const auto &w = weights.at(i);
+            for (int j = 0; j < 4; ++j)
+                p += pose.skin[w.joints[j]].map(body.points[i]) * (w.weights[j] / 255.f);
+            return p;
+        };
+        for (const auto &face : body.faces) {
+            auto first = body.points[face[0]];
+            if (first.y() < .22f || first.y() > .64f)
+                continue;
+            for (int i = 2; i < face.size(); ++i) {
+                int a = face[0], b = face[i - 1], c = face[i];
+                auto area = V::crossProduct(body.points[b] - first, body.points[c] - first).length();
+                CHECK(V::crossProduct(posed(b) - posed(a), posed(c) - posed(a)).length() > .10f * area);
+            }
+        }
+    }
+}
 int main() {
     try {
         Scene s;
@@ -80,6 +116,7 @@ int main() {
             auto original = s.meshes.first().points;
             auto rig = skeleton(s);
             checkShoulders(rig);
+            checkLegs(s, rig);
             for (int i = 0; i < JointCount; i++) {
                 CHECK(parentJoint[i] < i);
                 if (i > 0)
