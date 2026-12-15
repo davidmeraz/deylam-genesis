@@ -104,6 +104,18 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     add(global, "length", "Longitud", 65, 145, false);
     add(global, "volume", "Volumen", 65, 145, false);
     add(global, "wave", "Ondulación", 0, 100, false);
+    auto *layers = new QHBoxLayout;
+    box->addLayout(layers);
+    auto *amount = new QSpinBox;
+    amount->setRange(1, 32);
+    amount->setValue(16);
+    amount->setSuffix(" mechones");
+    layers->addWidget(amount);
+    auto *layer = new QPushButton("+ Capa");
+    layer->setObjectName("addLayer");
+    layers->addWidget(layer);
+    connect(layer, &QPushButton::clicked, this,
+            [this, amount] { dispatch({{"command", "strands.layer"}, {"count", amount->value()}}); });
     auto *row = new QHBoxLayout;
     box->addLayout(row);
     lock = new QComboBox;
@@ -177,10 +189,16 @@ void StrandPanel::sync() {
     QPixmap swatch(18, 14);
     swatch.fill(h.color);
     color->setIcon(QIcon(swatch));
-    if (lock->count() != h.locks.size()) {
-        lock->clear();
-        for (int i = 0; i < h.locks.size(); i++)
-            lock->addItem(QString("Mechón %1 / %2").arg(i + 1).arg(h.locks.size()));
+    while (lock->count() > h.locks.size())
+        lock->removeItem(lock->count() - 1);
+    for (int i = 0; i < h.locks.size(); ++i) {
+        auto level = h.locks.at(i).layer;
+        auto label = (level ? QString("Capa %1").arg(level) : QString("Base")) +
+                     QString("  ·  %1 / %2").arg(i + 1).arg(h.locks.size());
+        if (i == lock->count())
+            lock->addItem(label);
+        else if (lock->itemText(i) != label)
+            lock->setItemText(i, label);
     }
     int id = selectedLock(s);
     lock->setCurrentIndex(id);

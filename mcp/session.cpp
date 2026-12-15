@@ -7,11 +7,11 @@
 
 using namespace deylam;
 namespace {
-const QStringList edits{
-    "anatomy.create",      "anatomy.refine", "anatomy.set",        "identity.create", "identity.set",
-    "identity.expression", "strands.create", "strands.set",        "atelier.create",  "atelier.set",
-    "celestial.apply",     "celestial.set",  "celestial.material", "motion.create",   "motion.key",
-    "motion.set",          "motion.seek",    "motion.remove"};
+const QStringList edits{"anatomy.create", "anatomy.refine",      "anatomy.set",    "identity.create",
+                        "identity.set",   "identity.expression", "strands.create", "strands.layer",
+                        "strands.set",    "atelier.create",      "atelier.set",    "celestial.apply",
+                        "celestial.set",  "celestial.material",  "motion.create",  "motion.key",
+                        "motion.set",     "motion.seek",         "motion.remove"};
 A tools(bool attached) {
     A list;
     auto add = [&](QString name, QString description, J properties = J{}, A required = A{}) {

@@ -110,6 +110,20 @@ int main() {
         Scene male;
         execute(male, {{"command", "strands.create"}, {"profile", "male"}, {"style", "short"}});
         validate(male);
+        auto base = male.anatomy.hair;
+        int first = base.locks.size();
+        rejects(male, {{"command", "strands.layer"}, {"count", 33}});
+        for (int i = 1; i <= 3; i++) {
+            execute(male, {{"command", "strands.layer"}, {"count", 9}});
+            CHECK(male.anatomy.hair.locks.last().layer == i &&
+                  selectedLock(male) == first + 9 * (i - 1));
+        }
+        CHECK(male.anatomy.hair.locks.mid(0, first) == base.locks);
+        CHECK(male.anatomy.hair.locks[first].points.last() != base.locks.first().points.last());
+        rejects(male, {{"command", "strands.layer"}});
+        validate(male);
+        save(male, file, {});
+        CHECK(load(file).anatomy.hair == male.anatomy.hair);
         auto path = temp.filePath("hair.glb");
         exportModel(male, path);
         bool rig = false;

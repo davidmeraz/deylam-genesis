@@ -31,11 +31,12 @@ J guideData(const Guide &g) {
     A points;
     for (auto p : g.points)
         points << arr(p);
-    return {{"points", points}, {"axis", arr(g.axis)}, {"mirrored", g.mirrored},
-            {"width", g.width}, {"twist", g.twist},    {"shade", g.shade}};
+    return {{"layer", g.layer}, {"points", points}, {"axis", arr(g.axis)}, {"mirrored", g.mirrored},
+            {"width", g.width}, {"twist", g.twist}, {"shade", g.shade}};
 }
 Guide parseGuide(J j) {
     Guide g;
+    g.layer = j.contains("layer") ? number(j, "layer", 0, 3) : 0;
     g.width = number(j, "width", 2, 85);
     g.twist = number(j, "twist", -180, 180);
     g.shade = number(j, "shade", 55, 155);
@@ -52,6 +53,46 @@ Guide parseGuide(J j) {
         g.points << pt;
     }
     return g;
+}
+// Build a new set of editable guides from the main locks. The roots stay
+// embedded, the middle lifts outward and the tips fan away from the parent.
+int addLayer(Hair &h, const J &cmd) {
+    QList<int> roots;
+    int level = 1;
+    for (int i = 0; i < h.locks.size(); ++i) {
+        const auto &g = h.locks.at(i);
+        level = std::max(level, g.layer + 1);
+        if (g.layer == 0 && g.width >= 10)
+            roots << i;
+    }
+    require(!roots.empty() && level <= 3, "Se necesitan guías base y una capa libre");
+    int count = cmd.contains("count") ? number(cmd, "count", 1, 32)
+                                      : std::min({16, int(roots.size()), 128 - int(h.locks.size())});
+    require(count > 0 && count <= roots.size() && h.locks.size() + count <= 128,
+            "Demasiados mechones para esta capa");
+    int start = h.locks.size();
+    for (int i = 0; i < count; ++i) {
+        int k = roots[(i * roots.size() / count + level - 1) % roots.size()];
+        auto g = h.locks.at(k);
+        float sign = (i + level) % 2 ? 1.f : -1.f;
+        float spread = g.width * (.43f + .11f * level);
+        g.layer = level;
+        g.width = std::max(3, qRound(g.width * (.39f - .05f * level)));
+        g.shade = qBound(65, g.shade + (i % 3 == 1 ? -10 : 5 + 3 * level), 142);
+        g.twist = qBound(-175, g.twist + int(sign * (13 + level * 6)), 175);
+        for (int j = 1; j < g.points.size(); j++) {
+            float t = float(j) / (g.points.size() - 1);
+            auto &p = g.points[j];
+            V normal = V(p.x(), std::max(0.f, p.y() - 124), p.z()).normalized();
+            V tangent = V(normal.z(), 0, -normal.x()).normalized();
+            float wave = std::sin(3.14159265f * t);
+            p += normal * ((4 + 3 * level) * wave + (7 + 2 * level) * t * t) +
+                 tangent * (sign * spread * t * (.7f + .32f * wave)) +
+                 V(0, t * t * ((i % 4) * 5 - 4 + level * 3), 0);
+        }
+        h.locks << parseGuide(guideData(g));
+    }
+    return start;
 }
 void frame(Scene &s) {
     execute(s, {{"command", "identity.frame"}});
@@ -158,6 +199,8 @@ J strandsCommand(Scene &s, const J &j) {
             require(j["values"].isObject(), "Falta values");
             settings(h, j["values"].toObject());
             index = selectedLock(next);
+        } else if (cmd == "strands.layer") {
+            index = addLayer(h, j);
         } else if (cmd == "strands.add") {
             J data = guideData({});
             for (auto key : {"points", "width", "axis", "twist", "shade"})
@@ -193,7 +236,8 @@ J strandsCommand(Scene &s, const J &j) {
                 auto data = guideData(h.locks.at(index));
                 auto edits = j["values"].toObject();
                 for (auto it = edits.begin(); it != edits.end(); ++it) {
-                    require(data.contains(it.key()), "Propiedad de guía desconocida");
+                    require(data.contains(it.key()) && it.key() != "layer",
+                            "Propiedad de guía desconocida");
                     data[it.key()] = it.value();
                 }
                 h.locks[index] = parseGuide(data);

@@ -53,6 +53,7 @@ struct Guide {
     V axis{1, 0, 0};
     int width = 32, twist = 0, shade = 100;
     bool mirrored = false;
+    int layer = 0;
     bool operator==(const Guide &) const = default;
 };
 struct Hair {
