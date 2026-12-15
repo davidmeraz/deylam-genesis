@@ -92,7 +92,8 @@ int main() {
                 auto mask = bodyMask(base, 0, key);
                 CHECK(*std::max_element(mask.begin(), mask.end()) > .8f);
             }
-            for (QString zone : {"neck", "neckBase", "deltoids", "axillae", "clavicles", "trapezius"}) {
+            for (QString zone : {"neck", "neckBase", "deltoids", "axillae", "clavicles", "trapezius",
+                                 "pelvis", "glutes", "thighs", "knees", "calves"}) {
                 auto mask = bodyMask(base, 0, zone);
                 Scene patch = t;
                 CHECK(execute(patch, {{"command", "anatomy.polish"},
@@ -114,11 +115,42 @@ int main() {
                 }
                 CHECK(left && right);
             }
+            auto glutes = bodyMask(base, 0, "glutes"), calves = bodyMask(base, 0, "calves");
+            for (int i = 0; i < glutes.size(); ++i)
+                if (glutes[i])
+                    CHECK(!calves[i] && base.points[i].z() < 0);
+            // Define a cleft while preserving the posterior outline in profile.
+            Scene proposal;
+            auto prior = t.anatomy.rest;
+            polishBody(t, {{"region", "glutes"}, {"strength", 0}, {"definition", 60}, {"preview", true}},
+                       &proposal);
+            CHECK(t.anatomy.rest == prior);
+            float center = 0, depth = 1, proposedDepth = 1;
+            for (int i = 0; i < glutes.size(); ++i) {
+                if (!glutes[i])
+                    continue;
+                auto p = base.points[i], q = proposal.active().points[i];
+                depth = std::min(depth, p.z());
+                proposedDepth = std::min(proposedDepth, q.z());
+                if (std::abs(p.x()) < .01f)
+                    center = std::max(center, q.z() - p.z());
+            }
+            CHECK(center > .003f && std::abs(proposedDepth - depth) < .002f);
             auto pelvis = bodyMask(base, 0, "pelvis"), hands = bodyMask(base, 0, "hands");
             for (int i = 0; i < hands.size(); i++)
                 if (hands[i] > 0)
                     CHECK(!pelvis[i]);
             auto old = t.anatomy.rest;
+            for (QString key : {"glutes", "thighs", "knees", "calves"}) {
+                auto preview = execute(t, {{"command", "anatomy.polish"},
+                                           {"region", key},
+                                           {"preview", true},
+                                           {"definition", 30},
+                                           {"strength", 100},
+                                           {"iterations", 8}});
+                CHECK(preview.contains("after") && !preview["applied"].toBool() &&
+                      t.anatomy.rest == old);
+            }
             J j{{"command", "anatomy.polish"}, {"region", "chest"}, {"preview", true}};
             auto dry = execute(t, j);
             CHECK(!dry["applied"].toBool() && old == t.anatomy.rest);

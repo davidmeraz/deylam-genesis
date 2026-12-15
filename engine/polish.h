@@ -2,8 +2,9 @@
 #include "scene.h"
 namespace deylam {
 inline const QStringList bodyRegions{
-    "all",   "neck", "shoulders", "chest",    "back",    "abdomen",   "pelvis",    "arms",    "legs",
-    "hands", "feet", "head",      "deltoids", "axillae", "clavicles", "trapezius", "neckBase"};
+    "all",       "neck",      "shoulders", "chest",  "back",   "abdomen",  "pelvis",
+    "arms",      "legs",      "hands",     "feet",   "head",   "deltoids", "axillae",
+    "clavicles", "trapezius", "neckBase",  "glutes", "thighs", "knees",    "calves"};
 inline bool supportsDefinition(const QString &region) {
     return bodyRegions.contains(region) && region != "hands" && region != "feet" && region != "head";
 }

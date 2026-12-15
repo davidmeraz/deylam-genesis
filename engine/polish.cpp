@@ -70,6 +70,14 @@ struct Landmark {
             return ease(26, -37, z) * ease(193, 102, x) * band(y + .31f * x, 1432, 1588, 47);
         case 16: // Throat and medial clavicles, below the jaw and clear of the nape.
             return ease(1438, 1490, y) * ease(1569, 1543, y) * ease(131, 55, x) * ease(-52, 2, z);
+        case 17: // Posterior pelvis, including the fold into the upper thigh.
+            return trunk * ease(-16, -73, z) * band(y, 805, 1095, 70);
+        case 18:
+            return trunk * band(y, 465, 935, 85) * ease(0, 34, x);
+        case 19:
+            return trunk * band(y, 370, 563, 53);
+        case 20:
+            return trunk * band(y, 99, 453, 68);
         }
         return 0;
     }
@@ -92,12 +100,14 @@ struct Landmark {
             return bell((x - cx) / w) * bell((y - cy) / h);
         };
         float f = ease(5, 67, z), b = ease(-3, -64, z);
-        // Local relief for the upper girdle. Keep the original broad
-        // controls independent of these finer, signed adjustments.
+        // Local relief independent of the broader whole-body control.
         switch (region) {
         case 1:
             return (4.2f * lobe(18 + .53f * (y - 1504), 1541, 13, 43) - 2.4f * lobe(0, 1507, 19, 21)) *
                    ease(-5, 32, z);
+        case 6: // Iliac crest and the oblique transition to each thigh.
+            return 5.5f * lobe(136, 1028, 40, 50) - 3.2f * lobe(76, 909 + .58f * x, 74, 25) * f +
+                   3.5f * lobe(92, 911, 59, 39) * f - 2.5f * lobe(0, 1008, 52, 75) * b;
         case 12:
             return 8 * bell((along - 29) / 85) * ease(-51, 19, radial) -
                    3 * bell((along - 121) / 28) * ease(-42, 20, radial);
@@ -112,6 +122,27 @@ struct Landmark {
         }
         case 15:
             return 6 * lobe(70, 1544 - .36f * x, 87, 36) - 2.5f * lobe(0, 1513, 16, 72);
+        case 17: {
+            // Preserve the sacrum between the two masses and taper the
+            // infragluteal crease before it reaches the outer hip.
+            float fold = 865 + .003f * (x - 68) * (x - 68);
+            return 10 * lobe(79, 941, 62, 89) - 14 * lobe(0, 951, 22, 82) - 5 * lobe(83, fold, 65, 24) -
+                   3 * lobe(0, 1040, 54, 58);
+        }
+        case 18: // Quadriceps, inner teardrop and paired hamstrings.
+            return f * (6 * lobe(107, 705, 50, 145) + 4 * lobe(75, 550, 25, 63) +
+                        3 * lobe(138, 610, 27, 89)) +
+                   b * (4.5f * lobe(79, 725, 32, 140) + 4 * lobe(126, 697, 32, 149) -
+                        2 * lobe(104, 630, 16, 105));
+        case 19: // Patella, tendon and the hollow behind the knee.
+            return (5 * lobe(108, 466, 26, 30) + 2 * lobe(108, 421, 16, 31) -
+                    1.8f * lobe(108, 503, 30, 15)) *
+                       f -
+                   3 * lobe(108, 458, 42, 24) * b;
+        case 20: // Offset the two calf heads and taper towards the tendon.
+            return b * (6 * lobe(92, 314, 30, 82) + 5 * lobe(135, 346, 28, 68) -
+                        2 * lobe(115, 344, 14, 64) + 2 * lobe(118, 165, 15, 60)) +
+                   2.5f * f * lobe(110, 293, 15, 110);
         }
         float collar =
             4 * lobe(91, 1491 + .105f * x, 83, 12) - 1.6f * lobe(92, 1473 + .105f * x, 75, 15);
@@ -233,8 +264,8 @@ void relax(Mesh &m, const Surface &surface, const QList<float> &mask, float amou
         freeArea += mask[i] * area[i];
         V delta;
         if (redistribute) {
-            // Relax the crowded rows at the collar as well as their depth.
-            // Limit tangential drift where the rows fan out over the chest.
+            // Relax crowded rows at the collar and pelvis as well as their depth.
+            // Limit tangential drift where the rows fan out.
             V mean;
             for (int j : surface.links[i])
                 mean += previous[j];
@@ -256,6 +287,53 @@ void relax(Mesh &m, const Surface &surface, const QList<float> &mask, float amou
                 m.points[i] += m.normals[i] * (mask[i] * offset);
     }
     m.update();
+}
+// The deepest point of a pelvic section moves from the centre towards
+// either side as the glutes are shaped. Preserve the side profile without
+// pinning the old centre line. Intersect mesh edges with horizontal slices.
+void matchBackProfile(const Mesh &base, Mesh &refined, const QList<float> &mask) {
+    constexpr int count = 128;
+    float low = 1e6f, high = -1e6f;
+    for (int i = 0; i < mask.size(); ++i)
+        if (mask[i]) {
+            low = std::min(low, base.points[i].y());
+            high = std::max(high, base.points[i].y());
+        }
+    if (high <= low)
+        return;
+    auto row = [&](V p) { return (p.y() - low) * (count - 1) / (high - low); };
+    auto profile = [&](const Mesh &mesh) {
+        std::array<float, count> depth;
+        depth.fill(1e6f);
+        for (const auto &f : mesh.faces)
+            for (int i = 0; i < f.size(); ++i) {
+                int a = f[i], b = f[(i + 1) % f.size()];
+                if (!mask[a] && !mask[b])
+                    continue;
+                V p = mesh.points[a], q = mesh.points[b];
+                float u = row(p), v = row(q);
+                if (v <= u)
+                    continue;
+                for (int k = std::max(0, int(std::ceil(u))); k < count && k <= v; ++k)
+                    depth[k] = std::min(depth[k], std::lerp(p.z(), q.z(), (k - u) / (v - u)));
+            }
+        return depth;
+    };
+    auto before = profile(base), after = profile(refined);
+    for (int i = 0; i < mask.size(); ++i)
+        if (mask[i]) {
+            auto &p = refined.points[i];
+            float y = row(p), sum = 0, weights = 0;
+            for (int k = std::max(0, int(y) - 6); k < count && k <= y + 6; ++k) {
+                if (before[k] > 1e5f || after[k] > 1e5f)
+                    continue;
+                float w = 7 - std::abs(k - y);
+                sum += w * (before[k] - after[k]);
+                weights += w;
+            }
+            if (weights > 0)
+                p.setZ(p.z() + mask[i] * sum / weights);
+        }
 }
 J scores(const Scene &s) {
     auto prefix = bodyReferencePrefix(s);
@@ -323,6 +401,7 @@ J polishBody(Scene &s, const J &j, Scene *candidate) {
     }
     Mesh refined = base;
     bool neckBase = region == "neckBase";
+    bool redistribute = neckBase || region == "pelvis";
     if (definition) {
         const auto &coords = atlas(level).points;
         int index = bodyRegions.indexOf(region);
@@ -338,7 +417,28 @@ J polishBody(Scene &s, const J &j, Scene *candidate) {
     }
     if (strength)
         for (int n = 0; n < iterations; n++)
-            relax(refined, surface, movable, strength * (neckBase ? .0025f : .0055f), neckBase);
+            relax(refined, surface, movable, strength * (redistribute ? .0025f : .0055f), redistribute);
+    // Near an orthographic contour, reduce the normal component that
+    // changes the outline. Keep the interior relief and tangent edits.
+    if (j.value("protect").toBool(true) &&
+        (region == "thighs" || region == "knees" || region == "calves" || region == "glutes")) {
+        for (int i = 0; i < movable.size(); ++i) {
+            if (!movable[i])
+                continue;
+            auto n = base.normals[i];
+            V d = refined.points[i] - base.points[i];
+            float x = ease(.72f, .98f, std::abs(n.x()));
+            float z = ease(.74f, .98f, std::abs(n.z()));
+            d.setX(d.x() * (1 - x));
+            d.setY(d.y() * (1 - std::max(x, z)));
+            if (region != "glutes")
+                d.setZ(d.z() * (1 - z));
+            refined.points[i] = base.points[i] + d;
+        }
+        if (region == "glutes")
+            matchBackProfile(base, refined, movable);
+        refined.update();
+    }
     Scene next = s;
     applyBodyStroke(next, base, refined);
     auto evaluated = bodyStudy(next);
