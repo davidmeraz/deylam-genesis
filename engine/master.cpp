@@ -11,6 +11,8 @@ struct Section {
 class Cage {
     Mesh m;
     bool female;
+    QList<BodyPatch> *patches;
+    BodyPatch patch;
     int point(V v) {
         m.points << v;
         return m.points.size() - 1;
@@ -22,6 +24,8 @@ class Cage {
         return result;
     }
     void quad(int a, int b, int c, int d, bool reverse = false) {
+        if (patches)
+            patches->append(patch);
         if (reverse)
             m.faces.append({a, d, c, b});
         else
@@ -44,6 +48,7 @@ class Cage {
     }
     // The two inner thigh edges share one perineal bridge.
     void leg(const Loop &base, const Loop &bridge, int side) {
+        patch = {Zone::Leg};
         Loop loop;
         for (int i = 0; i <= 16; i++)
             loop << base[(32 + side * i) % 32];
@@ -69,12 +74,14 @@ class Cage {
                              (x + s.w * size * std::sin(a) * (1 + toe * front * .17f) - toe * front * 8),
                          s.y, s.z + front * s.d * size);
             });
+            patch.row++;
             join(loop, next, side > 0);
             loop = next;
         }
         close(loop, side > 0);
     }
     void arm(Loop opening, int side) {
+        patch = {Zone::Arm};
         bool reverse = side < 0;
         V down(side * .755f, -.656f, 0), up(side * .656f, .755f, 0), front(0, 0, 1);
         float breadth = female ? .84f : 1.f;
@@ -111,6 +118,7 @@ class Cage {
                 float a = (i - 3) * tau / 24;
                 return center(s.t) - (up * (s.w * std::cos(a)) + front * (s.d * std::sin(a))) * breadth;
             });
+            patch.row++;
             if (s.t == 598 || s.t == 620) {
                 for (int i = 0; i < 24; i++)
                     if (i < 19 || i >= 23) {
@@ -191,7 +199,7 @@ class Cage {
     }
 
   public:
-    explicit Cage(bool f) : female(f) {}
+    explicit Cage(bool f, QList<BodyPatch> *p = nullptr) : female(f), patches(p) {}
     Mesh generate() {
         m.name = "Body";
         m.parent = "Genesis";
@@ -249,6 +257,7 @@ class Cage {
                     if (row >= 11 && row <= 16 && ((i >= 5 && i < 11) || (i >= 21 && i < 27)))
                         continue;
                     int j = (i + 1) % 32;
+                    patch = {Zone::Torso, int(row), i};
                     quad(rows.last()[i], rows.last()[j], loop[j], loop[i]);
                 }
             }
@@ -288,6 +297,14 @@ class Cage {
     }
 };
 } // namespace
+const QList<BodyPatch> &bodyPatches() {
+    static const auto patches = [] {
+        QList<BodyPatch> result;
+        Cage(false, &result).generate();
+        return result;
+    }();
+    return patches;
+}
 Mesh bodyMaster(bool female) {
     Scene tmp;
     tmp.append(Cage(female).generate());
