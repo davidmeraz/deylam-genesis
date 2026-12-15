@@ -1,6 +1,14 @@
-# Deylam Genesis 0.18.0 · Manos, dedos, muñecas y pies
+# Deylam Genesis 0.19.0 · Advanced Hand Rig
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Pulgares y gestos
+
+Abre **Manos** y selecciona **Oposición del pulgar** o **Pinza pulgar–índice**. Pulsa **Revisar cruces** en la pinza para estimar la separación entre las yemas en milímetros. Estas pruebas son temporales.
+
+En **Rig** puedes seguir la cadena del pulgar desde la base de la palma (CMC) hasta el nudillo (MCP), la articulación interfalángica (IP) y la yema. Los puntos de las yemas siguen a la última falange. Los 51 huesos conservan sus nombres e índices. Los clips anteriores se abren con los nuevos pivotes y pesos, por lo que puede cambiar el recorrido del pulgar.
+
+Para animar, elige un fotograma del clip en **Rig** o **Animación** y abre la pestaña **Manos** del panel. Selecciona una mano o ambas, el gesto y su intensidad. **Guardar gesto en este fotograma** reemplaza las claves de los cinco dedos de cada mano elegida en ese instante. Las claves de muñeca y de otros fotogramas se conservan. Usa **Ctrl+Z** para deshacer la operación completa.
 
 ## Manos, dedos, muñecas y pies
 

@@ -21,6 +21,7 @@
 | 0.16.1 Base del cuello | Transición entre garganta, clavículas y pecho con pulido y encuadre local |
 | 0.17.0 Pelvis, glúteos y piernas | Pulido local, flexión de cadera y rodilla, pruebas de marcha y sentadilla |
 | 0.18.0 Manos y pies | Articulación de dedos, pulido de extremidades, encuadres y pruebas de flexión |
+| 0.19.0 Advanced Hand Rig | Pivotes del pulgar, pesos de la palma, oposición, pinza y gestos por fotograma |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.18.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.19.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

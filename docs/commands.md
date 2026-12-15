@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.18.0
+# Comandos de Genesis 0.19.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -100,7 +100,7 @@ Con `bodyOnly` se exporta una única malla estática en reposo. En consola se ad
 
 Con un cuerpo nativo vinculado, abre `{"command":"workspace.set","name":"hands"}`. Al abrir un proyecto, el editor busca `referencia/Manos.png` en la carpeta del documento. La lámina debe tener fondo uniforme y cuatro dibujos verticales separados por márgenes. El orden horizontal es dorso, palma, perfil del pulgar y perfil del meñique. En dorso y palma se espera el pulgar a la izquierda del dibujo. La guía se refleja según el lado. La alineación inicial usa la punta del dedo medio en reposo. La imagen y sus ajustes manuales son ayudas de sesión externas al archivo `.dgen`.
 
-En MCP conectado, llama a `genesis_view` con `{"workspace":"hands","handSide":"right","handView":"dorsal","handOverlay":true}`. Usa `left` o `right` y elige `dorsal`, `palm`, `thumb` o `little`. Las pruebas temporales de `armTest` admiten `normal`, `spread`, `grip`, `wristFlex` y `wristExtend`. La cámara es local a la mano y el clip conserva sus claves.
+En MCP conectado, llama a `genesis_view` con `{"workspace":"hands","handSide":"right","handView":"dorsal","handOverlay":true}`. Usa `left` o `right` y elige `dorsal`, `palm`, `thumb` o `little`. Las pruebas temporales de `armTest` admiten `normal`, `spread`, `grip`, `wristFlex`, `wristExtend`, `opposition` y `pinch`. La cámara es local a la mano y el clip conserva sus claves.
 
 Para entrar en **Volumen** con el editor conectado, llama a `genesis_view` con `{"workspace":"hands","handSide":"left","handView":"palmTips","handSlice":33}`. Elige `palmThumb` o `palmLittle` para una vista de la palma a 45° desde cada lado, `fingertips` para mirar desde las yemas o `palmTips` para la palma inclinada. El control `handOverlay` usa la imagen que se haya cargado manualmente para ese ángulo y lado.
 
@@ -122,7 +122,9 @@ En la consola del editor, cada comando de revisión de cruces requiere `side` y 
 ```
 
 - `anatomy.handCheck` devuelve el número de pares de triángulos que se cruzan en el nivel activo (`crossings`) y hasta 256 posiciones aproximadas en metros (`markers`). El análisis es local a la mano y la muñeca. Excluye triángulos con vértices compartidos y contactos coplanares. Revisa también la silueta y el volumen.
-- `anatomy.handRepair` opera sobre la mano indicada, incluso si los pinceles usan simetría. Aplica una relajación de hasta 1,5 mm a los vértices implicados. Solo guarda el cambio en el historial si disminuye el número de cruces en la prueba solicitada y no aumenta en las otras cuatro. `applied` indica si cambió la escena y `crossings` describe el estado resultante. Si se rechaza el intento, prueba a separar las superficies con el pincel Arrastrar en reposo.
+- En la pose `pinch`, `padGapMm` estima la distancia mínima entre vértices de las falanges distales del pulgar y el índice. Depende del nivel de detalle. Comprueba también `crossings` para detectar intersecciones.
+- Las bases genéricas masculina y femenina pueden presentar cruces en reposo y al flexionar. Comprueba la misma mano y el mismo nivel en reposo antes de atribuirlos a un gesto. Guardar un gesto no corrige la geometría.
+- `anatomy.handRepair` opera sobre la mano indicada, incluso si los pinceles usan simetría. Aplica una relajación de hasta 1,5 mm a los vértices implicados. Solo guarda el cambio en el historial si disminuye el número de cruces en la prueba solicitada y no aumenta en las otras seis. `applied` indica si cambió la escena y `crossings` describe el estado resultante. Si se rechaza el intento, prueba a separar las superficies con el pincel Arrastrar en reposo.
 
 ### Pulido anatómico
 
@@ -410,10 +412,15 @@ En un proyecto anterior utiliza celestial.apply o activa enabled mediante celest
 | motion.play | Reproduce en bucle en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
 | motion.seek | Pausa y muestra frame. La navegación no genera entradas de historial |
 | motion.key | Añade o sustituye una clave para bone en frame. rotation es el ajuste local [X,Y,Z] en grados de −120 a 120 por eje |
+| motion.handPose | Escribe en `frame` las 15 rotaciones de los dedos de cada mano elegida. `side` admite `left`, `right` y `both`. `pose` admite `normal`, `spread`, `grip`, `opposition` y `pinch`. `strength` es un entero de 0 a 100, por defecto 100. El valor 0 escribe reposo. |
 | motion.remove | Elimina la clave de bone en frame |
 | motion.set | Actualiza uno o más campos de values. physics es booleano, wind y damping son enteros de 0 a 100 |
 | motion.clear | Retira el clip y sus claves. Conserva las mallas |
 | motion.export | Guarda las mallas visibles, el esqueleto, sus pesos y el clip completo en path con extensión .glb |
+
+[Ejemplo de pinza y oposición](../examples/hand-gestures.json) para una escena vacía. Con un clip activo puedes enviar por consola o en `genesis_edit` una operación como `{"command":"motion.handPose","side":"right","pose":"pinch","strength":90,"frame":18}`. Reemplaza solo las claves de los dedos elegidos en ese fotograma. El control de intensidad interpola desde la rotación neutra. La pinza estima la flexión del índice a partir del alcance del pulgar. Revisa el contacto después de esculpir o cambiar proporciones.
+
+Los pivotes `Thumb.1`, `Thumb.2` y `Thumb.3` con sufijo de lado representan CMC, MCP e IP. El GLB animado añade un nodo terminal `.Tip` bajo la tercera articulación de cada dedo. No recibe pesos ni claves. El formato del proyecto conserva los 51 huesos animables.
 
 Los clips avanzan a 30 fotogramas por segundo. El índice empieza en cero.
 

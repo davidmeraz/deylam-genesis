@@ -1,0 +1,10 @@
+[
+    {"command":"anatomy.create","profile":"male"},
+    {"command":"motion.create","clip":"rest"},
+    {"command":"motion.handPose","side":"both","frame":0,"pose":"spread","strength":60},
+    {"command":"motion.handPose","side":"both","frame":19,"pose":"pinch"},
+    {"command":"motion.handPose","side":"both","frame":35,"pose":"opposition"},
+    {"command":"motion.handPose","side":"both","frame":47,"pose":"normal"},
+    {"command":"celestial.frame","region":"handRight"},
+    {"command":"motion.play","enabled":true}
+]

@@ -1,10 +1,15 @@
 # Historial
 
-## Sin publicar
+## 0.19.0 · Advanced Hand Rig
+
+- El pulgar articula CMC, MCP e IP con pesos progresivos en la base de la palma. El visor y el GLB muestran el extremo de los diez dedos manteniendo 51 huesos animables.
+- Manos y Cuerpo permiten probar oposición y pinza. En pinza, Revisar cruces estima también la separación entre yemas.
+- Rig y Animación guardan gestos de una mano o ambas mediante `motion.handPose` con intensidad por fotograma. Los proyectos previos conservan sus claves y se evalúan con los nuevos pivotes.
+- Manos incorpora cámaras de volumen y cortes con medición del ancho y el grosor.
 
 - Manos permite comparar cuatro siluetas con la referencia y ver los porcentajes y las diferencias de cada ángulo en el panel y por MCP.
 
-- El espacio Manos reúne referencias de cuatro ángulos, cámara local, máscaras por dedo y revisión de cruces en cinco poses. La corrección local comprueba las demás poses antes de modificar la mano activa.
+- El espacio Manos reúne referencias de cuatro ángulos, cámara local, máscaras por dedo y revisión de cruces en siete poses. La corrección local comprueba las demás poses antes de modificar la mano activa.
 
 - La comparación incluye la vista superior del conjunto activo con una puntuación de silueta completa. El panel y MCP conservan las tres vistas verticales cuando falta la superior.
 
