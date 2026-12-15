@@ -84,9 +84,8 @@ class Studio : public QMainWindow {
     }
     void sync() {
         busy = true;
-        if (s.edit)
-            v->sculptMode = false;
         if (s.edit) {
+            v->sculptMode = false;
             v->topologyMode = v->drawing = false;
         }
         if (!v->topologyMode || s.selection.object < 0 || !s.active().visible)
@@ -176,6 +175,11 @@ class Studio : public QMainWindow {
         v->finish(false);
         auto c = j["command"].toString(), file = j["path"].toString();
         require(!c.isEmpty(), "Falta command");
+        if (c == "camera.frame") {
+            s.frame(j.value("activeOnly").toBool(false));
+            v->refresh(false);
+            return {};
+        }
         if (c == "topology.mode") {
             v->setTopology(j.value("enabled").toBool(true), j.value("draw").toBool(false));
             return {};
@@ -421,7 +425,7 @@ class Studio : public QMainWindow {
         axes = view->addAction("Ejes", toggle(&s.axes));
         axes->setCheckable(true);
         bar->addAction(view->addAction("Encuadrar", QKeySequence("F"), [this] {
-            s.frame();
+            s.frame(v->topologyMode && s.selection.object >= 0);
             v->refresh(false);
         }));
         style->addItems({"Sólido", "Alambre", "Con aristas"});

@@ -43,6 +43,7 @@ TopologyPanel::TopologyPanel(View &v, std::function<bool(J)> command) : view(v) 
         }
         if (idx >= 0) {
             s.selection = {idx, {}};
+            s.frame(true);
             view.setTopology(true);
         }
     });

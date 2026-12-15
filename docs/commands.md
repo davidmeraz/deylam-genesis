@@ -61,3 +61,4 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 - `{"command":"topology.mode","enabled":true,"draw":true}` abre el panel para trazar caras en una sesión interactiva. Omite `draw` para inspeccionar la malla.
 - `{"command":"scene.export","path":"pieza.glb","activeOnly":true}` exporta solo la pieza activa. Selecciónala por nombre con `scene.select` antes de exportar.
 - `{"command":"topology.project","object":"Body.Retopo"}` ajusta los vértices del resultado a los puntos más cercanos de la superficie de origen en coordenadas locales. Requiere que ambas piezas conserven la misma transformación.
+- `{"command":"camera.frame","activeOnly":true}` encuadra la selección. Sin `activeOnly` encuadra la escena visible.

@@ -38,11 +38,11 @@ void View::placeCorner(QPointF pos) {
     if (target >= 0) {
         const auto &mesh = scene.meshes.at(target);
         double best = 10;
+        float depth = (pane.vp * mat * QVector4D(hit.point, 1)).w();
+        float unit =
+            2 * depth / (pane.rect.height() * pane.vp.transposed().mapVector(V(0, 1, 0)).length());
         for (int i = 0; i < mesh.points.size(); i++) {
             V pt = mesh.points[i];
-            float depth = (pane.vp * mat * QVector4D(hit.point, 1)).w();
-            float unit =
-                2 * depth / (pane.rect.height() * pane.vp.transposed().mapVector(V(0, 1, 0)).length());
             if (mat.mapVector(pt - hit.point).length() > unit * 22)
                 continue;
             auto dist = QLineF(pos, screenPoint(pane, pt, mat)).length();
