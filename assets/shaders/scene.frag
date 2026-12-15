@@ -34,7 +34,7 @@ vec3 celestial() {
     if (role==1) {
         split-=.19;
         softness+=.07;
-        shade=mix(shade,vec3(1.,.62,.59),.48);
+        shade=mix(shade,vec3(1.,.62,.59)*light,.46);
     }
     float lit=band(diffuse,split,softness);
     float halfTone=band(diffuse,split+.37,softness+.06);
