@@ -273,10 +273,13 @@ Scene load(QString path) {
             bodyParts = firstLock(s) - 1;
             require(nativeBody(s) && bodyParts >= 1 && s.meshes.at(bodyParts).name == "Hair.Cap",
                     "Falta el casquete");
-            for (int i = 0; i < a.hair.locks.size(); i++)
+            for (int i = 0; i < a.hair.locks.size(); i++) {
+                // Validate the evaluated knot distances before the guide can be drawn.
+                guideCurve(a, i);
                 require(s.meshes.at(bodyParts + 1 + i).name ==
                             QString("Hair.%1").arg(i + 1, 3, 10, QChar('0')),
                         "Mechón inválido");
+            }
         }
         if (config.contains("identity")) {
             require(config["identity"].isObject(), "Identidad inválida");
