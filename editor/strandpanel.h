@@ -1,0 +1,29 @@
+#pragma once
+#include "view.h"
+#include <QWidget>
+class QComboBox;
+class QSlider;
+class QCheckBox;
+class QLabel;
+class QPushButton;
+namespace deylam {
+class StrandPanel : public QWidget {
+    View &view;
+    std::function<bool(J)> dispatch;
+    QComboBox *profile, *style, *lock;
+    QCheckBox *show;
+    QPushButton *create, *color;
+    QLabel *status;
+    QWidget *tools, *part;
+    Scene before;
+    struct Row {
+        QSlider *slider;
+        QLabel *label;
+    };
+    QMap<QString, Row> controls;
+
+  public:
+    StrandPanel(View &, std::function<bool(J)>);
+    void sync();
+};
+} // namespace deylam
