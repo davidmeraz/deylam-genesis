@@ -233,11 +233,13 @@ ComparisonPanel::ComparisonPanel(View &v, std::function<J(J)> fn) : view(v), com
     auto *form = new QGridLayout(group);
     region = new QComboBox;
     region->setObjectName("refineRegion");
-    for (auto [label, key] : std::initializer_list<std::pair<QString, QString>>{{"Cuerpo", "all"},
-                                                                                {"Torso", "torso"},
-                                                                                {"Brazos", "arms"},
-                                                                                {"Piernas", "legs"},
-                                                                                {"Cráneo", "head"}})
+    for (auto [label, key] :
+         std::initializer_list<std::pair<QString, QString>>{{"Cuerpo", "all"},
+                                                            {"Torso", "torso"},
+                                                            {"Brazos", "arms"},
+                                                            {"Piernas", "legs"},
+                                                            {"Cráneo", "head"},
+                                                            {"Hombros", "shoulders"}})
         region->addItem(label, key);
     region->setToolTip("Cráneo utiliza la lámina sin cabello. Las demás zonas conservan el rostro.");
     form->addWidget(region, 0, 0);
@@ -359,7 +361,7 @@ J ComparisonPanel::refresh() {
     outfit->setEnabled(!head && !plain);
     overhead->setEnabled(
         view.scene.refs.contains((plain ? bodyReferencePrefix(view.scene) : QString{}) + "top") &&
-        (area == "arms" || area == "all"));
+        (area == "arms" || area == "all" || area == "shoulders"));
     try {
         data = compareSelection(view.scene, {{"body", plain},
                                              {"head", head},

@@ -1,6 +1,7 @@
 #include "plates.h"
 #include "identity.h"
 #include "motion.h"
+#include "polish.h"
 #include "topology.h"
 #include <QTemporaryDir>
 #include <iostream>
@@ -73,6 +74,14 @@ static void fourViews() {
     }
     s.refs["top"].image = overhead;
     execute(s, {{"command", "atelier.create"}, {"style", "academy"}});
+    auto shoulderStudy = s;
+    auto patch = bodyMask(s.meshes.first(), 0, "shoulders");
+    auto fit = execute(shoulderStudy,
+                       {{"command", "intelligence.refine"}, {"iterations", 1}, {"region", "shoulders"}});
+    CHECK(fit["top"] == true && fit["applied"] == true);
+    for (int i = 0; i < patch.size(); ++i)
+        if (!patch[i])
+            CHECK(shoulderStudy.anatomy.rest[0][i] == s.anatomy.rest[0][i]);
     auto noTop = s;
     auto res = execute(s, {{"command", "intelligence.refine"}, {"iterations", 1}});
     CHECK(res["top"] == true && res["applied"] == true);

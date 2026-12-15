@@ -65,7 +65,8 @@ A tools(bool attached) {
         "Afina la base editable por regiones en la pose actual. preview calcula las puntuaciones sin "
         "editar. head usa la lámina sin cabello. top ajusta los brazos.",
         {{"body", body},
-         {"region", J{{"type", "string"}, {"enum", A{"all", "torso", "arms", "legs", "head"}}}},
+         {"region",
+          J{{"type", "string"}, {"enum", A{"all", "torso", "arms", "legs", "head", "shoulders"}}}},
          {"iterations", J{{"type", "integer"}, {"minimum", 1}, {"maximum", 6}}},
          {"strength", J{{"type", "integer"}, {"minimum", 1}, {"maximum", 100}}},
          {"top", J{{"type", "boolean"}}},

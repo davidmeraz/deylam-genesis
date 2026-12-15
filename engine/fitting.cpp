@@ -1,6 +1,7 @@
 #include "intelligence.h"
 #include "identity.h"
 #include "motion.h"
+#include "polish.h"
 #include "atelier.h"
 #include <map>
 #include <algorithm>
@@ -22,7 +23,7 @@ struct Span {
 };
 using Sections = std::array<Span, rows>;
 struct Profile {
-    Sections width, depth, armHeight, armDepth;
+    Sections width, depth, armHeight, armDepth, crown;
 };
 float fade(float x, float start, float end) {
     float t = std::clamp((x - start) / (end - start), 0.f, 1.f);
@@ -83,6 +84,8 @@ Profile target(const Registration &frame, const QImage &top) {
         if (i < 40 || i >= std::min(front.width(), back.width()) / 2)
             continue;
         auto f = bothColumns(front, i + .5f), r = bothColumns(back, i + .5f);
+        if (f.valid() && r.valid() && std::abs(f.low - r.low) < 6)
+            p.crown[i] = average(f, r);
         if (f.valid() && r.valid() && std::abs(f.mid() - r.mid()) < 7 && f.width() < 50 &&
             r.width() < 50)
             p.armHeight[i] = average(f, r);
@@ -191,12 +194,31 @@ Neighbors adjacent(const Mesh &m) {
         }
     return links;
 }
+// Near the collar, columns extend through the torso or a leg. Only
+// the upper contour is a dependable landmark for the shoulder cap.
+float crownShift(const Sections &src, const Sections &dst, float x, float y) {
+    float sum = 0, weight = 0;
+    for (int i = std::max(0, int(x) - 5); i <= std::min(rows - 1, int(x) + 5); ++i) {
+        if (!src[i].valid() || !dst[i].valid())
+            continue;
+        float d = dst[i].low - src[i].low;
+        if (std::abs(d) > 9)
+            continue;
+        float w = std::max(0.f, 5.5f - std::abs(i + .5f - x));
+        sum += w * std::clamp(d, -2.8f, 2.8f) * fade(y - src[i].low, 29, 0);
+        weight += w;
+    }
+    return sum / std::max(weight, 10.f);
+}
 QList<V> residual(const Scene &s, const Surface &mesh, const Profile &goal, const Neighbors &links,
                   QString region) {
     const auto &points = mesh.points;
     const auto &src = mesh.sections;
     QList<V> delta(points.size());
     QList<float> mask(points.size());
+    QList<float> shoulders;
+    if (region == "shoulders")
+        shoulders = bodyMask(s.meshes.first(), 0, region);
     float height = s.anatomy.params["height"].toDouble() * .01;
     float chin = height * (1 - 1 / s.anatomy.params["heads"].toDouble());
     for (int i = 0; i < points.size(); i++) {
@@ -207,7 +229,8 @@ QList<V> residual(const Scene &s, const Surface &mesh, const Profile &goal, cons
             continue;
         float arm = fade(x, 42, 63) * fade(y, 149, 124) * fade(y, 61, 77);
         float legs = fade(y, 236, 272);
-        float w = region == "arms"    ? arm
+        float w = !shoulders.empty()  ? shoulders[i]
+                  : region == "arms"  ? arm
                   : region == "legs"  ? legs
                   : region == "torso" ? (1 - arm) * (1 - legs)
                                       : 1;
@@ -216,13 +239,19 @@ QList<V> residual(const Scene &s, const Surface &mesh, const Profile &goal, cons
         mask[i] = w * protect;
         if (mask[i] <= 0)
             continue;
-        float dx = shift(src.width, goal.width, y, x) * fade(x, 0, 10);
-        float dz = shift(src.depth, goal.depth, y, z);
-        float dy = shift(src.armHeight, goal.armHeight, x, y);
         float thick = shift(src.armDepth, goal.armDepth, x, z, true);
-        // An extended arm has its own vertical sections. Do not transfer the
-        // chest's depth to the forearm or a bent elbow to the rib cage.
-        V d((v.x() < 0 ? -dx : dx) * (1 - arm), -arm * dy, std::lerp(dz, thick, arm));
+        V d;
+        if (!shoulders.empty()) {
+            float lift = crownShift(src.armHeight, goal.crown, x, y);
+            d = V(0, -lift, arm * thick);
+        } else {
+            // An extended arm has its own vertical sections. Do not transfer the
+            // chest's depth to the forearm or a bent elbow to the rib cage.
+            float dx = shift(src.width, goal.width, y, x) * fade(x, 0, 10);
+            float dz = shift(src.depth, goal.depth, y, z);
+            float dy = shift(src.armHeight, goal.armHeight, x, y);
+            d = V((v.x() < 0 ? -dx : dx) * (1 - arm), -arm * dy, std::lerp(dz, thick, arm));
+        }
         delta[i] = mesh.inverse[i].mapVector(d / mesh.scale);
     }
     // Smooth displacements, never coordinates: preserve the existing sculpt.
@@ -382,7 +411,7 @@ J refineSilhouette(Scene &s, const J &j) {
                 strength <= 100,
             "Intensidad fuera de 1 a 100");
     require((!j.contains("region") || j["region"].isString()) &&
-                QStringList{"all", "arms", "torso", "legs", "head"}.contains(region),
+                QStringList{"all", "arms", "torso", "legs", "head", "shoulders"}.contains(region),
             "Zona de ajuste desconocida");
     for (auto key : {"preview", "motion", "top", "body"})
         require(!j.contains(key) || j[key].isBool(), "Se esperaba un booleano");
@@ -403,7 +432,8 @@ J refineSilhouette(Scene &s, const J &j) {
     const bool posed = initial["posed"].toBool();
     QImage top;
     const auto overhead = (body ? bodyReferencePrefix(s) : QString{}) + "top";
-    if (j.value("top").toBool(s.refs.contains(overhead)) && (region == "all" || region == "arms")) {
+    if (j.value("top").toBool(s.refs.contains(overhead)) &&
+        (region == "all" || region == "arms" || region == "shoulders")) {
         require(s.refs.contains(overhead), "Falta la vista superior");
         top = overheadMask(s.refs[overhead].image);
     }
