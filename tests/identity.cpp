@@ -83,6 +83,14 @@ int main() {
         bool rig = false;
         auto loaded = loadModel(glb, rig);
         CHECK(!rig && loaded.size() == reopened.meshes.size());
+        Scene paired = reopened;
+        auto ears = execute(paired, {{"command", "topology.stats"}, {"object", "Face.Ears"}});
+        auto quads =
+            execute(paired, {{"command", "topology.quads"}, {"object", "Face.Ears"}, {"angle", 80}});
+        CHECK(quads["faces"].toInt() < ears["faces"].toInt() && quads["vertices"] == ears["vertices"]);
+        CHECK(!currentMaster(paired));
+        rejects(paired, {{"command", "identity.expression"}, {"name", "happy"}});
+        CHECK(paired.active().faces.size() == quads["faces"].toInt());
         reopened.meshes[1].points[0].setZ(.4);
         CHECK(!currentMaster(reopened));
         rejects(reopened, {{"command", "identity.reset"}});

@@ -245,6 +245,10 @@ J topologyCommand(Scene &s, const J &j) {
     } else
         require(false, "Comando de topología desconocido");
     result.update();
+    // Pairing triangles can change generated facial surfaces without moving any
+    // vertices. Bake them before the next expression can replace the new faces.
+    if (!s.anatomy.identity.isEmpty() && s.selection.object > 0 && m.faces != result.faces)
+        s.anatomy = {};
     m = std::move(result);
     s.selection.vertices.clear();
     return topologyStats(m);
