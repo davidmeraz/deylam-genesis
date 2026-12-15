@@ -4,6 +4,7 @@
 #include "anatomy.h"
 #include "intelligence.h"
 #include "motion.h"
+#include "hands.h"
 #include <QBuffer>
 #include <QDir>
 #include <QJsonDocument>
@@ -115,8 +116,11 @@ A tools(bool attached) {
         add("genesis_view", "Encuadra la escena en el editor sin modificar la geometría.",
             {{"reliefMap", J{{"type", "boolean"}}},
              {"workspace", J{{"type", "string"},
-                             {"enum", A{"body", "face", "hair", "expression", "outfit", "material",
-                                        "rig", "animation", "preview"}}}},
+                             {"enum", A{"body", "hands", "face", "hair", "expression", "outfit",
+                                        "material", "rig", "animation", "preview"}}}},
+             {"handSide", J{{"type", "string"}, {"enum", A{"left", "right"}}}},
+             {"handView", J{{"type", "string"}, {"enum", A::fromStringList(handViews)}}},
+             {"handOverlay", J{{"type", "boolean"}}},
              {"legTest", J{{"type", "string"},
                            {"enum", A::fromStringList(legTests)},
                            {"description", "Prueba temporal en Cuerpo. normal restaura la vista."}}},
@@ -181,10 +185,20 @@ class Session {
             bool arms = args.value("armTest").toString("normal") != "normal";
             bool legs = args.value("legTest").toString("normal") != "normal";
             require(!arms || !legs, "Elige una sola prueba de pose");
-            if (arms || legs) {
-                auto current = editor.status ? editor.status()["workspace"].toString() : QString{};
-                require(args.value("workspace").toString(current) == "body" && motionReady(scene),
-                        "Abre Cuerpo con una base nativa para probar una pose");
+            auto current = editor.status ? editor.status()["workspace"].toString() : QString{};
+            if (args.value("workspace").toString(current) == "hands") {
+                require(motionReady(scene) && !legs &&
+                            handTests.contains(args.value("armTest").toString("normal")) &&
+                            !args.contains("bodyPose") && !args.contains("view") &&
+                            args.value("region").toString("current") == "current",
+                        "En Manos usa handView, handSide y una prueba de dedos o muñeca");
+            } else {
+                require(!args.contains("handSide") && !args.contains("handView") &&
+                            !args.contains("handOverlay"),
+                        "Abre Manos para elegir una vista de mano");
+                if (arms || legs)
+                    require(args.value("workspace").toString(current) == "body" && motionReady(scene),
+                            "Abre Cuerpo con una base nativa para probar una pose");
             }
             auto region = args.value("region").toString("current");
             if (region == "face")
@@ -398,6 +412,8 @@ class Session {
                 if (name == "genesis_view" && editor.status) {
                     auto state = editor.status();
                     data["workspace"] = state["workspace"];
+                    if (state["workspace"] == "hands")
+                        data["handSide"] = state["handSide"];
                     data["armTest"] = state["armTest"];
                     data["legTest"] = state["legTest"];
                     data["view"] = state["view"];

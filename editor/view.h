@@ -3,6 +3,7 @@
 #include <QVulkanWindow>
 #include <QElapsedTimer>
 #include "sculpt.h"
+#include "hands.h"
 #include <memory>
 namespace deylam {
 struct Pane {
@@ -19,8 +20,22 @@ class View : public QVulkanWindow {
     int revision = 1, geom = 1, frames = 0;
     bool anatomyMode = false, measurements = true;
     bool bodyMode = false, expressionMode = false, bodyPose = false, bodyOverlay = false;
+    struct HandStudy {
+        bool active = false, left = false, overlay = false, quad = false;
+        int angle = 0;
+        Camera camera;
+        std::array<HandFrame, 4> frames;
+        std::array<Reference, 4> refs;
+        QList<V> markers;
+        QString previousMask;
+        bool previousPose = false, previousRelief = false;
+    } hand;
+    void focusHand(int angle);
+    void leaveHands();
     int armTest = 0, legTest = 0;
-    bool posedBody() const { return bodyMode && anatomyMode && bodyPose && !armTest && !legTest; }
+    bool posedBody() const {
+        return !hand.active && bodyMode && anatomyMode && bodyPose && !armTest && !legTest;
+    }
     // Track an extremity while switching between rest, clip and temporary tests.
     void followLimb(const QString &region);
     int trackedBone = -1;

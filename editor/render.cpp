@@ -444,7 +444,14 @@ struct Renderer : QVulkanWindowRenderer {
             auto r = s.refs.value(pane.side);
             if ((w->strandsMode || w->identityMode) && !w->comparePlates)
                 r = {};
-            if (w->bodyMode) {
+            if (w->hand.active) {
+                int n = handViews.indexOf(pane.side);
+                r = (n >= 0 && w->hand.overlay) ? w->hand.refs[n] : Reference{};
+                if (n >= 0) {
+                    r.anchor = w->hand.frames[n].center;
+                    r.height = w->hand.frames[n].span;
+                }
+            } else if (w->bodyMode) {
                 r = w->bodyOverlay ? s.refs.value(bodyReferencePrefix(s) + pane.side) : Reference{};
                 if (!r.image.isNull() && r.anchor.isNull() && currentMaster(s)) {
                     r.height = s.anatomy.params["height"].toDouble() * .0108f;
@@ -462,7 +469,16 @@ struct Renderer : QVulkanWindowRenderer {
                 p.drawImage(QRectF(cx - b / 2, cy - h / 2, b, h), r.image);
                 p.setOpacity(1);
             }
-            if (w->anatomyMode && w->measurements && currentMaster(s))
+            if (w->hand.active) {
+                p.setPen(QPen(QColor("#ff725b"), 2));
+                p.setBrush(QColor(255, 85, 61, 42));
+                for (auto point : w->hand.markers) {
+                    auto a = pane.vp.map(point);
+                    p.drawEllipse(QPointF(rect.center().x() + a.x() * rect.width() / 2,
+                                          rect.center().y() - a.y() * rect.height() / 2),
+                                  7, 7);
+                }
+            } else if (w->anatomyMode && w->measurements && currentMaster(s))
                 bodyGuides(p, pane, s.anatomy);
             else if (s.guides)
                 for (int i = 0; i <= s.divisions; i++) {
@@ -596,7 +612,7 @@ struct Renderer : QVulkanWindowRenderer {
                 bool edgeOn = pane.vp(3, 3) == 1.f &&
                               qAbs(QVector3D::crossProduct(pane.right, pane.up).y()) < 1e-5;
                 int skip = i == 1 && edgeOn ? gridCount : 0;
-                if (i == 1 && clean())
+                if (i == 1 && (clean() || w->hand.active))
                     skip = helpers;
                 auto mat = w->clipCorrectionMatrix() * pane.vp;
                 if (i == 0 && celestial()) {

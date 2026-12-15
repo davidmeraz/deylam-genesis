@@ -46,3 +46,6 @@ QWidget#motionTab {background:#21212b;}
 #intelligence QPushButton#fit:enabled {background:#534281;border-color:#9272d9;}
 QLabel#liveBadge { background:#25433e; color:#91f5cf; border-radius:5px; font-size:12px; font-weight:700; padding:7px 10px; }
 QPushButton#follow {background:#534281;border-color:#9272d9;}
+#handTools QLabel#handTitle {color:#c5b1fa;font-weight:600;padding-top:5px;}
+#handGuide QPushButton, #handTools QPushButton {padding:5px 6px;}
+#handTools QPushButton:disabled {color:#81818f;background:#292933;}

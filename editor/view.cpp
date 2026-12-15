@@ -9,8 +9,8 @@
 #include <QCursor>
 namespace deylam {
 void View::turn(int step) {
-    auto &cam = scene.cam;
-    scene.quad = false;
+    auto &cam = hand.active ? hand.camera : scene.cam;
+    (hand.active ? hand.quad : scene.quad) = false;
     cam.ortho = true;
     cam.pitch = 0;
     cam.yaw = ((step % 8 + 8) % 8) * 45;
@@ -20,11 +20,13 @@ void View::turn(int step) {
 QList<QImage> View::turntable() {
     require(isExposed() && isValid() && supportsGrab() && !scene.meshes.isEmpty(),
             "Se necesita un visor visible con un modelo");
-    auto camera = scene.cam;
-    bool quad = scene.quad;
+    auto &cam = hand.active ? hand.camera : scene.cam;
+    auto &split = hand.active ? hand.quad : scene.quad;
+    auto camera = cam;
+    bool quad = split;
     auto restore = qScopeGuard([&] {
-        scene.cam = camera;
-        scene.quad = quad;
+        cam = camera;
+        split = quad;
         refresh(false);
     });
     QList<QImage> images;
@@ -38,6 +40,8 @@ QList<QImage> View::turntable() {
     return images;
 }
 QString View::workspace() const {
+    if (hand.active)
+        return "hands";
     if (bodyMode && (anatomyMode || sculptMode))
         return "body";
     if (identityMode)
@@ -62,17 +66,48 @@ void View::followLimb(const QString &region) {
                                           : -1;
     restTarget = lastTarget = scene.cam.target;
 }
+void View::focusHand(int angle) {
+    require(angle >= 0 && angle < handViews.size(), "Vista de mano desconocida");
+    hand.angle = angle;
+    hand.quad = false;
+    hand.camera = {0, 0, 1, {}, true, handViews[angle]};
+    refresh(false);
+}
+void View::leaveHands() {
+    if (!hand.active)
+        return;
+    hand.active = false;
+    hand.markers.clear();
+    sculptRegion = hand.previousMask;
+    reliefMap = hand.previousRelief;
+    bodyPose = hand.previousPose;
+    armTest = 0;
+}
 void View::updateBody() {
     bodyMode = (anatomyMode || (bodyMode && sculptMode)) &&
                (scene.meshes.empty() || (nativeBody(scene) && currentMaster(scene)));
     if (!bodyMode || !anatomyMode || scene.meshes.empty())
         armTest = legTest = 0;
+    if (!bodyMode || scene.meshes.empty())
+        leaveHands();
     if (!identityMode)
         expressionMode = false;
     if (bodyMode && !scene.meshes.empty()) {
         if (scene.selection.object != 0)
             scene.selection = {0, {}};
         body = bodyStudy(scene);
+        if (hand.active) {
+            auto rig = skeleton(body);
+            hand.markers.clear();
+            for (int i = 0; i < 4; ++i)
+                hand.frames[i] = handFrame(rig, hand.left, i);
+            if (armTest) {
+                auto pose = armTestPose(rig, armTest);
+                for (auto &f : hand.frames)
+                    f.center = pose.skin[hand.left ? HandL : HandR].map(f.center);
+            }
+            return;
+        }
         if (scene.cam.target != lastTarget)
             trackedBone = -1;
         if (trackedBone >= 0) {
@@ -92,6 +127,25 @@ void View::updateBody() {
     }
 }
 void View::setWorkspace(QString name) {
+    if (name == "hands") {
+        require(motionReady(scene), "Manos requiere un cuerpo nativo vinculado");
+        if (!hand.active) {
+            hand.previousMask = sculptRegion;
+            hand.previousPose = bodyPose;
+            hand.previousRelief = reliefMap;
+            sculptRegion = "hands";
+            reliefMap = false;
+        }
+        hand.active = true;
+        trackedBone = -1;
+        armTest = legTest = 0;
+        showBones = bodyPose = false;
+        focusHand(hand.angle);
+        setAnatomy(true);
+        return;
+    }
+    if (name == "body")
+        leaveHands();
     if (name == "body")
         require(scene.meshes.empty() || (nativeBody(scene) && currentMaster(scene)),
                 "Cuerpo requiere una base nativa vinculada o una escena vacía");
@@ -128,19 +182,31 @@ void View::setWorkspace(QString name) {
 }
 QList<Pane> View::panes() const {
     QList<Pane> result;
-    for (int i = 0; i < (scene.quad ? 4 : 1); i++) {
+    bool quad = hand.active ? hand.quad : scene.quad;
+    for (int i = 0; i < (quad ? 4 : 1); i++) {
         auto c = scene.cam;
-        if (scene.quad && i < 3) {
+        int angle = quad ? i : hand.angle;
+        if (hand.active) {
+            c = hand.camera;
+            c.target += hand.frames[angle].center;
+            c.span *= hand.frames[angle].span;
+            if (quad) {
+                c.side = handViews[angle];
+                c.yaw = c.pitch = 0;
+            }
+        } else if (quad && i < 3) {
             c.ortho = true;
             c.side = QStringList{"front", "side", "back"}[i];
             c.yaw = i * 90;
             c.pitch = 0;
         }
-        auto r = scene.quad ? QRect(i % 2 * width() / 2, i / 2 * height() / 2, width() / 2, height() / 2)
-                            : QRect(0, 0, width(), height());
+        auto r = quad ? QRect(i % 2 * width() / 2, i / 2 * height() / 2, width() / 2, height() / 2)
+                      : QRect(0, 0, width(), height());
         float aspect = float(r.width()) / std::max(r.height(), 1);
         float h = c.span / std::min(1.f, std::max(.1f, aspect)), b = h * aspect;
         auto q = QQuaternion::fromEulerAngles(-c.pitch, c.yaw, 0);
+        if (hand.active)
+            q = hand.frames[angle].orientation * q;
         V dir = q * V(0, 0, 1), up = q * V(0, 1, 0), right = q * V(1, 0, 0);
         QMatrix4x4 vp;
         if (c.ortho)
@@ -153,9 +219,14 @@ QList<Pane> View::panes() const {
                                                {"back", "Trasera"},
                                                {"top", "Superior"},
                                                {"orbit", "Libre"}};
-        result.append({r, vp,
-                       names.value(c.side) + (c.ortho ? "   ·   Ortográfica" : "   ·   Perspectiva"),
-                       c.side, right, up, h / std::max(1, r.height())});
+        QString label = names.value(c.side);
+        if (hand.active) {
+            const QStringList labels = {"Dorso", "Palma", "Perfil del pulgar", "Perfil del meñique"};
+            label = (hand.left ? QString("Izquierda") : QString("Derecha")) + "   ·   " +
+                    (c.side == "orbit" ? QString("Libre") : labels[angle]);
+        }
+        result.append({r, vp, label + (c.ortho ? "   ·   Ortográfica" : "   ·   Perspectiva"), c.side,
+                       right, up, h / std::max(1, r.height())});
     }
     return result;
 }
@@ -268,7 +339,7 @@ void View::setAnatomy(bool enable) {
         scene.edit = false;
         if (nativeBody(scene) && currentMaster(scene)) {
             scene.selection = {0, {}};
-            if (!bodyMode) {
+            if (!bodyMode && !hand.active) {
                 auto framed = bodyStudy(scene);
                 execute(framed, {{"command", "celestial.frame"}, {"region", "full"}});
                 scene.cam = framed.cam;
@@ -463,8 +534,10 @@ void View::mouseMoveEvent(QMouseEvent *e) {
         return;
     }
     if (e->buttons() & Qt::MiddleButton) {
-        auto &c = scene.cam;
+        auto &c = hand.active ? hand.camera : scene.cam;
         auto p = at(pos);
+        if (hand.active && hand.quad)
+            focusHand(handViews.indexOf(p.side));
         if (e->modifiers() & Qt::ShiftModifier)
             c.target -= (p.right * delta.x() - p.up * delta.y()) * p.pixel;
         else {
@@ -478,7 +551,7 @@ void View::mouseMoveEvent(QMouseEvent *e) {
 void View::wheelEvent(QWheelEvent *e) {
     if (!tool.isEmpty())
         return;
-    auto &h = scene.cam.span;
+    auto &h = hand.active ? hand.camera.span : scene.cam.span;
     h = qBound(.001f, float(h * std::pow(.85, e->angleDelta().y() / 120.)), 10000.f);
     refresh(false);
 }
@@ -567,6 +640,13 @@ void View::keyPressEvent(QKeyEvent *e) {
             side = "side";
         if (k == Qt::Key_7)
             side = "top";
+        if (hand.active) {
+            if (!side.isEmpty())
+                focusHand(QStringList{"front", "back", "side", "top"}.indexOf(side));
+            if (k == Qt::Key_Period || k == Qt::Key_Comma)
+                focusHand(hand.angle);
+            return;
+        }
         if (!side.isEmpty())
             execute(scene, {{"command", "camera.set"}, {"view", side}});
         if (k == Qt::Key_5)

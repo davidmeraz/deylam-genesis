@@ -11,6 +11,7 @@
 #include "identitypanel.h"
 #include "brushpanel.h"
 #include "anatomypanel.h"
+#include "handpanel.h"
 #include "topologypanel.h"
 #include <QtWidgets>
 #include <QSvgRenderer>
@@ -51,10 +52,17 @@ class Studio : public QMainWindow {
     AtelierPanel *atelier;
     StrandPanel *strands;
     AnatomyPanel *anatomy;
+    HandPanel *hands;
+    QStackedWidget *guides = new QStackedWidget;
+    bool restoreComparison = false;
     QAction *anatomyMode;
     QMap<QString, QAction *> spaces;
     void workspace(QString name) {
         v->setWorkspace(name);
+        if (name == "hands" && !automation) {
+            comparisonDock->show();
+            comparisonDock->raise();
+        }
         if (v->identityMode)
             identity->focusTraits(v->expressionMode);
         if (!automation && name != "preview") {
@@ -78,7 +86,8 @@ class Studio : public QMainWindow {
                      {"modified", dirty},
                      {"pid", QCoreApplication::applicationPid()},
                      {"undoSteps", history.cursor},
-                     {"view", s.cam.side},
+                     {"view", v->hand.active ? v->hand.camera.side : s.cam.side},
+                     {"handSide", v->hand.left ? "left" : "right"},
                      {"workspace", v->workspace()},
                      {"bodyPose", v->posedBody()},
                      {"armTest", armTests.at(v->armTest)},
@@ -138,7 +147,15 @@ class Studio : public QMainWindow {
                     v->armTest = armTests.indexOf(args.value("armTest").toString("normal"));
                     v->legTest = legTests.indexOf(args.value("legTest").toString("normal"));
                 }
-                if (args.value("region").toString("current") != "current") {
+                if (v->hand.active) {
+                    if (args.contains("handSide"))
+                        v->hand.left = args["handSide"] == "left";
+                    if (args.contains("handView") || args.contains("handSide"))
+                        v->focusHand(handViews.indexOf(
+                            args.value("handView").toString(handViews[v->hand.angle])));
+                    if (args.contains("handOverlay"))
+                        v->hand.overlay = args["handOverlay"].toBool();
+                } else if (args.value("region").toString("current") != "current") {
                     s.cam = next.cam;
                     v->followLimb(args["region"].toString());
                     s.quad = next.quad;
@@ -271,6 +288,19 @@ class Studio : public QMainWindow {
         motionMode->setChecked(v->motionMode);
         motion->sync();
         intelligence->sync();
+        if (v->hand.active) {
+            if (guides->currentWidget() != hands->reference) {
+                restoreComparison = !comparisonDock->isHidden();
+                guides->setCurrentWidget(hands->reference);
+                comparisonDock->setWindowTitle("Manos · Referencia");
+            }
+            hands->sync();
+        } else if (guides->currentWidget() != comparison) {
+            guides->setCurrentWidget(comparison);
+            comparisonDock->setWindowTitle("Comparación");
+            if (!restoreComparison)
+                comparisonDock->hide();
+        }
         if (comparingBody != v->bodyMode) {
             comparingBody = v->bodyMode;
             comparison->configure(false, true, false, comparingBody);
@@ -289,32 +319,34 @@ class Studio : public QMainWindow {
         if (v->identityMode)
             identity->sync();
         anatomyMode->setChecked(v->anatomyMode);
-        if (v->anatomyMode)
+        if (v->anatomyMode && !v->hand.active)
             anatomy->sync();
         topologyMode->setChecked(v->topologyMode);
         if (v->topologyMode)
             topology->sync();
         sculpt->setChecked(v->sculptMode);
-        inspector->setCurrentIndex(v->motionMode      ? 8
-                                   : v->celestialMode ? 7
-                                   : v->atelierMode   ? 6
-                                   : v->strandsMode   ? 5
-                                   : v->identityMode  ? 4
-                                   : v->anatomyMode   ? 3
-                                   : v->topologyMode  ? 2
-                                   : v->sculptMode    ? 1
-                                                      : 0);
-        properties->setWindowTitle(v->motionMode      ? "Motion"
-                                   : v->celestialMode ? "Celestial"
-                                   : v->atelierMode   ? "Vestuario"
-                                   : v->strandsMode   ? "Cabello"
-                                   : v->identityMode  ? "Identidad"
-                                   : v->bodyMode
-                                       ? (v->sculptMode ? "Cuerpo · Pinceles" : "Cuerpo · Proporciones")
-                                   : v->anatomyMode  ? "Anatomía"
-                                   : v->topologyMode ? "Topología"
-                                   : v->sculptMode   ? "Pinceles"
-                                                     : "Transformación");
+        inspector->setCurrentIndex(v->motionMode                      ? 8
+                                   : v->celestialMode                 ? 7
+                                   : v->atelierMode                   ? 6
+                                   : v->strandsMode                   ? 5
+                                   : v->identityMode                  ? 4
+                                   : v->hand.active && !v->sculptMode ? 9
+                                   : v->anatomyMode                   ? 3
+                                   : v->topologyMode                  ? 2
+                                   : v->sculptMode                    ? 1
+                                                                      : 0);
+        properties->setWindowTitle(
+            v->motionMode      ? "Motion"
+            : v->celestialMode ? "Celestial"
+            : v->atelierMode   ? "Vestuario"
+            : v->strandsMode   ? "Cabello"
+            : v->identityMode  ? "Identidad"
+            : v->hand.active   ? (v->sculptMode ? "Manos · Pinceles" : "Manos · Corrección")
+            : v->bodyMode      ? (v->sculptMode ? "Cuerpo · Pinceles" : "Cuerpo · Proporciones")
+            : v->anatomyMode   ? "Anatomía"
+            : v->topologyMode  ? "Topología"
+            : v->sculptMode    ? "Pinceles"
+                               : "Transformación");
         brushes->sync();
         setWindowTitle(
             QString("%1%2  —  Deylam Genesis  " GENESIS_VERSION)
@@ -353,7 +385,7 @@ class Studio : public QMainWindow {
         }
         grid->setChecked(s.grid);
         axes->setChecked(s.axes);
-        quad->setChecked(s.quad);
+        quad->setChecked(v->hand.active ? v->hand.quad : s.quad);
         edit->setChecked(s.edit);
         mirror->setChecked(s.sym);
         guide->setChecked(s.guides);
@@ -367,6 +399,7 @@ class Studio : public QMainWindow {
                      : v->atelierMode   ? "Vestuario"
                      : v->strandsMode   ? "Cabello"
                      : v->identityMode  ? "Identidad"
+                     : v->hand.active   ? "Manos"
                      : v->bodyMode      ? (v->sculptMode ? "Escultura corporal" : "Cuerpo")
                      : v->anatomyMode   ? "Anatomía"
                      : v->topologyMode  ? "Topología"
@@ -400,7 +433,9 @@ class Studio : public QMainWindow {
     }
     void openDocument(const Scene &next, QString file) {
         motion->play(false);
+        v->leaveHands();
         s = next;
+        hands->project(file);
         v->topologyMode = v->drawing = false;
         v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode =
             v->sculptMode = false;
@@ -428,6 +463,12 @@ class Studio : public QMainWindow {
         if (v->bodyMode && !j.contains("body") && !j["head"].toBool() && !j["outfit"].toBool() &&
             j["region"] != "head" && c.startsWith("intelligence."))
             j["body"] = true;
+        if (v->hand.active && (c == "camera.frame" || c == "camera.set")) {
+            int index = QStringList{"front", "back", "side", "top"}.indexOf(j["view"].toString());
+            v->focusHand(index < 0 ? v->hand.angle : index);
+            sync();
+            return {};
+        }
         if (c == "camera.frame") {
             s.frame(j.value("activeOnly").toBool(false));
             v->refresh(false);
@@ -581,6 +622,17 @@ class Studio : public QMainWindow {
             require(QStringList{"wire", "solid", "edges"}.contains(next.style), "Estilo desconocido");
         } else
             result = execute(next, j);
+        if (c == "anatomy.handCheck" || c == "anatomy.handRepair") {
+            if (result["applied"].toBool()) {
+                auto old = s;
+                s = std::move(next);
+                record(old, "Corregir cruces de la mano");
+            }
+            if (v->hand.active && result["side"] == (v->hand.left ? "left" : "right") &&
+                result["pose"] == armTests.at(v->armTest))
+                hands->report(result, c == "anatomy.handRepair");
+            return result;
+        }
         if (c == "anatomy.diagnose" || c == "anatomy.polish") {
             if (result["applied"].toBool()) {
                 auto old = s;
@@ -752,6 +804,7 @@ class Studio : public QMainWindow {
         auto *menu = menuBar()->addMenu("Espacios");
         for (auto [id, title] :
              std::initializer_list<std::pair<QString, QString>>{{"body", "Cuerpo"},
+                                                                {"hands", "Manos"},
                                                                 {"face", "Rostro"},
                                                                 {"hair", "Cabello"},
                                                                 {"expression", "Expresión"},
@@ -903,7 +956,8 @@ class Studio : public QMainWindow {
         for (QString side : QStringList{"front", "side", "back", "top", "orbit"})
             view->addAction(labels[idx++],
                             [this, side] { dispatch({{"command", "camera.set"}, {"view", side}}); });
-        quad = view->addAction("4 vistas", toggle(&s.quad));
+        quad = view->addAction("4 vistas",
+                               [this, toggle] { toggle(v->hand.active ? &v->hand.quad : &s.quad)(); });
         quad->setCheckable(true);
         bar->addAction(quad);
         grid = view->addAction("Cuadrícula", toggle(&s.grid));
@@ -911,6 +965,11 @@ class Studio : public QMainWindow {
         axes = view->addAction("Ejes", toggle(&s.axes));
         axes->setCheckable(true);
         bar->addAction(view->addAction("Encuadrar", QKeySequence("F"), [this] {
+            if (v->hand.active) {
+                v->focusHand(v->hand.angle);
+                quad->setChecked(false);
+                return;
+            }
             s.frame(v->topologyMode && s.selection.object >= 0);
             v->refresh(false);
         }));
@@ -1142,6 +1201,12 @@ class Studio : public QMainWindow {
         motionScroll->setFrameShape(QFrame::NoFrame);
         motionScroll->setWidget(motion);
         inspector->addWidget(motionScroll);
+        hands = new HandPanel(*v, [this](J j) { return dispatch(j); });
+        auto *handScroll = new QScrollArea;
+        handScroll->setWidgetResizable(true);
+        handScroll->setFrameShape(QFrame::NoFrame);
+        handScroll->setWidget(hands);
+        inspector->addWidget(handScroll);
         properties = dock("Transformación", inspector, Qt::RightDockWidgetArea);
         auto *refs = new QWidget;
         auto *gridLayout = new QGridLayout(refs);
@@ -1218,7 +1283,9 @@ class Studio : public QMainWindow {
         });
         auto *d = studyDock = dock("Estudio", tabs, Qt::BottomDockWidgetArea);
         comparison = new ComparisonPanel(*v, [this](J j) { return run(j); });
-        comparisonDock = dock("Comparación", comparison, Qt::LeftDockWidgetArea);
+        guides->addWidget(comparison);
+        guides->addWidget(hands->reference);
+        comparisonDock = dock("Comparación", guides, Qt::LeftDockWidgetArea);
         comparisonDock->hide();
         resizeDocks({d}, {175}, Qt::Vertical);
     }

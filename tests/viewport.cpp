@@ -15,6 +15,7 @@
 #include <QPushButton>
 #include "view.h"
 #include "anatomypanel.h"
+#include "handpanel.h"
 #include <QSlider>
 #include <QLabel>
 #include <QApplication>
@@ -559,6 +560,49 @@ int main(int argc, char **argv) {
         QTest::keyClick(&v, Qt::Key_B);
         if (!v.anatomyMode || !v.bodyMode || s.anatomy.rest != prior.anatomy.rest)
             return 91;
+        auto savedCamera = s.cam;
+        v.setWorkspace("hands");
+        HandPanel hands(v, [&](J command) {
+            auto result = execute(s, command);
+            hands.report(result, false);
+            return true;
+        });
+        std::unique_ptr<QWidget> reference(hands.reference);
+        hands.sync();
+        if (v.workspace() != "hands" || !v.bodyMode || v.sculptRegion != "hands" || v.posedBody())
+            return 120;
+        auto *handPose = hands.findChild<QComboBox *>("handPose");
+        auto *audit = hands.findChild<QPushButton *>("checkHand");
+        if (!handPose || !audit)
+            return 121;
+        auto back = grab();
+        v.focusHand(1);
+        if (back == grab())
+            return 122;
+        handPose->setCurrentIndex(2);
+        if (v.armTest != armTests.indexOf("grip"))
+            return 123;
+        audit->click();
+        v.hand.quad = true;
+        if (v.panes().size() != 4 || v.panes()[3].side != "little")
+            return 124;
+        v.focusHand(0);
+        v.setSculpt(true);
+        if (v.armTest || v.workspace() != "hands" || v.sculptRegion != "hands")
+            return 125;
+        auto middle = v.panes().first().rect.center();
+        QTest::mousePress(&v, Qt::LeftButton, {}, middle);
+        if (!v.stroke)
+            return 126;
+        QTest::keyClick(&v, Qt::Key_Escape);
+        QTest::mouseRelease(&v, Qt::LeftButton, {}, middle);
+        v.setSculpt(false);
+        v.setWorkspace("body");
+        if (v.hand.active || v.sculptRegion != "all" || s.cam.target != savedCamera.target ||
+            s.cam.span != savedCamera.span || s.anatomy.rest != prior.anatomy.rest ||
+            changes.cursor != historySize)
+            return 127;
+        std::cout << "OK Hand workspace, local cameras, tests and masked stroke cancellation\n";
         v.setWorkspace("preview");
         if (v.hideHair || v.bodyMode || v.display().meshes.size() != prior.meshes.size() ||
             isolated == grab())

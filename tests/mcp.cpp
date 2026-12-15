@@ -148,6 +148,14 @@ int main(int argc, char **argv) {
                                    {"region", "footRight"},
                                    {"legTest", "ankleFlex"}})["isError"] == false);
             CHECK(document.cam.target.x() < 0 && document.cam.target.y() < .15);
+            CHECK(request("view", {{"workspace", "hands"},
+                                   {"handSide", "left"},
+                                   {"handView", "palm"},
+                                   {"handOverlay", true},
+                                   {"armTest", "spread"}})["isError"] == false);
+            CHECK(request("view", {{"workspace", "hands"}, {"armTest", "raised"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "body"}, {"handView", "dorsal"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "hands"}, {"handSide", "bad"}})["isError"] == true);
             CHECK(request("diagnose", {{"region", "fingers"}})["isError"] == false);
             CHECK(request("polish",
                           {{"region", "forefeet"}, {"definition", 25}, {"preview", true}})["isError"] ==
