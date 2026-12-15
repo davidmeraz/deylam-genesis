@@ -1,5 +1,10 @@
 # Historial
 
+## 0.16.1 · Base del cuello
+
+- Corrección localizada del surco entre garganta y clavículas mediante relleno frontal y redistribución de vértices.
+- Región `neckBase` para diagnóstico, pulido, pinceles y encuadre en el visor. La operación se aplica a petición del artista y conserva la topología y el rig.
+
 ## 0.16.0 · Hombros, axilas, cuello y clavículas
 
 - Dos clavículas articuladas y pesos graduales entre pecho, cuello y brazo. El visor y la exportación GLB usan el mismo movimiento.

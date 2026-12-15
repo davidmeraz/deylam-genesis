@@ -1,4 +1,4 @@
-# Deylam Genesis 0.16.0 · Hombros, axilas, cuello y clavículas
+# Deylam Genesis 0.16.1 · Base del cuello
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -7,6 +7,10 @@ Editor de geometría 3D para personajes anime. Permite estimar proporciones a pa
 En **Cuerpo**, pulsa **Encuadrar hombros**. Prueba **Brazos bajos**, **Pose A**, **Pose T** y **Brazos elevados** para revisar cómo se unen los brazos al torso. Vuelve a **Sin prueba de brazos** para recuperar la vista anterior del clip. La prueba es temporal y se cancela al esculpir o cambiar de espacio.
 
 En **Pulido anatómico**, usa **Clavículas** para el relieve frontal, **Trapecios** para la transición hacia la espalda, **Cuello** para los cordones laterales, **Deltoides** para el volumen exterior y **Axilas** para los pliegues bajo el brazo. En **Comparar → Afinar silueta → Hombros** ajusta el contorno superior con los dibujos de frente y espalda. Para comparar una pose T, usa el fotograma correspondiente del clip.
+
+### Suavizar la unión del cuello con el pecho
+
+En **Cuerpo → Pulido anatómico**, selecciona **Base del cuello** y pulsa **Encuadrar base del cuello**. **Suavizar** redistribuye los vértices de la transición. **Definición** positiva rellena el surco y conserva la pequeña depresión entre las clavículas. Prueba primero con 55 % de suavizado, 30 % de definición y tres pasadas. Pulsa **Simular** antes de aplicar. Comprueba el perfil y la vista a 45° con los brazos bajos y elevados. Cada aplicación se suma a la anterior y admite **Ctrl+Z**.
 
 ## Pulido anatómico
 

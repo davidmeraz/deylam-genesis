@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.16
+# Comandos de Genesis 0.16.1
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -97,7 +97,7 @@ Con `bodyOnly` se exporta una única malla estática en reposo. En consola se ad
 
 ### Pulido anatómico
 
-Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas para `region` son `all` (predeterminada), `neck`, `shoulders`, `chest`, `back`, `abdomen`, `pelvis`, `arms`, `legs`, `hands`, `feet`, `head`, `deltoids`, `axillae`, `clavicles` y `trapezius`. Las máscaras se calculan sobre la topología de referencia y se atenúan en los bordes. `anatomy.sculpt` acepta la misma opción.
+Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas para `region` son `all` (predeterminada), `neck`, `shoulders`, `chest`, `back`, `abdomen`, `pelvis`, `arms`, `legs`, `hands`, `feet`, `head`, `deltoids`, `axillae`, `clavicles`, `trapezius` y `neckBase`. Las máscaras se calculan sobre la topología de referencia y se atenúan en los bordes. `anatomy.sculpt` acepta la misma opción.
 
 | Operación | Parámetros y resultado |
 |---|---|
@@ -117,6 +117,17 @@ El modo protegido conserva los extremos del cuerpo y comprueba la irregularidad 
     {"command":"anatomy.polish","region":"shoulders","strength":65,"iterations":4,"definition":10,"preview":false}
 ]
 ```
+
+En `neckBase`, el suavizado redistribuye vértices entre el cuello y el tórax con compensación de volumen. La definición positiva desplaza la parte frontal hacia delante y mantiene una pequeña depresión entre las clavículas. Los valores negativos profundizan el surco. La máscara sigue la base anatómica aunque cambien la altura y las proporciones. Los proyectos anteriores conservan su geometría hasta aplicar el pulido.
+
+```json
+[
+    {"command":"celestial.frame","region":"neckBase"},
+    {"command":"anatomy.polish","region":"neckBase","strength":55,"iterations":3,"definition":30,"protect":true,"preview":true}
+]
+```
+
+Desde MCP usa `genesis_view` con `{"workspace":"body","region":"neckBase","view":"orbit"}` y después `genesis_polish` con `{"region":"neckBase","strength":55,"iterations":3,"definition":30,"review":true}`. El encuadre solo mueve la cámara. Selecciona la zona de trabajo en cada operación.
 
 Para revisar los hombros en el visor conectado, llama a `genesis_view` con `{"workspace":"body","region":"shoulders","armTest":"raised"}`. El argumento `armTest` acepta `down` (brazos bajos), `rest` (pose A), `horizontal` (pose T), `raised` (elevados) y `normal` (salir de la prueba). Requiere una base nativa. La prueba se refleja en las capturas, los giros y la revisión visual del pulido. El diagnóstico usa la superficie en reposo y el ajuste a referencias usa la pose indicada por `motion`. El clip, el historial y la exportación quedan intactos. Al entrar en escultura, salir de Cuerpo o enviar `bodyPose` sin `armTest`, se cancela la prueba.
 
@@ -302,7 +313,7 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 | celestial.set | Cambia solo los campos de iluminación indicados en values |
 | celestial.material | Modifica los campos de values de la malla object o de la selección actual |
 | celestial.clearMaterial | Restaura el material automático de object o de la selección |
-| celestial.frame | `region` admite `portrait` para retrato, `shoulders` para los hombros de una base nativa y `full` para la escena completa. Todas pasan a vista frontal sólida |
+| celestial.frame | `region` admite `portrait` para retrato, `shoulders` para los hombros, `neckBase` para la unión del cuello con el pecho y `full` para la escena completa. Todas pasan a vista frontal sólida |
 | celestial.stats | Devuelve lighting, materials y, si hay selección, object y el material resuelto |
 | celestial.reset | Desactiva el sombreado y borra los ajustes de Celestial. Admite deshacer |
 
@@ -481,7 +492,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
 | genesis_save | path de un nuevo .dgen sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion o bodyOnly true para la base estática |
-| genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. armTest permite probar la elevación de los brazos. region puede ser current, full, portrait, shoulders o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
+| genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. armTest permite probar la elevación de los brazos. region puede ser current, full, portrait, shoulders, neckBase o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
 | genesis_compare | Devuelve el informe y tres PNG en orden frontal, lateral y posterior. Admite outfit, motion, head y body. Con editor, show activa el panel en la misma ventana |
 | genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |
 
