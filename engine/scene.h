@@ -47,7 +47,22 @@ struct Selection {
     int object = -1;
     QSet<int> vertices;
 };
+// Guides live in a 225-unit head frame, with its origin at the chin.
+struct Guide {
+    QList<V> points;
+    V axis{1, 0, 0};
+    int width = 32, twist = 0, shade = 100;
+    bool operator==(const Guide &) const = default;
+};
+struct Hair {
+    QString style;
+    QColor color{"#665082"};
+    int length = 100, volume = 100, wave = 0;
+    QList<Guide> locks;
+    bool operator==(const Hair &) const = default;
+};
 struct Anatomy {
+    Hair hair;
     QString profile;
     J params, identity;
     V origin;

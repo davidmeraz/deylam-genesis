@@ -260,7 +260,7 @@ struct Renderer : QVulkanWindowRenderer {
             auto mat = m.transform.matrix();
             auto nm = mat.inverted().transposed();
             V c(m.color.redF(), m.color.greenF(), m.color.blueF());
-            if (active && s.anatomy.identity.isEmpty())
+            if (active && s.anatomy.identity.isEmpty() && s.anatomy.hair.locks.empty())
                 c = .81f * c + .19f * V(.72, .56, 1);
             QList<Vertex> temp;
             for (int j = 0; j < m.points.size(); j++) {

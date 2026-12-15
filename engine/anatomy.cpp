@@ -1,3 +1,4 @@
+#include "strands.h"
 #include "identity.h"
 #include "anatomy.h"
 #include "master.h"
@@ -120,7 +121,14 @@ void evaluateBody(Scene &s, J params) {
     Shape shape(a);
     bool reset = params == neutral(a);
     // Facial surfaces are reconstructed after shaping the original body.
-    const int count = a.identity.isEmpty() ? s.meshes.size() : 1;
+    const int locks = a.hair.locks.size();
+    const int count = a.identity.isEmpty() && !locks ? s.meshes.size() : 1;
+    const int activeLock = selectedLock(s);
+    QSet<QString> hidden;
+    if (locks)
+        for (const auto &m : std::as_const(s.meshes))
+            if (!m.visible)
+                hidden.insert(m.name);
     for (int i = 0; i < count; i++) {
         Mesh &m = s.meshes[i];
         auto &points = a.rest.at(i);
@@ -140,6 +148,14 @@ void evaluateBody(Scene &s, J params) {
     }
     if (!a.identity.isEmpty())
         buildFace(s);
+    if (locks) {
+        rebuildHair(s, a.identity.isEmpty() ? locks : 0);
+        if (activeLock >= 0)
+            s.selection = {firstLock(s) + activeLock, {}};
+        for (auto &m : s.meshes)
+            if (hidden.contains(m.name))
+                m.visible = false;
+    }
 }
 J anatomyCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();

@@ -1,0 +1,212 @@
+#include "strands.h"
+#include "identity.h"
+namespace deylam {
+int firstLock(const Scene &s) { return s.meshes.size() - s.anatomy.hair.locks.size(); }
+int selectedLock(const Scene &s) {
+    int id = s.selection.object - firstLock(s);
+    return id >= 0 && id < s.anatomy.hair.locks.size() ? id : -1;
+}
+namespace {
+int number(J j, QString key, int lo, int hi) {
+    int value = j[key].toInt(lo - 1);
+    require(value >= lo && value <= hi, QString("Rango inválido en %1").arg(key));
+    return value;
+}
+J options(const Hair &h) {
+    return {{"length", h.length}, {"volume", h.volume}, {"wave", h.wave}, {"color", h.color.name()}};
+}
+void settings(Hair &h, J edits) {
+    J j = options(h);
+    for (auto it = edits.begin(); it != edits.end(); ++it)
+        j[it.key()] = it.value();
+    require(j.size() == 4, "Ajuste de cabello desconocido");
+    h.length = number(j, "length", 65, 145);
+    h.volume = number(j, "volume", 65, 145);
+    h.wave = number(j, "wave", 0, 100);
+    auto color = j["color"].toString();
+    h.color = QColor(color);
+    require(h.color.isValid() && color.size() == 7 && color.startsWith('#'), "Usa un color #RRGGBB");
+}
+J guideData(const Guide &g) {
+    A points;
+    for (auto p : g.points)
+        points << arr(p);
+    return {{"points", points},
+            {"axis", arr(g.axis)},
+            {"width", g.width},
+            {"twist", g.twist},
+            {"shade", g.shade}};
+}
+Guide parseGuide(J j) {
+    Guide g;
+    g.width = number(j, "width", 2, 85);
+    g.twist = number(j, "twist", -180, 180);
+    g.shade = number(j, "shade", 55, 155);
+    g.axis = vec(j["axis"]);
+    require(g.axis.length() > .01f && g.axis.length() < 10, "Eje inválido");
+    auto points = j["points"].toArray();
+    require(points.size() >= 3 && points.size() <= 16, "Usa entre 3 y 16 puntos");
+    for (auto item : points) {
+        V pt = vec(item);
+        require(pt.length() < 1000 && (g.points.empty() || pt.distanceToPoint(g.points.last()) >= 1),
+                "Puntos demasiado próximos o fuera de rango");
+        g.points << pt;
+    }
+    return g;
+}
+void frame(Scene &s) {
+    execute(s, {{"command", "identity.frame"}});
+    auto &a = s.anatomy;
+    float unit = headUnit(a), top = a.params["height"].toDouble() * .01 + 45 * unit,
+          bottom = top - 310 * unit;
+    float extent = 0;
+    for (int i = firstLock(s); i < s.meshes.size(); i++)
+        for (auto pt : s.meshes.at(i).points) {
+            top = std::max(top, pt.y());
+            bottom = std::min(bottom, pt.y());
+            extent = std::max(extent, std::abs(pt.x()));
+        }
+    s.cam.target = V(0, (top + bottom) / 2, 0);
+    s.cam.span = std::max(top - bottom, 2 * extent) * 1.15f;
+}
+void replace(Scene &s, int id, Mesh m) {
+    auto &a = s.anatomy;
+    m.visible = s.meshes.at(id).visible;
+    m.update();
+    a.evaluated[id] = a.rest[id] = m.points;
+    s.meshes[id] = std::move(m);
+}
+} // namespace
+J hairData(const Hair &h) {
+    A list;
+    for (const auto &g : h.locks)
+        list << guideData(g);
+    return {{"style", h.style}, {"values", options(h)}, {"guides", list}};
+}
+Hair readHair(const J &j) {
+    Hair h;
+    h.style = j["style"].toString();
+    require(QStringList{"short", "long", "bob"}.contains(h.style) && j["values"].isObject(),
+            "Peinado inválido");
+    settings(h, j["values"].toObject());
+    auto list = j["guides"].toArray();
+    require(list.size() > 0 && list.size() <= 128, "Cantidad de guías inválida");
+    for (auto item : list)
+        h.locks << parseGuide(item.toObject());
+    return h;
+}
+void rebuildHair(Scene &s, int previousCount) {
+    auto &a = s.anatomy;
+    int count = s.meshes.size() - (previousCount ? previousCount + 1 : 0);
+    int active = s.selection.object;
+    QSet<QString> hidden;
+    for (int i = count; i < s.meshes.size(); i++)
+        if (!s.meshes.at(i).visible)
+            hidden.insert(s.meshes.at(i).name);
+    s.meshes.resize(count);
+    a.rest.resize(count);
+    a.evaluated.resize(count);
+    a.transforms.resize(count);
+    auto append = [&](Mesh m) {
+        m.visible = !hidden.contains(m.name);
+        a.rest << m.points;
+        a.evaluated << m.points;
+        a.transforms << m.transform.matrix();
+        s.append(std::move(m));
+    };
+    if (!a.hair.locks.empty()) {
+        append(hairCap(a));
+        for (int i = 0; i < a.hair.locks.size(); i++)
+            append(lockMesh(a, i));
+    }
+    s.selection = {active >= 0 && active < s.meshes.size() ? active : 0, {}};
+    s.edit = false;
+}
+J strandsCommand(Scene &s, const J &j) {
+    auto cmd = j["command"].toString();
+    const auto &old = s.anatomy.hair;
+    int n = old.locks.size();
+    if (cmd == "strands.stats") {
+        J result{{"style", old.style},
+                 {"count", n},
+                 {"values", options(old)},
+                 {"current", n > 0 && currentMaster(s)}};
+        if (j.contains("index"))
+            result["guide"] = guideData(old.locks[number(j, "index", 0, n - 1)]);
+        return result;
+    }
+    Scene next = s;
+    if (cmd == "strands.create" && next.meshes.empty())
+        identityCommand(next, {{"command", "identity.create"}, {"profile", j["profile"]}});
+    require(nativeBody(next) && currentMaster(next), "Usa un cuerpo nativo sin cambios manuales");
+    if (cmd == "strands.frame") {
+        frame(s);
+        return {};
+    }
+    Hair &h = next.anatomy.hair;
+    int index = -1;
+    bool single = false;
+    if (cmd == "strands.create") {
+        h = hairstyle(j["style"].toString());
+        index = 0;
+    } else {
+        require(n > 0, "Crea un peinado primero");
+        if (cmd == "strands.clear")
+            h = {};
+        else if (cmd == "strands.set") {
+            require(j["values"].isObject(), "Falta values");
+            settings(h, j["values"].toObject());
+            index = selectedLock(next);
+        } else if (cmd == "strands.add") {
+            J data = guideData({});
+            for (auto key : {"points", "width", "axis", "twist", "shade"})
+                if (j.contains(key))
+                    data[key] = j[key];
+            h.locks << parseGuide(data);
+            index = n;
+        } else {
+            index = number(j, "index", 0, n - 1);
+            if (cmd == "strands.remove") {
+                h.locks.removeAt(index);
+                if (n == 1)
+                    h = {};
+                index = qMin(index, n - 2);
+            } else if (cmd == "strands.duplicate" || cmd == "strands.mirror") {
+                auto g = h.locks.at(index);
+                bool mirror = cmd == "strands.mirror";
+                for (auto &p : g.points)
+                    p.setX(mirror ? -p.x() : p.x() + 8);
+                if (mirror) {
+                    g.axis.setX(-g.axis.x());
+                    g.twist = -g.twist;
+                }
+                h.locks << parseGuide(guideData(g));
+                index = n;
+            } else {
+                require(cmd == "strands.edit" && j["values"].isObject(),
+                        "Se espera strands.edit con values");
+                auto data = guideData(h.locks.at(index));
+                auto edits = j["values"].toObject();
+                for (auto it = edits.begin(); it != edits.end(); ++it) {
+                    require(data.contains(it.key()), "Propiedad de guía desconocida");
+                    data[it.key()] = it.value();
+                }
+                h.locks[index] = parseGuide(data);
+                single = true;
+            }
+        }
+    }
+    require(h.locks.size() <= 128, "Máximo de 128 guías");
+    if (single)
+        replace(next, firstLock(next) + index, lockMesh(next.anatomy, index));
+    else
+        rebuildHair(next, n);
+    if (index >= 0)
+        next.selection = {firstLock(next) + index, {}};
+    if (cmd == "strands.create")
+        frame(next);
+    next.edit = false;
+    s = std::move(next);
+    return {{"index", index}, {"count", s.anatomy.hair.locks.size()}};
+}
+} // namespace deylam
