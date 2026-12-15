@@ -61,9 +61,12 @@ struct Portrait {
                 float x = v.x(), y = v.y(), z = v.z();
                 float front = qBound(0.f, (z + 10) / 80, 1.f);
                 v.setX(x * (1 + front * (get("jaw") - .12f - 1) * std::exp(-sq((y - 34) / 40))));
-                float nose = std::exp(-sq(x / 11) - sq((y - 65) / 19));
+                float nose = std::exp(-sq(x / 10) - sq((y - 64) / 10));
+                float philtrum = std::exp(-sq(x / 17) - sq((y - 50) / 8));
+                float cheek = std::exp(-sq(x / 44) - sq((y - 35) / 41));
                 float lip = std::exp(-sq(x / 26) - sq((y - 37) / 11));
-                v.setZ(z + front * (nose * (get("nose") - 1) * 14 + lip * 3));
+                v.setZ(z +
+                       front * (nose * (get("nose") - .46f) * 15 - 6 * philtrum - 6 * cheek + lip * 2));
                 v.setY(y - front * get("open") * 6 * std::exp(-sq(y / 30)));
                 pt = chin + v * scale;
             }
@@ -82,10 +85,14 @@ struct Portrait {
     // Sample a clipped ribbon in columns. A gap starts a fresh strip.
     void band(Mesh &m, float x0, float x1, float offset, auto bounds, int columns = 36, int rows = 1) {
         int prev = -1;
+        bool lone = false;
         for (int i = 0; i <= columns; i++) {
             float x = std::lerp(x0, x1, float(i) / columns);
             auto [lo, hi] = bounds(x);
             if (hi - lo < .025f) {
+                if (lone)
+                    m.points.resize(prev);
+                lone = false;
                 prev = -1;
                 continue;
             }
@@ -102,6 +109,7 @@ struct Portrait {
                     m.faces << f;
                 }
             }
+            lone = prev < 0;
             prev = start;
         }
     }
@@ -116,6 +124,24 @@ struct Portrait {
         };
         float a = center - w, b = center + w;
         auto &line = part("Liner", ink);
+        band(
+            part("Nose", tone.darker(144)), 1, 6.5f, .65f,
+            [&](float x) {
+                float t = (x - 3.75f) / 2.75f, y = 56 + .9f * t;
+                return Bounds{y, y + 1.35f * arch(t)};
+            },
+            12);
+        for (int i = 0; i < 3; ++i) {
+            float start = 44 + i * 3.4f;
+            band(
+                part("Blush", QColor::fromRgbF(tone.redF(), tone.greenF() * .76, tone.blueF() * .8)),
+                start, start + 2.5, .6f,
+                [&](float x) {
+                    float t = (x - start) / 2.5f, y = 70 + i * .5f + 4 * t;
+                    return Bounds{y, y + 1.5f * arch(2 * t - 1)};
+                },
+                10);
+        }
         if (blink < .98f) {
             band(part("Sclera", "#fffaff"), a, b, .65f, lids, 48, 9);
             float cx = center - 1.8f + side * get("gazeX") * 7, cy = 93 + get("gazeY") * 6;
@@ -221,20 +247,25 @@ struct Portrait {
                                      {.46, 1},
                                      {.29, 4},
                                      {0, 1}}) {
-            for (int i = 0; i < 40; i++) {
+            for (int i = 0; i < (radius == 0 ? 1 : 40); i++) {
                 float t = i * 6.2831853f / 40, u = radius * std::cos(t), v = radius * std::sin(t);
                 float point = tip * std::pow(std::max(0.f, .65f * u + .76f * v), 5);
                 float x = 88 + 13 * u + 6 * v + 43 * point;
                 float y = 80 + 25 * v + 4 * u + 29 * point;
                 float z = 3 + depth - (x - 87) * .51f;
                 m.points << chin + scale * V(x * side, y, z);
-                if (row) {
-                    int a = start + row * 40 + i, b = start + row * 40 + (i + 1) % 40;
-                    Face f{a - 40, b - 40, b, a};
+            }
+            if (row) {
+                for (int i = 0; i < 40; i++) {
+                    int a = start + 1 + (row - 2) * 40 + i,
+                        b = start + 1 + (row - 2) * 40 + (i + 1) % 40;
+                    Face f;
                     if (row == 1)
-                        f.removeAt(0);
-                    if (row == 8)
-                        f.removeLast();
+                        f = {start, b + 40, a + 40};
+                    else if (row == 8)
+                        f = {a, b, int(m.points.size() - 1)};
+                    else
+                        f = {a, b, b + 40, a + 40};
                     if (side < 0)
                         std::reverse(f.begin(), f.end());
                     m.faces << f;
