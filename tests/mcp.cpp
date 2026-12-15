@@ -30,6 +30,23 @@ int main(int argc, char **argv) {
             CHECK(steps.size() == 2 && steps.first().anatomy.params["height"] != 165);
             CHECK(steps.last().anatomy.params["height"] == 165 && state.anatomy.params["height"] == 165);
         }
+        {
+            QFile example(EXPRESSION_SEQUENCE);
+            CHECK(example.open(QFile::ReadOnly));
+            auto commands = QJsonDocument::fromJson(example.readAll()).array();
+            CHECK(commands.size() == 9);
+            Scene elf;
+            applyEdits(elf, commands, [&](const Scene &s, QString key) {
+                if (key == "identity.expression")
+                    CHECK(s.anatomy.identity["ears"] == 100);
+            });
+            Scene start;
+            while (commands.size() > 5)
+                commands.removeLast();
+            applyEdits(start, commands, {});
+            CHECK(start.anatomy.identity == elf.anatomy.identity);
+            CHECK(start.anatomy.evaluated == elf.anatomy.evaluated);
+        }
         QTemporaryDir dir, outside;
         CHECK(dir.isValid() && outside.isValid());
         {

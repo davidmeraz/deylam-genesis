@@ -1,0 +1,11 @@
+[
+    {"command":"identity.create","profile":"male"},
+    {"command":"identity.set","values":{"jaw":82,"nose":76,"ears":100,"mouth":90,"smile":-22,"brow":-57,"blink":9,"opening":70,"width":103,"tilt":45,"iris":88,"irisColor":"#73834b"}},
+    {"command":"strands.create","style":"short"},
+    {"command":"strands.set","values":{"color":"#ddb584","wave":16,"volume":99,"length":91}},
+    {"command":"celestial.apply","preset":"studio"},
+    {"command":"identity.expression","name":"surprised"},
+    {"command":"identity.expression","name":"happy"},
+    {"command":"identity.expression","name":"closed"},
+    {"command":"identity.set","values":{"smile":-22,"brow":-57,"blink":9,"open":0}}
+]
