@@ -54,6 +54,23 @@ QQuaternion interpolate(const QMap<int, V> &keys, int frame, int length) {
     return QQuaternion::slerp(QQuaternion::fromEulerAngles(*prev), QQuaternion::fromEulerAngles(*next),
                               t * t * (3 - 2 * t));
 }
+// Split elevation above horizontal between the clavicle and humerus.
+// Measure the rotated bone axis so axial twist never drives shoulder lift.
+// User keys on the clavicle remain an independent local rotation.
+void liftShoulders(Pose &pose, const Rig &rig) {
+    for (int side : {-1, 1}) {
+        int arm = side > 0 ? ArmL : ArmR, clavicle = side > 0 ? ClavicleL : ClavicleR;
+        const auto axis = (rig[arm + 1] - rig[arm]).normalized();
+        float up = pose.rotations[arm].rotatedVector(axis).y();
+        float elevation = std::asin(std::clamp(up, -1.f, 1.f)) * 180 / std::numbers::pi_v<float>;
+        if (elevation <= 4)
+            continue;
+        float lift = std::min(24.f, (elevation - 4) * .4f);
+        auto swing = QQuaternion::fromAxisAndAngle(0, 0, 1, side * lift);
+        pose.rotations[clavicle] *= swing;
+        pose.rotations[arm] = swing.conjugated() * pose.rotations[arm];
+    }
+}
 void animate(Pose &p, const Motion &m, float phase, float height) {
     if (m.clip == "rest")
         return;
@@ -144,6 +161,7 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         secondary(result, m, CoatTip);
     }
     for (auto &p : result) {
+        liftShoulders(p, rig);
         for (int j = 0; j < JointCount; j++) {
             auto &mat = p.skin[j];
             if (parentJoint[j] >= 0)

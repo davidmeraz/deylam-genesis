@@ -48,6 +48,27 @@ static void checkExport(const Scene &s, QString file) {
     auto read = loadModel(file, animated);
     CHECK(animated && read.size() == s.meshes.size());
 }
+static void checkShoulders(const Rig &rig) {
+    CHECK(parentJoint[ArmL] == ClavicleL && parentJoint[ArmR] == ClavicleR);
+    Motion m;
+    m.clip = "rest";
+    m.physics = false;
+    m.keys[ArmL][0] = V(0, 0, 41);
+    auto horizontal = sampleClip(rig, m).first();
+    CHECK(horizontal.rotations[ClavicleL].isIdentity());
+    m.keys[ArmL][0] = V(0, 0, 85);
+    auto high = sampleClip(rig, readMotion(motionData(m))).first();
+    CHECK(high.skin[ArmL].map(rig[ArmL]).y() > rig[ArmL].y() + .02f);
+    CHECK(high.skin[ArmR].isIdentity() && high.skin[Neck].isIdentity());
+    auto direction = rig[ElbowL] - rig[ArmL];
+    auto expected = QQuaternion::fromEulerAngles(0, 0, 85).rotatedVector(direction);
+    CHECK(high.skin[ArmL].mapVector(direction).distanceToPoint(expected) < 1e-5f);
+    m.keys[ClavicleR][0] = V(0, 0, -9);
+    CHECK(motionData(readMotion(motionData(m))) == motionData(m));
+    auto keyed = sampleClip(rig, m).first();
+    CHECK(keyed.skin[ArmR].map(rig[ArmR]).y() > rig[ArmR].y());
+    CHECK(keyed.skin[ArmL] == high.skin[ArmL]);
+}
 int main() {
     try {
         Scene s;
@@ -58,6 +79,7 @@ int main() {
             execute(s, {{"command", "atelier.create"}, {"profile", profile}, {"style", "astral"}});
             auto original = s.meshes.first().points;
             auto rig = skeleton(s);
+            checkShoulders(rig);
             for (int i = 0; i < JointCount; i++) {
                 CHECK(parentJoint[i] < i);
                 if (i > 0)

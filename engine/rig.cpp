@@ -18,6 +18,7 @@ Rig skeleton(const Scene &s) {
     mark(CoatTip, 0, 1010);
     for (int side : {-1, 1}) {
         int arm = side > 0 ? ArmL : ArmR, leg = side > 0 ? ThighL : ThighR;
+        mark(side > 0 ? ClavicleL : ClavicleR, side * 22, 1488, 52);
         for (int i = 0; i < 3; i++) {
             float t = i == 0 ? 0 : i == 1 ? 303 : 542;
             mark(arm + i, side * ((female ? 160 : 190) + .755f * t), 1450 - .656f * t,
@@ -66,10 +67,23 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
             // Below the armpit the torso and thighs project along the same axis
             // as the sleeve. Reject points too far inside that axis.
             float inner = (r[arm].y() - y) / unit - lateral * .9f;
-            float shoulder = ramp(-55, 40, lateral) * ramp(-.16f, .18f, t) * (1 - ramp(90, 157, inner));
-            if (shoulder > 0) {
-                if (t < .6f)
-                    return blend(Chest, arm, shoulder);
+            float above = (y - r[arm].y()) / unit;
+            float root = ramp(-56, 40, lateral) * ramp(-.16f, .24f, t) * (1 - ramp(90, 157, inner));
+            // Across the crown, spread rotation along the humerus. On the
+            // underside keep the narrower fold between sleeve and rib cage.
+            float cap = ramp(-15, 58, .656f * lateral + .755f * above);
+            float rounded = ramp(-.34f, .37f, t);
+            float shoulder = std::lerp(root, rounded, cap);
+            float collar = ramp(48, 162, std::abs(p.x()) / unit) * ramp(-160, -8, above) *
+                           (1 - ramp(-12, 21, (y - r[Neck].y()) / unit));
+            if (shoulder > 0 || collar > 0) {
+                if (t < .6f) {
+                    int clavicle = arm == ArmL ? ClavicleL : ClavicleR;
+                    int a = qRound(255 * shoulder), c = qRound((255 - a) * collar);
+                    int n = qRound((255 - a - c) * ramp(-24, 0, (y - r[Neck].y()) / unit));
+                    return Skin{{Chest, quint8(clavicle), quint8(arm), Neck},
+                                {quint8(255 - a - c - n), quint8(c), quint8(a), quint8(n)}};
+                }
                 if (t < 1.4f)
                     return blend(arm, arm + 1, ramp(.78f, 1.22f, t));
                 return blend(arm + 1, arm + 2, ramp(.83f, 1.17f, along(arm + 1, arm + 2)));

@@ -9,6 +9,8 @@ enum Joint {
     Chest,
     Neck,
     Head,
+    ClavicleL,
+    ClavicleR,
     ArmL,
     ElbowL,
     HandL,
@@ -25,13 +27,13 @@ enum Joint {
     CoatTip,
     JointCount
 };
-inline const QStringList boneNames{"Hips",       "Spine",     "Chest",     "Neck",       "Head",
-                                   "UpperArm.L", "Forearm.L", "Hand.L",    "UpperArm.R", "Forearm.R",
-                                   "Hand.R",     "Thigh.L",   "Shin.L",    "Foot.L",     "Thigh.R",
-                                   "Shin.R",     "Foot.R",    "HairSwing", "CoatSwing"};
+inline const QStringList boneNames{
+    "Hips",       "Spine",     "Chest",   "Neck",       "Head",      "Clavicle.L", "Clavicle.R",
+    "UpperArm.L", "Forearm.L", "Hand.L",  "UpperArm.R", "Forearm.R", "Hand.R",     "Thigh.L",
+    "Shin.L",     "Foot.L",    "Thigh.R", "Shin.R",     "Foot.R",    "HairSwing",  "CoatSwing"};
 inline constexpr std::array<int, JointCount> parentJoint{
-    -1,     Hips, Spine,  Chest, Neck, Chest,  ArmL,  ElbowL, Chest, ArmR,
-    ElbowR, Hips, ThighL, KneeL, Hips, ThighR, KneeR, Head,   Hips};
+    -1,   Hips,   Spine, Chest,  Neck,  Chest, Chest,  ClavicleL, ArmL, ElbowL, ClavicleR,
+    ArmR, ElbowR, Hips,  ThighL, KneeL, Hips,  ThighR, KneeR,     Head, Hips};
 using Rig = std::array<V, JointCount>;
 struct Skin {
     std::array<quint8, 4> joints{}, weights{};
