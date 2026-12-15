@@ -1,6 +1,6 @@
-# Deylam Genesis 0.1.0 · Foundation
+# Deylam Genesis 0.2.0 · Sculpt
 
-Editor de geometría 3D para personajes anime. La primera versión permite comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+Editor de geometría 3D para personajes anime. Permite esculpir superficies, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
 ## Inicio rápido
 
@@ -8,7 +8,7 @@ En Arch Linux las dependencias se distribuyen en los paquetes gcc, cmake, ninja,
 
 ```sh
 ./scripts/deylam-genesis
-./scripts/deylam-genesis --script examples/demo.json
+./scripts/deylam-genesis --script examples/sculpt.json
 ./scripts/deylam-genesis "/ruta/a/mi personaje.fbx"
 ```
 
@@ -21,6 +21,28 @@ ctest --test-dir build/release --output-on-failure
 ```
 
 El preset debug utiliza el mismo procedimiento. La prueba del visor se registra al configurar con DISPLAY o WAYLAND_DISPLAY. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio. La interfaz en reposo solo repinta cuando hay cambios.
+
+## Esculpir
+
+Elige **Añadir → Esfera de escultura** para practicar con 12.642 vértices. En un personaje, selecciona la pieza en Escena y pulsa **Esculpir** o **B** con el foco en el visor. Elige un pincel en el panel derecho. Sitúa el aro sobre la superficie y arrastra con el botón izquierdo. Al soltar se registra una sola acción.
+
+| Pincel | Para qué sirve |
+|---|---|
+| Volumen | Elevar o hundir una zona siguiendo su normal media |
+| Inflar | Expandir o contraer siguiendo la normal de cada vértice |
+| Suavizar | Reducir irregularidades promediando posiciones vecinas |
+| Aplanar | Acercar la superficie al plano medio del área |
+| Pellizcar | Concentrar o separar los vértices alrededor del centro |
+| Arrastrar | Mover una zona desde el inicio del trazo en el plano de la cámara |
+
+- **Radio** se mide en píxeles del visor. También se ajusta con las teclas de corchetes. Acércate para trabajar en una zona más pequeña.
+- **Intensidad** regula el efecto por impresión. Empieza con 15–30 % para detalles. Con **Simetría X**, el reflejo usa el plano local del objeto.
+- Mantén **Shift** al iniciar un trazo para suavizar o **Ctrl** para invertir Volumen, Inflar y Pellizcar. **Alt + clic** selecciona otra pieza. El pincel actúa sobre la pieza activa visible.
+- **Esc** cancela el trazo en curso. Sin trazo, sale del modo. **Ctrl + Z** deshace un trazo confirmado.
+- La iluminación de arcilla sigue a la cámara. Desactívala para ver los colores de las piezas. No modifica los materiales guardados.
+- La escultura utiliza los vértices existentes. Una cara grande sin vértices dentro del aro requiere ampliar el radio o importar una superficie más densa. El suavizado repetido puede reducir el volumen. Trabaja en una copia si deseas conservar la forma base.
+
+Los proyectos de la versión 0.1.0 se abren directamente. Guardar conserva las posiciones esculpidas. Los pinceles, su radio y el historial solo duran durante la sesión.
 
 ## Primera edición
 

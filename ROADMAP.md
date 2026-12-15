@@ -3,7 +3,7 @@
 | Versión | Objetivo |
 |---|---|
 | 0.1.0 Foundation | Editor, geometría, referencias y comandos |
-| 0.2 Sculpt | Pinceles de volumen y suavizado |
+| 0.2.0 Sculpt | Pinceles de volumen y suavizado |
 | 0.3 Topology | Retopología y subdivisión |
 | 0.4 Anatomy | Mallas maestras y proporciones |
 | 0.5 Identity | Rostros, ojos y expresiones |
@@ -14,4 +14,4 @@
 | 0.10 Intelligence | IA multivista e integración MCP |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.1.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.2.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

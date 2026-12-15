@@ -1,5 +1,13 @@
 # Historial
 
+## 0.2.0 · Sculpt
+
+- Seis pinceles con radio, intensidad, simetría X, previsualización e historial por trazo.
+- Esfera densa para practicar y sombreado de arcilla opcional.
+- Comandos sculpt.dab y sculpt.mode y ejemplo de ejecución local.
+- Corregidos el solapamiento de la cuadrícula en vista ortográfica y los arrastres centrados con simetría.
+- Pruebas de interacción, costuras, superficies desconectadas y persistencia. Se mantiene el formato .dgen 1.
+
 ## 0.1.0 · Foundation
 
 - Primera versión de escritorio para Linux con C++23, Qt 6 y Vulkan.
