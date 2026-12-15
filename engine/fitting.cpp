@@ -351,11 +351,13 @@ J refineSilhouette(Scene &s, const J &j) {
                 strength <= 100,
             "Intensidad fuera de 1 a 100");
     require((!j.contains("region") || j["region"].isString()) &&
-                QStringList{"all", "arms", "torso", "legs"}.contains(region),
+                QStringList{"all", "arms", "torso", "legs", "head"}.contains(region),
             "Zona de ajuste desconocida");
     for (auto key : {"preview", "motion", "top"})
         require(!j.contains(key) || j[key].isBool(), "Se esperaba un booleano");
     bool preview = j["preview"].toBool(), motion = j.value("motion").toBool(true);
+    if (region == "head")
+        return fitHead(s, motion, preview, iterations, strength);
     Registration frame;
     Scene best = s;
     auto initial = compareViews(s, false, motion, &frame).report;

@@ -23,6 +23,9 @@ struct Registration {
     std::array<QImage, 3> targets;
 };
 Comparison compareViews(const Scene &, bool outfit, bool motion, Registration * = nullptr);
+J loadHeadSheet(Scene &, QString path);
+Comparison compareHead(const Scene &, bool motion, Registration * = nullptr);
+J fitHead(Scene &, bool motion, bool preview, int iterations, int strength);
 QImage readPlate(QString path);
 // Neck and crotch positions, four transverse widths and three sagittal widths,
 // in fractions of total figure height.

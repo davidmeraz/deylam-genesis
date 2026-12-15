@@ -24,4 +24,15 @@ inline QImage plate(bool side = false, bool alpha = false, int depth = 40) {
     p.end();
     return image;
 }
+inline QImage headSheet() {
+    QImage sheet(840, 880, QImage::Format_RGB32);
+    sheet.fill(Qt::white);
+    QPainter p(&sheet);
+    p.drawImage(105, 0, plate());
+    p.drawImage(525, 0, plate());
+    p.drawImage(105, 440, plate(true));
+    p.fillRect(451, 640, 358, 22, Qt::black);
+    p.end();
+    return sheet;
+}
 } // namespace deylam

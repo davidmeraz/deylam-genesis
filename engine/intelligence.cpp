@@ -83,11 +83,15 @@ Study analyze(const Scene &s, QString profile) {
 } // namespace
 J intelligenceCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
+    if (cmd == "intelligence.headSheet")
+        return loadHeadSheet(s, j["path"].toString());
     if (cmd == "intelligence.refine")
         return refineSilhouette(s, j);
     if (cmd == "intelligence.compare") {
-        for (auto key : {"outfit", "motion"})
+        for (auto key : {"outfit", "motion", "head"})
             require(!j.contains(key) || j[key].isBool(), "Usa valores booleanos para comparar");
+        if (j["head"].toBool())
+            return compareHead(s, j["motion"].toBool(true)).report;
         return compareViews(s, j["outfit"].toBool(false), j["motion"].toBool(true)).report;
     }
     if (cmd == "intelligence.load") {
