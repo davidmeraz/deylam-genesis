@@ -12,6 +12,7 @@ int main(int argc, char **argv) {
     if (!inst.create())
         return 1;
     View v;
+    auto hideOnExit = qScopeGuard([&] { v.hide(); });
     v.setVulkanInstance(&inst);
     v.resize(720, 640);
     auto &s = v.scene;
@@ -66,6 +67,19 @@ int main(int argc, char **argv) {
     s.append(primitive("sculpt_sphere"));
     s.frame();
     execute(s, {{"command", "camera.set"}, {"view", "front"}});
+    v.refresh();
+    QTest::qWait(60);
+    auto withAxes = v.grab();
+    s.axes = s.grid = false;
+    v.refresh();
+    QTest::qWait(60);
+    auto withoutAxes = v.grab();
+    // The grid and axes behind the sphere must not be visible through its center.
+    QRect patch(withAxes.width() / 2 - 40, withAxes.height() / 2 - 40, 80, 80);
+    if (withAxes.copy(patch) != withoutAxes.copy(patch)) {
+        std::cerr << "Axes visible through sphere\n";
+        return 16;
+    }
     auto original = s.active().points;
     QTest::keyClick(&v, Qt::Key_B);
     if (!v.sculptMode)
@@ -90,6 +104,5 @@ int main(int argc, char **argv) {
     if (commits != 3)
         return 15;
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
-    v.hide();
     return 0;
 }

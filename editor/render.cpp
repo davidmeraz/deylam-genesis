@@ -67,7 +67,7 @@ struct Renderer : QVulkanWindowRenderer {
     VkPipeline pipes[4]{};
     Frame frames[3];
     QList<Vertex> vertices;
-    int counts[3]{}, built = 0, painted = 0;
+    int gridCount = 0, counts[3]{}, built = 0, painted = 0;
     QImage overlay;
     Renderer(View *v) : w(v) {}
     void initResources() override {
@@ -202,6 +202,7 @@ struct Renderer : QVulkanWindowRenderer {
                 line({t, 0, -10}, {t, 0, 10}, c);
                 line({-10, 0, t}, {10, 0, t}, c);
             }
+        gridCount = lines.size();
         if (s.axes) {
             line({-10, 0, 0}, {10, 0, 0}, {.65, .28, .36});
             line({0, 0, -10}, {0, 0, 10}, {.32, .45, .74});
@@ -376,7 +377,11 @@ struct Renderer : QVulkanWindowRenderer {
             dst = dst.intersected(QRect({}, sz));
             int first = 0;
             for (int i = 0; i < 3; i++) {
-                draw(dst, w->clipCorrectionMatrix() * pane.vp, i, first, counts[i]);
+                // A ground grid seen edge-on collapses to a line through the mesh.
+                bool edgeOn = pane.vp(3, 3) == 1.f &&
+                              qAbs(QVector3D::crossProduct(pane.right, pane.up).y()) < 1e-5;
+                int skip = i == 1 && edgeOn ? gridCount : 0;
+                draw(dst, w->clipCorrectionMatrix() * pane.vp, i, first + skip, counts[i] - skip);
                 first += counts[i];
             }
         }

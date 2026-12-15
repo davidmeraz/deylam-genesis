@@ -22,7 +22,7 @@ QList<Pane> View::panes() const {
         V dir = q * V(0, 0, 1), up = q * V(0, 1, 0), right = q * V(1, 0, 0);
         QMatrix4x4 vp;
         if (c.ortho)
-            vp.ortho(-b / 2, b / 2, -h / 2, h / 2, -10000, 10000);
+            vp.ortho(-b / 2, b / 2, -h / 2, h / 2, -16 * h, 16 * h);
         else
             vp.perspective(35, aspect, h * .005, h * 100);
         vp.lookAt(c.target + dir * (h * 1.5858f), c.target, up);

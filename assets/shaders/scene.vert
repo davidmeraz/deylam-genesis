@@ -10,7 +10,10 @@ void main(){
  tint=vec3(1);
  }else{
  gl_Position=pc.vp*vec4(pos,1);
- if(pc.mode!=0)gl_Position.z-=0.00008*gl_Position.w;
+ if(pc.mode!=0){
+  bool ortho = pc.vp[0][3]==0.0 && pc.vp[1][3]==0.0 && pc.vp[2][3]==0.0;
+  gl_Position.z-=(ortho ? 0.000003 : 0.00008)*gl_Position.w;
+ }
  float light=0.64+0.38*max(0,dot(normal,normalize(vec3(-.55,.8,.65))))+0.17*max(0,dot(normal,normalize(vec3(1,.2,-.75))));
  tint=pc.mode==0?color*light:color;
  }
