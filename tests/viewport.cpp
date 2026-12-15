@@ -464,8 +464,8 @@ int main(int argc, char **argv) {
             return 87;
         auto camera = s.cam;
         auto frames = v.turntable();
-        if (frames.size() != 8 || frames[0] == frames[2] || s.cam.yaw != camera.yaw ||
-            s.cam.side != camera.side || s.cam.pitch != camera.pitch)
+        if (frames.size() != 8 || frames[0].pixelColor(5, 5).alpha() != 255 || frames[0] == frames[2] ||
+            s.cam.yaw != camera.yaw || s.cam.side != camera.side || s.cam.pitch != camera.pitch)
             return 101;
         v.reliefMap = true;
         auto heat = grab();
