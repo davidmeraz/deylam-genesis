@@ -1,4 +1,7 @@
 #include "celestial.h"
+#include <QFile>
+#include <QJsonDocument>
+#include <QtEndian>
 #include <QTemporaryDir>
 #include <iostream>
 using namespace deylam;
@@ -57,6 +60,20 @@ int main() {
         part.meshes = {s.active()};
         auto file = dir.filePath("part.glb");
         exportModel(part, file);
+        QFile glb(file);
+        CHECK(glb.open(QIODevice::ReadOnly));
+        const auto bytes = glb.readAll();
+        CHECK(bytes.startsWith("glTF") && bytes.size() > 20);
+        const auto jsonSize = qFromLittleEndian<quint32>(bytes.constData() + 12);
+        auto doc = QJsonDocument::fromJson(bytes.mid(20, jsonSize)).object();
+        auto materials = doc.value("materials").toArray();
+        CHECK(materials.size() == 1);
+        auto mat = materials.first().toObject();
+        CHECK(mat["name"] == "Wear.Doublet.metal");
+        auto pbr = mat["pbrMetallicRoughness"].toObject();
+        CHECK(pbr["metallicFactor"].toDouble(1) == 1);
+        CHECK(std::abs(pbr["roughnessFactor"].toDouble() - .784) < .001);
+        CHECK(std::abs(mat["emissiveFactor"].toArray().at(2).toDouble() - .35) < .001);
         bool rig = false;
         auto meshes = loadModel(file, rig);
         CHECK(meshes.size() == 1 && meshes.first().color.name() == "#4488ff");

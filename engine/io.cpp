@@ -82,6 +82,8 @@ void exportModel(const Scene &s, QString path) {
         QColor color = enabled ? finish.color : m.color;
         aiColor3D c(color.redF(), color.greenF(), color.blueF());
         if (glb && enabled) {
+            aiString name((m.name + "." + finishes.at(finish.role)).toStdString());
+            material->AddProperty(&name, AI_MATKEY_NAME);
             float metal = finish.role == 3 ? 1.f : 0.f;
             float roughness = 1.f - finish.shine * .009f;
             auto glow = c * (finish.emission * .01f);
