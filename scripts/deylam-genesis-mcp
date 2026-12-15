@@ -2,17 +2,15 @@
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 if [ "$#" = 0 ]; then
-    mkdir -p "$root/projects/Intelligence"
-    set -- --root "$root/projects/Intelligence"
+    mkdir -p "$root/projects"
+    if [ "${DEYLAM_LIVE:-1}" != 0 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        set -- --attach "$root/projects"
+    else
+        set -- --root "$root/projects"
+    fi
 fi
-target=deylam-genesis-mcp
-if [ "$#" = 2 ] && [ "$1" = --root ] && [ "${DEYLAM_LIVE:-1}" != 0 ] &&
-   [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-    target=deylam-genesis
-    set -- --live-mcp "$2"
-fi
-binary="$root/build/release/$target"
+binary="$root/build/release/deylam-genesis-mcp"
 if [ ! -x "$binary" ]; then
-    (cd "$root" && cmake --preset release && cmake --build --preset release --target "$target") >&2
+    (cd "$root" && cmake --preset release && cmake --build --preset release --target deylam-genesis-mcp) >&2
 fi
 exec "$binary" "$@"

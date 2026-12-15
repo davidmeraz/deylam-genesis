@@ -28,6 +28,7 @@ class PreviewView final : public View {
         refresh(false);
     }
 };
+} // namespace
 QString stepName(QString cmd) {
     static const QMap<QString, QString> labels{
         {"genesis_open", "Proyecto abierto"}, {"genesis_views", "Referencias"},
@@ -42,7 +43,6 @@ QString stepName(QString cmd) {
         {"motion.remove", "Eliminar clave"},  {"motion.set", "Física"}};
     return labels.value(cmd, cmd);
 }
-} // namespace
 LiveWindow::LiveWindow(QVulkanInstance &instance, bool replay) : view(new PreviewView), demo(replay) {
     setWindowTitle(QString("Deylam Genesis  " GENESIS_VERSION "  ·  ") +
                    (demo ? "Repetición" : "En vivo con Codex"));

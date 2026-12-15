@@ -6,6 +6,7 @@ class QLabel;
 class QSlider;
 class QPushButton;
 namespace deylam {
+QString stepName(QString command);
 class LiveWindow : public QMainWindow {
     struct Step {
         Scene scene;

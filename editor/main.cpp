@@ -1,3 +1,4 @@
+#include "connection.h"
 #include "live.h"
 #include "intelligencepanel.h"
 #include "motionpanel.h"
@@ -53,6 +54,79 @@ class Studio : public QMainWindow {
     QAction *topologyMode, *sculpt, *edit, *quad, *grid, *axes;
     QLabel *stats = new QLabel, *fps = new QLabel, *active = new QLabel;
     QTimer clock;
+    QLabel *connection = new QLabel;
+    bool receiving = false;
+    McpHandler editorEndpoint(QString root) {
+        connection->setObjectName("liveBadge");
+        connection->setText("MCP disponible");
+        statusBar()->insertPermanentWidget(0, connection);
+        EditorHooks hooks;
+        hooks.status = [this] {
+            return J{{"file", QFileInfo(path).fileName()},
+                     {"modified", dirty},
+                     {"pid", QCoreApplication::applicationPid()},
+                     {"undoSteps", history.cursor},
+                     {"view", s.cam.side}};
+        };
+        hooks.read = [this](QString name) {
+            require(!busy && !QApplication::activeModalWidget() && v->tool.isEmpty() && !v->stroke &&
+                        v->dragKnot < 0 && v->corners.empty() && !QApplication::mouseButtons(),
+                    "Termina la operación en curso en el editor");
+            require(name != "genesis_open" || !dirty, "Hay cambios sin guardar en el editor");
+            return s;
+        };
+        hooks.capture = [this] {
+            require(v->isExposed() && v->isValid(), "El visor debe estar visible");
+            return snap();
+        };
+        hooks.commit = [this](const Scene &next, QString name, J args) {
+            if (name == "genesis_open") {
+                openDocument(next, args["path"].toString());
+                connection->setText("Codex  ·  Proyecto abierto");
+                return;
+            }
+            if (name == "genesis_view") {
+                s.cam = next.cam;
+                s.quad = next.quad;
+                s.style = next.style;
+                sync();
+                return;
+            }
+            auto old = s;
+            motion->play(false);
+            s = next;
+            QStringList labels;
+            for (auto entry : args["commands"].toArray()) {
+                auto cmd = entry.toObject()["command"].toString();
+                labels << stepName(cmd);
+                if (cmd.startsWith("motion."))
+                    v->motionMode = true;
+            }
+            if (name == "genesis_fit")
+                v->motionMode = args["pose"].toBool();
+            if (labels.empty())
+                labels << stepName(name);
+            const auto label = "Codex  ·  " + labels.join(" → ");
+            v->missing.clear();
+            record(old, label);
+            connection->setText("Codex  ·  " + labels.last());
+            message(label);
+        };
+        auto tools = editorSession(root, hooks);
+        return [this, tools](const QByteArray &line) {
+            if (receiving)
+                return QByteArray{};
+            QScopedValueRollback guard(receiving, true);
+            if (line.trimmed() == "activate") {
+                if (isMinimized())
+                    showNormal();
+                raise();
+                activateWindow();
+                return QByteArray("ok");
+            }
+            return tools(line);
+        };
+    }
     QElapsedTimer elapsed;
     int lastFrame = 0;
     Studio(QVulkanInstance &instance, bool batch) : automation(batch) {
@@ -244,6 +318,20 @@ class Studio : public QMainWindow {
         auto img = v->grab();
         return img;
     }
+    void openDocument(const Scene &next, QString file) {
+        motion->play(false);
+        s = next;
+        v->topologyMode = v->drawing = false;
+        v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode =
+            v->sculptMode = false;
+        v->motionMode = duration(s.motion) > 0 && motionReady(s);
+        v->showBones = false;
+        history = {};
+        path = file;
+        dirty = false;
+        v->missing.clear();
+        sync();
+    }
     J run(J j) {
         v->finish(false);
         auto c = j["command"].toString(), file = j["path"].toString();
@@ -333,17 +421,7 @@ class Studio : public QMainWindow {
         if (c == "project.open" || c == "project.new") {
             if (!automation && !discard())
                 return {};
-            s = c == "project.open" ? load(file) : Scene{};
-            v->topologyMode = v->drawing = false;
-            v->motionMode = v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode =
-                v->anatomyMode = v->sculptMode = false;
-            v->motionMode = duration(s.motion) > 0 && motionReady(s);
-            v->showBones = false;
-            history = {};
-            path = file;
-            dirty = false;
-            v->missing.clear();
-            sync();
+            openDocument(c == "project.open" ? load(file) : Scene{}, file);
             return s.stats();
         }
         if (c == "scene.export") {
@@ -1023,6 +1101,30 @@ int main(int argc, char **argv) {
         }
         bool batch = parser.isSet("quit") || parser.isSet("benchmark");
         Studio w(instance, batch);
+        std::unique_ptr<EditorServer> endpoint;
+        if (!batch && !parser.isSet("script")) {
+            QDir projects(app.applicationDirPath() + "/../../projects");
+            require(projects.mkpath("."), "No se pudo crear la carpeta de proyectos");
+            const auto root = projects.canonicalPath();
+            endpoint = std::make_unique<EditorServer>(root);
+            if (!endpoint->listen(w.editorEndpoint(root))) {
+                editorRequest(root, "activate");
+                if (parser.positionalArguments().isEmpty())
+                    return 0;
+                auto path = projects.relativeFilePath(
+                    QFileInfo(parser.positionalArguments().first()).absoluteFilePath());
+                J request{{"jsonrpc", "2.0"},
+                          {"id", 1},
+                          {"method", "tools/call"},
+                          {"params", J{{"name", "genesis_open"}, {"arguments", J{{"path", path}}}}}};
+                auto response =
+                    editorRequest(root, QJsonDocument(request).toJson(QJsonDocument::Compact));
+                auto result = QJsonDocument::fromJson(response).object()["result"].toObject();
+                require(!result["isError"].toBool(true),
+                        "No se pudo abrir el proyecto en la ventana actual");
+                return 0;
+            }
+        }
         w.show();
         if (parser.isSet("benchmark")) {
             w.centralWidget()->setFixedSize(1920, 1080);
