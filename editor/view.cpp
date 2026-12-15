@@ -94,12 +94,24 @@ void View::pick(QPointF pos, bool multi) {
     missing.clear();
     changed();
 }
+void View::setAtelier(bool enable) {
+    finish(false);
+    atelierMode = enable;
+    if (enable) {
+        scene.edit = strandsMode = identityMode = anatomyMode = drawing = topologyMode = sculptMode =
+            cursorVisible = false;
+        corners = {};
+        if (nativeBody(scene) && currentMaster(scene))
+            execute(scene, {{"command", "atelier.frame"}});
+    }
+    changed();
+}
 void View::setIdentity(bool enable) {
     finish(false);
     identityMode = enable;
     if (enable) {
-        scene.edit = strandsMode = anatomyMode = drawing = topologyMode = sculptMode = cursorVisible =
-            false;
+        scene.edit = atelierMode = strandsMode = anatomyMode = drawing = topologyMode = sculptMode =
+            cursorVisible = false;
         corners = {};
         if (nativeBody(scene) && currentMaster(scene))
             execute(scene, {{"command", "identity.frame"}});
@@ -111,15 +123,17 @@ void View::setAnatomy(bool enable) {
     anatomyMode = enable;
     if (enable) {
         scene.edit = false;
-        if ((identityMode || strandsMode) && !scene.meshes.empty())
+        if ((identityMode || strandsMode || atelierMode) && !scene.meshes.empty())
             scene.frame();
-        strandsMode = identityMode = drawing = topologyMode = sculptMode = false;
+        atelierMode = strandsMode = identityMode = drawing = topologyMode = sculptMode = false;
         corners = {};
         cursorVisible = false;
     }
     changed();
 }
 void View::begin(QString op) {
+    if (atelierMode)
+        setAtelier(false);
     if (strandsMode)
         setStrands(false);
     if (identityMode)
@@ -289,6 +303,10 @@ void View::keyPressEvent(QKeyEvent *e) {
         }
         return;
     }
+    if ((k == Qt::Key_V && !e->modifiers()) || (atelierMode && k == Qt::Key_Escape)) {
+        setAtelier(!atelierMode);
+        return;
+    }
     if ((k == Qt::Key_H && !e->modifiers()) || (strandsMode && k == Qt::Key_Escape)) {
         setStrands(!strandsMode);
         return;
@@ -356,7 +374,7 @@ void View::keyPressEvent(QKeyEvent *e) {
     if (e->modifiers() & Qt::ControlModifier)
         return;
     if (k == Qt::Key_Tab && scene.selection.object >= 0) {
-        strandsMode = identityMode = anatomyMode = topologyMode = drawing = false;
+        atelierMode = strandsMode = identityMode = anatomyMode = topologyMode = drawing = false;
         corners = {};
         sculptMode = false;
         scene.edit = !scene.edit;

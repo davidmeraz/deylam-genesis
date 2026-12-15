@@ -13,7 +13,7 @@ SurfaceHit surface(const Scene &s, const Pane &p, QPointF pos, int skip) {
 void View::setSculpt(bool enabled) {
     finish(false);
     if (enabled) {
-        strandsMode = identityMode = anatomyMode = topologyMode = drawing = false;
+        atelierMode = strandsMode = identityMode = anatomyMode = topologyMode = drawing = false;
         corners = {};
     }
     sculptMode = enabled;

@@ -1,3 +1,6 @@
+#include "atelierpanel.h"
+#include "atelier.h"
+#include "anatomy.h"
 #include "strandpanel.h"
 #include "identitypanel.h"
 #include "brushpanel.h"
@@ -30,6 +33,8 @@ class Studio : public QMainWindow {
     Qt::DockWidgetArea defaultCorner = Qt::BottomDockWidgetArea;
     IdentityPanel *identity;
     QAction *identityMode, *strandsMode;
+    QAction *atelierMode;
+    AtelierPanel *atelier;
     StrandPanel *strands;
     AnatomyPanel *anatomy;
     QAction *anatomyMode;
@@ -95,19 +100,22 @@ class Studio : public QMainWindow {
     void sync() {
         busy = true;
         if (s.edit) {
-            v->strandsMode = v->identityMode = v->anatomyMode = v->sculptMode = false;
+            v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode = v->sculptMode = false;
             v->topologyMode = v->drawing = false;
         }
         if (!v->topologyMode || s.selection.object < 0 || !s.active().visible)
             v->drawing = false;
         if (!v->drawing)
             v->corners = {};
-        auto area =
-            (v->strandsMode || v->identityMode) && dockWidgetArea(properties) == Qt::RightDockWidgetArea
-                ? Qt::RightDockWidgetArea
-                : defaultCorner;
+        auto area = (v->atelierMode || v->strandsMode || v->identityMode) &&
+                            dockWidgetArea(properties) == Qt::RightDockWidgetArea
+                        ? Qt::RightDockWidgetArea
+                        : defaultCorner;
         if (corner(Qt::BottomRightCorner) != area)
             setCorner(Qt::BottomRightCorner, area);
+        atelierMode->setChecked(v->atelierMode);
+        if (v->atelierMode)
+            atelier->sync();
         strandsMode->setChecked(v->strandsMode);
         if (v->strandsMode)
             strands->sync();
@@ -121,13 +129,15 @@ class Studio : public QMainWindow {
         if (v->topologyMode)
             topology->sync();
         sculpt->setChecked(v->sculptMode);
-        inspector->setCurrentIndex(v->strandsMode    ? 5
+        inspector->setCurrentIndex(v->atelierMode    ? 6
+                                   : v->strandsMode  ? 5
                                    : v->identityMode ? 4
                                    : v->anatomyMode  ? 3
                                    : v->topologyMode ? 2
                                    : v->sculptMode   ? 1
                                                      : 0);
-        properties->setWindowTitle(v->strandsMode    ? "Cabello"
+        properties->setWindowTitle(v->atelierMode    ? "Vestuario"
+                                   : v->strandsMode  ? "Cabello"
                                    : v->identityMode ? "Identidad"
                                    : v->anatomyMode  ? "Anatomía"
                                    : v->topologyMode ? "Topología"
@@ -145,7 +155,7 @@ class Studio : public QMainWindow {
             if (!roots.contains(key)) {
                 auto *root = new QTreeWidgetItem(tree, {key.section('/', -1)});
                 root->setData(0, Qt::UserRole, -1);
-                root->setExpanded((key != "Identidad" && key != "Cabello") ||
+                root->setExpanded((key != "Vestuario" && key != "Identidad" && key != "Cabello") ||
                                   (s.selection.object > 0 && s.active().parent == key));
                 roots[key] = root;
             }
@@ -178,7 +188,8 @@ class Studio : public QMainWindow {
         stats->setText(
             QString(
                 "   %1    ·    %2 objetos    |    %3 vértices    |    %4 caras    |    %5 seleccionados")
-                .arg(v->strandsMode    ? "Cabello"
+                .arg(v->atelierMode    ? "Vestuario"
+                     : v->strandsMode  ? "Cabello"
                      : v->identityMode ? "Identidad"
                      : v->anatomyMode  ? "Anatomía"
                      : v->topologyMode ? "Topología"
@@ -217,6 +228,10 @@ class Studio : public QMainWindow {
             v->refresh(false);
             return {};
         }
+        if (c == "atelier.mode") {
+            v->setAtelier(j.value("enabled").toBool(true));
+            return {};
+        }
         if (c == "strands.mode") {
             v->showGuide = j.value("guides").toBool(true);
             v->setStrands(j.value("enabled").toBool(true));
@@ -253,7 +268,7 @@ class Studio : public QMainWindow {
                 return {};
             s = c == "project.open" ? load(file) : Scene{};
             v->topologyMode = v->drawing = false;
-            v->strandsMode = v->identityMode = v->anatomyMode = v->sculptMode = false;
+            v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode = v->sculptMode = false;
             history = {};
             path = file;
             dirty = false;
@@ -262,7 +277,13 @@ class Studio : public QMainWindow {
             return s.stats();
         }
         if (c == "scene.export") {
-            if (j.value("activeOnly").toBool()) {
+            if (j.value("wardrobeOnly").toBool()) {
+                require(!j.value("activeOnly").toBool() && !s.anatomy.outfit.empty() && currentMaster(s),
+                        "Selecciona el vestuario completo de una base activa");
+                Scene part;
+                part.meshes = s.meshes.mid(wardrobeStart(s), wardrobeEnd(s) - wardrobeStart(s));
+                exportModel(part, file);
+            } else if (j.value("activeOnly").toBool()) {
                 Scene part;
                 part.append(s.active());
                 exportModel(part, file);
@@ -306,18 +327,24 @@ class Studio : public QMainWindow {
             next.edit = false;
             v->sculptMode = v->drawing = v->topologyMode = false;
             v->anatomyMode = true;
-            v->strandsMode = v->identityMode = false;
+            v->atelierMode = v->strandsMode = v->identityMode = false;
             v->corners = {};
         }
         if (c == "identity.create") {
-            v->strandsMode = false;
+            v->atelierMode = v->strandsMode = false;
             v->identityMode = true;
             v->anatomyMode = v->sculptMode = v->drawing = v->topologyMode = false;
         }
         if (c == "strands.create") {
+            v->atelierMode = false;
             v->strandsMode = true;
             v->showGuide = !automation;
             v->identityMode = v->anatomyMode = v->sculptMode = v->drawing = v->topologyMode = false;
+        }
+        if (c == "atelier.create") {
+            v->atelierMode = true;
+            v->strandsMode = v->identityMode = v->anatomyMode = v->sculptMode = v->drawing =
+                v->topologyMode = false;
         }
         if (s.selection.object != next.selection.object || c.startsWith("topology.") ||
             c == "object.set" || c == "sculpt.dab")
@@ -326,9 +353,10 @@ class Studio : public QMainWindow {
         v->missing.clear();
         for (auto i : result.value("unmatched").toArray())
             v->missing.insert(i.toInt());
-        if (c == "strands.frame" || c == "strands.stats" || c == "identity.stats" ||
-            c == "identity.frame" || c == "anatomy.stats" || c == "camera.set" || c == "scene.select" ||
-            c == "scene.stats" || c == "mesh.validate" || c == "topology.stats" || c == "view.set" ||
+        if (c == "atelier.frame" || c == "atelier.stats" || c == "strands.frame" ||
+            c == "strands.stats" || c == "identity.stats" || c == "identity.frame" ||
+            c == "anatomy.stats" || c == "camera.set" || c == "scene.select" || c == "scene.stats" ||
+            c == "mesh.validate" || c == "topology.stats" || c == "view.set" ||
             (c == "sculpt.dab" && result.value("modified").toInt() == 0))
             sync();
         else
@@ -422,18 +450,22 @@ class Studio : public QMainWindow {
             if (!f.isEmpty())
                 dispatch({{"command", "scene.import"}, {"path", f}});
         }));
-        auto exportTo = [this](bool activeOnly) {
+        auto exportTo = [this](bool activeOnly, bool wardrobeOnly = false) {
             QString filter;
             auto f = QFileDialog::getSaveFileName(this, "Exportar geometría", {},
                                                   "GLB (*.glb);;OBJ (*.obj)", &filter);
             if (!f.isEmpty()) {
                 if (QFileInfo(f).suffix().isEmpty())
                     f += filter.startsWith("GLB") ? ".glb" : ".obj";
-                dispatch({{"command", "scene.export"}, {"path", f}, {"activeOnly", activeOnly}});
+                dispatch({{"command", "scene.export"},
+                          {"path", f},
+                          {"activeOnly", activeOnly},
+                          {"wardrobeOnly", wardrobeOnly}});
             }
         };
         file->addAction("Exportar escena…", QKeySequence("Ctrl+E"), [exportTo] { exportTo(false); });
         file->addAction("Exportar pieza activa…", [exportTo] { exportTo(true); });
+        file->addAction("Exportar vestuario…", [exportTo] { exportTo(false, true); });
         file->addAction("Capturar PNG…", [this] {
             auto f = QFileDialog::getSaveFileName(this, "Capturar", {}, "PNG (*.png)");
             if (!f.isEmpty())
@@ -508,6 +540,15 @@ class Studio : public QMainWindow {
         strandsMode->setToolTip("Cabello (H)");
         strandsMode->setCheckable(true);
         bar->addAction(strandsMode);
+        atelierMode = tools->addAction("Vestuario", [this] {
+            v->setAtelier(!v->atelierMode);
+            properties->show();
+            properties->raise();
+            v->requestActivate();
+        });
+        atelierMode->setToolTip("Vestuario (V)");
+        atelierMode->setCheckable(true);
+        bar->addAction(atelierMode);
         QStringList labels = {"Frontal", "Lateral", "Trasera", "Superior", "Perspectiva"};
         int idx = 0;
         for (QString side : QStringList{"front", "side", "back", "top", "orbit"})
@@ -582,7 +623,8 @@ class Studio : public QMainWindow {
         help->addAction("Controles", [this] {
             QMessageBox::information(
                 this, "Deylam Genesis " GENESIS_VERSION,
-                "H para cabello · I para identidad · A para anatomía · T para topología · B para "
+                "V para vestuario · H para cabello · I para identidad · A para anatomía · T para "
+                "topología · B para "
                 "esculpir · Shift "
                 "suaviza · Ctrl invierte · "
                 "Alt + clic cambia "
@@ -731,6 +773,12 @@ class Studio : public QMainWindow {
         hairScroll->setFrameShape(QFrame::NoFrame);
         hairScroll->setWidget(strands);
         inspector->addWidget(hairScroll);
+        atelier = new AtelierPanel(*v, [this](J j) { return dispatch(j); });
+        auto *outfitScroll = new QScrollArea;
+        outfitScroll->setWidgetResizable(true);
+        outfitScroll->setFrameShape(QFrame::NoFrame);
+        outfitScroll->setWidget(atelier);
+        inspector->addWidget(outfitScroll);
         properties = dock("Transformación", inspector, Qt::RightDockWidgetArea);
         auto *refs = new QWidget;
         auto *gridLayout = new QGridLayout(refs);
