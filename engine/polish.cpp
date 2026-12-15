@@ -30,8 +30,8 @@ float band(float x, float a, float b, float fade) { return ease(a, a + fade, x) 
 struct Landmark {
     float x, y, z, arm, along;
     explicit Landmark(V p)
-        : x(std::abs(p.x()) * 1000), y(p.y() * 1000), z(p.z() * 1000),
-          arm(ease(172, 234, x) * ease(850, 1010, y)), along((x - 190) * .755f + (1450 - y) * .656f) {}
+        : x(std::abs(p.x()) * 1000), y(p.y() * 1000), z(p.z() * 1000), arm(ease(172, 234, x)),
+          along((x - 190) * .755f + (1450 - y) * .656f) {}
     float weight(int region) const {
         float trunk = 1 - arm, front = ease(-12, 58, z);
         switch (region) {
@@ -235,14 +235,12 @@ J polishBody(Scene &s, const J &j, Scene *candidate) {
     J out{{"level", level}, {"region", region}, {"before", before.data}, {"applied", false}};
     if (j["command"] == "anatomy.diagnose")
         return out;
-    int strength = j.value("strength").toInt(-1), iterations = j.value("iterations").toInt(-1);
-    if (!j.contains("strength"))
-        strength = 55;
-    if (!j.contains("iterations"))
-        iterations = 3;
-    int definition = j.value("definition").toInt(-101);
-    if (!j.contains("definition"))
-        definition = 0;
+    auto integer = [&](const char *key, int fallback) {
+        return j.contains(key) ? j[key].toInt(-101) : fallback;
+    };
+    int strength = integer("strength", 55), iterations = integer("iterations", 3),
+        definition = integer("definition", 0);
+    require(!definition || bodyRegions.indexOf(region) < 9, "Esta zona solo admite suavizado");
     require(strength >= 0 && strength <= 100 && iterations >= 1 && iterations <= 8 &&
                 definition >= -100 && definition <= 100 && (strength || definition),
             "Ajustes de pulido inválidos");

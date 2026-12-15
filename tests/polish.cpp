@@ -49,6 +49,10 @@ int main() {
                 auto mask = bodyMask(base, 0, key);
                 CHECK(*std::max_element(mask.begin(), mask.end()) > .8f);
             }
+            auto pelvis = bodyMask(base, 0, "pelvis"), hands = bodyMask(base, 0, "hands");
+            for (int i = 0; i < hands.size(); i++)
+                if (hands[i] > 0)
+                    CHECK(!pelvis[i]);
             auto old = t.anatomy.rest;
             J j{{"command", "anatomy.polish"}, {"region", "chest"}, {"preview", true}};
             auto dry = execute(t, j);
