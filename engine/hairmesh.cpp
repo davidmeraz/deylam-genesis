@@ -32,6 +32,11 @@ void pole(Mesh &m, int first, int n, int point, bool end) {
     }
 }
 } // namespace
+static float waveOffset(const Hair &hair, int index, float t) {
+    const auto &g = hair.locks.at(index);
+    return (g.mirrored ? -.19f : .19f) * hair.wave * t * t *
+           std::sin(t * 9 + g.points.first().z() * .04f);
+}
 QList<V> guidePoints(const Anatomy &a, int index) {
     const auto &hair = a.hair;
     const Guide &g = hair.locks[index];
@@ -40,7 +45,7 @@ QList<V> guidePoints(const Anatomy &a, int index) {
         float t = float(i) / (g.points.size() - 1);
         V p = g.points[i];
         p.setY(p.y() + (hair.length - 100) * .01f * qMin(0.f, p.y() - 160) * t);
-        p.setX(p.x() + .19f * hair.wave * t * t * std::sin(t * 9 + g.points.first().z() * .04f));
+        p.setX(p.x() + waveOffset(hair, index, t));
         line << world(a, p);
     }
     return line;
@@ -63,7 +68,7 @@ V guidePosition(const Anatomy &a, int index, int knot, V worldPoint) {
     V p = (worldPoint - world(a, {})) / headUnit(a);
     if (p.y() < 160)
         p.setY(160 + (p.y() - 160) / (1 + (hair.length - 100) * .01f * t));
-    p.setX(p.x() - .19f * hair.wave * t * t * std::sin(t * 9 + points.first().z() * .04f));
+    p.setX(p.x() - waveOffset(hair, index, t));
     return p;
 }
 Mesh lockMesh(const Anatomy &a, int index) {

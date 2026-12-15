@@ -31,17 +31,16 @@ J guideData(const Guide &g) {
     A points;
     for (auto p : g.points)
         points << arr(p);
-    return {{"points", points},
-            {"axis", arr(g.axis)},
-            {"width", g.width},
-            {"twist", g.twist},
-            {"shade", g.shade}};
+    return {{"points", points}, {"axis", arr(g.axis)}, {"mirrored", g.mirrored},
+            {"width", g.width}, {"twist", g.twist},    {"shade", g.shade}};
 }
 Guide parseGuide(J j) {
     Guide g;
     g.width = number(j, "width", 2, 85);
     g.twist = number(j, "twist", -180, 180);
     g.shade = number(j, "shade", 55, 155);
+    require(!j.contains("mirrored") || j["mirrored"].isBool(), "Reflejo inválido");
+    g.mirrored = j["mirrored"].toBool();
     g.axis = vec(j["axis"]);
     require(g.axis.length() > .01f && g.axis.length() < 10, "Eje inválido");
     auto points = j["points"].toArray();
@@ -147,6 +146,8 @@ J strandsCommand(Scene &s, const J &j) {
     int index = -1;
     bool single = false;
     if (cmd == "strands.create") {
+        for (int i = firstLock(next) - 1; n && i < next.meshes.size(); ++i)
+            next.meshes[i].visible = true;
         h = hairstyle(j["style"].toString());
         index = 0;
     } else {
@@ -167,6 +168,9 @@ J strandsCommand(Scene &s, const J &j) {
         } else {
             index = number(j, "index", 0, n - 1);
             if (cmd == "strands.remove") {
+                // Visibility follows the guide when numbered meshes are compacted.
+                for (int k = firstLock(next) + index; k + 1 < next.meshes.size(); k++)
+                    next.meshes[k].visible = next.meshes.at(k + 1).visible;
                 h.locks.removeAt(index);
                 if (n == 1)
                     h = {};
@@ -177,6 +181,7 @@ J strandsCommand(Scene &s, const J &j) {
                 for (auto &p : g.points)
                     p.setX(mirror ? -p.x() : p.x() + 8);
                 if (mirror) {
+                    g.mirrored = !g.mirrored;
                     g.axis.setX(-g.axis.x());
                     g.twist = -g.twist;
                 }

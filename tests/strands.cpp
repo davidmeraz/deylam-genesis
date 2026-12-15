@@ -83,6 +83,14 @@ int main() {
         execute(s, {{"command", "strands.remove"}, {"index", id + 1}});
         execute(s, {{"command", "strands.mirror"}, {"index", id}});
         CHECK(selectedLock(s) == id + 1 && s.anatomy.hair.locks.last().points[0].x() == -3);
+        auto mirrored = guidePoints(s.anatomy, id + 1);
+        auto source = guidePoints(s.anatomy, id);
+        for (int i = 0; i < source.size(); i++)
+            CHECK(std::abs(mirrored[i].x() + source[i].x()) < 1e-6);
+        s.active().visible = false;
+        execute(s, {{"command", "strands.remove"}, {"index", id}});
+        CHECK(!s.active().visible);
+        s.active().visible = true;
         QTemporaryDir temp;
         CHECK(temp.isValid());
         auto file = temp.filePath("hair.dgen");
