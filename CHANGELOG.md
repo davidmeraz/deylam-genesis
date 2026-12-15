@@ -1,5 +1,13 @@
 # Historial
 
+## 0.14.0 · Workspaces & Body Mode
+
+- Nueve espacios accesibles desde la barra y el menú Espacios. Los paneles actuales de identidad, cabello, prendas, materiales y movimiento siguen trabajando sobre el mismo personaje.
+- Cuerpo muestra una base nativa gris, con cabeza neutra, guías, referencia opcional y vista de la pose actual. La selección y los pinceles se limitan a esta superficie.
+- Escultura en reposo con simetría, suavizado, cancelación y deshacer. Las pinceladas se transfieren a la base vinculada y las prendas cercanas acompañan el desplazamiento.
+- Referencias corporales independientes con comparación y ajuste por zonas. Exportación de la base aislada en GLB u OBJ. Se mantiene el formato de proyecto anterior.
+- Control de espacios, comparación, pinceladas y exportación de la base desde MCP.
+
 ## 0.13.0 · Cranial & Facial Anatomy
 
 - Doce controles de identidad para cráneo, frente, perfil nasal, mandíbula y orejas. Las escenas anteriores conservan valores neutros al abrirse.

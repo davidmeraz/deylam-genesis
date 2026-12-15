@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.13
+# Comandos de Genesis 0.14
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -62,6 +62,52 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 - `{"command":"scene.export","path":"pieza.glb","activeOnly":true}` exporta solo la pieza activa. Selecciónala por nombre con `scene.select` antes de exportar.
 - `{"command":"topology.project","object":"Body.Retopo"}` ajusta los vértices del resultado a los puntos más cercanos de la superficie de origen en coordenadas locales. Requiere que ambas piezas conserven la misma transformación.
 - `{"command":"camera.frame","activeOnly":true}` encuadra la selección. Sin `activeOnly` encuadra la escena visible.
+
+## Espacios y cuerpo
+
+Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin crear un paso de historial. Desde MCP conectado al editor usa `genesis_view` con el argumento `workspace`. Los espacios comparten el personaje y la visibilidad guardada.
+
+| name o workspace | Panel y vista |
+|---|---|
+| body | Cuerpo nativo aislado en gris y controles de anatomía |
+| face | Identidad con pestaña Rostro y cabello oculto |
+| hair | Cabello y guías |
+| expression | Identidad con pestaña Expresión y peinado visible |
+| outfit | Vestuario |
+| material | Celestial |
+| rig | Motion con huesos al disponer de un clip |
+| animation | Motion sin la superposición de huesos |
+| preview | Personaje completo en reposo con la visibilidad de cada pieza |
+
+Ejemplo de consola para una escena vacía. El destino del GLB debe ser una ruta de salida disponible.
+
+```json
+[
+    {"command":"anatomy.create","profile":"male"},
+    {"command":"workspace.set","name":"body"},
+    {"command":"anatomy.sculpt","brush":"inflate","center":[0,1.17,0.09],"radius":0.1,"strength":0.15,"symmetry":true},
+    {"command":"scene.export","bodyOnly":true,"path":"base.glb"},
+    {"command":"workspace.set","name":"preview"}
+]
+```
+
+`anatomy.sculpt` usa los parámetros de `sculpt.dab` sobre la superficie corporal neutra en reposo. Requiere una base nativa vinculada con transformación identidad. Ignora la pieza seleccionada. Si la deformación invierte triángulos o los distorsiona demasiado, se descarta el trazo. Reduce la intensidad en ese caso. Los pinceles del espacio Cuerpo siguen este mismo flujo. La escultura directa con `sculpt.dab` sigue editando una malla individual.
+
+Con `bodyOnly` se exporta una única malla estática en reposo. En consola se admiten OBJ y GLB. Este selector es incompatible con `activeOnly` y `wardrobeOnly`. La exportación general y el guardado del proyecto siguen incluyendo el resto de las piezas.
+
+### Referencias corporales
+
+Pasa `body` en `true` a `intelligence.load`, `intelligence.analyze`, `intelligence.fit`, `intelligence.compare` e `intelligence.refine` para trabajar con referencias de cuerpo. En el editor, el espacio Cuerpo las selecciona automáticamente. MCP acepta el mismo argumento en `genesis_views`, `genesis_analyze`, `genesis_fit`, `genesis_compare` y `genesis_refine`. Indícalo de forma explícita en las llamadas MCP.
+
+```json
+[
+    {"command":"intelligence.load","body":true,"front":"frente.png","side":"perfil.png","back":"espalda.png"},
+    {"command":"intelligence.compare","body":true,"motion":false},
+    {"command":"intelligence.refine","body":true,"region":"torso","preview":true,"motion":false}
+]
+```
+
+Se priorizan las vistas `body_*` y luego las de la lámina `head_*`. Si faltan ambos conjuntos se usan las vistas generales. Completa el conjunto corporal con las tres vistas verticales antes de comparar. La vista superior es opcional y solo interviene en el grosor de los brazos. La comparación corporal excluye vestuario, cabello e identidad. El ajuste facial `region` igual a `head` se solicita por separado. El parámetro `motion` controla la pose de medición.
 
 ## Anatomía
 
@@ -393,18 +439,18 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 
 | Herramienta | Argumentos |
 |---|---|
-| genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía, rostro y clip. La conexión al editor incluye archivo, PID, cámara, número de pasos de deshacer y estado de cambios |
+| genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía, rostro y clip. La conexión al editor incluye archivo, PID, cámara, workspace, bodyPose, número de pasos de deshacer y estado de cambios |
 | genesis_views | front, side y back en PNG o JPEG. top es opcional |
 | genesis_head_sheet | path de la lámina 2×2 sin cabello, relativo a la carpeta de trabajo |
 | genesis_analyze | profile opcional |
 | genesis_fit | profile, height, strength y pose opcionales |
 | genesis_refine | Admite los campos de `intelligence.refine`. Con `preview:true` devuelve la propuesta sin modificar la escena |
-| genesis_edit | commands con 1 a 16 operaciones. Si una falla, el lote se descarta. Consulta tools/list para ver las operaciones admitidas |
+| genesis_edit | commands con 1 a 16 operaciones, incluida anatomy.sculpt. Si una falla, el lote se descarta. Consulta tools/list para ver las operaciones admitidas |
 | genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
 | genesis_save | path de un nuevo .dgen sin miniatura |
-| genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion |
-| genesis_view | Solo con editor. region puede ser current, full, portrait o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
-| genesis_compare | Devuelve el informe y tres PNG en orden frontal, lateral y posterior. Admite outfit, motion y head. Con editor, show activa el panel en la misma ventana |
+| genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion o bodyOnly true para la base estática |
+| genesis_view | Solo con editor. workspace elige el espacio. bodyPose alterna la pose del clip en Cuerpo. region puede ser current, full, portrait o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
+| genesis_compare | Devuelve el informe y tres PNG en orden frontal, lateral y posterior. Admite outfit, motion, head y body. Con editor, show activa el panel en la misma ventana |
 | genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |
 
 El servidor intercambia JSON-RPC 2.0 mediante [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Implementa [inicialización](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), ping y operaciones de [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). El proceso no carga imágenes en servicios externos. El cliente que lo inicia gestiona el contexto y las respuestas de las herramientas.

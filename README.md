@@ -1,6 +1,18 @@
-# Deylam Genesis 0.13.0 · Cranial & Facial Anatomy
+# Deylam Genesis 0.14.0 · Workspaces & Body Mode
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Trabajar por espacios
+
+La barra superior y el menú **Espacios** reúnen los nueve espacios del personaje. Comparten el documento y el historial. Cambiar de espacio actualiza el panel de herramientas y el encuadre.
+
+1. En **Cuerpo** abre una base nativa o crea una masculina o femenina en una escena vacía. El visor muestra una única superficie gris con cabeza neutra. Ajusta las proporciones con las guías o desmarca **Mostrar proporciones**.
+2. **Referencias del cuerpo…** abre IA multivista. Carga una carpeta de vistas corporales o aprovecha la lámina sin cabello. **Comparar** permite revisar las siluetas, simular el ajuste y aplicarlo. Activa **Ver pose del clip** para comprobar una pose distinta a la de reposo.
+3. Pulsa **B** para esculpir la base en reposo. Activa **Simetría X** si la necesitas. Mantén **Shift** para suavizar y usa **Esc** durante un trazo para cancelarlo. **B** vuelve a las proporciones. Cada trazo confirmado admite **Ctrl+Z** y conserva el vínculo con la base.
+4. **Rostro** oculta el peinado. **Cabello** abre las guías y **Expresión** encuadra el rostro con el cabello visible. **Vestuario**, **Material**, **Rig** y **Animación** abren sus herramientas actuales. **Vista final** muestra las piezas visibles del personaje completo.
+5. Guarda el proyecto en `.dgen` para conservar todas las capas. **Archivo → Exportar cuerpo base…** genera solo la superficie neutra en GLB u OBJ estático.
+
+La escultura vinculada funciona en los cuerpos nativos. Para modelos importados sigue disponible **Herramientas → Anatomía**. Consulta los [comandos de espacios y cuerpo](docs/commands.md#espacios-y-cuerpo).
 
 ## Ajustar el cráneo con una lámina
 
@@ -123,7 +135,7 @@ Pulsa **I** con el foco en el visor o elige **Identidad**. En una escena vacía,
 2. Elige los colores de piel, iris y trazo. En **Rostro** ajusta la mandíbula, la nariz, el tamaño de la boca y la punta de las orejas. En **Ojos** cambia las dimensiones, separación, inclinación y tamaño del iris.
 3. En **Expresión**, elige una de las seis poses y modifica mirada, parpadeo, cejas, sonrisa y apertura de boca. **Neutral** conserva la dirección de la mirada, las proporciones y los colores. **Restablecer rostro** recupera todos los valores faciales del perfil.
 4. Pulsa **A** para ajustar la anatomía y **I** para volver al retrato. Cada cambio parte de la base original. Ctrl + Z deshace el último gesto.
-5. Guarda un .dgen antes de esculpir o cambiar la topología. Una modificación manual de la geometría bloquea los controles para conservar tu trabajo. Deshaz el cambio para recuperarlos. Vincular la escena de nuevo crea una base personalizada con el rostro fijo.
+5. Para conservar los controles al esculpir, entra en **Cuerpo** antes de pulsar **B**. La escultura directa fuera de este espacio y los cambios de topología pueden bloquear los controles para proteger la geometría. Deshaz el cambio para recuperarlos. Vincular la escena de nuevo crea una base personalizada con el rostro fijo.
 
 La mandíbula, la nariz y el mentón deforman la cabeza. Los ojos y la boca combinan superficies de color ajustadas al rostro. Estas capas tienen bordes abiertos y cambian de topología al parpadear o abrir la boca. Las orejas son piezas cerradas independientes. **Exportar escena** conserva la pose estática en GLB u OBJ. La animación facial, las cavidades de boca y ojos y los controles de rig quedan pendientes.
 
