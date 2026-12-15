@@ -1,4 +1,5 @@
 #include "session.h"
+#include "anatomy.h"
 #include "intelligence.h"
 #include "motion.h"
 #include <QBuffer>
@@ -83,7 +84,8 @@ A tools(bool attached) {
     add("genesis_save", "Guarda un proyecto .dgen nuevo sin sobrescribir archivos.", {{"path", str}},
         {"path"});
     add("genesis_export", "Escribe un GLB nuevo. Usa animated para incluir el clip Motion.",
-        {{"path", str}, {"animated", J{{"type", "boolean"}}}}, {"path"});
+        {{"path", str}, {"bodyOnly", J{{"type", "boolean"}}}, {"animated", J{{"type", "boolean"}}}},
+        {"path"});
     if (attached) {
         add("genesis_capture", "Devuelve un PNG del visor actual del editor, sin guardar archivos.");
         add("genesis_view", "Encuadra la escena en el editor sin modificar la geometría.",
@@ -182,7 +184,10 @@ class Session {
             save(scene, path(file, {"dgen"}, true), {});
         else if (name == "genesis_export") {
             auto dest = path(file, {"glb"}, true);
-            if (args["animated"].toBool())
+            if (args["bodyOnly"].toBool()) {
+                require(!args["animated"].toBool(), "El cuerpo base se exporta en reposo");
+                exportModel(bodyStudy(scene), dest);
+            } else if (args["animated"].toBool())
                 exportMotion(scene, dest);
             else
                 exportModel(scene, dest);

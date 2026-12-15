@@ -499,7 +499,11 @@ class Studio : public QMainWindow {
             return s.stats();
         }
         if (c == "scene.export") {
-            if (j.value("wardrobeOnly").toBool()) {
+            if (j.value("bodyOnly").toBool()) {
+                require(!j["activeOnly"].toBool() && !j["wardrobeOnly"].toBool(),
+                        "Elige una sola exportación");
+                exportModel(bodyStudy(s), file);
+            } else if (j.value("wardrobeOnly").toBool()) {
                 require(!j.value("activeOnly").toBool() && !s.anatomy.outfit.empty() && currentMaster(s),
                         "Selecciona el vestuario completo de una base activa");
                 Scene part = s;
@@ -741,7 +745,7 @@ class Studio : public QMainWindow {
             if (!f.isEmpty())
                 dispatch({{"command", "scene.import"}, {"path", f}});
         }));
-        auto exportTo = [this](bool activeOnly, bool wardrobeOnly = false) {
+        auto exportTo = [this](bool activeOnly, bool wardrobeOnly = false, bool bodyOnly = false) {
             QString filter;
             auto f = QFileDialog::getSaveFileName(this, "Exportar geometría", {},
                                                   "GLB (*.glb);;OBJ (*.obj)", &filter);
@@ -751,11 +755,13 @@ class Studio : public QMainWindow {
                 dispatch({{"command", "scene.export"},
                           {"path", f},
                           {"activeOnly", activeOnly},
+                          {"bodyOnly", bodyOnly},
                           {"wardrobeOnly", wardrobeOnly}});
             }
         };
         file->addAction("Exportar escena…", QKeySequence("Ctrl+E"), [exportTo] { exportTo(false); });
         file->addAction("Exportar pieza activa…", [exportTo] { exportTo(true); });
+        file->addAction("Exportar cuerpo base…", [exportTo] { exportTo(false, false, true); });
         file->addAction("Exportar vestuario…", [exportTo] { exportTo(false, true); });
         file->addAction("Capturar PNG…", [this] {
             auto f = QFileDialog::getSaveFileName(this, "Capturar", {}, "PNG (*.png)");

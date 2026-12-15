@@ -194,6 +194,8 @@ Scene bodyStudy(const Scene &source) {
     Scene study = source;
     truncateParts(study, 1);
     auto &a = study.anatomy;
+    study.celestial = {};
+    study.materials = {};
     a.identity = {};
     a.hair = {};
     a.outfit = {};

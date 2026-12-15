@@ -187,6 +187,11 @@ int main(int argc, char **argv) {
         CHECK(call("inspect")["anatomy"].toObject()["height"] == 175);
         call("export", {{"path", "model.glb"}, {"animated", true}});
         CHECK(QFileInfo(dir.filePath("model.glb")).size() > 10000);
+        call("export", {{"path", "base.glb"}, {"bodyOnly", true}, {"animated", true}}, true);
+        call("export", {{"path", "base.glb"}, {"bodyOnly", true}});
+        bool rig = false;
+        auto base = loadModel(dir.filePath("base.glb"), rig);
+        CHECK(!rig && base.size() == 1 && base.first().points.size() > 10000);
         child.closeWriteChannel();
         CHECK(child.waitForFinished() && child.exitCode() == 0);
         return 0;
