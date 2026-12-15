@@ -10,14 +10,15 @@ struct Dab {
 };
 // One cache per stroke. Coincident seam vertices move together without welding the stored mesh.
 class Sculpt {
+    QList<float> mask;
     QList<int> group;
     QList<QList<int>> adjacent;
     QList<int> representatives;
     void normals(Mesh &) const;
 
   public:
-    explicit Sculpt(const Mesh &);
+    explicit Sculpt(const Mesh &, QList<float> weights = {});
     int apply(Mesh &, const Dab &) const;
 };
-J sculptCommand(Mesh &, J, bool);
+J sculptCommand(Mesh &, J, bool, QList<float> weights = {});
 } // namespace deylam

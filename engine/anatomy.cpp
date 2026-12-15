@@ -1,3 +1,4 @@
+#include "polish.h"
 #include "atelier.h"
 #include "strands.h"
 #include "identity.h"
@@ -230,6 +231,8 @@ Scene bodyStudy(const Scene &source) {
 }
 J anatomyCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
+    if (cmd == "anatomy.polish" || cmd == "anatomy.diagnose")
+        return polishBody(s, j);
     if (cmd == "anatomy.detail") {
         int level = j["level"].toInt(-1);
         require(nativeBody(s) && currentMaster(s) && level >= 0 && level <= 2,
@@ -244,7 +247,10 @@ J anatomyCommand(Scene &s, const J &j) {
     if (cmd == "anatomy.sculpt") {
         Scene study = bodyStudy(s);
         auto before = study.active();
-        auto result = sculptCommand(study.active(), j, s.sym);
+        QList<float> mask;
+        if (j.contains("region"))
+            mask = bodyMask(before, s.anatomy.detailLevel, j["region"].toString());
+        auto result = sculptCommand(study.active(), j, s.sym, mask);
         if (result["modified"].toInt())
             applyBodyStroke(s, before, study.active());
         return result;

@@ -1,4 +1,5 @@
 #include "identity.h"
+#include "polish.h"
 #include "motion.h"
 #include <QTemporaryDir>
 #include <iostream>
@@ -40,6 +41,46 @@ int main() {
         execute(s, {{"command", "identity.create"}, {"profile", "male"}});
         execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
         detail(s);
+        for (QString profile : {"female", "male"}) {
+            Scene t;
+            execute(t, {{"command", "anatomy.create"}, {"profile", profile}});
+            auto base = bodyStudy(t).active();
+            for (auto key : bodyRegions) {
+                auto mask = bodyMask(base, 0, key);
+                CHECK(*std::max_element(mask.begin(), mask.end()) > .8f);
+            }
+            auto old = t.anatomy.rest;
+            J j{{"command", "anatomy.polish"}, {"region", "chest"}, {"preview", true}};
+            auto dry = execute(t, j);
+            CHECK(!dry["applied"].toBool() && old == t.anatomy.rest);
+            auto before = dry["before"].toObject(), after = dry["after"].toObject();
+            CHECK(before["angles"].toArray().size() == 8);
+            CHECK(after["rmsMm"].toDouble() < before["rmsMm"].toDouble());
+            CHECK(std::abs(after["volumeL"].toDouble() - before["volumeL"].toDouble()) < .001);
+            j["preview"] = false;
+            CHECK(execute(t, j)["applied"].toBool() && currentMaster(t));
+            auto mask = bodyMask(base, 0, "chest");
+            CHECK(old != t.anatomy.rest);
+            for (int i = 0; i < mask.size(); ++i)
+                if (!mask[i])
+                    CHECK(old[0][i] == t.anatomy.rest[0][i]);
+            auto no = execute(t, {{"command", "anatomy.sculpt"},
+                                  {"region", "feet"},
+                                  {"brush", "draw"},
+                                  {"center", A{0, 1.2, .1}},
+                                  {"radius", .2}});
+            CHECK(no["modified"] == 0);
+            j["definition"] = 30;
+            j["protect"] = false;
+            CHECK(execute(t, j)["applied"].toBool());
+            j["region"] = "bad";
+            try {
+                execute(t, j);
+                CHECK(false);
+            } catch (const std::runtime_error &e) {
+                CHECK(!QString(e.what()).startsWith("Polish line"));
+            }
+        }
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
         return 1;

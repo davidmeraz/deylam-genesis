@@ -1,7 +1,9 @@
 #include "sculpt.h"
 
 namespace deylam {
-Sculpt::Sculpt(const Mesh &m) : adjacent(m.points.size()) {
+Sculpt::Sculpt(const Mesh &m, QList<float> weights)
+    : mask(std::move(weights)), adjacent(m.points.size()) {
+    require(mask.empty() || mask.size() == m.points.size(), "Máscara de escultura incompatible");
     QHash<std::pair<float, std::pair<float, float>>, int> first;
     for (int i = 0; i < m.points.size(); i++) {
         auto p = m.points[i];
@@ -146,6 +148,8 @@ int Sculpt::apply(Mesh &m, const Dab &d) const {
     int changed = 0;
     for (int i = 0; i < group.size(); i++) {
         auto delta = deltas[group[i]];
+        if (!mask.empty())
+            delta *= mask[i];
         if (delta.lengthSquared() > 0) {
             m.points[i] += delta;
             changed++;
@@ -155,7 +159,7 @@ int Sculpt::apply(Mesh &m, const Dab &d) const {
         normals(m);
     return changed;
 }
-J sculptCommand(Mesh &m, J j, bool sym) {
+J sculptCommand(Mesh &m, J j, bool sym, QList<float> weights) {
     static const QStringList names{"draw", "inflate", "smooth", "flatten", "pinch", "grab"};
     int brush = names.indexOf(j["brush"].toString());
     require(brush >= 0, "Pincel desconocido");
@@ -169,7 +173,7 @@ J sculptCommand(Mesh &m, J j, bool sym) {
     d.invert = j.value("invert").toBool();
     if (d.brush == Brush::Grab)
         d.offset = vec(j["offset"]);
-    int n = Sculpt(m).apply(m, d);
+    int n = Sculpt(m, std::move(weights)).apply(m, d);
     return {{"modified", n}, {"object", m.name}};
 }
 } // namespace deylam
