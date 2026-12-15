@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.9
+# Comandos de Genesis 0.10
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -275,3 +275,66 @@ Los clips avanzan a 30 fotogramas por segundo. El índice empieza en cero.
 Las claves se suman como rotaciones locales a la acción del clip. Cada articulación se interpola por separado mediante cuaterniones, también entre la última y la primera clave. Una única clave aplica el mismo ajuste a todo el ciclo. Los nombres de los huesos principales son Hips, Spine, Chest, Neck y Head. Los pares UpperArm, Forearm, Hand, Thigh, Shin y Foot llevan sufijos .L y .R según el lado del personaje. HairSwing y CoatSwing controlan el movimiento secundario.
 
 El archivo .dgen guarda en motion.json el clip, el fotograma, las claves y los ajustes físicos. Los pesos y las transformaciones se recalculan con las proporciones actuales. Si se pierde el vínculo nativo, se conserva el clip y se desactiva su evaluación. Para recuperar el vínculo deshaz la edición o abre una copia previa. La exportación animada muestrea las rotaciones y la traslación de la pelvis, con una muestra final que repite la primera. scene.export mantiene su comportamiento estático.
+
+## Intelligence
+
+El [ejemplo del elfo](../examples/intelligence.json) usa tres archivos locales que se mantienen fuera de Git. Sustituye las rutas por tus vistas. Las imágenes se procesan en memoria y se guardan en la sección de referencias del .dgen.
+
+```json
+[
+    {"command":"intelligence.load","front":"vistas/frente.png","side":"vistas/perfil.png","back":"vistas/espalda.png"},
+    {"command":"intelligence.analyze","profile":"female"},
+    {"command":"intelligence.fit","profile":"female","strength":75,"height":168,"pose":true},
+    {"command":"project.save","path":"base.dgen"}
+]
+```
+
+| Operación | Efecto |
+|---|---|
+| intelligence.mode | Abre la pestaña IA multivista en Estudio. enabled false vuelve a Referencias |
+| intelligence.load | Lee front, side y back. Si alguna falla, conserva las tres vistas anteriores. También puedes cargarlas una a una con reference.load |
+| intelligence.analyze | Estima las proporciones sin cambiar la escena ni crear historial. profile puede ser male o female. Por defecto usa el perfil activo o male en una escena vacía |
+| intelligence.fit | Aplica la propuesta en una operación reversible y alinea las imágenes en cuatro vistas. Acepta profile, height, strength y pose |
+
+**Parámetros de ajuste**
+
+- height establece una estatura de 130 a 220 cm. Si se omite, conserva la actual o la predeterminada del perfil.
+- strength es un entero de 0 a 100. Cero solo alinea referencias y aplica la estatura indicada. El valor predeterminado de 100 aplica la predicción completa. Los cambios parciales se calculan desde el estado actual.
+- pose vale false inicialmente. Con true crea un clip rest con rotaciones de hombros simétricas y física desactivada. Rechaza la operación si ya existe un clip. Cierra Motion para revisar la geometría en la pose de trabajo.
+- Una escena con geometría requiere un cuerpo nativo activo del mismo perfil. El ajuste conserva la longitud de brazos, apariencia, ropa, materiales y claves. En el visor la pestaña de comparación muestra las imágenes incluso con la vista limpia de Celestial.
+
+**Informe**. values propone heads, legs, shoulders, chest, waist, hips y depth. applied contiene los valores anatómicos finales tras ajustar. views registra los rectángulos en píxeles y la posición relativa del cuello y la separación de las piernas. Un gap de cero indica falta de detección. features contiene esas dos posiciones, cuatro anchuras frontales y tres medidas de perfil, normalizadas por estatura. disagreement es la mayor diferencia porcentual entre anchos de frente y espalda. armAngle estima la rotación de hombros. warnings señala medidas ambiguas y límites del cuerpo.
+
+**Modelo local**. Genesis entrena en memoria un regresor lineal regularizado por perfil con 1024 ejemplos sintéticos de su modelo anatómico. Al primer uso calcula proyecciones de puntos anatómicos y añade ruido a las medidas durante el entrenamiento. La predicción combina las tres siluetas. La prueba sintética mide la regresión con ejemplos separados y no evalúa la precisión en ilustraciones reales.
+
+Usa una sola figura vertical por imagen, con pies y cabeza visibles, fondo uniforme o transparente y escala ortográfica. El lector del lote limita la entrada a 24 megapíxeles y 8192 píxeles por eje. El análisis reduce temporalmente el eje mayor a 1024 píxeles cuando es necesario. El pelo voluminoso, las mangas, las poses asimétricas y las prendas largas afectan la medición. Revisa las superposiciones antes de vestir al personaje.
+
+## Servidor MCP local
+
+```sh
+./scripts/deylam-genesis-codex
+./scripts/deylam-genesis-codex mcp get deylam-genesis
+```
+
+El primer comando inicia una sesión de Codex CLI con el servidor registrado solo en esa ejecución. El segundo consulta la configuración efectiva. Para otros clientes configura el transporte stdio con la ruta absoluta de scripts/deylam-genesis-mcp. Opcionalmente proporciona los argumentos --root y la ruta de una carpeta existente. La carpeta predeterminada es projects/Intelligence. También se puede compilar solo el servidor y usar el binario directamente.
+
+```sh
+cmake --preset release
+cmake --build --preset release --target deylam-genesis-mcp
+./build/release/deylam-genesis-mcp --root "$PWD/projects/Intelligence"
+```
+
+Cada proceso mantiene una escena independiente sin ventana ni conexión al editor abierto. Guarda el resultado antes de cerrar el cliente. Las rutas de herramientas son relativas a la carpeta de trabajo. No se permite salir de ella, escribir sobre archivos existentes ni abrir enlaces simbólicos finales. Usa proyectos de confianza y guarda cambios en nombres nuevos.
+
+| Herramienta | Argumentos |
+|---|---|
+| genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía y clip |
+| genesis_views | front, side y back en PNG o JPEG |
+| genesis_analyze | profile opcional |
+| genesis_fit | profile, height, strength y pose opcionales |
+| genesis_edit | commands con 1 a 16 operaciones. Si una falla, el lote se descarta. Consulta tools/list para ver las operaciones admitidas |
+| genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
+| genesis_save | path de un nuevo .dgen sin miniatura |
+| genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion |
+
+El servidor intercambia JSON-RPC 2.0 mediante [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Implementa [inicialización](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), ping y operaciones de [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). El proceso no carga imágenes en servicios externos. El cliente que lo inicia gestiona el contexto y las respuestas de las herramientas.

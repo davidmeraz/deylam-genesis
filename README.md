@@ -1,6 +1,6 @@
-# Deylam Genesis 0.9.0 · Motion
+# Deylam Genesis 0.10.0 · Intelligence
 
-Editor de geometría 3D para personajes anime. Permite crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
 ## Inicio rápido
 
@@ -26,6 +26,18 @@ ctest --test-dir build/release --output-on-failure
 ```
 
 El preset debug utiliza el mismo procedimiento. La prueba del visor se registra al configurar con DISPLAY o WAYLAND_DISPLAY. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio. La interfaz en reposo solo repinta cuando hay cambios.
+
+## Intelligence
+
+Pulsa **Ctrl+Mayús+I** o abre **Herramientas → IA multivista**. Carga tres imágenes individuales de cuerpo entero o una carpeta con front_ortho.png, side_ortho.png y back_ortho.png. Las referencias deben mostrar la misma figura de frente, de perfil y de espalda.
+
+1. Elige el perfil y la estatura. **Analizar** muestra una propuesta y avisos sin alterar la geometría.
+2. Revisa la intensidad y activa **Aproximar brazos con Motion** si quieres un clip de pose y todavía no tienes otro.
+3. Pulsa **Ajustar base** para crear o modificar un cuerpo nativo y comparar las vistas. Usa **Ctrl+Z** para deshacer el ajuste. Guarda el .dgen para conservar la malla y las referencias.
+
+El regresor local aprende siete proporciones de ejemplos sintéticos. Funciona sin pesos descargados y sin API. La forma se limita a los controles anatómicos de Genesis. La cara, el pelo, las prendas y las texturas se diseñan por separado.
+
+Para usar las ocho herramientas MCP con Codex CLI, ejecuta `./scripts/deylam-genesis-codex`. La sesión trabaja en projects/Intelligence y comparte archivos .dgen con el editor. Consulta los [comandos, límites y configuración de MCP](docs/commands.md#intelligence).
 
 ## Motion
 

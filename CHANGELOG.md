@@ -1,5 +1,13 @@
 # Historial
 
+## 0.10.0 · Intelligence
+
+- Análisis local de tres siluetas mediante regresión supervisada entrenada con cuerpos sintéticos de Genesis.
+- Panel IA multivista, alineación en cuatro vistas, intensidad regulable y pose de brazos opcional con Motion.
+- Conservación de referencias en proyectos .dgen de formato 1 sin modificar el esquema.
+- Servidor MCP por stdio con ocho herramientas, sesiones independientes, rutas acotadas y edición por lotes.
+- Pruebas de medidas, archivos inválidos, historial, visor Vulkan, intercambio JSON-RPC y exportación sin sesión gráfica.
+
 ## 0.9.0 · Motion
 
 - Esqueleto automático de 19 huesos y deformación de cuerpo, rostro, cabello y ropa en Vulkan.
