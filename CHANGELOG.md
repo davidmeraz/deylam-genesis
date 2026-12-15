@@ -1,5 +1,12 @@
 # Historial
 
+## 0.13.0 · Cranial & Facial Anatomy
+
+- Doce controles de identidad para cráneo, frente, perfil nasal, mandíbula y orejas. Las escenas anteriores conservan valores neutros al abrirse.
+- Las raíces del peinado acompañan los cambios de volumen craneal. El visor permite ocultar el cabello temporalmente.
+- Carga de una lámina 2×2 sin pelo junto a las referencias originales. El ajuste automático comprueba el contorno frontal, lateral y posterior antes de aplicar la propuesta.
+- Las operaciones están disponibles en el editor, la consola y MCP. El editor permite simular y deshacer el ajuste completo.
+
 ## 0.12.0 · Multi-View Anatomical Fitting
 
 - Ajuste iterativo de la malla de reposo por cuerpo, torso, brazos o piernas. Conserva el rig, la identidad y las caras de la base. Acompaña el movimiento de las prendas cercanas.

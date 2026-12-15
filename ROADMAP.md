@@ -14,6 +14,7 @@
 | 0.10.0 Intelligence | IA multivista e integración MCP |
 | 0.11.0 Anatomy & Identity Refinement | Anatomía, control facial, capas de cabello y comparación de siluetas |
 | 0.12.0 Multi-View Anatomical Fitting | Refinamiento iterativo por zonas, comparación regional y vista superior |
+| 0.13.0 Cranial & Facial Anatomy | Lámina sin cabello, ajuste craneal y controles de perfil y orejas |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.12.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.13.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

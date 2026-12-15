@@ -1,6 +1,12 @@
-# Deylam Genesis 0.12.0 · Multi-View Anatomical Fitting
+# Deylam Genesis 0.13.0 · Cranial & Facial Anatomy
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Ajustar el cráneo con una lámina
+
+En **Identidad**, abre **Lámina 2×2…** con cuatro vistas del personaje sin cabello. Coloca frente y espalda arriba, perfil izquierdo y vista superior abajo. El proyecto conserva por separado las referencias con el peinado.
+
+Pulsa **Comparar cráneo**, selecciona **Cráneo** y usa **Simular** antes de **Aplicar**. Para inspeccionar el perfil activa **Ocultar cabello en el visor**. Puedes retocar la forma en las pestañas **Cráneo** y **Orejas**. Consulta el [flujo por comandos](docs/commands.md#ajuste-del-cráneo).
 
 ## Inicio rápido
 
@@ -55,7 +61,7 @@ Pulsa **Ctrl+Mayús+I** o abre **Herramientas → IA multivista**. Carga tres im
 
 El regresor local aprende siete proporciones de ejemplos sintéticos. Funciona sin pesos descargados y sin API. El ajuste inicial modifica los controles anatómicos. El refinamiento posterior trabaja sobre los vértices de la base. La cara, el pelo, las prendas y las texturas se diseñan por separado.
 
-Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y usa `./scripts/deylam-genesis-codex`. En el escritorio, las doce herramientas MCP operan en la [escena activa](docs/commands.md#vista-en-vivo-y-repetición), con rutas relativas a `projects/`. Cada edición se puede deshacer. Usa `genesis_view` para encuadrar y `genesis_capture` para revisar el visor sin guardar capturas. Consulta los [comandos y la configuración de MCP](docs/commands.md#servidor-mcp-local).
+Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y usa `./scripts/deylam-genesis-codex`. En el escritorio, las trece herramientas MCP operan en la [escena activa](docs/commands.md#vista-en-vivo-y-repetición), con rutas relativas a `projects/`. Cada edición se puede deshacer. Usa `genesis_view` para encuadrar y `genesis_capture` para revisar el visor sin guardar capturas. Consulta los [comandos y la configuración de MCP](docs/commands.md#servidor-mcp-local).
 
 ## Motion
 

@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.12
+# Comandos de Genesis 0.13
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -110,6 +110,12 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 | Campo | Rango | Efecto |
 |---|---|---|
 | jaw | 80–115 | Anchura de la mandíbula |
+| skullWidth, skullDepth | −100–100 | Anchura y profundidad craneal |
+| forehead, occiput | −100–100 | Proyección de la frente y del occipital |
+| nosePlane, jawRise | −100–100 | Puente nasal y elevación del borde inferior de la mandíbula |
+| jawTaper, lowerFace | −100–100 | Contorno mandibular y proyección de la mitad inferior del rostro |
+| earBase, earHeight | −100–100 | Posición de la base y altura de las orejas |
+| earLength, earSweep | −100–100 | Longitud y desplazamiento hacia atrás de la punta |
 | jawAngle | −100–100 | Elevación y anchura del ángulo mandibular |
 | cheeks | −100–100 | Volumen lateral y proyección de los pómulos |
 | chinWidth, chinLength, chinDepth | −100–100 | Ancho, largo y proyección del mentón |
@@ -302,7 +308,8 @@ El [ejemplo del elfo](../examples/intelligence.json) usa tres archivos locales q
 |---|---|
 | intelligence.mode | Abre la pestaña IA multivista en Estudio. enabled false vuelve a Referencias |
 | intelligence.load | Carga front, side, back y opcionalmente top en una operación. Al omitir top se retira la vista superior del conjunto anterior. Un error de lectura conserva las vistas anteriores. También puedes cargarlas una a una con reference.load |
-| intelligence.compare | Calcula la superposición de las tres siluetas. outfit incluye vestuario, desactivado por defecto. motion usa el fotograma del clip activo si lo hay, activado por defecto |
+| intelligence.headSheet | Importa las cuatro vistas sin cabello desde path. Conserva las vistas habituales |
+| intelligence.compare | Con head activado compara la figura sin cabello ni vestuario contra la lámina. Calcula la superposición de las tres siluetas. outfit incluye vestuario, desactivado por defecto. motion usa el fotograma del clip activo si lo hay, activado por defecto |
 | intelligence.analyze | Estima las proporciones sin cambiar la escena ni crear historial. profile puede ser male o female. Por defecto usa el perfil activo o male en una escena vacía |
 | intelligence.fit | Aplica la propuesta en una operación reversible y alinea las imágenes en cuatro vistas. Acepta profile, height, strength y pose |
 | intelligence.refine | Afina una base nativa existente por regiones. Acepta region, iterations, strength, motion, top y preview |
@@ -328,6 +335,24 @@ La comparación separa la figura principal en cada referencia y proyecta las mal
 
 El campo `referenceIoU` compara las máscaras de frente y espalda alineadas por altura y centro, con la espalda reflejada. En cada vista, `regions` desglosa la puntuación por franjas horizontales aproximadas. Para la altura normalizada de 512 píxeles, los límites superiores incluidos son 0, 77, 125, 258, 383 y 480. Las claves respectivas son `head`, `arms`, `torso`, `thighs`, `calves` y `feet`. Las franjas son orientativas para una figura vertical en pose T. Una mano baja puede aparecer en la franja del torso.
 
+### Ajuste del cráneo
+
+Prepara una lámina de cuerpo entero sin cabello con cuatro cuadrantes iguales. Sitúa el frente y la espalda en la fila superior. Abajo coloca el perfil mirando a la izquierda y la vista desde arriba. Usa una base nativa con identidad activa y una pose que coincida con los dibujos.
+
+```json
+[
+    {"command":"intelligence.headSheet","path":"Elfo/referencia/Pose sin cabello.png"},
+    {"command":"intelligence.compare","head":true},
+    {"command":"intelligence.refine","region":"head","iterations":5,"strength":85,"preview":true}
+]
+```
+
+La carga valida los cuatro dibujos antes de sustituir el conjunto completo. El proyecto los guarda como `head_front`, `head_back`, `head_side` y `head_top`. El ajuste utiliza las tres vistas verticales. La vista superior se valida y guarda para consulta. El parámetro `top` del ajuste corporal carece de efecto en esta región.
+
+Revisa `before`, `after` y la propuesta de controles en `values`. El indicador `headIoU` mide cuánto coinciden las siluetas en la franja superior del 15 % de la figura. La forma de los ojos, la expresión y otros detalles interiores requieren revisión visual. El ajuste acepta una propuesta si mejora al menos una de las tres puntuaciones sin reducir las demás a una décima de precisión. Repite el último comando con `preview` en `false` para aplicarla en un paso de historial.
+
+En el editor, **Ocultar cabello en el visor** deja intactos los mechones y su visibilidad guardada. La comparación craneal excluye el peinado incluso si está visible en el visor.
+
 ### Ajuste de la malla maestra
 
 Sobre una escena con base nativa activa, cuerpo visible y las tres vistas verticales, prueba primero una simulación.
@@ -338,7 +363,7 @@ Sobre una escena con base nativa activa, cuerpo visible y las tres vistas vertic
 
 | Campo | Efecto |
 |---|---|
-| region | `all` por defecto, `arms`, `torso` o `legs`. Los límites de edición tienen transiciones graduales y preservan el rostro. |
+| region | `all` por defecto, `arms`, `torso` o `legs`. Estas zonas preservan el rostro. Para modificarlo usa la región independiente `head` descrita arriba. |
 | iterations | De 1 a 6 pasos, con 3 por defecto. Se detiene antes si no hay mejora segura. |
 | strength | Intensidad inicial entera de 1 a 100, con 75 por defecto. En un intento fallido se reduce a la mitad. |
 | motion | `true` por defecto. Usa el fotograma activo si existe y devuelve los desplazamientos a la malla de reposo. Con `false` trabaja directamente en reposo. |
@@ -370,6 +395,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 |---|---|
 | genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía, rostro y clip. La conexión al editor incluye archivo, PID, cámara, número de pasos de deshacer y estado de cambios |
 | genesis_views | front, side y back en PNG o JPEG. top es opcional |
+| genesis_head_sheet | path de la lámina 2×2 sin cabello, relativo a la carpeta de trabajo |
 | genesis_analyze | profile opcional |
 | genesis_fit | profile, height, strength y pose opcionales |
 | genesis_refine | Admite los campos de `intelligence.refine`. Con `preview:true` devuelve la propuesta sin modificar la escena |
@@ -377,8 +403,8 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
 | genesis_save | path de un nuevo .dgen sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion |
-| genesis_view | Solo con editor. region puede ser current, full, portrait o face. view admite front, side, back, top y orbit |
-| genesis_compare | Devuelve el informe y tres PNG en orden frontal, lateral y posterior. Admite outfit y motion. Con editor, show activa el panel en la misma ventana |
+| genesis_view | Solo con editor. region puede ser current, full, portrait o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
+| genesis_compare | Devuelve el informe y tres PNG en orden frontal, lateral y posterior. Admite outfit, motion y head. Con editor, show activa el panel en la misma ventana |
 | genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |
 
 El servidor intercambia JSON-RPC 2.0 mediante [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Implementa [inicialización](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), ping y operaciones de [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). El proceso no carga imágenes en servicios externos. El cliente que lo inicia gestiona el contexto y las respuestas de las herramientas.
@@ -406,4 +432,4 @@ Para activar la interfaz desde un cliente stdio que filtra el entorno, permite q
 env_vars = ["DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY", "LANG", "DEYLAM_LIVE"]
 ```
 
-El lanzador usa `deylam-genesis-mcp --attach <ruta-a-projects>` en el escritorio. Sin DISPLAY ni WAYLAND_DISPLAY, o con `DEYLAM_LIVE=0`, utiliza el servidor sin ventana con diez herramientas. El modo anterior `deylam-genesis --live-mcp <carpeta>` sigue disponible para solicitar explícitamente una vista independiente de solo lectura.
+El lanzador usa `deylam-genesis-mcp --attach <ruta-a-projects>` en el escritorio. Sin DISPLAY ni WAYLAND_DISPLAY, o con `DEYLAM_LIVE=0`, utiliza el servidor sin ventana con once herramientas. El modo anterior `deylam-genesis --live-mcp <carpeta>` sigue disponible para solicitar explícitamente una vista independiente de solo lectura.
