@@ -94,12 +94,22 @@ void View::pick(QPointF pos, bool multi) {
     missing.clear();
     changed();
 }
+void View::setCelestial(bool enable) {
+    finish(false);
+    celestialMode = enable;
+    if (enable) {
+        scene.edit = atelierMode = strandsMode = identityMode = anatomyMode = drawing = topologyMode =
+            sculptMode = cursorVisible = false;
+        corners = {};
+    }
+    changed();
+}
 void View::setAtelier(bool enable) {
     finish(false);
     atelierMode = enable;
     if (enable) {
-        scene.edit = strandsMode = identityMode = anatomyMode = drawing = topologyMode = sculptMode =
-            cursorVisible = false;
+        scene.edit = celestialMode = strandsMode = identityMode = anatomyMode = drawing = topologyMode =
+            sculptMode = cursorVisible = false;
         corners = {};
         if (nativeBody(scene) && currentMaster(scene))
             execute(scene, {{"command", "atelier.frame"}});
@@ -110,8 +120,8 @@ void View::setIdentity(bool enable) {
     finish(false);
     identityMode = enable;
     if (enable) {
-        scene.edit = atelierMode = strandsMode = anatomyMode = drawing = topologyMode = sculptMode =
-            cursorVisible = false;
+        scene.edit = celestialMode = atelierMode = strandsMode = anatomyMode = drawing = topologyMode =
+            sculptMode = cursorVisible = false;
         corners = {};
         if (nativeBody(scene) && currentMaster(scene))
             execute(scene, {{"command", "identity.frame"}});
@@ -125,13 +135,16 @@ void View::setAnatomy(bool enable) {
         scene.edit = false;
         if ((identityMode || strandsMode || atelierMode) && !scene.meshes.empty())
             scene.frame();
-        atelierMode = strandsMode = identityMode = drawing = topologyMode = sculptMode = false;
+        celestialMode = atelierMode = strandsMode = identityMode = drawing = topologyMode = sculptMode =
+            false;
         corners = {};
         cursorVisible = false;
     }
     changed();
 }
 void View::begin(QString op) {
+    if (celestialMode)
+        setCelestial(false);
     if (atelierMode)
         setAtelier(false);
     if (strandsMode)
@@ -303,6 +316,10 @@ void View::keyPressEvent(QKeyEvent *e) {
         }
         return;
     }
+    if ((k == Qt::Key_C && !e->modifiers()) || (celestialMode && k == Qt::Key_Escape)) {
+        setCelestial(!celestialMode);
+        return;
+    }
     if ((k == Qt::Key_V && !e->modifiers()) || (atelierMode && k == Qt::Key_Escape)) {
         setAtelier(!atelierMode);
         return;
@@ -374,7 +391,8 @@ void View::keyPressEvent(QKeyEvent *e) {
     if (e->modifiers() & Qt::ControlModifier)
         return;
     if (k == Qt::Key_Tab && scene.selection.object >= 0) {
-        atelierMode = strandsMode = identityMode = anatomyMode = topologyMode = drawing = false;
+        celestialMode = atelierMode = strandsMode = identityMode = anatomyMode = topologyMode = drawing =
+            false;
         corners = {};
         sculptMode = false;
         scene.edit = !scene.edit;

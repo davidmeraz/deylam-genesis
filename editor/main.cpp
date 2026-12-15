@@ -1,3 +1,4 @@
+#include "celestialpanel.h"
 #include "atelierpanel.h"
 #include "atelier.h"
 #include "anatomy.h"
@@ -33,6 +34,8 @@ class Studio : public QMainWindow {
     Qt::DockWidgetArea defaultCorner = Qt::BottomDockWidgetArea;
     IdentityPanel *identity;
     QAction *identityMode, *strandsMode;
+    QAction *celestialMode;
+    CelestialPanel *celestial;
     QAction *atelierMode;
     AtelierPanel *atelier;
     StrandPanel *strands;
@@ -100,19 +103,23 @@ class Studio : public QMainWindow {
     void sync() {
         busy = true;
         if (s.edit) {
-            v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode = v->sculptMode = false;
+            v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode =
+                v->sculptMode = false;
             v->topologyMode = v->drawing = false;
         }
         if (!v->topologyMode || s.selection.object < 0 || !s.active().visible)
             v->drawing = false;
         if (!v->drawing)
             v->corners = {};
-        auto area = (v->atelierMode || v->strandsMode || v->identityMode) &&
+        auto area = (v->celestialMode || v->atelierMode || v->strandsMode || v->identityMode) &&
                             dockWidgetArea(properties) == Qt::RightDockWidgetArea
                         ? Qt::RightDockWidgetArea
                         : defaultCorner;
         if (corner(Qt::BottomRightCorner) != area)
             setCorner(Qt::BottomRightCorner, area);
+        celestialMode->setChecked(v->celestialMode);
+        if (v->celestialMode)
+            celestial->sync();
         atelierMode->setChecked(v->atelierMode);
         if (v->atelierMode)
             atelier->sync();
@@ -129,14 +136,16 @@ class Studio : public QMainWindow {
         if (v->topologyMode)
             topology->sync();
         sculpt->setChecked(v->sculptMode);
-        inspector->setCurrentIndex(v->atelierMode    ? 6
+        inspector->setCurrentIndex(v->celestialMode  ? 7
+                                   : v->atelierMode  ? 6
                                    : v->strandsMode  ? 5
                                    : v->identityMode ? 4
                                    : v->anatomyMode  ? 3
                                    : v->topologyMode ? 2
                                    : v->sculptMode   ? 1
                                                      : 0);
-        properties->setWindowTitle(v->atelierMode    ? "Vestuario"
+        properties->setWindowTitle(v->celestialMode  ? "Celestial"
+                                   : v->atelierMode  ? "Vestuario"
                                    : v->strandsMode  ? "Cabello"
                                    : v->identityMode ? "Identidad"
                                    : v->anatomyMode  ? "Anatomía"
@@ -188,7 +197,8 @@ class Studio : public QMainWindow {
         stats->setText(
             QString(
                 "   %1    ·    %2 objetos    |    %3 vértices    |    %4 caras    |    %5 seleccionados")
-                .arg(v->atelierMode    ? "Vestuario"
+                .arg(v->celestialMode  ? "Celestial"
+                     : v->atelierMode  ? "Vestuario"
                      : v->strandsMode  ? "Cabello"
                      : v->identityMode ? "Identidad"
                      : v->anatomyMode  ? "Anatomía"
@@ -226,6 +236,10 @@ class Studio : public QMainWindow {
         if (c == "camera.frame") {
             s.frame(j.value("activeOnly").toBool(false));
             v->refresh(false);
+            return {};
+        }
+        if (c == "celestial.mode") {
+            v->setCelestial(j.value("enabled").toBool(true));
             return {};
         }
         if (c == "atelier.mode") {
@@ -268,7 +282,8 @@ class Studio : public QMainWindow {
                 return {};
             s = c == "project.open" ? load(file) : Scene{};
             v->topologyMode = v->drawing = false;
-            v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode = v->sculptMode = false;
+            v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode =
+                v->sculptMode = false;
             history = {};
             path = file;
             dirty = false;
@@ -327,21 +342,22 @@ class Studio : public QMainWindow {
             next.edit = false;
             v->sculptMode = v->drawing = v->topologyMode = false;
             v->anatomyMode = true;
-            v->atelierMode = v->strandsMode = v->identityMode = false;
+            v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = false;
             v->corners = {};
         }
         if (c == "identity.create") {
-            v->atelierMode = v->strandsMode = false;
+            v->celestialMode = v->atelierMode = v->strandsMode = false;
             v->identityMode = true;
             v->anatomyMode = v->sculptMode = v->drawing = v->topologyMode = false;
         }
         if (c == "strands.create") {
-            v->atelierMode = false;
+            v->celestialMode = v->atelierMode = false;
             v->strandsMode = true;
             v->showGuide = !automation;
             v->identityMode = v->anatomyMode = v->sculptMode = v->drawing = v->topologyMode = false;
         }
         if (c == "atelier.create") {
+            v->celestialMode = false;
             v->atelierMode = true;
             v->strandsMode = v->identityMode = v->anatomyMode = v->sculptMode = v->drawing =
                 v->topologyMode = false;
@@ -353,10 +369,17 @@ class Studio : public QMainWindow {
         v->missing.clear();
         for (auto i : result.value("unmatched").toArray())
             v->missing.insert(i.toInt());
-        if (c == "atelier.frame" || c == "atelier.stats" || c == "strands.frame" ||
-            c == "strands.stats" || c == "identity.stats" || c == "identity.frame" ||
-            c == "anatomy.stats" || c == "camera.set" || c == "scene.select" || c == "scene.stats" ||
-            c == "mesh.validate" || c == "topology.stats" || c == "view.set" ||
+        if (c == "celestial.apply") {
+            v->celestialMode = true;
+            v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode = v->sculptMode =
+                v->drawing = v->topologyMode = false;
+            v->corners = {};
+            s.edit = false;
+        }
+        if (c == "celestial.stats" || c == "atelier.frame" || c == "atelier.stats" ||
+            c == "strands.frame" || c == "strands.stats" || c == "identity.stats" ||
+            c == "identity.frame" || c == "anatomy.stats" || c == "camera.set" || c == "scene.select" ||
+            c == "scene.stats" || c == "mesh.validate" || c == "topology.stats" || c == "view.set" ||
             (c == "sculpt.dab" && result.value("modified").toInt() == 0))
             sync();
         else
@@ -549,6 +572,15 @@ class Studio : public QMainWindow {
         atelierMode->setToolTip("Vestuario (V)");
         atelierMode->setCheckable(true);
         bar->addAction(atelierMode);
+        celestialMode = tools->addAction("Celestial", [this] {
+            v->setCelestial(!v->celestialMode);
+            properties->show();
+            properties->raise();
+            v->requestActivate();
+        });
+        celestialMode->setToolTip("Materiales y sombreado anime (C)");
+        celestialMode->setCheckable(true);
+        bar->addAction(celestialMode);
         QStringList labels = {"Frontal", "Lateral", "Trasera", "Superior", "Perspectiva"};
         int idx = 0;
         for (QString side : QStringList{"front", "side", "back", "top", "orbit"})
@@ -779,6 +811,12 @@ class Studio : public QMainWindow {
         outfitScroll->setFrameShape(QFrame::NoFrame);
         outfitScroll->setWidget(atelier);
         inspector->addWidget(outfitScroll);
+        celestial = new CelestialPanel(*v, [this](J j) { return dispatch(j); });
+        auto *lightScroll = new QScrollArea;
+        lightScroll->setWidgetResizable(true);
+        lightScroll->setFrameShape(QFrame::NoFrame);
+        lightScroll->setWidget(celestial);
+        inspector->addWidget(lightScroll);
         properties = dock("Transformación", inspector, Qt::RightDockWidgetArea);
         auto *refs = new QWidget;
         auto *gridLayout = new QGridLayout(refs);

@@ -7,8 +7,8 @@ void View::setStrands(bool enable) {
     finish(false);
     strandsMode = enable;
     if (enable) {
-        scene.edit = atelierMode = identityMode = anatomyMode = drawing = topologyMode = sculptMode =
-            cursorVisible = false;
+        scene.edit = celestialMode = atelierMode = identityMode = anatomyMode = drawing = topologyMode =
+            sculptMode = cursorVisible = false;
         corners = {};
         if (nativeBody(scene) && currentMaster(scene)) {
             execute(scene, {{"command", "strands.frame"}});

@@ -32,3 +32,7 @@ QWidget#faceTab {background:#21212b;}
 QWidget#clothTab {background:#21212b;}
 #atelier QPushButton, #atelier QTabBar::tab, #atelier QComboBox {padding:4px 5px;font-size:12px;}
 #atelier QSpinBox {padding:3px;}
+QWidget#lightTab {background:#21212b;}
+#celestial QPushButton, #celestial QTabBar::tab, #celestial QComboBox {padding:5px 6px;font-size:12px;}
+#celestial QSpinBox {padding:3px;}
+#celestial QLabel {font-size:12px;}

@@ -19,6 +19,8 @@ class View : public QVulkanWindow {
     int revision = 1, geom = 1, frames = 0;
     bool anatomyMode = false, measurements = true;
     void setAnatomy(bool);
+    bool celestialMode = false;
+    void setCelestial(bool);
     bool atelierMode = false;
     void setAtelier(bool);
     bool strandsMode = false, showGuide = true;
