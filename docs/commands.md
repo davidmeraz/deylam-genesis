@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.10
+# Comandos de Genesis 0.11
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -67,6 +67,7 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 
 - `{"command":"anatomy.create","profile":"male"}` crea un cuerpo en una escena vacía. También admite `female`.
 - `{"command":"anatomy.bind","heads":8,"legs":50}` vincula todas las piezas de la escena a una base común. Asume una figura centrada, de pie en metros, eje Y vertical y brazos en A o T. Configura la proporción inicial de cabezas y el porcentaje de altura hasta la entrepierna.
+- `{"command":"anatomy.refine"}` actualiza la base nativa de una escena previa con la nueva anatomía. Requiere topología compatible y vínculo activo. Conserva proporciones, identidad, guías, vestuario, pose y referencias. Abrir un archivo existente conserva las mallas guardadas.
 - `{"command":"anatomy.set","values":{"height":176,"heads":7.8,"shoulders":105}}` cambia las medidas indicadas. La altura se mide en cm y legs en porcentaje de altura. shoulders, chest, waist, hips, arms y depth son porcentajes relativos a la base.
 - `anatomy.stats` devuelve el perfil, las medidas y la vigencia del vínculo. `anatomy.reset` restablece las proporciones de la base y conserva los rasgos activos.
 - `{"command":"anatomy.mode","enabled":true}` muestra los controles y la iluminación de anatomía sin alterar la malla.
@@ -109,6 +110,11 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 | Campo | Rango | Efecto |
 |---|---|---|
 | jaw | 80–115 | Anchura de la mandíbula |
+| jawAngle | −100–100 | Elevación y anchura del ángulo mandibular |
+| cheeks | −100–100 | Volumen lateral y proyección de los pómulos |
+| chinWidth, chinLength, chinDepth | −100–100 | Ancho, largo y proyección del mentón |
+| upperLid, lowerLid | −100–100 | Curvatura y apertura de cada párpado. Se conserva al parpadear |
+| lash | 50–160 | Grosor relativo del trazo de los párpados |
 | nose | 40–155 | Proyección de la nariz |
 | ears | 0–100 | De oreja redondeada a punta élfica |
 | mouth | 70–130 | Anchura de la boca |
@@ -119,6 +125,8 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 | blink, open | 0–100 | Cierre ocular y apertura bucal |
 | brow, smile | −100–100 | Inclinación de cejas y curvatura de la boca |
 | skinColor, irisColor, inkColor | #RRGGBB | Piel, iris y trazo |
+
+Para probar los controles en un rostro existente usa `{"command":"identity.set","values":{"jawAngle":-20,"cheeks":15,"chinWidth":-42,"chinLength":40,"chinDepth":7,"upperLid":-25,"lowerLid":-22,"lash":115}}`. Los proyectos anteriores reciben valores neutros para los nuevos controles. [expressions.json](../examples/expressions.json) permite probar el ciclo de expresiones con `--replay`.
 
 Para seguir editando usa project.save con un destino .dgen. scene.export guarda únicamente la geometría y los colores actuales. La opción activeOnly omite las otras capas del rostro.
 
@@ -147,6 +155,7 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 | strands.stats | Devuelve count, style, values y current. Con index incluye guide y sus puntos originales |
 | strands.edit | index y values con una o varias propiedades del mechón |
 | strands.add | points y propiedades opcionales en la raíz del comando. Agrega una guía al peinado |
+| strands.layer | Añade una capa de mechones secundarios. count de 1 a 32, hasta 16 por omisión. Máximo de tres capas secundarias y 128 guías totales. Cada capa necesita al menos count guías base de ancho 10 o superior |
 | strands.duplicate | index. Crea una copia desplazada ocho unidades hacia +X |
 | strands.mirror | index. Refleja la curva, el eje, el giro y la onda sobre el plano X = 0 |
 | strands.remove | index. Elimina la guía y renumera las posteriores |
@@ -293,6 +302,7 @@ El [ejemplo del elfo](../examples/intelligence.json) usa tres archivos locales q
 |---|---|
 | intelligence.mode | Abre la pestaña IA multivista en Estudio. enabled false vuelve a Referencias |
 | intelligence.load | Lee front, side y back. Si alguna falla, conserva las tres vistas anteriores. También puedes cargarlas una a una con reference.load |
+| intelligence.compare | Calcula la superposición de las tres siluetas. outfit incluye vestuario, desactivado por defecto. motion usa el fotograma del clip activo si lo hay, activado por defecto |
 | intelligence.analyze | Estima las proporciones sin cambiar la escena ni crear historial. profile puede ser male o female. Por defecto usa el perfil activo o male en una escena vacía |
 | intelligence.fit | Aplica la propuesta en una operación reversible y alinea las imágenes en cuatro vistas. Acepta profile, height, strength y pose |
 
@@ -308,6 +318,12 @@ El [ejemplo del elfo](../examples/intelligence.json) usa tres archivos locales q
 **Modelo local**. Genesis entrena en memoria un regresor lineal regularizado por perfil con 1024 ejemplos sintéticos de su modelo anatómico. Al primer uso calcula proyecciones de puntos anatómicos y añade ruido a las medidas durante el entrenamiento. La predicción combina las tres siluetas. La prueba sintética mide la regresión con ejemplos separados y no evalúa la precisión en ilustraciones reales.
 
 Usa una sola figura vertical por imagen, con pies y cabeza visibles, fondo uniforme o transparente y escala ortográfica. El lector del lote limita la entrada a 24 megapíxeles y 8192 píxeles por eje. El análisis reduce temporalmente el eje mayor a 1024 píxeles cuando es necesario. El pelo voluminoso, las mangas, las poses asimétricas y las prendas largas afectan la medición. Revisa las superposiciones antes de vestir al personaje.
+
+### Comparación automática
+
+En el editor, pulsa **Comparar** en IA multivista. El panel se actualiza al confirmar una edición o cambiar de fotograma manualmente. **Actualizar** fuerza un nuevo cálculo. En consola interactiva, `{"command":"intelligence.compare"}` abre el panel. En un lote con `--quit` o al indicar opciones explícitas, devuelve el informe sin abrir paneles.
+
+La comparación separa la figura principal en cada referencia y proyecta las mallas visibles en vista ortográfica. Alinea ambas figuras por altura y centro horizontal. Los píxeles comunes muestran la referencia, los exclusivos del modelo se pintan en turquesa y los exclusivos de la referencia en coral. El campo `views` contiene `front`, `side` y `back`. Para cada vista, `iou` es la intersección dividida por la unión en porcentaje y `headIoU` aplica el mismo cálculo al 15 % superior. La pose, el cabello y las prendas afectan al resultado. El cálculo ignora el parecido de ojos, boca y texturas y no modifica la malla.
 
 ## Servidor MCP local
 
@@ -337,6 +353,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_save | path de un nuevo .dgen sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion |
 | genesis_view | Solo con editor. region puede ser current, full, portrait o face. view admite front, side, back, top y orbit |
+| genesis_compare | Devuelve el informe y tres PNG en orden frontal, lateral y posterior. Admite outfit y motion. Con editor, show activa el panel en la misma ventana |
 | genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |
 
 El servidor intercambia JSON-RPC 2.0 mediante [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Implementa [inicialización](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), ping y operaciones de [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). El proceso no carga imágenes en servicios externos. El cliente que lo inicia gestiona el contexto y las respuestas de las herramientas.
@@ -364,4 +381,4 @@ Para activar la interfaz desde un cliente stdio que filtra el entorno, permite q
 env_vars = ["DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY", "LANG", "DEYLAM_LIVE"]
 ```
 
-El lanzador usa `deylam-genesis-mcp --attach <ruta-a-projects>` en el escritorio. Sin DISPLAY ni WAYLAND_DISPLAY, o con `DEYLAM_LIVE=0`, utiliza el servidor sin ventana con ocho herramientas. El modo anterior `deylam-genesis --live-mcp <carpeta>` sigue disponible para solicitar explícitamente una vista independiente de solo lectura.
+El lanzador usa `deylam-genesis-mcp --attach <ruta-a-projects>` en el escritorio. Sin DISPLAY ni WAYLAND_DISPLAY, o con `DEYLAM_LIVE=0`, utiliza el servidor sin ventana con nueve herramientas. El modo anterior `deylam-genesis --live-mcp <carpeta>` sigue disponible para solicitar explícitamente una vista independiente de solo lectura.

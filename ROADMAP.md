@@ -12,6 +12,7 @@
 | 0.8.0 Celestial | Materiales y sombreado anime |
 | 0.9.0 Motion | Rigging, animación y física |
 | 0.10.0 Intelligence | IA multivista e integración MCP |
+| 0.11.0 Anatomy & Identity Refinement | Anatomía, control facial, capas de cabello y comparación de siluetas |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.10.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.11.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

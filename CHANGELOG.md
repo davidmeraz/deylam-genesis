@@ -1,6 +1,12 @@
 # Historial
 
-## En desarrollo
+## 0.11.0 · Anatomy & Identity Refinement
+
+- Bases masculina y femenina con mandíbula definida, cuello perfilado y manos con dedos flexionados en reposo. Actualización opcional de cuerpos nativos compatibles.
+- Nuevas superficies faciales, ajuste independiente de pómulos, mentón, mandíbula y párpados. Lectura de identidades anteriores.
+- Hasta tres capas de mechones secundarios editables, con persistencia de las guías.
+- Comparación automática de tres siluetas en el visor y mediante MCP. Datos de solapamiento para cuerpo entero y cabeza.
+- Corrección de las llamadas MCP que omiten el campo opcional de argumentos.
 
 - Editor compartido con Codex en una ventana, historial de cambios y protección de documentos sin guardar.
 - Herramientas `genesis_view` y `genesis_capture` para encuadrar y revisar el visor. El lanzador utiliza `projects/` como raíz predeterminada.
