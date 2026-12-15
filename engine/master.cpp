@@ -52,7 +52,7 @@ class Cage {
             float y, x, w, d, z;
         };
         for (auto s : std::initializer_list<Slice>{
-                 {878, 80, 80, 95, -3},   {832, 87, 82, 90, -3},   {765, 92, 79, 87, -2},
+                 {878, 83, 81, 95, -3},   {832, 87, 82, 90, -3},   {765, 92, 79, 87, -2},
                  {690, 98, 72, 78, 4},    {607, 103, 63, 69, 7},   {532, 107, 51, 58, 10},
                  {492, 108, 49, 54, 14},  {462, 108, 46, 51, 13},  {431, 109, 44, 48, 9},
                  {394, 110, 48, 52, 0},   {346, 112, 52, 58, -10}, {305, 114, 50, 54, -14},
@@ -61,7 +61,7 @@ class Cage {
                  {30, 120, 46, 119, 66},  {7, 120, 47, 120, 66},   {0, 120, 44, 116, 66}}) {
             auto next = ring(24, [&](int i) {
                 float a = (i - 2) * tau / 24;
-                float size = female ? (s.y > 550 ? 1.02f : .9f) : 1.f;
+                float size = female ? ((.90f + .12f * std::clamp((s.y - 520) / 140, 0.f, 1.f))) : 1.f;
                 float x = s.x + (female && s.y > 500 ? 8 * std::clamp((s.y - 500) / 300, 0.f, 1.f) : 0);
                 float front = std::cos(a);
                 float toe = s.y < 90 ? std::clamp((90 - s.y) / 60, 0.f, 1.f) : 0;
@@ -85,6 +85,7 @@ class Cage {
         struct Slice {
             float t, w, d;
         };
+        const int armStart = m.points.size();
         Loop loop = opening, thumbBase;
         // The wrist flattens into a palm. Leave an opening for the thumb.
         for (auto s : std::initializer_list<Slice>{{27, 66, 67},
@@ -177,6 +178,16 @@ class Cage {
             }
             close(base, reverse);
         }
+        // Gradually rotate the forearm into a relaxed A-pose with the palm visible.
+        for (int i = armStart; i < m.points.size(); ++i) {
+            V q = m.points[i] - origin;
+            float t = V::dotProduct(q, down);
+            float angle = std::clamp((t - 320) / 245, 0.f, 1.f) * 1.02f;
+            V delta = m.points[i] - center(t);
+            float u = V::dotProduct(delta, up), z = delta.z();
+            m.points[i] = center(t) + up * (u * std::cos(angle) - z * std::sin(angle)) +
+                          front * (u * std::sin(angle) + z * std::cos(angle));
+        }
     }
 
   public:
@@ -188,7 +199,7 @@ class Cage {
         QList<Loop> rows;
         // Keep the same indices and face layout for both masters.
         for (auto s : std::initializer_list<Section>{
-                 {920, 159, 101, -4},  {949, 170, 112, -10}, {985, 174, 116, -12}, {1020, 168, 111, -8},
+                 {920, 167, 101, -4},  {949, 170, 112, -10}, {985, 174, 116, -12}, {1020, 168, 111, -8},
                  {1060, 155, 101, -2}, {1110, 140, 93, 0},   {1165, 135, 90, 1},   {1210, 141, 95, 2},
                  {1260, 153, 103, 2},  {1310, 168, 109, 2},  {1365, 182, 112, 1},  {1394, 192, 114, 0},
                  {1421, 197, 111, 0},  {1448, 200, 104, 0},  {1473, 200, 96, 0},   {1496, 196, 84, 0},
@@ -212,14 +223,26 @@ class Cage {
                 float forward = d * z + s.forward;
                 if (z > 0 && row >= 8 && row <= 14) {
                     float relief = std::array<float, 7>{0, 4, 13, 15, 11, 6, 0}[row - 8];
-                    forward += relief * (female ? 2.15f : .7f) * z * std::sin(std::abs(a) * 2.2f);
+                    forward +=
+                        relief * (female ? 2.15f : .7f) * z * std::sin(std::asin(std::abs(x)) * 2.2f);
                 }
                 if (row >= 24 && row <= 28 && z > 0) {
                     forward += std::array<float, 5>{1, 6, 16, 8, 2}[row - 24] * std::exp(-x * x * 55);
                     if (row == 27)
                         forward -= 6 * std::exp(-std::pow((std::abs(x) - .41f) * 5, 2));
                 }
-                return V(w * x, s.y, forward);
+                float y = s.y;
+                if (row >= 20) {
+                    y = std::array<float, 14>{1557, 1569, 1574, 1577, 1596, 1615, 1638,
+                                              1665, 1692, 1725, 1756, 1777, 1794, 1800}[row - 20];
+                    if (row >= 22 && row <= 25)
+                        y += (1 - z) * std::array<float, 4>{6, 14, 12, 6}[row - 22];
+                    if (row >= 23) {
+                        w *= 1.075f;
+                        forward *= 1.06f;
+                    }
+                }
+                return V(w * x, y, forward);
             });
             if (row) {
                 for (int i = 0; i < 32; i++) {

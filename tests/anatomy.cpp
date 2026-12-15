@@ -9,6 +9,10 @@ int main() {
         Mesh male = bodyMaster(false), female = bodyMaster(true);
         CHECK(male.faces == female.faces && male.points != female.points);
         for (auto &m : {male, female}) {
+            double balance = 0;
+            for (auto p : m.points)
+                balance += p.x();
+            CHECK(std::abs(balance) < .001);
             auto report = topologyStats(m);
             std::cout << QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString() << "\n";
             CHECK(report["boundary"] == 0 && report["nonManifold"] == 0 && report["orientation"] == 0);
