@@ -1,0 +1,212 @@
+#include "intelligence.h"
+#include "motion.h"
+#include <QCoreApplication>
+#include <QDir>
+#include <QJsonDocument>
+#include <iostream>
+
+using namespace deylam;
+namespace {
+const QStringList edits{
+    "anatomy.set",     "identity.create", "identity.set",       "identity.expression",
+    "strands.create",  "strands.set",     "atelier.create",     "atelier.set",
+    "celestial.apply", "celestial.set",   "celestial.material", "motion.create",
+    "motion.key",      "motion.set",      "motion.seek",        "motion.remove"};
+A tools() {
+    A list;
+    auto add = [&](QString name, QString description, J properties = J{}, A required = A{}) {
+        J schema{{"type", "object"},
+                 {"properties", properties},
+                 {"required", required},
+                 {"additionalProperties", false}};
+        list.append(J{{"name", name}, {"description", description}, {"inputSchema", schema}});
+    };
+    const J str{{"type", "string"}}, profile{{"type", "string"}, {"enum", A{"male", "female"}}};
+    add("genesis_inspect", "Consulta las mallas, referencias, anatomía y animación de esta sesión.");
+    add("genesis_views",
+        "Carga tres imágenes PNG o JPEG locales de una figura completa. Rutas relativas a la carpeta de "
+        "trabajo.",
+        {{"front", str}, {"side", str}, {"back", str}}, A::fromStringList(plateNames));
+    add("genesis_analyze", "Estima proporciones en las tres vistas sin modificar la escena.",
+        {{"profile", profile}});
+    add("genesis_fit",
+        "Crea o ajusta un cuerpo editable. height en cm, strength en porcentaje. pose añade un clip de "
+        "referencia si no hay otro.",
+        {{"profile", profile},
+         {"height", J{{"type", "number"}, {"minimum", 130}, {"maximum", 220}}},
+         {"strength", J{{"type", "integer"}, {"minimum", 0}, {"maximum", 100}}},
+         {"pose", J{{"type", "boolean"}}}});
+    add("genesis_edit",
+        "Aplica en orden de 1 a 16 comandos de Genesis. Se descartan todos los cambios si uno falla.",
+        {{"commands",
+          J{{"type", "array"},
+            {"minItems", 1},
+            {"maxItems", 16},
+            {"items",
+             J{{"type", "object"},
+               {"properties", J{{"command", J{{"type", "string"}, {"enum", A::fromStringList(edits)}}}}},
+               {"required", A{"command"}}}}}}},
+        {"commands"});
+    add("genesis_open", "Reemplaza la escena de esta sesión por un proyecto .dgen local.",
+        {{"path", str}}, {"path"});
+    add("genesis_save", "Guarda un proyecto .dgen nuevo sin sobrescribir archivos.", {{"path", str}},
+        {"path"});
+    add("genesis_export", "Escribe un GLB nuevo. Usa animated para incluir el clip Motion.",
+        {{"path", str}, {"animated", J{{"type", "boolean"}}}}, {"path"});
+    return list;
+}
+J error(QJsonValue id, int code, QString message) {
+    return {{"jsonrpc", "2.0"}, {"id", id}, {"error", J{{"code", code}, {"message", message}}}};
+}
+class Session {
+    QDir root;
+    Scene scene;
+    bool initialized = false, ready = false;
+    QString path(QString relative, QStringList suffixes, bool output = false) const {
+        require(!relative.isEmpty() && QDir::isRelativePath(relative) &&
+                    !relative.contains(QChar::Null) && !relative.split('/').contains(".."),
+                "Usa una ruta relativa dentro de la carpeta de trabajo");
+        QFileInfo file(root.filePath(relative));
+        require(suffixes.contains(file.suffix().toLower()), "Extensión no admitida");
+        auto parent = file.dir().canonicalPath();
+        require(!parent.isEmpty() && (parent == root.path() || parent.startsWith(root.path() + "/")) &&
+                    !file.isSymLink(),
+                "Carpeta inexistente o fuera del espacio de trabajo");
+        if (output)
+            require(!file.exists(), "El destino ya existe");
+        else
+            require(file.isFile(), "Falta el archivo");
+        return QDir(parent).filePath(file.fileName());
+    }
+    J call(QString name, J args) {
+        if (name == "genesis_inspect")
+            return {{"scene", scene.stats()},
+                    {"anatomy", scene.anatomy.params},
+                    {"views", A::fromStringList(scene.refs.keys())},
+                    {"motion", motionData(scene.motion)}};
+        if (name == "genesis_views") {
+            for (auto &view : plateNames)
+                args[view] = path(args.value(view).toString(), {"png", "jpg", "jpeg"});
+            args["command"] = "intelligence.load";
+            return execute(scene, args);
+        }
+        if (name == "genesis_fit" || name == "genesis_analyze") {
+            args["command"] = name == "genesis_fit" ? "intelligence.fit" : "intelligence.analyze";
+            return execute(scene, args);
+        }
+        if (name == "genesis_edit") {
+            auto cmds = args["commands"].toArray();
+            require(cmds.size() >= 1 && cmds.size() <= 16, "Se requieren de 1 a 16 comandos");
+            Scene next = scene;
+            for (auto entry : cmds) {
+                auto j = entry.toObject();
+                require(edits.contains(j["command"].toString()), "Comando no admitido");
+                execute(next, j);
+            }
+            scene = next;
+            return {{"applied", cmds.size()}, {"scene", scene.stats()}};
+        }
+        auto file = args["path"].toString();
+        if (name == "genesis_open") {
+            scene = load(path(file, {"dgen"}));
+            return scene.stats();
+        }
+        if (name == "genesis_save")
+            save(scene, path(file, {"dgen"}, true), {});
+        else if (name == "genesis_export") {
+            auto dest = path(file, {"glb"}, true);
+            if (args["animated"].toBool())
+                exportMotion(scene, dest);
+            else
+                exportModel(scene, dest);
+        } else
+            require(false, "Herramienta desconocida");
+        return {{"path", file}};
+    }
+
+  public:
+    explicit Session(QString folder) : root(folder) {}
+    J reply(const J &request) {
+        auto id = request.value("id");
+        auto method = request["method"].toString();
+        auto params = request["params"].toObject();
+        if (request["jsonrpc"] != "2.0" || method.isEmpty() ||
+            (!id.isUndefined() && !id.isDouble() && !id.isString()))
+            return error(QJsonValue::Null, -32600, "Invalid request");
+        if (id.isUndefined()) {
+            if (method == "notifications/initialized" && initialized)
+                ready = true;
+            return {};
+        }
+        J result;
+        if (method == "initialize") {
+            if (initialized || !params["protocolVersion"].isString())
+                return error(id, -32602, "Invalid initialization");
+            QStringList versions{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"};
+            auto requested = params["protocolVersion"].toString();
+            result = {{"protocolVersion", versions.contains(requested) ? requested : versions.first()},
+                      {"capabilities", J{{"tools", J{}}}},
+                      {"serverInfo", J{{"name", "deylam-genesis"}, {"version", GENESIS_VERSION}}}};
+            initialized = true;
+        } else if (method == "ping")
+            result = {};
+        else if (!ready)
+            return error(id, -32002, "Server not initialized");
+        else if (method == "tools/list")
+            result = {{"tools", tools()}};
+        else if (method == "tools/call") {
+            auto name = params["name"].toString();
+            auto args = params["arguments"].toObject();
+            J schema;
+            for (auto tool : tools())
+                if (tool.toObject()["name"] == name)
+                    schema = tool.toObject()["inputSchema"].toObject();
+            if (schema.empty() || (params.contains("arguments") && !params["arguments"].isObject()))
+                return error(id, -32602, "Invalid tool or arguments");
+            try {
+                auto fields = schema["properties"].toObject();
+                for (auto key : schema["required"].toArray())
+                    require(args.contains(key.toString()), "Falta " + key.toString());
+                for (auto it = args.constBegin(); it != args.constEnd(); ++it) {
+                    auto type = fields[it.key()].toObject()["type"].toString();
+                    auto v = it.value();
+                    require((type == "string" && v.isString()) || (type == "number" && v.isDouble()) ||
+                                (type == "integer" && v.isDouble() && v.toInt(-1) >= 0) ||
+                                (type == "boolean" && v.isBool()) || (type == "array" && v.isArray()),
+                            "Argumento inválido: " + it.key());
+                }
+                auto data = call(name, args);
+                result = {{"content", A{J{{"type", "text"},
+                                          {"text", QString::fromUtf8(QJsonDocument(data).toJson(
+                                                       QJsonDocument::Compact))}}}},
+                          {"structuredContent", data},
+                          {"isError", false}};
+            } catch (std::exception &e) {
+                result = {{"content", A{J{{"type", "text"}, {"text", QString::fromUtf8(e.what())}}}},
+                          {"isError", true}};
+            }
+        } else
+            return error(id, -32601, "Method not found");
+        return {{"jsonrpc", "2.0"}, {"id", id}, {"result", result}};
+    }
+};
+} // namespace
+int main(int argc, char **argv) {
+    QCoreApplication app(argc, argv);
+    const auto args = app.arguments();
+    if (args.size() != 3 || args[1] != "--root" || !QFileInfo(args[2]).isDir() ||
+        QDir(args[2]).canonicalPath().size() <= 1) {
+        std::cerr << "Uso: deylam-genesis-mcp --root CARPETA\n";
+        return 2;
+    }
+    Session server(QDir(args[2]).canonicalPath());
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        auto doc = QJsonDocument::fromJson(QByteArray::fromStdString(line));
+        auto response =
+            doc.isNull() ? error(QJsonValue::Null, -32700, "Parse error") : server.reply(doc.object());
+        if (!response.empty())
+            std::cout << QJsonDocument(response).toJson(QJsonDocument::Compact).toStdString()
+                      << std::endl;
+    }
+}
