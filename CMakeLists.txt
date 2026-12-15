@@ -12,7 +12,7 @@ add_library(genesis engine/retopo.cpp engine/topology.cpp engine/sculpt.cpp engi
 target_link_libraries(genesis PUBLIC Qt6::Gui PRIVATE assimp::assimp LibArchive::LibArchive)
 target_include_directories(genesis PUBLIC engine)
 target_compile_definitions(genesis PUBLIC GENESIS_VERSION="${PROJECT_VERSION}")
-add_executable(deylam-genesis editor/main.cpp editor/brushpanel.cpp editor/view.cpp editor/retopoview.cpp editor/stroke.cpp editor/render.cpp)
+add_executable(deylam-genesis editor/main.cpp editor/brushpanel.cpp editor/topologypanel.cpp editor/view.cpp editor/retopoview.cpp editor/stroke.cpp editor/render.cpp)
 target_link_libraries(deylam-genesis PRIVATE genesis Qt6::Widgets Qt6::Svg Vulkan::Vulkan)
 foreach(stage vert frag)
  set(src ${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/scene.${stage})

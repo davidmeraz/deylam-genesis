@@ -58,3 +58,5 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 ```json
 {"command":"topology.quad","object":"plane","corners":[[-0.4,0,0],[0,0,0],[0,0,0.4],[-0.4,0,0.4]]}
 ```
+- `{"command":"topology.mode","enabled":true,"draw":true}` abre el panel para trazar caras en una sesión interactiva. Omite `draw` para inspeccionar la malla.
+- `{"command":"scene.export","path":"pieza.glb","activeOnly":true}` exporta solo la pieza activa. Selecciónala por nombre con `scene.select` antes de exportar.

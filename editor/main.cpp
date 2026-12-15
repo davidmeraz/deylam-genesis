@@ -1,4 +1,5 @@
 #include "brushpanel.h"
+#include "topologypanel.h"
 #include <QtWidgets>
 #include <QSvgRenderer>
 using namespace deylam;
@@ -23,7 +24,8 @@ class Studio : public QMainWindow {
     BrushPanel *brushes = nullptr;
     QStackedWidget *inspector = new QStackedWidget;
     QDockWidget *properties = nullptr;
-    QAction *sculpt, *edit, *quad, *grid, *axes;
+    TopologyPanel *topology;
+    QAction *topologyMode, *sculpt, *edit, *quad, *grid, *axes;
     QLabel *stats = new QLabel, *fps = new QLabel, *active = new QLabel;
     QTimer clock;
     QElapsedTimer elapsed;
@@ -84,9 +86,21 @@ class Studio : public QMainWindow {
         busy = true;
         if (s.edit)
             v->sculptMode = false;
+        if (s.edit) {
+            v->topologyMode = v->drawing = false;
+        }
+        if (!v->topologyMode || s.selection.object < 0 || !s.active().visible)
+            v->drawing = false;
+        if (!v->drawing)
+            v->corners = {};
+        topologyMode->setChecked(v->topologyMode);
+        if (v->topologyMode)
+            topology->sync();
         sculpt->setChecked(v->sculptMode);
-        inspector->setCurrentIndex(v->sculptMode ? 1 : 0);
-        properties->setWindowTitle(v->sculptMode ? "Pinceles" : "Transformación");
+        inspector->setCurrentIndex(v->topologyMode ? 2 : v->sculptMode ? 1 : 0);
+        properties->setWindowTitle(v->topologyMode ? "Topología"
+                                   : v->sculptMode ? "Pinceles"
+                                                   : "Transformación");
         brushes->sync();
         setWindowTitle(
             QString("%1%2  —  Deylam Genesis  " GENESIS_VERSION)
@@ -131,9 +145,10 @@ class Studio : public QMainWindow {
         stats->setText(
             QString(
                 "   %1    ·    %2 objetos    |    %3 vértices    |    %4 caras    |    %5 seleccionados")
-                .arg(v->sculptMode ? "Escultura"
-                     : s.edit      ? "Edición"
-                                   : "Objeto")
+                .arg(v->topologyMode ? "Topología"
+                     : v->sculptMode ? "Escultura"
+                     : s.edit        ? "Edición"
+                                     : "Objeto")
                 .arg(s.meshes.size())
                 .arg(j["vertices"].toInt())
                 .arg(j["faces"].toInt())
@@ -161,6 +176,10 @@ class Studio : public QMainWindow {
         v->finish(false);
         auto c = j["command"].toString(), file = j["path"].toString();
         require(!c.isEmpty(), "Falta command");
+        if (c == "topology.mode") {
+            v->setTopology(j.value("enabled").toBool(true), j.value("draw").toBool(false));
+            return {};
+        }
         if (c == "sculpt.mode") {
             v->setSculpt(j.value("enabled").toBool(true));
             return {};
@@ -179,6 +198,7 @@ class Studio : public QMainWindow {
             if (!automation && !discard())
                 return {};
             s = c == "project.open" ? load(file) : Scene{};
+            v->topologyMode = v->drawing = false;
             v->sculptMode = false;
             history = {};
             path = file;
@@ -188,7 +208,12 @@ class Studio : public QMainWindow {
             return s.stats();
         }
         if (c == "scene.export") {
-            exportModel(s, file);
+            if (j.value("activeOnly").toBool()) {
+                Scene part;
+                part.append(s.active());
+                exportModel(part, file);
+            } else
+                exportModel(s, file);
             return {};
         }
         if (c == "view.capture") {
@@ -196,6 +221,7 @@ class Studio : public QMainWindow {
             return {};
         }
         if (c == "history.undo" || c == "history.redo") {
+            v->corners = {};
             history.step(s, c.endsWith("undo") ? -1 : 1);
             dirty = true;
             v->missing.clear();
@@ -222,6 +248,9 @@ class Studio : public QMainWindow {
         } else
             result = execute(next, j);
         auto old = s;
+        if (s.selection.object != next.selection.object || c.startsWith("topology.") ||
+            c == "object.set" || c == "sculpt.dab")
+            v->corners = {};
         s = next;
         v->missing.clear();
         for (auto i : result.value("unmatched").toArray())
@@ -320,16 +349,18 @@ class Studio : public QMainWindow {
             if (!f.isEmpty())
                 dispatch({{"command", "scene.import"}, {"path", f}});
         }));
-        file->addAction("Exportar…", QKeySequence("Ctrl+E"), [this] {
+        auto exportTo = [this](bool activeOnly) {
             QString filter;
             auto f = QFileDialog::getSaveFileName(this, "Exportar geometría", {},
                                                   "GLB (*.glb);;OBJ (*.obj)", &filter);
             if (!f.isEmpty()) {
                 if (QFileInfo(f).suffix().isEmpty())
                     f += filter.startsWith("GLB") ? ".glb" : ".obj";
-                dispatch({{"command", "scene.export"}, {"path", f}});
+                dispatch({{"command", "scene.export"}, {"path", f}, {"activeOnly", activeOnly}});
             }
-        });
+        };
+        file->addAction("Exportar escena…", QKeySequence("Ctrl+E"), [exportTo] { exportTo(false); });
+        file->addAction("Exportar pieza activa…", [exportTo] { exportTo(true); });
         file->addAction("Capturar PNG…", [this] {
             auto f = QFileDialog::getSaveFileName(this, "Capturar", {}, "PNG (*.png)");
             if (!f.isEmpty())
@@ -368,6 +399,15 @@ class Studio : public QMainWindow {
         sculpt->setToolTip("Esculpir (B)");
         sculpt->setCheckable(true);
         bar->addAction(sculpt);
+        topologyMode = tools->addAction("Topología", [this] {
+            v->setTopology(!v->topologyMode);
+            properties->show();
+            properties->raise();
+            v->requestActivate();
+        });
+        topologyMode->setToolTip("Topología (T)");
+        topologyMode->setCheckable(true);
+        bar->addAction(topologyMode);
         QStringList labels = {"Frontal", "Lateral", "Trasera", "Superior", "Perspectiva"};
         int idx = 0;
         for (QString side : QStringList{"front", "side", "back", "top", "orbit"})
@@ -442,7 +482,8 @@ class Studio : public QMainWindow {
         help->addAction("Controles", [this] {
             QMessageBox::information(
                 this, "Deylam Genesis " GENESIS_VERSION,
-                "B para esculpir · Shift suaviza · Ctrl invierte · Alt + clic cambia de pieza\nCentro "
+                "T para topología · B para esculpir · Shift suaviza · Ctrl invierte · Alt + clic cambia "
+                "de pieza\nCentro "
                 "para orbitar · Shift + centro para desplazar · Rueda para acercar\nTab para "
                 "editar · Shift + clic para sumar vértices\nG mover · R rotar · S escalar · X/Y/Z "
                 "restringir · Esc cancelar\nTeclado numérico 1/3/7 vistas · Ctrl + 1 trasera · 5 "
@@ -475,6 +516,8 @@ class Studio : public QMainWindow {
             int id = tree->currentItem()->data(0, Qt::UserRole).toInt();
             if (id < 0 || id >= s.meshes.size())
                 return;
+            v->corners = {};
+            v->drawing = false;
             s.selection = {id, {}};
             v->missing.clear();
             QTimer::singleShot(0, this, [this] { sync(); });
@@ -553,6 +596,19 @@ class Studio : public QMainWindow {
         brushes = new BrushPanel(*v);
         inspector->addWidget(panel);
         inspector->addWidget(brushes);
+        topology = new TopologyPanel(*v, [this](J j) {
+            bool result = dispatch(j);
+            if (result) {
+                v->setTopology(true);
+                v->requestActivate();
+            }
+            return result;
+        });
+        auto *scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setWidget(topology);
+        inspector->addWidget(scroll);
         properties = dock("Transformación", inspector, Qt::RightDockWidgetArea);
         auto *refs = new QWidget;
         auto *gridLayout = new QGridLayout(refs);

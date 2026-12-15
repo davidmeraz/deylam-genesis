@@ -1,0 +1,6 @@
+[
+  {"command":"mesh.create","type":"cube"},
+  {"command":"topology.subdivide","method":"catmull_clark","levels":2},
+  {"command":"topology.stats"},
+  {"command":"topology.mode","enabled":true}
+]

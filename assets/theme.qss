@@ -24,3 +24,4 @@ QToolButton#brush {padding:7px 2px;font-size:12px;}
 QSlider::groove:horizontal {background:#181821;border-radius:2px;height:5px;}
 QSlider::sub-page:horizontal {background:#9974f6;border-radius:2px;}
 QSlider::handle:horizontal {background:#e6dcff;width:13px;margin:-4px 0;border-radius:6px;}
+QScrollArea, QScrollArea > QWidget > QWidget {background:#21212b;}
