@@ -1,3 +1,4 @@
+#include "motion.h"
 #include "celestial.h"
 #include "atelier.h"
 #include "strands.h"
@@ -148,6 +149,8 @@ void save(const Scene &s, QString path, QImage preview) {
         require(ok == ARCHIVE_OK && archive_write_data(w, data.data(), data.size()) == data.size(),
                 "Error ZIP");
     };
+    if (!s.motion.clip.isEmpty())
+        put("motion.json", json(motionData(s.motion)));
     if (!s.celestial.empty() || !s.materials.empty())
         put("celestial.json", json({{"lighting", lighting(s)}, {"materials", s.materials}}));
     put("manifest.json", json({{"format", 1}, {"version", GENESIS_VERSION}}));
@@ -248,6 +251,8 @@ Scene load(QString path) {
     require(get("manifest")["format"].toInt() == 1, "Versión incompatible");
     auto j = get("scene");
     Scene s;
+    if (files.contains("motion.json"))
+        s.motion = readMotion(get("motion"));
     if (files.contains("celestial.json"))
         loadCelestial(s, get("celestial"));
     auto &c = s.cam;

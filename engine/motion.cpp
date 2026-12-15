@@ -1,0 +1,210 @@
+#include "motion.h"
+#include <numbers>
+namespace deylam {
+int duration(const Motion &m) {
+    if (m.clip == "walk")
+        return 36;
+    if (m.clip == "wave")
+        return 72;
+    if (m.clip == "idle")
+        return 90;
+    return m.clip == "rest" ? 60 : 0;
+}
+namespace {
+int boneIndex(const J &j) {
+    int bone = boneNames.indexOf(j["bone"].toString());
+    require(bone >= 0, "Articulación desconocida");
+    return bone;
+}
+int frameIndex(const Motion &m, QJsonValue value) {
+    int frame = value.toInt(-1);
+    require(frame >= 0 && frame < duration(m), "Fotograma fuera del clip");
+    return frame;
+}
+void settings(Motion &m, J values) {
+    for (auto it = values.constBegin(); it != values.constEnd(); ++it) {
+        auto key = it.key();
+        if (key == "physics") {
+            require(it.value().isBool(), "physics requiere un booleano");
+            m.physics = it.value().toBool();
+        } else {
+            int n = it.value().toInt(-1);
+            require((key == "wind" || key == "damping") && n >= 0 && n <= 100,
+                    "Ajuste inválido: " + key);
+            (key == "wind" ? m.wind : m.damping) = n;
+        }
+    }
+}
+void insertKey(Motion &m, const J &key, bool replace) {
+    int frame = frameIndex(m, key["frame"]), bone = boneIndex(key);
+    V rotation = vec(key["rotation"]);
+    for (int i = 0; i < 3; i++)
+        require(std::abs(rotation[i]) <= 120, "Giro fuera de ±120 grados");
+    require(replace || !m.keys[bone].contains(frame), "Clave repetida");
+    m.keys[bone][frame] = rotation;
+}
+QQuaternion interpolate(const QMap<int, V> &keys, int frame, int length) {
+    auto next = keys.upperBound(frame);
+    auto prev = next == keys.begin() ? std::prev(keys.end()) : std::prev(next);
+    if (next == keys.end())
+        next = keys.begin();
+    int elapsed = (frame - prev.key() + length) % length;
+    int span = (next.key() - prev.key() + length) % length;
+    float t = span ? float(elapsed) / span : 0;
+    return QQuaternion::slerp(QQuaternion::fromEulerAngles(*prev), QQuaternion::fromEulerAngles(*next),
+                              t * t * (3 - 2 * t));
+}
+void animate(Pose &p, const Motion &m, float phase, float height) {
+    if (m.clip == "rest")
+        return;
+    float x = std::sin(phase), y = std::cos(phase);
+    bool walk = m.clip == "walk", wave = m.clip == "wave";
+    auto rotate = [&](int j, float a, float b, float c) {
+        p.rotations[j] = QQuaternion::fromEulerAngles(a, b, c);
+    };
+    p.offset =
+        height * V(walk ? .009f * y : 0, walk ? -.012f + .006f * std::cos(2 * phase) : .0018f * x, 0);
+    rotate(Hips, 0, walk ? -5 * x : 0, walk ? -2 * y : 0);
+    rotate(Spine, walk ? 4 : 1.4f * x, walk ? 4 * x : 1.6f * y, walk ? 1.5f * y : 0);
+    rotate(Chest, -1.3f * x, walk ? 6 * x : 0, wave ? -3 : 0);
+    rotate(Head, walk ? -3 : 1.6f * y, walk ? -3 * x : 6 * x, wave ? -6 : 1.5f * y);
+    for (int side : {-1, 1}) {
+        int arm = side > 0 ? ArmL : ArmR, leg = side > 0 ? ThighL : ThighR;
+        rotate(arm, walk ? side * 19 * x : 0, 0, -side * (34 + 1.2f * x));
+        rotate(arm + 1, -10, 0, 0);
+        if (walk) {
+            float bend = 5 + 32 * std::max(0.f, side * y);
+            rotate(leg, -side * 23 * x - bend * .48f, 0, 0);
+            rotate(leg + 1, bend, 0, 0);
+            rotate(leg + 2, side * 19 * x - .55f * bend, 0, 0);
+        }
+    }
+    if (wave) {
+        rotate(ArmR, -10, 6, -27 + 3 * x);
+        rotate(ElbowR, -9, 0, -100 + 13 * std::sin(phase * 2));
+        rotate(HandR, 0, -12, -16 * std::sin(phase * 2 - .6f));
+    }
+}
+// Solve the same periodic motion for playback, random access and GLB sampling.
+void secondary(QList<Pose> &poses, const Motion &m, int bone) {
+    bool hair = bone == HairTip;
+    float stiffness = hair ? 92 : 58;
+    float drag = 2 * std::sqrt(stiffness) * (.35f + .007f * m.damping);
+    V angle, velocity;
+    const int length = poses.size();
+    auto drive = [&](int f) {
+        const auto &p = poses.at((f + length) % length);
+        auto q = p.rotations[Hips];
+        if (hair)
+            q = q * p.rotations[Spine] * p.rotations[Chest] * p.rotations[Neck] * p.rotations[Head];
+        return q;
+    };
+    // Warm up several periods before recording the final cycle.
+    for (int k = 0; k < length * 5; k++) {
+        int f = k % length;
+        float t = 2 * std::numbers::pi_v<float> * f / length;
+        auto delta = (drive(f) * drive(f - 1).conjugated()).toEulerAngles();
+        V target = V(.25f * std::sin(2 * t), 0, std::sin(t) + .35f * std::cos(3 * t)) *
+                       (m.wind * (hair ? .12f : .08f)) -
+                   V(delta.x(), delta.y() * .6f, delta.z()) * (hair ? 3.4f : 2.3f);
+        for (int i = 0; i < 4; i++) {
+            constexpr float dt = 1.f / (4 * motionFps);
+            velocity += ((target - angle) * stiffness - velocity * drag) * dt;
+            angle += velocity * dt;
+        }
+        if (k >= 4 * length) {
+            auto swing = angle;
+            for (int i = 0; i < 3; i++)
+                swing[i] = std::clamp(swing[i], -18.f, 18.f);
+            poses[f].rotations[bone] *= QQuaternion::fromEulerAngles(swing);
+        }
+    }
+}
+} // namespace
+QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
+    int count = duration(m);
+    require(count > 0, "Falta un clip Motion");
+    QList<Pose> result(count);
+    for (int i = 0; i < count; i++) {
+        auto &p = result[i];
+        animate(p, m, 2 * std::numbers::pi_v<float> * i / count, rig[Head].y());
+        for (auto it = m.keys.constBegin(); it != m.keys.constEnd(); ++it)
+            p.rotations[it.key()] *= interpolate(it.value(), i, count);
+    }
+    if (m.physics) {
+        secondary(result, m, HairTip);
+        secondary(result, m, CoatTip);
+    }
+    for (auto &p : result) {
+        for (int j = 0; j < JointCount; j++) {
+            auto &mat = p.skin[j];
+            if (parentJoint[j] >= 0)
+                mat = p.skin[parentJoint[j]];
+            else
+                mat.translate(p.offset);
+            mat.translate(rig[j]);
+            mat.rotate(p.rotations[j]);
+            mat.translate(-rig[j]);
+        }
+    }
+    return result;
+}
+J motionData(const Motion &m) {
+    A keys;
+    for (auto it = m.keys.constBegin(); it != m.keys.constEnd(); ++it)
+        for (auto k = it->constBegin(); k != it->constEnd(); ++k)
+            keys.append(
+                J{{"bone", boneNames.at(it.key())}, {"frame", k.key()}, {"rotation", arr(k.value())}});
+    return {{"clip", m.clip}, {"frame", m.frame},     {"physics", m.physics},
+            {"wind", m.wind}, {"damping", m.damping}, {"keys", keys}};
+}
+Motion readMotion(const J &j) {
+    Motion m;
+    m.clip = j["clip"].toString();
+    m.frame = frameIndex(m, j["frame"]);
+    settings(m, {{"physics", j["physics"]}, {"wind", j["wind"]}, {"damping", j["damping"]}});
+    require(j["keys"].isArray() && j["keys"].toArray().size() <= duration(m) * JointCount,
+            "Claves inválidas");
+    for (auto key : j["keys"].toArray())
+        insertKey(m, key.toObject(), false);
+    return m;
+}
+J motionCommand(Scene &s, const J &j) {
+    auto cmd = j["command"].toString();
+    auto m = s.motion;
+    if (cmd == "motion.create") {
+        require(motionReady(s), "Motion requiere una base nativa activa");
+        m = {};
+        m.clip = j.contains("clip") ? j["clip"].toString() : QString("idle");
+        require(duration(m) > 0, "Clip desconocido");
+    } else if (cmd == "motion.clear")
+        m = {};
+    else if (cmd == "motion.stats") {
+        J result = motionData(m);
+        result["ready"] = motionReady(s);
+        result["frames"] = duration(m);
+        result["fps"] = motionFps;
+        result["bones"] = A::fromStringList(boneNames);
+        return result;
+    } else {
+        require(duration(m) > 0 && motionReady(s), "Crea un clip en una base nativa activa");
+        if (cmd == "motion.seek")
+            m.frame = frameIndex(m, j["frame"]);
+        else if (cmd == "motion.key")
+            insertKey(m, j, true);
+        else if (cmd == "motion.remove") {
+            int bone = boneIndex(j);
+            require(m.keys[bone].remove(frameIndex(m, j["frame"])), "No hay clave en este fotograma");
+            if (m.keys[bone].empty())
+                m.keys.remove(bone);
+        } else if (cmd == "motion.set") {
+            auto values = j["values"].toObject();
+            require(!values.empty(), "Faltan ajustes de física");
+            settings(m, values);
+        } else
+            require(false, "Comando Motion desconocido");
+    }
+    s.motion = m;
+    return {{"clip", m.clip}, {"frame", m.frame}, {"frames", duration(m)}};
+}
+} // namespace deylam
