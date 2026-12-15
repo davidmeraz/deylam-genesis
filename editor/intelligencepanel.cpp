@@ -109,6 +109,7 @@ void IntelligencePanel::sync() {
                                    ? QIcon()
                                    : QIcon(QPixmap::fromImage(image.scaled(56, 64, Qt::KeepAspectRatio,
                                                                            Qt::SmoothTransformation))));
+        status->setToolTip({});
         status->setText("Analiza las tres siluetas para obtener una propuesta.");
     }
     bool native = nativeBody(s) && currentMaster(s);
@@ -132,17 +133,18 @@ void IntelligencePanel::sync() {
         status->setText("Para ajustar, usa una escena vacía o una base nativa activa.");
 }
 void IntelligencePanel::report(const J &result) {
-    auto p = result["values"].toObject();
+    auto p = result.contains("applied") ? result["applied"].toObject() : result["values"].toObject();
+    auto number = [&](QString key) { return QString::number(p[key].toDouble(), 'g', 4); };
     QStringList lines;
     lines << QString("%1 · %2 cabezas · piernas %3 %")
                  .arg(result.contains("applied") ? "Ajustado" : "Propuesta")
                  .arg(p["heads"].toDouble(), 0, 'f', 1)
-                 .arg(p["legs"].toInt());
+                 .arg(number("legs"));
     lines << QString("Hombros %1 · tórax %2 · cintura %3")
-                 .arg(p["shoulders"].toInt())
-                 .arg(p["chest"].toInt())
-                 .arg(p["waist"].toInt());
-    lines << QString("Cadera %1 · profundidad %2").arg(p["hips"].toInt()).arg(p["depth"].toInt());
+                 .arg(number("shoulders"))
+                 .arg(number("chest"))
+                 .arg(number("waist"));
+    lines << QString("Cadera %1 · profundidad %2").arg(number("hips")).arg(number("depth"));
     auto warnings = result["warnings"].toArray();
     if (!warnings.empty())
         lines << warnings.first().toString();

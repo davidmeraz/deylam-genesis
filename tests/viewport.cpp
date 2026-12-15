@@ -1,3 +1,5 @@
+#include "intelligencepanel.h"
+#include "plates.h"
 #include "motion.h"
 #include "motionpanel.h"
 #include "celestialpanel.h"
@@ -424,6 +426,31 @@ int main(int argc, char **argv) {
     if (v.motionMode || s.meshes.at(0).points != originalBody)
         return 68;
     std::cout << "OK Motion playback, GPU skinning, frame seek, bone overlay and picking\n";
+    s = {};
+    for (auto &key : plateNames)
+        s.refs[key].image = plate(key == "side");
+    IntelligencePanel multiview(v, [&](J cmd) {
+        execute(s, cmd);
+        v.refresh();
+        return true;
+    });
+    auto *estimate = multiview.findChild<QPushButton *>("analyze");
+    auto *fit = multiview.findChild<QPushButton *>("fit");
+    if (!estimate || !fit || !fit->isEnabled())
+        return 69;
+    estimate->click();
+    if (!s.meshes.empty())
+        return 70;
+    fit->click();
+    multiview.sync();
+    if (v.panes().size() != 4 || s.meshes.size() != 1 || s.refs.size() != 3)
+        return 71;
+    execute(s, {{"command", "celestial.apply"}});
+    auto cleanPlate = grab();
+    v.comparePlates = true;
+    if (cleanPlate.isNull() || cleanPlate == grab())
+        return 72;
+    std::cout << "OK Intelligence analyzer, fit, four panes and reference overlay\n";
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
     return 0;
 }

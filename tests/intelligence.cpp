@@ -65,6 +65,11 @@ int main() {
         auto blank = s;
         blank.refs["front"].image.fill(Qt::white);
         reject(blank, {{"command", "intelligence.fit"}});
+        {
+            QPainter painter(&blank.refs["front"].image);
+            painter.fillRect(QRect(70, 20, 70, 400), Qt::black);
+        }
+        reject(blank, {{"command", "intelligence.fit"}});
         auto report = execute(s, {{"command", "intelligence.analyze"}});
         CHECK(s.meshes.empty() && report["views"].toObject().size() == 3);
         auto wide = s;

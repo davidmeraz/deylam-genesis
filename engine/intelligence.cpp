@@ -51,6 +51,9 @@ Study analyze(const Scene &s, QString profile) {
                    side.width(row(985))};
     require(x[4] > .045 && x[4] < .4 && x[7] > .035 && x[7] < .38,
             "Revisa las siluetas de cintura y perfil");
+    require(
+        f.width(f.neck) < x[2] * .85 && b.width(b.neck) < x[2] * .85,
+        "No se distinguen el cuello y los hombros. Usa vistas de una sola figura con fondo uniforme.");
     if (disagreement > .15)
         warnings.append("Frente y espalda difieren en anchura. Revisa brazos y ropa.");
     if (x[7] > x[4] * .95)
