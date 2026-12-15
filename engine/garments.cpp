@@ -76,7 +76,8 @@ struct Tailor {
                     if (!mapped.contains(id)) {
                         mapped[id] = m.points.size();
                         V pt = body.points[id];
-                        float lift = offset;
+                        // Keep the trouser waistband below even the tightest doublet.
+                        float lift = name == "Trousers" && q.zone == Zone::Torso ? 3.f : offset;
                         if (q.zone == Zone::Leg && q.row < 5)
                             lift *= .65f;
                         pt += unit * lift * body.normals[id];
@@ -91,6 +92,8 @@ struct Tailor {
     }
     V onChest(float col, float row, float lift) const {
         float c = col - 32 * std::floor(col / 32);
+        if (c >= 32)
+            c = 0;
         int j = int(c), i = int(row);
         float u = (c - j) * 2, v = (row - i) * 2;
         int corner = v < 1 ? (u < 1 ? 0 : 1) : (u < 1 ? 3 : 2);
@@ -145,7 +148,9 @@ struct Tailor {
                                                 : .25f) *
                                           z) +
                         t * (ranger ? 34 : 9) * wave;
-            float height = t * hem;
+            // Clamp the drop, not the vertex height, so the hem trim keeps
+            // its thickness even at maximum length on short-legged bodies.
+            float height = t * std::min(hem, waist.y() / unit - 38.f);
             float spread = flare * t * (academy ? 1.46f : 1.03f) + fold;
             float mix = qBound(0.f, height / 95, 1.f);
             V skirtPoint =

@@ -148,8 +148,10 @@ J atelierCommand(Scene &s, const J &j) {
                 checkOutfit(p);
             }
             dress(next, p, create || cmd == "atelier.reset");
-            if (create)
+            if (create) {
+                execute(next, {{"command", "scene.select"}, {"object", "Wear.Doublet"}});
                 frame(next, "full");
+            }
         }
         s = std::move(next);
     }
