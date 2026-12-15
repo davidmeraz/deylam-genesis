@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.5
+# Comandos de Genesis 0.6
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -121,3 +121,37 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 | skinColor, irisColor, inkColor | #RRGGBB | Piel, iris y trazo |
 
 Para seguir editando usa project.save con un destino .dgen. scene.export guarda únicamente la geometría y los colores actuales. La opción activeOnly omite las otras capas del rostro.
+
+## Cabello
+
+El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. Al trabajar sobre una base nativa editable, omite `profile` para conservar el cuerpo y el rostro actuales.
+
+```json
+[
+    {"command":"strands.create","profile":"female","style":"long"},
+    {"command":"strands.set","values":{"length":103,"volume":108,"wave":20,"color":"#a393c6"}},
+    {"command":"strands.edit","index":0,"values":{"width":28,"twist":-20,"shade":114}},
+    {"command":"strands.add","points":[[-18,234,55],[-4,209,105],[20,162,127],[8,111,128]],"width":18},
+    {"command":"strands.mirror","index":0},
+    {"command":"strands.frame"},
+    {"command":"strands.stats","index":0}
+]
+```
+
+| Comando | Parámetros y efecto |
+|---|---|
+| strands.create | style admite short, bob o long. En una escena vacía, profile male o female crea también cuerpo y rostro. Si ya hay cabello, sustituye el peinado |
+| strands.mode | enabled abre o cierra el panel. guides controla la curva visible. Ambos valen true por defecto |
+| strands.frame | Encuadra el cabello en vista frontal sólida. Para cambiar de ángulo usa camera.set |
+| strands.set | values admite length y volume de 65 a 145, wave de 0 a 100 y color #RRGGBB |
+| strands.stats | Devuelve count, style, values y current. Con index incluye guide y sus puntos originales |
+| strands.edit | index y values con una o varias propiedades del mechón |
+| strands.add | points y propiedades opcionales en la raíz del comando. Agrega una guía al peinado |
+| strands.duplicate | index. Crea una copia desplazada ocho unidades hacia +X |
+| strands.mirror | index. Refleja la curva, el eje, el giro y la onda sobre el plano X = 0 |
+| strands.remove | index. Elimina la guía y renumera las posteriores |
+| strands.clear | Quita todo el cabello y mantiene la base y la identidad |
+
+Los índices empiezan en 0 y se admiten hasta 128 guías. Los parámetros de ajuste numéricos son enteros. La lista `points` contiene de 3 a 16 posiciones XYZ desde la raíz a la punta. Se usan coordenadas locales con el origen a la altura del mentón, 225 unidades hasta la coronilla, +Y hacia arriba y +Z hacia el frente. Cada punto debe estar a menos de 1000 unidades del origen y separado al menos una unidad de sus vecinos. Los ajustes globales se aplican después de leer los puntos.
+
+Cada guía admite `width` de 2 a 85 unidades, `twist` de −180 a 180 grados, `shade` de 55 a 155 y `axis` como vector inicial de anchura de longitud mayor que 0,01 y menor que 10. El campo booleano `mirrored` indica el sentido de la ondulación. Al exportar con scene.export se incluyen las mallas resultantes. Las guías solo se conservan mediante project.save con el vínculo activo.

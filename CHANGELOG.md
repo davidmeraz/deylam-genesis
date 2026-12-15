@@ -1,5 +1,14 @@
 # Historial
 
+## 0.6.0 · Strands
+
+- Cabello para cuerpos nativos con tres peinados y guías Catmull–Rom centrípetas.
+- Panel Cabello, tecla H, selección de mechones, arrastre de puntos, copias reflejadas y ajustes individuales y globales.
+- Reutilización de la geometría del cabello al cambiar de expresión y adaptación al tamaño de la cabeza.
+- Previsualización de brillo en Vulkan y exportación de mallas estáticas con color.
+- Guías opcionales en anatomy/strands.json del formato .dgen 1. El lector sigue admitiendo proyectos antiguos. Las versiones anteriores pueden perder datos o rechazar proyectos con cabello.
+- Pruebas de superficies cerradas, reflejo con ondulación, visibilidad, persistencia, exportación y gestos en el visor.
+
 ## 0.5.0 · Identity
 
 - Rostros para los dos cuerpos nativos, orejas humanas o élficas y ajuste de rasgos al cambiar la anatomía.

@@ -1,6 +1,6 @@
-# Deylam Genesis 0.5.0 · Identity
+# Deylam Genesis 0.6.0 · Strands
 
-Editor de geometría 3D para personajes anime. Permite crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+Editor de geometría 3D para personajes anime. Permite crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
 ## Inicio rápido
 
@@ -8,6 +8,7 @@ En Arch Linux las dependencias se distribuyen en los paquetes gcc, cmake, ninja,
 
 ```sh
 ./scripts/deylam-genesis
+./scripts/deylam-genesis --script examples/strands.json
 ./scripts/deylam-genesis --script examples/identity.json
 ./scripts/deylam-genesis --script examples/anatomy.json
 ./scripts/deylam-genesis "/ruta/a/mi personaje.fbx"
@@ -22,6 +23,18 @@ ctest --test-dir build/release --output-on-failure
 ```
 
 El preset debug utiliza el mismo procedimiento. La prueba del visor se registra al configurar con DISPLAY o WAYLAND_DISPLAY. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio. La interfaz en reposo solo repinta cuando hay cambios.
+
+## Cabello
+
+Pulsa **H** con el foco en el visor o elige **Cabello**. Puedes empezar en una escena vacía con un cuerpo y un rostro nativos, o abrir una base editable de Anatomy o Identity. Elige **Corto**, **Melena** o **Largo** y pulsa **Crear cabello**. **Reemplazar** sustituye el peinado y sus ajustes. Ctrl + Z recupera el anterior.
+
+1. Ajusta el color, la longitud, el volumen y la ondulación del conjunto. Usa **Frente**, **Perfil**, **Nuca** y **¾** para encuadrar el cabello completo.
+2. Selecciona un mechón visible con clic o elígelo en la lista. **Ver guía** muestra la curva activa, incluso en las zonas ocultas por otras piezas. El punto ámbar indica la raíz.
+3. Arrastra un punto en el plano de la vista. Para ajustar la profundidad, cambia al perfil y arrastra otra vez. Esc cancela el arrastre y Ctrl + Z deshace un gesto completo. El botón central permite girar el modelo.
+4. Ajusta el ancho, giro y tono de ese mechón. **+ Guía** añade un mechón frontal editable. **Duplicar** lo copia con desplazamiento y **Reflejar** crea una copia independiente al otro lado de la cabeza. **Quitar** retira solo el mechón elegido.
+5. Guarda en .dgen para conservar las guías. Puedes alternar entre **A**, **I** y **H** para ajustar cuerpo, expresión y peinado. Los cambios de estatura o proporción de cabeza adaptan las curvas al nuevo tamaño.
+
+Cada mechón es una malla cerrada con sección aplanada que se afina hacia la punta. Las guías no simulan gravedad ni colisiones. Revisa posibles cruces con orejas, hombros y otras capas tras cambiar el peinado. El brillo es una previsualización de Vulkan. **Exportar escena** guarda las mallas estáticas y sus colores en GLB u OBJ. Conserva una copia del .dgen antes de esculpir, editar directamente la malla o volver a vincular la base, ya que estas operaciones pueden desactivar los controles paramétricos.
 
 ## Identidad
 
