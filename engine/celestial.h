@@ -1,6 +1,7 @@
 #pragma once
 #include "scene.h"
 namespace deylam {
+inline const QStringList limbFrames{"handLeft", "handRight", "footLeft", "footRight"};
 inline const QStringList finishes{"cloth", "skin", "hair", "metal", "gem", "leather", "eye", "ink"};
 struct Surface {
     QColor color;

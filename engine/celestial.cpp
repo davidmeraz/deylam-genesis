@@ -1,4 +1,5 @@
 #include "identity.h"
+#include "polish.h"
 #include "celestial.h"
 #include <QRegularExpression>
 
@@ -127,7 +128,8 @@ J celestialCommand(Scene &s, J j) {
     if (cmd == "celestial.frame") {
         auto region = j.contains("region") ? j["region"].toString() : QString("portrait");
         require(region == "portrait" || region == "full" || region == "shoulders" ||
-                    region == "neckBase" || region == "pelvis" || region == "legs",
+                    region == "neckBase" || region == "pelvis" || region == "legs" ||
+                    limbFrames.contains(region),
                 "Encuadre Celestial desconocido");
         require(region == "full" || (nativeBody(s) && currentMaster(s)),
                 "El encuadre requiere un cuerpo nativo activo");
@@ -137,6 +139,29 @@ J celestialCommand(Scene &s, J j) {
         if (region == "full") {
             s.frame();
             s.cam.span *= .89f;
+        } else if (limbFrames.contains(region)) {
+            bool hand = region.startsWith("hand"), left = region.endsWith("Left");
+            const auto &mesh = s.meshes.first();
+            auto mask = bodyMask(mesh, 0, hand ? "hands" : "feet");
+            V low(1e6f, 1e6f, 1e6f), high = -low;
+            auto matrix = mesh.transform.matrix();
+            for (int i = 0; i < mask.size(); ++i) {
+                V p = matrix.map(mesh.points[i]);
+                if (mask[i] < .05f || (p.x() > s.anatomy.origin.x()) != left)
+                    continue;
+                for (int k = 0; k < 3; ++k) {
+                    low[k] = std::min(low[k], p[k]);
+                    high[k] = std::max(high[k], p[k]);
+                }
+            }
+            require(low.x() < high.x(), "No se encontró la extremidad");
+            s.cam.target = (low + high) * .5f;
+            s.cam.span = (high - low).length() * 1.23f;
+            if (!hand) {
+                s.cam.side = "orbit";
+                s.cam.yaw = left ? 55 : -55;
+                s.cam.pitch = 23;
+            }
         } else if (region == "pelvis" || region == "legs") {
             bool pelvis = region == "pelvis";
             s.cam.target = bodyLandmark(s.anatomy, V(0, pelvis ? 925 : 550, 0));

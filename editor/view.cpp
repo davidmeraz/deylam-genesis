@@ -54,6 +54,14 @@ QString View::workspace() const {
         return "tools";
     return "preview";
 }
+void View::followLimb(const QString &region) {
+    trackedBone = region == "handLeft"    ? HandL
+                  : region == "handRight" ? HandR
+                  : region == "footLeft"  ? FootL
+                  : region == "footRight" ? FootR
+                                          : -1;
+    restTarget = lastTarget = scene.cam.target;
+}
 void View::updateBody() {
     bodyMode = (anatomyMode || (bodyMode && sculptMode)) &&
                (scene.meshes.empty() || (nativeBody(scene) && currentMaster(scene)));
@@ -65,8 +73,23 @@ void View::updateBody() {
         if (scene.selection.object != 0)
             scene.selection = {0, {}};
         body = bodyStudy(scene);
-    } else
+        if (scene.cam.target != lastTarget)
+            trackedBone = -1;
+        if (trackedBone >= 0) {
+            auto rig = skeleton(scene);
+            Pose pose;
+            if (armTest)
+                pose = armTestPose(rig, armTest);
+            else if (legTest)
+                pose = legTestPose(rig, legTest);
+            else if (posedBody() && duration(scene.motion))
+                pose = sampleClip(rig, scene.motion).at(scene.motion.frame);
+            lastTarget = scene.cam.target = pose.skin[trackedBone].map(restTarget);
+        }
+    } else {
+        trackedBone = -1;
         body = {};
+    }
 }
 void View::setWorkspace(QString name) {
     if (name == "body")

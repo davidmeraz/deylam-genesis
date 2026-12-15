@@ -140,6 +140,19 @@ int main(int argc, char **argv) {
             CHECK(commits == 7 && document.cam.target.y() < hipHeight);
             CHECK(request("polish", {{"region", "glutes"}, {"preview", true}})["isError"] == false);
             CHECK(document.anatomy.rest == rest);
+            CHECK(request("view", {{"workspace", "body"},
+                                   {"region", "handLeft"},
+                                   {"armTest", "grip"}})["isError"] == false);
+            CHECK(document.cam.target.x() > .45 && document.cam.span < .4);
+            CHECK(request("view", {{"workspace", "body"},
+                                   {"region", "footRight"},
+                                   {"legTest", "ankleFlex"}})["isError"] == false);
+            CHECK(document.cam.target.x() < 0 && document.cam.target.y() < .15);
+            CHECK(request("diagnose", {{"region", "fingers"}})["isError"] == false);
+            CHECK(request("polish",
+                          {{"region", "forefeet"}, {"definition", 25}, {"preview", true}})["isError"] ==
+                  false);
+            CHECK(document.anatomy.rest == rest);
         }
         for (auto &name : plateNames)
             CHECK(plate(name == "side").save(dir.filePath(name + ".png")));

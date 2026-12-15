@@ -21,6 +21,10 @@ class View : public QVulkanWindow {
     bool bodyMode = false, expressionMode = false, bodyPose = false, bodyOverlay = false;
     int armTest = 0, legTest = 0;
     bool posedBody() const { return bodyMode && anatomyMode && bodyPose && !armTest && !legTest; }
+    // Track an extremity while switching between rest, clip and temporary tests.
+    void followLimb(const QString &region);
+    int trackedBone = -1;
+    V restTarget, lastTarget;
     QString sculptRegion = "all";
     bool reliefMap = false;
     void turn(int step);

@@ -502,6 +502,20 @@ int main(int argc, char **argv) {
         if (visibleBody(grab()) != visibleBody(isolated) ||
             motionData(s.motion) != motionData(prior.motion) || changes.cursor != historySize)
             return 107;
+        auto originalCamera = s.cam;
+        execute(s, {{"command", "celestial.frame"}, {"region", "handLeft"}});
+        v.followLimb("handLeft");
+        auto target = s.cam.target;
+        test->setCurrentIndex(3);
+        if (s.cam.target.distanceToPoint(target) < .12f || v.trackedBone != HandL)
+            return 114;
+        test->setCurrentIndex(0);
+        if (s.cam.target.distanceToPoint(target) > .0001f)
+            return 115;
+        s.cam = originalCamera;
+        v.refresh();
+        if (v.trackedBone != -1)
+            return 116;
         auto *region = panel.findChild<QComboBox *>("bodyRegion");
         if (!region)
             return 103;

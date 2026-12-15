@@ -140,6 +140,7 @@ class Studio : public QMainWindow {
                 }
                 if (args.value("region").toString("current") != "current") {
                     s.cam = next.cam;
+                    v->followLimb(args["region"].toString());
                     s.quad = next.quad;
                     s.style = next.style;
                 } else if (args.contains("view")) {
@@ -405,6 +406,7 @@ class Studio : public QMainWindow {
             v->sculptMode = false;
         v->motionMode = duration(s.motion) > 0 && motionReady(s);
         v->showBones = false;
+        v->trackedBone = -1;
         v->sculptRegion = "all";
         v->reliefMap = false;
         v->armTest = v->legTest = 0;
@@ -659,6 +661,8 @@ class Studio : public QMainWindow {
             v->corners = {};
             s.edit = false;
         }
+        if (c == "celestial.frame")
+            v->followLimb(j["region"].toString());
         if (c == "celestial.frame" || c == "celestial.stats" || c == "atelier.frame" ||
             c == "atelier.stats" || c == "strands.frame" || c == "strands.stats" ||
             c == "identity.stats" || c == "identity.frame" || c == "anatomy.stats" ||

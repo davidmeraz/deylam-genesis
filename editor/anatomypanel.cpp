@@ -3,6 +3,7 @@
 #include "polish.h"
 #include "intelligence.h"
 #include "motion.h"
+#include "celestial.h"
 #include <QtWidgets>
 namespace deylam {
 void AnatomyPanel::captureBase() {
@@ -131,14 +132,24 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
         view.refresh();
         sync();
     });
+    const QStringList labels{"Mano izq.", "Mano der.", "Pie izq.", "Pie der."};
+    for (int i = 0; i < limbFrames.size(); ++i) {
+        auto key = limbFrames[i];
+        auto *button = new QPushButton(labels[i]);
+        button->setObjectName(key);
+        button->setToolTip("Encuadrar y seguir la extremidad del personaje");
+        actions->addWidget(button, 8 + i / 2, i % 2);
+        connect(button, &QPushButton::clicked, this,
+                [this, key] { dispatch({{"command", "celestial.frame"}, {"region", key}}); });
+    }
     auto *toggle = new QPushButton("Pulido anatómico");
     toggle->setCheckable(true);
     toggle->setObjectName("polishTools");
-    actions->addWidget(toggle, 8, 0, 1, 2);
+    actions->addWidget(toggle, 10, 0, 1, 2);
     auto *tools = new QWidget;
     tools->hide();
     connect(toggle, &QPushButton::toggled, tools, &QWidget::setVisible);
-    actions->addWidget(tools, 9, 0, 1, 2);
+    actions->addWidget(tools, 11, 0, 1, 2);
     auto *panel = new QGridLayout(tools);
     panel->setContentsMargins(0, 0, 0, 0);
     level = new QComboBox;
@@ -178,7 +189,12 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
                       "Glúteos",
                       "Muslos",
                       "Rodillas",
-                      "Pantorrillas"});
+                      "Pantorrillas",
+                      "Muñecas",
+                      "Dedos de la mano",
+                      "Pulgares",
+                      "Tobillos",
+                      "Antepiés"});
     region->setToolTip("Esta zona también limita los pinceles al pulsar B.");
     panel->addWidget(region, 1, 0, 1, 2);
     heat = new QCheckBox("Relieve · naranja + / azul −");
