@@ -62,6 +62,33 @@ int main(int argc, char **argv) {
     QTest::qWait(100);
     if (v.panes().size() != 4 || !v.supportsGrab() || v.grab().isNull())
         return 9;
+    s = Scene{};
+    s.append(primitive("sculpt_sphere"));
+    s.frame();
+    execute(s, {{"command", "camera.set"}, {"view", "front"}});
+    auto original = s.active().points;
+    QTest::keyClick(&v, Qt::Key_B);
+    if (!v.sculptMode)
+        return 10;
+    QTest::mousePress(&v, Qt::LeftButton, {}, center);
+    QTest::mouseMove(&v, center + QPoint(40, 0));
+    if (original == s.active().points)
+        return 11;
+    QTest::keyClick(&v, Qt::Key_Escape);
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, center);
+    if (commits != 1 || original != s.active().points)
+        return 12;
+    QTest::mousePress(&v, Qt::LeftButton, {}, center);
+    QTest::mouseMove(&v, center + QPoint(36, 0));
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, center + QPoint(70, 0));
+    if (commits != 2 || original == s.active().points || v.stroke)
+        return 13;
+    QTest::mousePress(&v, Qt::LeftButton, Qt::ShiftModifier, center);
+    if (v.dab.brush != Brush::Smooth)
+        return 14;
+    QTest::mouseRelease(&v, Qt::LeftButton, Qt::ShiftModifier, center);
+    if (commits != 3)
+        return 15;
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
     v.hide();
     return 0;

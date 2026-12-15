@@ -292,7 +292,24 @@ struct Renderer : QVulkanWindowRenderer {
             p.setFont(QFont("Sans Serif", 9, QFont::DemiBold));
             p.setPen(QColor("#d6d3ed"));
             p.drawText(rect.left() + 17, rect.top() + 26, pane.label);
-            if (!w->tool.isEmpty())
+            if (w->sculptMode && w->cursorVisible && rect.contains(w->last.toPoint())) {
+                QColor ink = w->stroke ? QColor("#fff2b0") : QColor("#d1bdff");
+                int r = w->radius;
+                p.setBrush(Qt::NoBrush);
+                p.setPen(QPen(QColor(16, 12, 29, 140), 3));
+                p.drawEllipse(w->last, r, r);
+                p.setPen(QPen(ink, 1.4));
+                p.drawEllipse(w->last, r, r);
+                ink.setAlpha(120);
+                p.setPen(QPen(ink, 1, Qt::DashLine));
+                p.drawEllipse(w->last, r / 2, r / 2);
+                p.setBrush(ink);
+                p.drawEllipse(w->last, 2, 2);
+            }
+            if (w->stroke && rect.contains(w->start.toPoint()))
+                p.drawText(rect.left() + 17, rect.bottom() - 20,
+                           "Suelta para aplicar    ·    Esc para cancelar");
+            if (!w->tool.isEmpty() && !w->stroke)
                 p.drawText(rect.left() + 17, rect.bottom() - 20,
                            w->tool + "  " + QStringList{"Libre", "X", "Y", "Z"}[w->axis + 1] +
                                "    ·    Clic para confirmar    Esc para cancelar");

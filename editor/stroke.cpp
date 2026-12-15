@@ -1,0 +1,100 @@
+#include "view.h"
+#include <QMouseEvent>
+#include <QGuiApplication>
+namespace deylam {
+static SurfaceHit surface(const Scene &s, const Pane &p, QPointF pos) {
+    auto rect = p.rect;
+    float x = 2 * (pos.x() - rect.x()) / rect.width() - 1;
+    float y = 1 - 2 * (pos.y() - rect.y()) / rect.height();
+    auto inv = p.vp.inverted();
+    auto o = inv.map(V(x, y, -1));
+    return trace(s, o, (inv.map(V(x, y, 1)) - o).normalized());
+}
+void View::setSculpt(bool enabled) {
+    finish(false);
+    sculptMode = enabled;
+    if (enabled) {
+        scene.edit = false;
+        scene.selection.vertices.clear();
+    }
+    cursorVisible = false;
+    changed();
+}
+void View::startStroke(Qt::KeyboardModifiers mods) {
+    auto pane = at(last);
+    auto hit = surface(scene, pane, last);
+    if (hit.object < 0)
+        return;
+    if (scene.selection.object < 0)
+        scene.selection.object = hit.object;
+    if (hit.object != scene.selection.object) {
+        info("Selecciona esa pieza con Alt + clic antes de esculpir");
+        return;
+    }
+    base = scene;
+    start = sample = last;
+    tool = "Escultura";
+    stroke = std::make_unique<Sculpt>(scene.active());
+    dab = {};
+    dab.brush = mods & Qt::ShiftModifier ? Brush::Smooth : brush;
+    dab.strength = intensity * .01f;
+    dab.mirror = scene.sym;
+    dab.invert = negative != bool(mods & Qt::ControlModifier);
+    stamp(pane, hit);
+}
+void View::stamp(const Pane &pane, SurfaceHit hit) {
+    if (hit.object != scene.selection.object)
+        return;
+    auto &m = scene.active();
+    auto clip = pane.vp * m.transform.matrix() * QVector4D(hit.point, 1);
+    // At the hit depth, one logical pixel may cover a different world distance than at the orbit target.
+    dab.radius = 2 * clip.w() /
+                 (pane.rect.height() * std::abs((pane.vp.transposed().mapVector(V(0, 1, 0))).length()));
+    dab.radius *= radius;
+    dab.center = hit.point;
+    if (dab.brush != Brush::Grab && stroke->apply(m, dab))
+        refresh();
+}
+void View::continueStroke(QPointF pos) {
+    auto pane = at(start);
+    if (dab.brush == Brush::Grab) {
+        auto delta = pos - start;
+        scene = base;
+        auto &m = scene.active();
+        dab.offset = m.transform.matrix().inverted().mapVector(
+            (pane.right * delta.x() - pane.up * delta.y()) * (dab.radius / radius));
+        stroke->apply(m, dab);
+        refresh();
+        return;
+    }
+    // Fixed spacing avoids building up more material on high-frequency input devices.
+    double step = std::max(2., radius * .2);
+    auto diff = pos - sample;
+    double distance = std::hypot(diff.x(), diff.y());
+    if (distance < step)
+        return;
+    auto direction = diff / distance;
+    for (double n = step; n <= distance; n += step) {
+        sample += direction * step;
+        if (pane.rect.contains(sample.toPoint()))
+            stamp(pane, surface(scene, pane, sample));
+    }
+}
+void View::mouseReleaseEvent(QMouseEvent *e) {
+    if (stroke && e->button() == Qt::LeftButton) {
+        last = e->position();
+        continueStroke(last);
+        finish(true);
+    }
+}
+bool View::event(QEvent *e) {
+    if (e->type() == QEvent::Leave) {
+        cursorVisible = false;
+        if (sculptMode)
+            refresh(false);
+    }
+    if (e->type() == QEvent::FocusOut && stroke)
+        finish(false);
+    return QVulkanWindow::event(e);
+}
+} // namespace deylam

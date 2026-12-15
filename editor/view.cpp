@@ -92,6 +92,8 @@ void View::pick(QPointF pos, bool multi) {
 }
 void View::begin(QString op) {
     finish(false);
+    if (sculptMode)
+        setSculpt(false);
     if (scene.selection.object < 0 || (scene.edit && scene.selection.vertices.empty())) {
         info("Selecciona primero un objeto o sus vértices");
         return;
@@ -109,6 +111,13 @@ void View::finish(bool accept) {
         return;
     auto label = tool;
     tool.clear();
+    if (stroke) {
+        stroke.reset();
+        if (accept && scene.active().points == base.active().points) {
+            accept = false;
+            info("Sin cambios. Aumenta el radio o utiliza una malla más densa");
+        }
+    }
     if (accept)
         commit(base, label);
     else {
@@ -122,7 +131,13 @@ void View::mousePressEvent(QMouseEvent *e) {
     requestActivate();
     last = e->position();
     if (!tool.isEmpty()) {
-        finish(e->button() == Qt::LeftButton);
+        finish(!stroke && e->button() == Qt::LeftButton);
+        return;
+    }
+    if (sculptMode && e->button() == Qt::LeftButton && !(e->modifiers() & Qt::AltModifier)) {
+        cursorVisible = true;
+        startStroke(e->modifiers());
+        refresh(false);
         return;
     }
     if (e->button() == Qt::LeftButton)
@@ -131,6 +146,14 @@ void View::mousePressEvent(QMouseEvent *e) {
 void View::mouseMoveEvent(QMouseEvent *e) {
     auto pos = e->position(), delta = pos - last;
     last = pos;
+    if (sculptMode) {
+        cursorVisible = true;
+        refresh(false);
+    }
+    if (stroke) {
+        continueStroke(pos);
+        return;
+    }
     if (!tool.isEmpty()) {
         auto p = at(start);
         auto diff = pos - start;
@@ -206,6 +229,19 @@ void View::keyPressEvent(QKeyEvent *e) {
         }
         return;
     }
+    if (k == Qt::Key_B && !e->modifiers()) {
+        setSculpt(!sculptMode);
+        return;
+    }
+    if (sculptMode && k == Qt::Key_Escape) {
+        setSculpt(false);
+        return;
+    }
+    if (sculptMode && (k == Qt::Key_BracketLeft || k == Qt::Key_BracketRight)) {
+        radius = qBound(4, radius + (k == Qt::Key_BracketLeft ? -5 : 5), 250);
+        changed();
+        return;
+    }
     if (e->modifiers() & Qt::KeypadModifier) {
         QString side;
         if (k == Qt::Key_1)
@@ -226,6 +262,7 @@ void View::keyPressEvent(QKeyEvent *e) {
     if (e->modifiers() & Qt::ControlModifier)
         return;
     if (k == Qt::Key_Tab && scene.selection.object >= 0) {
+        sculptMode = false;
         scene.edit = !scene.edit;
         changed();
     }

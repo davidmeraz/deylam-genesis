@@ -2,7 +2,8 @@
 #include <vulkan/vulkan.h>
 #include <QVulkanWindow>
 #include <QElapsedTimer>
-#include "scene.h"
+#include "sculpt.h"
+#include <memory>
 namespace deylam {
 struct Pane {
     QRect rect;
@@ -15,6 +16,18 @@ class View : public QVulkanWindow {
   public:
     Scene scene, base;
     int revision = 1, geom = 1, frames = 0;
+    bool sculptMode = false, negative = false, cursorVisible = false;
+    int radius = 56, intensity = 42;
+    Brush brush = Brush::Draw;
+    std::unique_ptr<Sculpt> stroke;
+    Dab dab;
+    QPointF sample;
+    void setSculpt(bool);
+    void startStroke(Qt::KeyboardModifiers);
+    void stamp(const Pane &, SurfaceHit);
+    void continueStroke(QPointF);
+    void mouseReleaseEvent(QMouseEvent *) override;
+    bool event(QEvent *) override;
     QString tool;
     int axis = -1;
     QPointF start, last;
