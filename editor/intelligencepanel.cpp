@@ -233,10 +233,13 @@ ComparisonPanel::ComparisonPanel(View &v, std::function<J(J)> fn) : view(v), com
     auto *form = new QGridLayout(group);
     region = new QComboBox;
     region->setObjectName("refineRegion");
-    for (auto [label, key] : std::initializer_list<std::pair<QString, QString>>{
-             {"Cuerpo", "all"}, {"Torso", "torso"}, {"Brazos", "arms"}, {"Piernas", "legs"}})
+    for (auto [label, key] : std::initializer_list<std::pair<QString, QString>>{{"Cuerpo", "all"},
+                                                                                {"Torso", "torso"},
+                                                                                {"Brazos", "arms"},
+                                                                                {"Piernas", "legs"},
+                                                                                {"Cráneo", "head"}})
         region->addItem(label, key);
-    region->setToolTip("Zona editable. El rostro queda protegido.");
+    region->setToolTip("Cráneo utiliza la lámina sin cabello. Las demás zonas conservan el rostro.");
     form->addWidget(region, 0, 0);
     overhead = new QCheckBox("Usar arriba");
     overhead->setToolTip("Ajusta el grosor de los brazos en pose T con la vista superior");
@@ -269,7 +272,11 @@ ComparisonPanel::ComparisonPanel(View &v, std::function<J(J)> fn) : view(v), com
     form->addWidget(outcome, 3, 0, 1, 2);
     connect(preview, &QPushButton::clicked, this, [this] { refine(true); });
     connect(apply, &QPushButton::clicked, this, [this] { refine(false); });
-    connect(region, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
+    connect(region, &QComboBox::currentIndexChanged, this, [this] {
+        if (region->currentData() == "head")
+            band->setCurrentIndex(1);
+        refresh();
+    });
     auto invalidate = [this] {
         if (!previous.empty())
             refresh();
@@ -305,7 +312,9 @@ void ComparisonPanel::refine(bool simulate) {
             result = commit(cmd);
             delay.stop();
         }
-        data = compareViews(simulate ? scratch : view.scene, false, pose->isChecked());
+        const auto &source = simulate ? scratch : view.scene;
+        data = cmd["region"] == "head" ? compareHead(source, pose->isChecked())
+                                       : compareViews(source, false, pose->isChecked());
         previous = result["before"].toObject();
         auto count = result["steps"].toArray().size();
         outcome->setText(count == 0 ? "Sin mejora segura. Se conserva la base."
@@ -314,6 +323,9 @@ void ComparisonPanel::refine(bool simulate) {
                                                         : "Aplicado · Ctrl+Z para deshacer")
                                           .arg(count)
                                           .arg(passes->value()));
+        if (count && cmd["region"] == "head")
+            outcome->setText(simulate ? "Simulación del cráneo sin aplicar"
+                                      : "Cráneo ajustado · Ctrl+Z para deshacer");
         draw();
     } catch (const std::exception &e) {
         refresh();
@@ -321,8 +333,12 @@ void ComparisonPanel::refine(bool simulate) {
     }
     QApplication::restoreOverrideCursor();
 }
-void ComparisonPanel::configure(bool clothes, bool motion) {
-    QSignalBlocker a(outfit), b(pose);
+void ComparisonPanel::configure(bool clothes, bool motion, bool head) {
+    QSignalBlocker a(outfit), b(pose), c(region);
+    if (head || region->currentData() == "head") {
+        region->setCurrentIndex(region->findData(head ? "head" : "all"));
+        band->setCurrentIndex(head ? 1 : 0);
+    }
     outfit->setChecked(clothes);
     pose->setChecked(motion);
     schedule();
@@ -336,10 +352,14 @@ J ComparisonPanel::refresh() {
     previous = {};
     outcome->clear();
     auto area = region->currentData().toString();
+    bool head = area == "head";
+    outfit->setEnabled(!head);
     overhead->setEnabled(view.scene.refs.contains("top") && (area == "arms" || area == "all"));
     try {
-        data = compareViews(view.scene, outfit->isChecked(), pose->isChecked());
-        summary->setText(QString("%1 · Frente y espalda de referencia coinciden un %2 %")
+        data = head ? compareHead(view.scene, pose->isChecked())
+                    : compareViews(view.scene, outfit->isChecked(), pose->isChecked());
+        summary->setText((head ? QString("Sin cabello · ") : QString()) +
+                         QString("%1 · Frente y espalda de referencia coinciden un %2 %")
                              .arg(data.report["posed"].toBool() ? "Pose actual" : "Pose base")
                              .arg(data.report["referenceIoU"].toDouble(), 0, 'f', 1));
     } catch (const std::exception &e) {
@@ -347,8 +367,8 @@ J ComparisonPanel::refresh() {
         summary->setText(QString::fromUtf8(e.what()));
     }
     bool ok = !data.report.empty() && nativeBody(view.scene) && currentMaster(view.scene) &&
-              !outfit->isChecked();
-    if (outfit->isChecked())
+              (head ? !view.scene.anatomy.identity.empty() : !outfit->isChecked());
+    if (!head && outfit->isChecked())
         outcome->setText("Desmarca Vestuario para afinar el cuerpo.");
     preview->setEnabled(ok);
     apply->setEnabled(ok && bool(commit));

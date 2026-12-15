@@ -32,6 +32,7 @@ class PreviewView final : public View {
 QString stepName(QString cmd) {
     static const QMap<QString, QString> labels{{"genesis_open", "Proyecto abierto"},
                                                {"genesis_views", "Referencias"},
+                                               {"genesis_head_sheet", "Lámina sin cabello"},
                                                {"genesis_refine", "Afinar silueta"},
                                                {"genesis_fit", "Ajuste multivista"},
                                                {"anatomy.create", "Cuerpo base"},

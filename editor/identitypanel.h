@@ -1,6 +1,7 @@
 #pragma once
 #include "view.h"
 #include <QWidget>
+class QCheckBox;
 class QSlider;
 class QSpinBox;
 class QLabel;
@@ -10,7 +11,8 @@ class IdentityPanel : public QWidget {
     View &view;
     std::function<bool(J)> dispatch;
     QLabel *status;
-    QPushButton *create;
+    QPushButton *create, *study;
+    QCheckBox *hideHair;
     QWidget *start, *tools;
     QMap<QString, QPushButton *> colors;
     QMap<QString, QSlider *> sliders;

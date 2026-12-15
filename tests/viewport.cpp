@@ -228,7 +228,8 @@ int main(int argc, char **argv) {
     });
     auto *blink = face.findChild<QSlider *>("blink");
     auto *happy = face.findChild<QPushButton *>("happy");
-    if (!blink || !happy || s.cam.span > .4)
+    if (!blink || !happy || s.cam.span > .4 || !face.findChild<QSlider *>("skullWidth") ||
+        !face.findChild<QSlider *>("earLength"))
         return 32;
     auto rest = s.anatomy.evaluated;
     blink->setSliderDown(true);
@@ -302,6 +303,22 @@ int main(int argc, char **argv) {
     QTest::keyClick(&v, Qt::Key_I);
     if (v.strandsMode || !v.identityMode)
         return 46;
+    face.sync();
+    auto *hide = face.findChild<QCheckBox *>("hideHair");
+    if (!hide || !hide->isEnabled())
+        return 80;
+    auto grab = [&] {
+        v.refresh();
+        QTest::qWait(75);
+        return v.grab();
+    };
+    auto portraitWithHair = grab();
+    hide->click();
+    if (!v.hideHair || portraitWithHair == grab() || !s.meshes.last().visible)
+        return 81;
+    hide->click();
+    if (v.hideHair)
+        return 82;
     std::cout << "OK Strands guide drag, cancel, undo, inspector and mode switching\n";
     execute(s, {{"command", "atelier.create"}, {"style", "astral"}});
     QTest::keyClick(&v, Qt::Key_V);
@@ -351,11 +368,6 @@ int main(int argc, char **argv) {
         v.commit(old, "celestial");
         return true;
     });
-    auto grab = [&] {
-        v.refresh();
-        QTest::qWait(75);
-        return v.grab();
-    };
     auto solid = grab();
     auto *studio = lightingPanel.findChild<QPushButton *>("studio");
     auto *inkWidth = lightingPanel.findChild<QSlider *>("width");
@@ -466,6 +478,16 @@ int main(int argc, char **argv) {
     if (s.anatomy.rest != originalRest || overlay->pixmap().isNull() ||
         comparison.findChild<QLabel *>("refineOutcome")->text().isEmpty())
         return 79;
+    auto regular = s.refs;
+    auto sheet = headSheet();
+    s.refs["head_front"].image = sheet.copy(0, 0, 420, 440);
+    s.refs["head_back"].image = sheet.copy(420, 0, 420, 440);
+    s.refs["head_side"].image = sheet.copy(0, 440, 420, 440);
+    comparison.configure(false, true, true);
+    if (comparison.refresh()["head"] != true || bands->currentIndex() != 1 || overlay->pixmap().isNull())
+        return 83;
+    comparison.configure(false, true, false);
+    s.refs = regular;
     auto cleanPlate = grab();
     v.comparePlates = true;
     if (cleanPlate.isNull() || cleanPlate == grab())

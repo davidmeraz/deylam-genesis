@@ -48,6 +48,6 @@ class ComparisonPanel : public QWidget {
     explicit ComparisonPanel(View &, std::function<J(J)> = {});
     void schedule();
     J refresh();
-    void configure(bool clothes, bool motion);
+    void configure(bool clothes, bool motion, bool head = false);
 };
 } // namespace deylam

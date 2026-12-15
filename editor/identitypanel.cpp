@@ -38,6 +38,30 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
                 dispatch({{"command", "camera.set"}, {"view", "orbit"}});
         });
     }
+    auto *headRow = new QHBoxLayout;
+    box->addLayout(headRow);
+    auto sheet = new QPushButton("Lámina 2×2…");
+    sheet->setToolTip("Sin cabello. Arriba, frente y espalda. Abajo, perfil y vista superior.");
+    study = new QPushButton("Comparar cráneo");
+    study->setObjectName("compareHead");
+    headRow->addWidget(sheet);
+    headRow->addWidget(study);
+    hideHair = new QCheckBox("Ocultar cabello en el visor");
+    hideHair->setObjectName("hideHair");
+    box->addWidget(hideHair);
+    connect(hideHair, &QCheckBox::toggled, this, [this](bool hidden) {
+        view.hideHair = hidden;
+        view.refresh();
+    });
+    connect(study, &QPushButton::clicked, this,
+            [this] { dispatch({{"command", "intelligence.compare"}, {"head", true}}); });
+    connect(sheet, &QPushButton::clicked, this, [this] {
+        auto path =
+            QFileDialog::getOpenFileName(this, "Lámina sin cabello · frente, espalda, perfil y arriba",
+                                         {}, "Imagen (*.png *.jpg *.jpeg)");
+        if (!path.isEmpty() && dispatch({{"command", "intelligence.headSheet"}, {"path", path}}))
+            dispatch({{"command", "intelligence.compare"}, {"head", true}});
+    });
     auto *swatches = new QHBoxLayout;
     box->addLayout(swatches);
     for (QString key : {"skinColor", "irisColor", "inkColor"}) {
@@ -66,6 +90,7 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
     };
     auto *poses = tab("Expresión"), *shape = tab("Rostro"), *eyes = tab("Ojos");
     auto *bone = tab("Perfil"), *lids = tab("Párpados");
+    auto *skull = tab("Cráneo"), *ears = tab("Orejas");
     tabs->setUsesScrollButtons(true);
     tabs->tabBar()->setExpanding(false);
     auto *choices = new QGridLayout;
@@ -83,9 +108,11 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
     }
     for (auto t : traits) {
         QString key = t.key;
-        auto *g = key.endsWith("Lid") || key == "lash"                                       ? lids
+        auto *g = key.startsWith("ear")                                                      ? ears
+                  : cranialTrait(key)                                                        ? skull
+                  : key.endsWith("Lid") || key == "lash"                                     ? lids
                   : refinementTrait(key)                                                     ? bone
-                  : QStringList{"jaw", "nose", "ears", "mouth"}.contains(key)                ? shape
+                  : QStringList{"jaw", "nose", "mouth"}.contains(key)                        ? shape
                   : QStringList{"width", "spacing", "iris", "opening", "tilt"}.contains(key) ? eyes
                                                                                              : poses;
         auto *slider = new QSlider(Qt::Horizontal);
@@ -136,6 +163,10 @@ void IdentityPanel::sync() {
     const auto &s = view.scene;
     const auto &p = s.anatomy.identity;
     bool native = nativeBody(s) && currentMaster(s);
+    QSignalBlocker blockHair(hideHair);
+    hideHair->setChecked(view.hideHair);
+    hideHair->setEnabled(!s.anatomy.hair.locks.empty());
+    study->setEnabled(s.refs.contains("head_front"));
     start->setVisible(s.meshes.empty());
     create->setVisible(native && p.isEmpty());
     tools->setVisible(native && !p.isEmpty());

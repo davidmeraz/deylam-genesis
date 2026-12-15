@@ -68,7 +68,8 @@ class Studio : public QMainWindow {
                      {"modified", dirty},
                      {"pid", QCoreApplication::applicationPid()},
                      {"undoSteps", history.cursor},
-                     {"view", s.cam.side}};
+                     {"view", s.cam.side},
+                     {"hideHair", v->hideHair}};
         };
         hooks.read = [this](QString name) {
             require(!busy && !QApplication::activeModalWidget() && v->tool.isEmpty() && !v->stroke &&
@@ -85,7 +86,8 @@ class Studio : public QMainWindow {
             if (name == "genesis_compare") {
                 comparisonDock->show();
                 comparisonDock->raise();
-                comparison->configure(args.value("outfit").toBool(), args.value("motion").toBool(true));
+                comparison->configure(args.value("outfit").toBool(), args.value("motion").toBool(true),
+                                      args.value("head").toBool());
                 return;
             }
             if (name == "genesis_open") {
@@ -94,6 +96,8 @@ class Studio : public QMainWindow {
                 return;
             }
             if (name == "genesis_view") {
+                if (args.contains("hideHair"))
+                    v->hideHair = args["hideHair"].toBool();
                 s.cam = next.cam;
                 s.quad = next.quad;
                 s.style = next.style;
@@ -339,6 +343,7 @@ class Studio : public QMainWindow {
             v->sculptMode = false;
         v->motionMode = duration(s.motion) > 0 && motionReady(s);
         v->showBones = false;
+        v->hideHair = false;
         history = {};
         path = file;
         dirty = false;
@@ -366,6 +371,7 @@ class Studio : public QMainWindow {
                 return execute(s, j);
             comparisonDock->show();
             comparisonDock->raise();
+            comparison->configure(false, true, j["head"].toBool());
             auto report = comparison->refresh();
             require(!report.empty(), "Revisa las tres referencias en Comparación");
             return report;

@@ -346,7 +346,7 @@ struct Renderer : QVulkanWindowRenderer {
             if (i == overlay || (isolated && i != s.selection.object))
                 continue;
             const Mesh &m = s.meshes[i];
-            if (!m.visible)
+            if (!m.visible || (w->hideHair && !w->strandsMode && m.name.startsWith("Hair.")))
                 continue;
             bool active = i == s.selection.object;
             auto mat = m.transform.matrix();
