@@ -1,5 +1,12 @@
 # Historial
 
+## 0.16.0 · Hombros, axilas, cuello y clavículas
+
+- Dos clavículas articuladas y pesos graduales entre pecho, cuello y brazo. El visor y la exportación GLB usan el mismo movimiento.
+- Pulido localizado de cuello, deltoides, axilas, clavículas y trapecios. Las máscaras también delimitan el diagnóstico y los pinceles.
+- Encuadre de hombros y cuatro pruebas temporales de brazos en Cuerpo, disponibles en el editor y por MCP.
+- Ajuste multivista del contorno de hombros con protección del resto de la malla corporal.
+
 ## 0.15.0 · Anatomical Sculpting
 
 - Cuerpo incorpora once regiones y una máscara global para pinceles, suavizado con compensación de volumen y definición muscular por zona.

@@ -1,12 +1,18 @@
-# Deylam Genesis 0.15.0 · Anatomical Sculpting
+# Deylam Genesis 0.16.0 · Hombros, axilas, cuello y clavículas
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Hombros y cuello
+
+En **Cuerpo**, pulsa **Encuadrar hombros**. Prueba **Brazos bajos**, **Pose A**, **Pose T** y **Brazos elevados** para revisar cómo se unen los brazos al torso. Vuelve a **Sin prueba de brazos** para recuperar la vista anterior del clip. La prueba es temporal y se cancela al esculpir o cambiar de espacio.
+
+En **Pulido anatómico**, usa **Clavículas** para el relieve frontal, **Trapecios** para la transición hacia la espalda, **Cuello** para los cordones laterales, **Deltoides** para el volumen exterior y **Axilas** para los pliegues bajo el brazo. En **Comparar → Afinar silueta → Hombros** ajusta el contorno superior con los dibujos de frente y espalda. Para comparar una pose T, usa el fotograma correspondiente del clip.
 
 ## Pulido anatómico
 
 En **Cuerpo → Pulido anatómico**, selecciona una zona. **Diagnosticar superficie** calcula el relieve local en reposo. Activa **Relieve** para ver las protuberancias en naranja y las concavidades en azul. Un pliegue intencional también puede aparecer coloreado. Las flechas permiten revisar el contorno en ocho ángulos.
 
-- Para limpiar una zona, deja **Músculo** en cero. Ajusta **Suavizar** y **Pasadas**. La compensación de volumen se limita a la zona seleccionada.
+- Para limpiar una zona, deja **Definición** en cero. Ajusta **Suavizar** y **Pasadas**. La compensación de volumen se limita a la zona seleccionada.
 - Para definir el cuerpo, prueba una intensidad muscular de 15 a 25 %. La intensidad se suma en cada aplicación. **Simular** evalúa la propuesta y **Aplicar** la registra si supera la protección. **Ctrl+Z** revierte una operación. La selección de zona se aplica también a los pinceles al pulsar **B**.
 - **Base vinculada** modifica el personaje y mantiene el rig. Los niveles **Detalle 1** y **Detalle 2** subdividen la base con Catmull-Clark y guardan desplazamientos independientes. Puedes volver a un nivel inferior y recuperar el detalle al subir. **Borrar nivel** quita solo los desplazamientos del nivel activo.
 - Las capas finas se guardan en el proyecto y se ven en Cuerpo y en la exportación estática del cuerpo al nivel elegido. La vista del personaje completo y la exportación animada usan la base vinculada. Vuelve a Base para ajustar la silueta con IA multivista.
@@ -92,7 +98,7 @@ Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y u
 2. Pulsa **Espacio** en el visor para reproducir o pausar. Arrastra la línea de tiempo para revisar un fotograma.
 3. Activa **Mostrar esqueleto** y haz clic en una articulación. También puedes seleccionarla en la lista de **Claves**. Introduce los giros locales X, Y y Z en grados y pulsa **Guardar clave**. Añade otra en un fotograma distinto para ver la interpolación en bucle.
 4. Ajusta el viento y la amortiguación del cabello y del faldón en **Física**. **Esc** vuelve a la geometría de trabajo y conserva el clip. Pulsa **M** para recuperarlo.
-5. Guarda el .dgen para seguir editando. **Exportar GLB animado** incluye las piezas visibles, 19 huesos y el ciclo completo con movimiento secundario a 30 fps. **Archivo → Exportar escena** conserva la geometría estática.
+5. Guarda el .dgen para seguir editando. **Exportar GLB animado** incluye las piezas visibles, 21 huesos y el ciclo completo con movimiento secundario a 30 fps. **Archivo → Exportar escena** conserva la geometría estática.
 
 Hay un clip editable por proyecto. **Reemplazar** inicia otro clip y admite deshacer. Guarda copias independientes para conservar variantes. El esqueleto se adapta a las proporciones de los cuerpos nativos. Las mallas importadas siguen siendo estáticas. La marcha es en el sitio y los resortes de cabello y ropa no resuelven colisiones. Revisa cruces en poses extremas. El GLB utiliza materiales PBR aproximados y conserva el movimiento de los resortes en las pistas de animación.
 
