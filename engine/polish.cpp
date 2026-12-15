@@ -68,8 +68,21 @@ struct Landmark {
             return front * band(x, 0, 205, 41) * band(y - .105f * x, 1439, 1533, 30);
         case 15:
             return ease(26, -37, z) * ease(193, 102, x) * band(y + .31f * x, 1432, 1588, 47);
+        case 16: // Throat and medial clavicles, below the jaw and clear of the nape.
+            return ease(1438, 1490, y) * ease(1569, 1543, y) * ease(131, 55, x) * ease(-52, 2, z);
         }
         return 0;
+    }
+    // Fill the trough along the forward axis. Following the normals here
+    // would pull the two opposing slopes apart. Keep a small sternal notch
+    // between the paired inner ends of the clavicles.
+    V neckBaseOffset() const {
+        auto bell = [](float t) { return std::exp(-t * t); };
+        float throat = bell((y - 1523) / 24) * bell(x / 95);
+        float collar = bell((y - 1496 - .13f * x) / 18) * bell((x - 60) / 47);
+        float notch = bell((y - 1495) / 18) * bell(x / 24);
+        float front = ease(4, 42, z);
+        return V(0, -1.5f * notch, 6.5f * throat + 2.2f * collar - 1.6f * notch) * front;
     }
     // Paired lobes and shallow separations in millimetres. Normal displacement
     // keeps the modeling controls independent of the chosen front/back view.
@@ -207,15 +220,31 @@ struct Review {
                 {"angles", angles}};
     }
 };
-void relax(Mesh &m, const Surface &surface, const QList<float> &mask, float amount) {
-    auto d = surface.residual(m);
+void relax(Mesh &m, const Surface &surface, const QList<float> &mask, float amount, bool redistribute) {
+    QList<float> d;
+    if (!redistribute)
+        d = surface.residual(m);
+    const auto previous = redistribute ? m.points : QList<V>{};
     QList<float> area;
     double initial = volume(m, &area), freeArea = 0;
     for (int i = 0; i < mask.size(); i++) {
         if (!mask[i])
             continue;
         freeArea += mask[i] * area[i];
-        m.points[i] -= m.normals[i] * (std::clamp(d[i], -.003f, .003f) * amount * mask[i]);
+        V delta;
+        if (redistribute) {
+            // Relax the crowded rows at the collar as well as their depth.
+            // Limit tangential drift where the rows fan out over the chest.
+            V mean;
+            for (int j : surface.links[i])
+                mean += previous[j];
+            mean = mean / surface.links[i].size() - previous[i];
+            float limit = .002f / std::max(1e-7f, mean.length());
+            delta = mean * std::min(1.f, limit);
+        } else {
+            delta = -m.normals[i] * std::clamp(d[i], -.003f, .003f);
+        }
+        m.points[i] += delta * (amount * mask[i]);
     }
     require(freeArea > 0, "Región inmóvil");
     // Offset only the movable patch to recover displaced volume, including
@@ -293,19 +322,23 @@ J polishBody(Scene &s, const J &j, Scene *candidate) {
             }
     }
     Mesh refined = base;
+    bool neckBase = region == "neckBase";
     if (definition) {
         const auto &coords = atlas(level).points;
         int index = bodyRegions.indexOf(region);
         float scale = s.anatomy.params["height"].toDouble() / 180 * .001 * definition * .01;
-        for (int i = 0; i < movable.size(); i++)
-            if (movable[i])
-                refined.points[i] +=
-                    base.normals[i] * (Landmark(coords[i]).form(index) * movable[i] * scale);
+        for (int i = 0; i < movable.size(); i++) {
+            if (!movable[i])
+                continue;
+            Landmark point(coords[i]);
+            V delta = neckBase ? point.neckBaseOffset() : base.normals[i] * point.form(index);
+            refined.points[i] += delta * (movable[i] * scale);
+        }
         refined.update();
     }
     if (strength)
         for (int n = 0; n < iterations; n++)
-            relax(refined, surface, movable, strength * .0055f);
+            relax(refined, surface, movable, strength * (neckBase ? .0025f : .0055f), neckBase);
     Scene next = s;
     applyBodyStroke(next, base, refined);
     auto evaluated = bodyStudy(next);

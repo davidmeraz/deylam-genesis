@@ -1,9 +1,9 @@
 #pragma once
 #include "scene.h"
 namespace deylam {
-inline const QStringList bodyRegions{"all",      "neck",    "shoulders", "chest",    "back", "abdomen",
-                                     "pelvis",   "arms",    "legs",      "hands",    "feet", "head",
-                                     "deltoids", "axillae", "clavicles", "trapezius"};
+inline const QStringList bodyRegions{
+    "all",   "neck", "shoulders", "chest",    "back",    "abdomen",   "pelvis",    "arms",    "legs",
+    "hands", "feet", "head",      "deltoids", "axillae", "clavicles", "trapezius", "neckBase"};
 inline bool supportsDefinition(const QString &region) {
     return bodyRegions.contains(region) && region != "hands" && region != "feet" && region != "head";
 }

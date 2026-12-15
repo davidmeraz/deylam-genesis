@@ -35,6 +35,48 @@ static void detail(Scene s) {
     level(1, true);
     CHECK(bodyStudy(s).active().points == fine.active().points);
 }
+static void neckBase(Scene s) {
+    // Reproduce a hollow running across the front of the collar.
+    auto base = bodyStudy(s).active();
+    auto mask = bodyMask(base, 0, "neckBase");
+    auto dent = base;
+    int center = -1;
+    for (int i = 0; i < mask.size(); ++i) {
+        auto p = base.points[i] * (1.8f / s.anatomy.height);
+        if (p.y() > 1.57f || p.y() < 1.43f || p.z() < -.06f)
+            CHECK(!mask[i]);
+        float dy = (p.y() - 1.525f) / .018f;
+        if (p.z() > 0) {
+            dent.points[i].setZ(base.points[i].z() -
+                                .007f * std::min(1.f, p.z() / .055f) * mask[i] * std::exp(-dy * dy));
+            if (std::abs(p.x()) < .001f && std::abs(dy) < .15f)
+                center = i;
+        }
+    }
+    CHECK(center >= 0);
+    dent.update();
+    applyBodyStroke(s, base, dent);
+    auto old = s.anatomy.rest;
+    J args{{"command", "anatomy.polish"},
+           {"region", "neckBase"},
+           {"preview", true},
+           {"strength", 100},
+           {"iterations", 8},
+           {"definition", 90}};
+    Scene proposed;
+    auto review = polishBody(s, args, &proposed);
+    CHECK(review["accepted"].toBool() && s.anatomy.rest == old);
+    CHECK(review["after"].toObject()["rmsMm"].toDouble() <
+          review["before"].toObject()["rmsMm"].toDouble());
+    args["preview"] = false;
+    CHECK(execute(s, args)["applied"].toBool());
+    auto result = bodyStudy(s).active();
+    CHECK(result.points == proposed.active().points && base.faces == result.faces);
+    CHECK(result.points[center].z() > dent.points[center].z() + .002f);
+    for (int i = 0; i < mask.size(); ++i)
+        if (!mask[i])
+            CHECK(old[0][i] == s.anatomy.rest[0][i]);
+}
 int main() {
     try {
         Scene s;
@@ -44,12 +86,13 @@ int main() {
         for (QString profile : {"female", "male"}) {
             Scene t;
             execute(t, {{"command", "anatomy.create"}, {"profile", profile}});
+            neckBase(t);
             auto base = bodyStudy(t).active();
             for (auto key : bodyRegions) {
                 auto mask = bodyMask(base, 0, key);
                 CHECK(*std::max_element(mask.begin(), mask.end()) > .8f);
             }
-            for (QString zone : {"neck", "deltoids", "axillae", "clavicles", "trapezius"}) {
+            for (QString zone : {"neck", "neckBase", "deltoids", "axillae", "clavicles", "trapezius"}) {
                 auto mask = bodyMask(base, 0, zone);
                 Scene patch = t;
                 CHECK(execute(patch, {{"command", "anatomy.polish"},
