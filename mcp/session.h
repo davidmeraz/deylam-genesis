@@ -1,5 +1,5 @@
 #pragma once
-#include "scene.h"
+#include "intelligence.h"
 #include <functional>
 
 namespace deylam {
@@ -11,6 +11,7 @@ struct EditorHooks {
     std::function<QImage()> capture;
     std::function<QList<QImage>(const Scene *)> turntable;
     std::function<J()> status;
+    std::function<Comparison(bool)> compareHands;
 };
 McpHandler mcpSession(QString root, PreviewStep publish = {}, McpHandler forward = {});
 McpHandler editorSession(QString root, EditorHooks hooks);

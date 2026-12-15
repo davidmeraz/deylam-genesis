@@ -4,15 +4,23 @@
 namespace deylam {
 namespace {
 const QStringList zones{"hands", "wrists", "fingers", "thumbs", "index", "middle", "ring", "little"};
-class Plate : public QWidget {
+const QStringList captions{"Dorso", "Palma", "Perfil del pulgar", "Perfil del meñique"};
+} // namespace
+class HandPlate : public QWidget {
     View &view;
 
   public:
-    Plate(View &v) : view(v) { setMinimumSize(200, 160); }
+    QImage difference;
+    QString notice;
+    HandPlate(View &v) : view(v) { setMinimumSize(200, 160); }
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.fillRect(rect(), QColor("#1b1c25"));
-        auto image = view.hand.refs[view.hand.angle].image;
+        if (!notice.isEmpty()) {
+            p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap, notice);
+            return;
+        }
+        auto image = difference.isNull() ? view.hand.refs[view.hand.angle].image : difference;
         if (image.isNull()) {
             p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap,
                        "Abre una lámina horizontal con dorso, palma y los dos perfiles.");
@@ -25,7 +33,6 @@ class Plate : public QWidget {
         p.drawImage(target, image);
     }
 };
-} // namespace
 HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     setObjectName("handTools");
     auto *layout = new QVBoxLayout(this);
@@ -125,9 +132,21 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     reference = new QWidget;
     reference->setObjectName("handGuide");
     auto *guide = new QVBoxLayout(reference);
+    auto *tabs = new QHBoxLayout;
+    auto *group = new QButtonGroup(this);
+    auto *original = new QPushButton("Referencia");
+    compareButton = new QPushButton("Comparar");
+    compareButton->setObjectName("compareHand");
+    for (auto *button : {original, compareButton}) {
+        button->setCheckable(true);
+        group->addButton(button);
+        tabs->addWidget(button);
+    }
+    original->setChecked(true);
+    guide->addLayout(tabs);
     auto *buttons = new QGridLayout;
     guide->addLayout(buttons);
-    for (QString name : {"Dorso", "Palma", "Perfil del pulgar", "Perfil del meñique"}) {
+    for (const auto &name : captions) {
         int i = angles.size();
         auto *b = new QPushButton(name);
         b->setCheckable(true);
@@ -139,11 +158,40 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
             view.requestActivate();
         });
     }
-    picture = new Plate(view);
+    summary = new QLabel;
+    summary->setObjectName("handScore");
+    summary->setAlignment(Qt::AlignCenter);
+    summary->setToolTip("Intersección sobre unión de las siluetas por encima de la muñeca. La pose "
+                        "también afecta al resultado.");
+    guide->addWidget(summary);
+    picture = new HandPlate(view);
     guide->addWidget(picture, 1);
+    legend = new QLabel("<span style='color:#2cd5c1'>■ Solo modelo</span> &nbsp; "
+                        "<span style='color:#ff7768'>■ Solo referencia</span>");
+    legend->setAlignment(Qt::AlignCenter);
+    guide->addWidget(legend);
     source = new QLabel;
     source->setObjectName("sub");
     guide->addWidget(source);
+    delay.setSingleShot(true);
+    delay.setInterval(160);
+    connect(&delay, &QTimer::timeout, this, [this] {
+        if (!view.hand.active || !compareButton->isChecked())
+            return;
+        if (view.stroke) {
+            delay.start();
+            return;
+        }
+        try {
+            compare(true);
+        } catch (const std::exception &e) {
+            picture->notice = QString::fromUtf8(e.what());
+            summary->setText("Comparación no disponible");
+            picture->update();
+        }
+    });
+    connect(compareButton, &QPushButton::toggled, this, [this] { schedule(); });
+    connect(compareButton, &QPushButton::clicked, this, [this] { schedule(); });
     auto *options = new QHBoxLayout;
     guide->addLayout(options);
     overlay = new QCheckBox("Superponer");
@@ -175,6 +223,8 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
             auto &ref = view.hand.refs[view.hand.angle];
             *std::array{&ref.opacity, &ref.scale, &ref.x, &ref.y}[i] = n * .01f;
             view.refresh(false);
+            if (i != 0)
+                schedule();
         });
     }
     auto *reset = new QPushButton("Restablecer alineación");
@@ -184,10 +234,13 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
         r = Reference{r.image};
         align(view.hand.angle);
         updatePlate();
+        schedule();
         view.refresh(false);
     });
 }
 void HandPanel::project(QString file) {
+    delay.stop();
+    comparison = {};
     plates.clear();
     aligned = false;
     source->setToolTip({});
@@ -206,6 +259,7 @@ void HandPanel::loadSheet(QString path) {
         source->setToolTip(path);
         view.hand.refs = {};
         updatePlate();
+        schedule();
         view.refresh(false);
     } catch (const std::exception &e) {
         view.info(e.what());
@@ -244,7 +298,52 @@ void HandPanel::updatePlate() {
     }
     overlay->setChecked(hand.overlay);
     overlay->setEnabled(!plates.empty());
+    compareButton->setEnabled(!plates.empty());
+    displayComparison();
+}
+void HandPanel::schedule() {
+    delay.stop();
+    comparison = {};
+    if (view.hand.active && compareButton->isChecked() && !plates.empty())
+        delay.start();
+    displayComparison();
+}
+void HandPanel::displayComparison() {
+    bool comparing = compareButton->isChecked() && !plates.empty();
+    summary->setVisible(comparing);
+    legend->setVisible(comparing);
+    picture->difference = {};
+    picture->notice.clear();
+    auto views = comparison.report["views"].toObject();
+    for (int i = 0; i < 4; ++i) {
+        auto key = handViews[i];
+        auto score = views[key].toObject()["iou"];
+        QString text = captions[i];
+        if (comparing && score.isDouble())
+            text += "  " + QString::number(score.toDouble(), 'f', 1).replace('.', ',') + " %";
+        angles[i]->setText(text);
+        if (comparing && view.hand.angle == i) {
+            picture->difference = comparison.images.value(key);
+            picture->notice = views[key].toObject()["warning"].toString();
+        }
+    }
+    QString side = view.hand.left ? "Izquierda" : "Derecha";
+    summary->setText(views.empty() ? "Calculando siluetas…"
+                                   : QString("%1  ·  %2  ·  Nivel %3")
+                                         .arg(side, pose->currentText())
+                                         .arg(view.scene.anatomy.detailLevel));
     picture->update();
+}
+Comparison HandPanel::compare(bool show) {
+    require(view.hand.active && !view.stroke, "Abre Manos y termina el trazo antes de comparar");
+    auto data = compareHand(view.body, view.hand.left, view.armTest, view.hand.refs);
+    if (show) {
+        compareButton->setChecked(true);
+        delay.stop();
+        comparison = data;
+        displayComparison();
+    }
+    return data;
 }
 void HandPanel::sync() {
     QSignalBlocker test(pose), mask(zone);
@@ -257,6 +356,7 @@ void HandPanel::sync() {
     repair->setEnabled(false);
     result->setText("Revisa la pose actual. Los círculos rojos señalan posibles cruces.");
     updatePlate();
+    schedule();
 }
 void HandPanel::report(const J &data, bool attempted) {
     view.hand.markers.clear();

@@ -63,6 +63,15 @@ int main(int argc, char **argv) {
                 img.fill(Qt::green);
                 return img;
             };
+            bool handShown = false;
+            editor.compareHands = [&](bool show) {
+                handShown = show;
+                Comparison result;
+                result.report = {{"side", "right"}};
+                for (auto name : {"dorsal", "palm", "thumb", "little"})
+                    result.images[name] = editor.capture();
+                return result;
+            };
             editor.turntable = [&](const Scene *) { return QList<QImage>(8, editor.capture()); };
             auto endpoint = editorSession(dir.path(), editor);
             auto client = mcpSession(dir.path(), {}, endpoint);
@@ -81,6 +90,10 @@ int main(int argc, char **argv) {
             CHECK(request("edit", {{"commands", A{J{{"command", "anatomy.create"},
                                                     {"profile", "male"}}}}})["isError"] == false);
             CHECK(commits == 1 && !document.meshes.empty());
+            auto hand = request("compare", {{"hands", true}, {"show", true}});
+            CHECK(hand["structuredContent"].toObject()["side"] == "right" &&
+                  hand["content"].toArray().size() == 5 && handShown && commits == 1);
+            CHECK(request("compare", {{"hands", true}, {"body", true}})["isError"] == true);
             CHECK(request("turntable")["content"].toArray().size() == 8);
             auto check = request("diagnose", {{"region", "chest"}});
             CHECK(

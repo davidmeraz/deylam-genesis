@@ -115,6 +115,7 @@ class Studio : public QMainWindow {
             ++v->geom;
             return v->turntable();
         };
+        hooks.compareHands = [this](bool show) { return compareHands(show); };
         hooks.capture = [this] {
             require(v->isExposed() && v->isValid(), "El visor debe estar visible");
             return snap();
@@ -452,6 +453,14 @@ class Studio : public QMainWindow {
         v->missing.clear();
         sync();
     }
+    Comparison compareHands(bool show) {
+        auto result = hands->compare(show);
+        if (show) {
+            comparisonDock->show();
+            comparisonDock->raise();
+        }
+        return result;
+    }
     J run(J j) {
         v->finish(false);
         auto c = j["command"].toString(), file = j["path"].toString();
@@ -481,6 +490,8 @@ class Studio : public QMainWindow {
             studyDock->raise();
             return {};
         }
+        if (c == "hands.compare")
+            return compareHands(j.value("show").toBool(true)).report;
         if (c == "intelligence.compare") {
             if (automation || j.contains("outfit") || j.contains("motion"))
                 return execute(s, j);

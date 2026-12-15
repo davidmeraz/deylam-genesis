@@ -1,5 +1,7 @@
 #pragma once
 #include "view.h"
+#include "handcomparison.h"
+#include <QTimer>
 #include <QWidget>
 class QCheckBox;
 class QComboBox;
@@ -7,6 +9,7 @@ class QLabel;
 class QPushButton;
 class QSlider;
 namespace deylam {
+class HandPlate;
 class HandPanel : public QWidget {
     View &view;
     std::function<bool(J)> dispatch;
@@ -14,7 +17,13 @@ class HandPanel : public QWidget {
     QCheckBox *heat, *overlay;
     QPushButton *repair;
     QLabel *result, *source;
-    QWidget *picture;
+    HandPlate *picture;
+    QPushButton *compareButton;
+    QLabel *legend, *summary;
+    Comparison comparison;
+    QTimer delay;
+    void schedule();
+    void displayComparison();
     QList<QPushButton *> sides, angles;
     QList<QSlider *> adjustments;
     QList<QImage> plates;
@@ -29,6 +38,7 @@ class HandPanel : public QWidget {
     HandPanel(View &, std::function<bool(J)>);
     void project(QString);
     void sync();
+    Comparison compare(bool show);
     void report(const J &, bool);
 };
 } // namespace deylam

@@ -45,9 +45,14 @@ A tools(bool attached) {
                                    {"description", "Comparar sin cabello usando la lámina craneal"}}},
                         {"outfit", J{{"type", "boolean"}}},
                         {"motion", J{{"type", "boolean"}}}};
-    if (attached)
+    if (attached) {
+        comparisonOptions["hands"] =
+            J{{"type", "boolean"},
+              {"description", "Mano activa en el espacio Manos. PNG de dorso, palma, perfil del pulgar "
+                              "y perfil del meñique."}};
         comparisonOptions["show"] =
             J{{"type", "boolean"}, {"description", "Mostrar en el panel Comparación"}};
+    }
     add("genesis_compare",
         "Compara frente, perfil, espalda y, si está disponible, arriba. Devuelve los PNG en ese orden "
         "y el porcentaje de intersección sobre unión. Turquesa solo modelo, coral solo referencia.",
@@ -385,7 +390,18 @@ class Session {
                         }
                     } else if (name == "genesis_capture")
                         appendImage(editor.capture());
-                    else {
+                    else if (args["hands"].toBool()) {
+                        require(bool(editor.compareHands),
+                                "La comparación requiere el editor conectado");
+                        require(!args["body"].toBool() && !args["head"].toBool() &&
+                                    !args["outfit"].toBool() && !args.contains("motion"),
+                                "En Manos se usa la pose activa del visor");
+                        auto comparison = editor.compareHands(args["show"].toBool());
+                        report(comparison.report);
+                        for (const auto &name : handViews)
+                            if (comparison.images.contains(name))
+                                appendImage(comparison.images.value(name));
+                    } else {
                         auto comparison = compareSelection(scene, args);
                         if (args.value("show").toBool() && editor.commit)
                             editor.commit(scene, name, args);

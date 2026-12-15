@@ -20,6 +20,7 @@
 #include <QLabel>
 #include <QApplication>
 #include <QTest>
+#include <QTemporaryDir>
 #include <iostream>
 using namespace deylam;
 int main(int argc, char **argv) {
@@ -571,6 +572,35 @@ int main(int argc, char **argv) {
         hands.sync();
         if (v.workspace() != "hands" || !v.bodyMode || v.sculptRegion != "hands" || v.posedBody())
             return 120;
+        auto *compareHand = reference->findChild<QPushButton *>("compareHand");
+        if (!compareHand || compareHand->isEnabled())
+            return 128;
+        QTemporaryDir temp;
+        QImage sheet(320, 180, QImage::Format_ARGB32);
+        sheet.fill(Qt::black);
+        for (int y = 12; y < 159; ++y)
+            for (int x = 0; x < 320; ++x)
+                if (x % 80 >= 15 && x % 80 < 65)
+                    sheet.setPixelColor(x, y, QColor("#e9b699"));
+        if (!QDir(temp.path()).mkdir("referencia") || !sheet.save(temp.filePath("referencia/Manos.png")))
+            return 129;
+        hands.project(temp.filePath("sample.dgen"));
+        hands.sync();
+        if (!compareHand->isEnabled())
+            return 130;
+        compareHand->click();
+        auto scored = [&] {
+            int count = 0;
+            for (auto *b : reference->findChildren<QPushButton *>())
+                if (b->text().contains("%"))
+                    ++count;
+            return count == 4;
+        };
+        if (!QTest::qWaitFor(scored, 2500))
+            return 131;
+        auto comparison = hands.compare(false);
+        if (comparison.images.size() != 4 || comparison.report["pose"] != "normal")
+            return 132;
         auto *handPose = hands.findChild<QComboBox *>("handPose");
         auto *audit = hands.findChild<QPushButton *>("checkHand");
         if (!handPose || !audit)
@@ -582,6 +612,8 @@ int main(int argc, char **argv) {
         handPose->setCurrentIndex(2);
         if (v.armTest != armTests.indexOf("grip"))
             return 123;
+        if (hands.compare(true).report["pose"] != "grip")
+            return 133;
         audit->click();
         v.hand.quad = true;
         if (v.panes().size() != 4 || v.panes()[3].side != "little")
