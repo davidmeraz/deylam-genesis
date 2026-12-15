@@ -1,3 +1,4 @@
+#include "celestialpanel.h"
 #include "atelierpanel.h"
 #include <QCheckBox>
 #include "strandpanel.h"
@@ -331,6 +332,55 @@ int main(int argc, char **argv) {
     if (v.atelierMode || !v.strandsMode)
         return 53;
     std::cout << "OK Atelier slider, toggling garments, undo, viewport and mode switching\n";
+    QTest::keyClick(&v, Qt::Key_C);
+    if (!v.celestialMode || v.strandsMode || !s.celestial.empty())
+        return 54;
+    execute(s, {{"command", "celestial.frame"}});
+    execute(s, {{"command", "scene.select"}, {"object", "Wear.Doublet"}});
+    CelestialPanel lightingPanel(v, [&](J cmd) {
+        auto old = s;
+        execute(s, cmd);
+        v.commit(old, "celestial");
+        return true;
+    });
+    auto grab = [&] {
+        v.refresh();
+        QTest::qWait(75);
+        return v.grab();
+    };
+    auto solid = grab();
+    auto *studio = lightingPanel.findChild<QPushButton *>("studio");
+    auto *inkWidth = lightingPanel.findChild<QSlider *>("width");
+    auto *azimuth = lightingPanel.findChild<QSlider *>("azimuth");
+    auto *shine = lightingPanel.findChild<QSlider *>("shine");
+    if (!studio || !inkWidth || !azimuth || !shine)
+        return 55;
+    studio->click();
+    lightingPanel.sync();
+    auto lit = grab();
+    if (lit.isNull() || lit == solid || !s.celestial["enabled"].toBool())
+        return 56;
+    step = changes.cursor;
+    inkWidth->setSliderDown(true);
+    inkWidth->setValue(20);
+    inkWidth->setValue(0);
+    inkWidth->setSliderDown(false);
+    if (changes.cursor != step + 1 || s.celestial["width"] != 0 || grab() == lit)
+        return 57;
+    changes.step(s, -1);
+    lightingPanel.sync();
+    if (inkWidth->value() != 13 || grab() != lit)
+        return 58;
+    azimuth->setValue(70);
+    if (grab() == lit)
+        return 59;
+    shine->setValue(75);
+    if (s.materials["Wear.Doublet"].toObject()["shine"] != 75)
+        return 60;
+    QTest::keyClick(&v, Qt::Key_Escape);
+    if (v.celestialMode || !s.celestial["enabled"].toBool())
+        return 61;
+    std::cout << "OK Celestial inspector, outline pass, light, undo and mode switching\n";
     std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
     return 0;
 }
