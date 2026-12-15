@@ -82,6 +82,12 @@ class Studio : public QMainWindow {
             return snap();
         };
         hooks.commit = [this](const Scene &next, QString name, J args) {
+            if (name == "genesis_compare") {
+                comparisonDock->show();
+                comparisonDock->raise();
+                comparison->configure(args.value("outfit").toBool(), args.value("motion").toBool(true));
+                return;
+            }
             if (name == "genesis_open") {
                 openDocument(next, args["path"].toString());
                 connection->setText("Codex  ·  Proyecto abierto");
@@ -388,6 +394,7 @@ class Studio : public QMainWindow {
                 v->setMotion(true);
             motion->play(false);
             motion->timeline();
+            comparison->schedule();
             v->updatePose();
             return result;
         }

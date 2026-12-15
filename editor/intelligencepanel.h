@@ -30,7 +30,7 @@ class IntelligencePanel : public QWidget {
 class ComparisonPanel : public QWidget {
     View &view;
     QTimer delay;
-    QCheckBox *outfit, *head;
+    QCheckBox *outfit, *head, *pose;
     QLabel *pictures[3], *scores[3], *summary;
     Comparison data;
     void draw();
@@ -41,5 +41,6 @@ class ComparisonPanel : public QWidget {
     explicit ComparisonPanel(View &);
     void schedule();
     J refresh();
+    void configure(bool clothes, bool motion);
 };
 } // namespace deylam

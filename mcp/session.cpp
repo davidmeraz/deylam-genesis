@@ -27,10 +27,14 @@ A tools(bool attached) {
         "Carga tres imágenes PNG o JPEG locales de una figura completa. Rutas relativas a la carpeta de "
         "trabajo.",
         {{"front", str}, {"side", str}, {"back", str}}, A::fromStringList(plateNames));
+    J comparisonOptions{{"outfit", J{{"type", "boolean"}}}, {"motion", J{{"type", "boolean"}}}};
+    if (attached)
+        comparisonOptions["show"] =
+            J{{"type", "boolean"}, {"description", "Mostrar en el panel Comparación"}};
     add("genesis_compare",
         "Compara las siluetas de frente, perfil y espalda. Devuelve tres PNG e intersección sobre unión "
         "en porcentaje. Turquesa solo modelo, coral solo referencia.",
-        {{"outfit", J{{"type", "boolean"}}}, {"motion", J{{"type", "boolean"}}}});
+        comparisonOptions);
     add("genesis_analyze", "Estima proporciones en las tres vistas sin modificar la escena.",
         {{"profile", profile}});
     add("genesis_fit",
@@ -227,6 +231,8 @@ class Session {
                     else {
                         auto comparison = compareViews(scene, args["outfit"].toBool(false),
                                                        args["motion"].toBool(true));
+                        if (args.value("show").toBool() && editor.commit)
+                            editor.commit(scene, name, args);
                         result["structuredContent"] = comparison.report;
                         content.append(
                             J{{"type", "text"},

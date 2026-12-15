@@ -10,7 +10,7 @@ struct Projected {
 };
 struct Area {
     int intersection = 0, total = 0;
-    double percent() const { return total ? qRound(1000.0 * intersection / total) * .1 : 0; }
+    double percent() const { return total ? qRound(1000.0 * intersection / total) / 10.0 : 0; }
 };
 float horizontal(V v, int side) { return side == 0 ? v.x() : side == 1 ? -v.z() : -v.x(); }
 } // namespace

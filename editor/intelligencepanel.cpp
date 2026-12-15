@@ -167,6 +167,10 @@ ComparisonPanel::ComparisonPanel(View &v) : view(v) {
     head = new QCheckBox("Cabeza");
     auto *update = new QPushButton("Actualizar");
     options->addWidget(outfit);
+    pose = new QCheckBox("Pose");
+    pose->setChecked(true);
+    pose->setToolTip("Usar el fotograma activo de Motion si hay un clip");
+    options->addWidget(pose);
     options->addWidget(head);
     options->addWidget(update);
     box->addLayout(options);
@@ -202,8 +206,15 @@ ComparisonPanel::ComparisonPanel(View &v) : view(v) {
             refresh();
     });
     connect(update, &QPushButton::clicked, this, [this] { refresh(); });
+    connect(pose, &QCheckBox::toggled, this, [this] { refresh(); });
     connect(outfit, &QCheckBox::toggled, this, [this] { refresh(); });
     connect(head, &QCheckBox::toggled, this, [this] { draw(); });
+}
+void ComparisonPanel::configure(bool clothes, bool motion) {
+    QSignalBlocker a(outfit), b(pose);
+    outfit->setChecked(clothes);
+    pose->setChecked(motion);
+    schedule();
 }
 void ComparisonPanel::schedule() {
     if (isVisible())
@@ -212,7 +223,7 @@ void ComparisonPanel::schedule() {
 J ComparisonPanel::refresh() {
     delay.stop();
     try {
-        data = compareViews(view.scene, outfit->isChecked(), view.motionMode);
+        data = compareViews(view.scene, outfit->isChecked(), pose->isChecked());
         summary->setText(data.report["posed"].toBool() ? "Solapamiento de siluetas · Pose actual"
                                                        : "Solapamiento de siluetas · Pose base");
     } catch (const std::exception &e) {
@@ -234,7 +245,8 @@ void ComparisonPanel::draw() {
         }
         if (head->isChecked()) {
             int h = qRound(img.height() * .15);
-            img = img.copy((img.width() - 2 * h) / 2, 0, 2 * h, h);
+            int width = std::min(img.width(), 2 * h);
+            img = img.copy((img.width() - width) / 2, 0, width, h);
         }
         auto percent = data.report["views"]
                            .toObject()[key]
