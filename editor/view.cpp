@@ -144,12 +144,10 @@ void View::setWorkspace(QString name) {
         setAnatomy(true);
         return;
     }
-    if (name == "body")
+    if (name == "body") {
         leaveHands();
-    if (name == "body")
         require(scene.meshes.empty() || (nativeBody(scene) && currentMaster(scene)),
                 "Cuerpo requiere una base nativa vinculada o una escena vacía");
-    if (name == "body") {
         showBones = false;
         setAnatomy(true);
     } else if (name == "face" || name == "expression") {
@@ -536,8 +534,10 @@ void View::mouseMoveEvent(QMouseEvent *e) {
     if (e->buttons() & Qt::MiddleButton) {
         auto &c = hand.active ? hand.camera : scene.cam;
         auto p = at(pos);
-        if (hand.active && hand.quad)
+        if (hand.active && hand.quad) {
             focusHand(handViews.indexOf(p.side));
+            changed();
+        }
         if (e->modifiers() & Qt::ShiftModifier)
             c.target -= (p.right * delta.x() - p.up * delta.y()) * p.pixel;
         else {
@@ -645,6 +645,7 @@ void View::keyPressEvent(QKeyEvent *e) {
                 focusHand(QStringList{"front", "back", "side", "top"}.indexOf(side));
             if (k == Qt::Key_Period || k == Qt::Key_Comma)
                 focusHand(hand.angle);
+            changed();
             return;
         }
         if (!side.isEmpty())

@@ -34,6 +34,18 @@ int main() {
             auto old = study.active();
             auto &mesh = study.active();
             const auto &map = fingerMap(mesh);
+            auto weights = handMask(mesh, 0, "index", false, false);
+            bool found = false;
+            for (int i = 0; i < map.size(); ++i)
+                if (weights[i]) {
+                    CHECK(map[i].digit == 6);
+                    found = true;
+                }
+            CHECK(found);
+            auto both = handMask(mesh, 0, "little", false, true);
+            for (int i = 0; i < map.size(); ++i)
+                if (both[i])
+                    CHECK(map[i].digit == 4 || map[i].digit == 9);
             auto direction = (rig[fingerJoint(1, 2)] - rig[fingerJoint(2, 2)]).normalized();
             for (int i = 0; i < map.size(); ++i)
                 if (map[i].digit == 2)

@@ -1,6 +1,7 @@
 #include "hands.h"
 #include "anatomy.h"
 #include "polish.h"
+#include "master.h"
 
 namespace deylam {
 HandFrame handFrame(const Rig &rig, bool left, int view) {
@@ -25,13 +26,15 @@ QList<QImage> handPlates(const QImage &sheet) {
     const auto bg = img.pixelColor(0, 0);
     QList<int> ink(img.width());
     for (int y = 0; y < img.height(); ++y) {
-        const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+        auto *row = reinterpret_cast<QRgb *>(img.scanLine(y));
         for (int x = 0; x < img.width(); ++x) {
             QRgb c = row[x];
             int difference = std::abs(qRed(c) - bg.red()) + std::abs(qGreen(c) - bg.green()) +
                              std::abs(qBlue(c) - bg.blue());
             if (qAlpha(c) > 32 && (bg.alpha() <= 32 || difference > 80))
                 ++ink[x];
+            else
+                row[x] = 0;
         }
     }
     QList<int> cuts{0};
@@ -59,6 +62,51 @@ QList<QImage> handPlates(const QImage &sheet) {
         plates << img.copy(a, 0, b - a, img.height());
     }
     return plates;
+}
+
+// Offset in image heights. Keep the reference fixed while sculpting or testing poses.
+QPointF alignHand(const Mesh &m, bool left, const HandFrame &frame, const QImage &plate) {
+    if (plate.isNull())
+        return {};
+    const auto &digits = fingerMap(m);
+    V tip;
+    auto mat = m.transform.matrix();
+    for (int i = 0; i < digits.size(); ++i) {
+        if (digits[i].digit != (left ? 2 : 7))
+            continue;
+        V local = frame.orientation.conjugated().rotatedVector(mat.map(m.points[i]) - frame.center);
+        if (local.y() > tip.y())
+            tip = local;
+    }
+    if (tip.y() <= 0)
+        return {};
+    for (int y = 0; y < plate.height() / 3; y++) {
+        int count = 0;
+        double sum = 0;
+        for (int x = 0; x < plate.width(); x++) {
+            if (qAlpha(plate.pixel(x, y)) > 100) {
+                ++count;
+                sum += x + .5;
+            }
+        }
+        if (count >= std::max(2, plate.width() / 60)) {
+            float x = (sum / count - plate.width() * .5) / plate.height();
+            return {tip.x() / frame.span - x, .5 - tip.y() / frame.span - double(y) / plate.height()};
+        }
+    }
+    return {};
+}
+QList<float> handMask(const Mesh &m, int level, QString zone, bool left, bool mirror) {
+    static const QStringList fingers{"index", "middle", "ring", "little"};
+    int digit = fingers.indexOf(zone) + 1;
+    require(digit || QStringList{"hands", "wrists", "thumbs", "fingers"}.contains(zone),
+            "Zona de mano desconocida");
+    auto mask = bodyMask(m, level, digit ? QString("fingers") : zone);
+    const auto &digits = fingerMap(m);
+    for (int i = 0; i < mask.size(); i++)
+        if ((!mirror && (m.points[i].x() > 0) != left) || (digit && digits[i].digit % 5 != digit))
+            mask[i] = 0;
+    return mask;
 }
 
 namespace {

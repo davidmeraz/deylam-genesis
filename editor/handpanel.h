@@ -19,6 +19,8 @@ class HandPanel : public QWidget {
     QList<QSlider *> adjustments;
     QList<QImage> plates;
     bool mirrored = false;
+    bool aligned = false;
+    void align(int);
     void loadSheet(QString);
     void updatePlate();
 

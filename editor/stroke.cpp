@@ -46,13 +46,10 @@ void View::startStroke(Qt::KeyboardModifiers mods) {
     if (bodyMode)
         strokeOrigin = body.active();
     QList<float> mask;
-    if (bodyMode && sculptRegion != "all")
+    if (hand.active)
+        mask = handMask(strokeOrigin, scene.anatomy.detailLevel, sculptRegion, hand.left, scene.sym);
+    else if (bodyMode && sculptRegion != "all")
         mask = bodyMask(strokeOrigin, scene.anatomy.detailLevel, sculptRegion);
-    if (hand.active) {
-        for (int i = 0; i < mask.size(); ++i)
-            if (!scene.sym && (strokeOrigin.points[i].x() > 0) != hand.left)
-                mask[i] = 0;
-    }
     stroke = std::make_unique<Sculpt>(display().active(), std::move(mask));
     dab = {};
     dab.brush = mods & Qt::ShiftModifier ? Brush::Smooth : brush;

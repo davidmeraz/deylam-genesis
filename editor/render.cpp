@@ -371,7 +371,9 @@ struct Renderer : QVulkanWindowRenderer {
             QList<float> relief;
             if (w->bodyMode && w->reliefMap) {
                 relief = surfaceRelief(m);
-                auto mask = bodyMask(m, w->scene.anatomy.detailLevel, w->sculptRegion);
+                auto mask = w->hand.active ? handMask(m, w->scene.anatomy.detailLevel, w->sculptRegion,
+                                                      w->hand.left, false)
+                                           : bodyMask(m, w->scene.anatomy.detailLevel, w->sculptRegion);
                 for (int j = 0; j < relief.size(); ++j)
                     relief[j] *= mask[j] * 1000;
             }

@@ -3,7 +3,7 @@
 
 namespace deylam {
 namespace {
-const QStringList zones{"hands", "wrists", "fingers", "thumbs"};
+const QStringList zones{"hands", "wrists", "fingers", "thumbs", "index", "middle", "ring", "little"};
 class Plate : public QWidget {
     View &view;
 
@@ -92,7 +92,9 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
             sync();
     });
     zone = new QComboBox;
-    zone->addItems({"Mano completa", "Muñeca", "Cuatro dedos", "Pulgar"});
+    zone->setObjectName("handZone");
+    zone->addItems(
+        {"Mano completa", "Muñeca", "Cuatro dedos", "Pulgar", "Índice", "Medio", "Anular", "Meñique"});
     layout->addWidget(zone);
     connect(zone, &QComboBox::currentIndexChanged, this, [this](int i) {
         view.sculptRegion = zones.at(i);
@@ -180,12 +182,15 @@ HandPanel::HandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std
     connect(reset, &QPushButton::clicked, this, [this] {
         auto &r = view.hand.refs[view.hand.angle];
         r = Reference{r.image};
+        align(view.hand.angle);
         updatePlate();
         view.refresh(false);
     });
 }
 void HandPanel::project(QString file) {
     plates.clear();
+    aligned = false;
+    source->setToolTip({});
     view.hand.refs = {};
     view.hand.overlay = false;
     source->setText("Sin lámina");
@@ -196,6 +201,7 @@ void HandPanel::project(QString file) {
 void HandPanel::loadSheet(QString path) {
     try {
         plates = handPlates(QImage(path));
+        aligned = false;
         source->setText(QFileInfo(path).fileName().left(32) + "   ·   4 vistas");
         source->setToolTip(path);
         view.hand.refs = {};
@@ -205,6 +211,13 @@ void HandPanel::loadSheet(QString path) {
         view.info(e.what());
     }
 }
+void HandPanel::align(int i) {
+    auto &hand = view.hand;
+    auto &r = hand.refs[i];
+    auto pos = alignHand(view.body.active(), hand.left, hand.frames[i], r.image);
+    r.x = qBound(-.35, pos.x(), .35);
+    r.y = qBound(-.35, pos.y(), .35);
+}
 void HandPanel::updatePlate() {
     auto &hand = view.hand;
     if (!plates.empty() && (hand.refs[0].image.isNull() || mirrored != hand.left)) {
@@ -212,8 +225,14 @@ void HandPanel::updatePlate() {
         for (int i = 0; i < 4; ++i) {
             // The sheet shows the thumb on the left in both broad views.
             bool flip = (i == 1) != hand.left;
+            hand.refs[i].x *= -1;
             hand.refs[i].image = flip ? plates[i].flipped(Qt::Horizontal) : plates[i];
         }
+    }
+    if (!aligned && !plates.empty() && hand.active && !view.armTest) {
+        for (int i = 0; i < 4; ++i)
+            align(i);
+        aligned = true;
     }
     for (int i = 0; i < 4; ++i)
         angles[i]->setChecked(i == hand.angle);
