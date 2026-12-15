@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "sculpt.h"
 #include <QQuaternion>
 #include <map>
 #include <numbers>
@@ -265,6 +266,8 @@ J execute(Scene &s, J j) {
             s.selection = {idx, {}};
     }
     auto &m = s.active();
+    if (cmd == "sculpt.dab")
+        return sculptCommand(m, j, s.sym);
     if (j.contains("vertices"))
         s.selection.vertices = indices(m, j["vertices"]);
     if (cmd == "scene.select") {

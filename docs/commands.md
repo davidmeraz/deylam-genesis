@@ -30,3 +30,17 @@ La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un 
 ```
 
 En modo interactivo los cambios pendientes se consultan antes de reemplazar el proyecto. Un lote con --quit parte de una nueva instancia y descarta al salir cualquier cambio que no se haya guardado.
+
+## Escultura
+
+`mesh.create` admite `sculpt_sphere`. Con `sculpt.dab` se aplica una impresión del pincel a la malla visible activa o a la indicada por `object`. Devuelve `modified` con el número de vértices afectados. Cada impresión por consola se puede deshacer.
+
+```json
+{"command":"sculpt.dab","brush":"draw","center":[0,0,0.5],"radius":0.12,"strength":0.5,"symmetry":true}
+```
+
+- `brush` admite draw, inflate, smooth, flatten, pinch y grab.
+- `center` es un punto XYZ de la superficie en coordenadas locales. `radius` es positivo y se mide en unidades de escena.
+- `strength` va de 0 a 1 y vale 0.4 por defecto. `invert` invierte draw, inflate y pinch.
+- `symmetry` refleja la zona en X local. Si se omite, se utiliza la simetría de la escena.
+- `grab` requiere además `offset` como desplazamiento XYZ local.
