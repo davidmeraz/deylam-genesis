@@ -1,0 +1,152 @@
+#include "topology.h"
+namespace deylam {
+namespace {
+constexpr int maxFaces = 400000;
+struct Link {
+    int a, b;
+    int first, second = -1;
+    int count = 1;
+    bool flipped = false;
+};
+struct Graph {
+    QList<Link> links;
+    QHash<Edge, int> index;
+    QList<V> centers;
+    int boundary = 0, nonManifold = 0, orientation = 0, repeated = 0;
+    explicit Graph(const Mesh &m) {
+        for (int k = 0; k < m.faces.size(); k++) {
+            const auto &f = m.faces[k];
+            V p;
+            for (int j = 0; j < f.size(); j++) {
+                int a = f[j], b = f[(j + 1) % f.size()];
+                p += m.points[a];
+                auto key = Edge(std::minmax(a, b));
+                int id = index.value(key, -1);
+                if (id < 0) {
+                    index.insert(key, links.size());
+                    links.append({a, b, k});
+                } else {
+                    auto &e = links[id];
+                    e.count++;
+                    e.second = k;
+                    e.flipped |= e.a == a;
+                    if (k == e.first)
+                        repeated++;
+                }
+            }
+            centers << p / f.size();
+        }
+        for (auto &e : links) {
+            boundary += e.count == 1;
+            nonManifold += e.count > 2;
+            orientation += e.flipped;
+        }
+    }
+};
+void refine(Mesh &m, bool smooth) {
+    qsizetype faces = 0;
+    for (const auto &f : std::as_const(m.faces))
+        faces += f.size();
+    require(faces <= maxFaces, "Se superarían 400 000 caras en la pieza. Reduce los niveles.");
+    Graph graph(m);
+    require(!graph.nonManifold && !graph.repeated,
+            "La subdivisión requiere aristas con una o dos caras distintas");
+    const auto &src = std::as_const(m.points);
+    int n = src.size(), firstEdge = n + graph.centers.size();
+    QList<V> out = src;
+    out.reserve(firstEdge + graph.links.size());
+    out += graph.centers;
+    struct Ring {
+        V sumFaces, sumEdges, border;
+        int count = 0, open = 0, incidents = 0;
+    };
+    QList<Ring> rings(n);
+    for (const auto &e : graph.links) {
+        V mid = (src[e.a] + src[e.b]) * .5f;
+        bool open = e.count == 1;
+        out.append(smooth && !open ? (mid * 2 + graph.centers[e.first] + graph.centers[e.second]) * .25f
+                                   : mid);
+        for (int i : {e.a, e.b}) {
+            auto &r = rings[i];
+            r.count++;
+            r.sumEdges += mid;
+            if (open) {
+                r.open++;
+                r.border += src[i == e.a ? e.b : e.a];
+            }
+        }
+    }
+    QList<Face> quads;
+    quads.reserve(faces);
+    for (int k = 0; k < m.faces.size(); k++) {
+        const auto &f = m.faces.at(k);
+        auto edge = [&](int i) {
+            return firstEdge + graph.index.value(std::minmax(f[i], f[(i + 1) % f.size()]));
+        };
+        int prev = edge(f.size() - 1);
+        for (int j = 0; j < f.size(); j++) {
+            auto &r = rings[f[j]];
+            r.sumFaces += graph.centers[k];
+            r.incidents++;
+            int next = edge(j);
+            quads.append({f[j], next, n + k, prev});
+            prev = next;
+        }
+    }
+    if (smooth)
+        for (int i = 0; i < n; i++) {
+            const auto &r = rings[i];
+            float count = r.count;
+            // Cubic boundary rule. Pin isolated points and ambiguous junctions.
+            if (r.open == 2 && r.incidents + 1 == r.count)
+                out[i] = (6 * src[i] + r.border) / 8;
+            else if (!r.open && count >= 3 && r.incidents == r.count)
+                out[i] = ((r.sumFaces + 2 * r.sumEdges) / count + (count - 3) * src[i]) / count;
+        }
+    m.points = std::move(out);
+    m.faces = std::move(quads);
+}
+} // namespace
+J topologyStats(const Mesh &m) {
+    Graph g(m);
+    int tris = 0, quads = 0;
+    qsizetype next = 0;
+    for (auto &f : m.faces) {
+        tris += f.size() == 3;
+        quads += f.size() == 4;
+        next += f.size();
+    }
+    return {{"object", m.name},
+            {"vertices", m.points.size()},
+            {"faces", m.faces.size()},
+            {"edges", g.links.size()},
+            {"triangles", tris},
+            {"quads", quads},
+            {"ngons", m.faces.size() - tris - quads},
+            {"boundary", g.boundary},
+            {"nonManifold", g.nonManifold},
+            {"orientation", g.orientation},
+            {"nextFaces", next}};
+}
+J topologyCommand(Scene &s, const J &j) {
+    auto &m = s.active();
+    const auto cmd = j["command"].toString();
+    if (cmd == "topology.stats")
+        return topologyStats(m);
+    require(m.visible, "La pieza está oculta");
+    Mesh result = m;
+    if (cmd == "topology.subdivide") {
+        QString method = j.value("method").toString("catmull_clark");
+        require(method == "catmull_clark" || method == "linear", "Método desconocido");
+        int levels = j.contains("levels") ? j["levels"].toInt() : 1;
+        require(levels >= 1 && levels <= 3, "Elige entre 1 y 3 niveles");
+        for (int i = 0; i < levels; i++)
+            refine(result, method == "catmull_clark");
+    } else
+        require(false, "Comando de topología desconocido");
+    result.update();
+    m = std::move(result);
+    s.selection.vertices.clear();
+    return topologyStats(m);
+}
+} // namespace deylam

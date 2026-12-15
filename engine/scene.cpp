@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "topology.h"
 #include "sculpt.h"
 #include <QQuaternion>
 #include <map>
@@ -265,6 +266,8 @@ J execute(Scene &s, J j) {
         if (idx != s.selection.object)
             s.selection = {idx, {}};
     }
+    if (cmd.startsWith("topology."))
+        return topologyCommand(s, j);
     auto &m = s.active();
     if (cmd == "sculpt.dab")
         return sculptCommand(m, j, s.sym);

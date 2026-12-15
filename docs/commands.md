@@ -46,3 +46,8 @@ En modo interactivo los cambios pendientes se consultan antes de reemplazar el p
 - `grab` requiere además `offset` como desplazamiento XYZ local.
 
 Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","enabled":true}`. El modo y los ajustes del pincel son temporales. El ejemplo `examples/sculpt.json` crea una esfera con tres impresiones y deja el panel abierto.
+
+## Topología
+
+- `{"command":"topology.stats","object":"Body"}` cuenta vértices, aristas, caras de tres, cuatro o más lados, aristas abiertas y aristas con más de dos caras. También informa sobre orientaciones incompatibles y el número de caras del siguiente nivel.
+- `{"command":"topology.subdivide","method":"catmull_clark","levels":1}` subdivide la pieza activa o la indicada por `object`. Los métodos disponibles son `catmull_clark` y `linear`. Se permiten de uno a tres niveles por operación y hasta 400 000 caras resultantes por pieza.

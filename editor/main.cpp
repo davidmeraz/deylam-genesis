@@ -227,7 +227,8 @@ class Studio : public QMainWindow {
         for (auto i : result.value("unmatched").toArray())
             v->missing.insert(i.toInt());
         if (c == "camera.set" || c == "scene.select" || c == "scene.stats" || c == "mesh.validate" ||
-            c == "view.set" || (c == "sculpt.dab" && result.value("modified").toInt() == 0))
+            c == "topology.stats" || c == "view.set" ||
+            (c == "sculpt.dab" && result.value("modified").toInt() == 0))
             sync();
         else
             record(old, c);
