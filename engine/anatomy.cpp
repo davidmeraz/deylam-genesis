@@ -115,6 +115,10 @@ struct Shape {
     }
 };
 } // namespace
+// Apply the same proportion map to landmarks in the 1800-unit master cage.
+V bodyLandmark(const Anatomy &a, V point) {
+    return a.origin + Shape(a)(point / 1800.f);
+}
 void evaluateBody(Scene &s, J params) {
     auto &a = s.anatomy;
     checkProportions(params);

@@ -72,8 +72,15 @@ struct Anatomy {
     QList<QList<V>> rest, evaluated;
     QList<QMatrix4x4> transforms;
 };
+struct Motion {
+    QString clip;
+    int frame = 0, wind = 20, damping = 52;
+    bool physics = true;
+    QMap<int, QMap<int, V>> keys;
+};
 struct Scene {
     Anatomy anatomy;
+    Motion motion;
     J celestial, materials;
     QList<Mesh> meshes;
     Selection selection;

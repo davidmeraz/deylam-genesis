@@ -13,6 +13,7 @@ inline constexpr Morph controls[] = {
     {"chest", "Tórax", 80, 120, 1, " %"},       {"waist", "Cintura", 75, 125, 1, " %"},
     {"hips", "Cadera", 80, 120, 1, " %"},       {"arms", "Brazos", 85, 115, 1, " %"},
     {"depth", "Profundidad", 80, 120, 1, " %"}};
+V bodyLandmark(const Anatomy &, V);
 bool currentMaster(const Scene &);
 J anatomyCommand(Scene &, const J &);
 void checkProportions(const J &);
