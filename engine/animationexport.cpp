@@ -13,7 +13,7 @@ struct Glb {
     A views, accessors, nodes, meshes, materials, channels, samplers, roots;
     template <class T>
     int stream(const QList<T> &data, QString type, int components, int componentType = 5126,
-               J extra = {}) {
+               J extra = {}, int target = 0) {
         static_assert(std::endian::native == std::endian::little);
         auto size = data.size() * qsizetype(sizeof(T));
         while (bin.size() % 4)
@@ -22,7 +22,10 @@ struct Glb {
         extra["componentType"] = componentType;
         extra["count"] = data.size() / components;
         extra["type"] = type;
-        views.append(J{{"buffer", 0}, {"byteOffset", bin.size()}, {"byteLength", size}});
+        J view{{"buffer", 0}, {"byteOffset", bin.size()}, {"byteLength", size}};
+        if (target)
+            view["target"] = target;
+        views.append(view);
         bin.append(reinterpret_cast<const char *>(data.constData()), size);
         accessors.append(extra);
         return accessors.size() - 1;
@@ -45,17 +48,18 @@ struct Glb {
                 hi[k] = std::max(hi[k], p[k]);
             }
             for (int k = 0; k < 4; k++) {
-                ids << weights.at(i).joints[k];
+                ids << (weights.at(i).weights[k] ? weights.at(i).joints[k] : 0);
                 influences << weights.at(i).weights[k];
             }
         }
         for (auto &face : m.faces)
             for (int i = 2; i < face.size(); i++)
                 indices << face[0] << face[i - 1] << face[i];
-        J attributes{{"POSITION", stream(points, "VEC3", 3, 5126, {{"min", arr(lo)}, {"max", arr(hi)}})},
-                     {"NORMAL", stream(normals, "VEC3", 3)},
-                     {"JOINTS_0", stream(ids, "VEC4", 4, 5121)},
-                     {"WEIGHTS_0", stream(influences, "VEC4", 4, 5121, {{"normalized", true}})}};
+        J attributes{
+            {"POSITION", stream(points, "VEC3", 3, 5126, {{"min", arr(lo)}, {"max", arr(hi)}}, 34962)},
+            {"NORMAL", stream(normals, "VEC3", 3, 5126, {}, 34962)},
+            {"JOINTS_0", stream(ids, "VEC4", 4, 5121, {}, 34962)},
+            {"WEIGHTS_0", stream(influences, "VEC4", 4, 5121, {{"normalized", true}}, 34962)}};
         auto finish = surface(s, m);
         bool cel = s.celestial.value("enabled").toBool();
         QColor c = cel ? finish.color : m.color;
@@ -69,7 +73,7 @@ struct Glb {
               {"metallicFactor", cel && finish.role == 3 ? 1 : 0},
               {"roughnessFactor", cel ? 1 - .009 * finish.shine : 1}};
         J primitive{{"attributes", attributes},
-                    {"indices", stream(indices, "SCALAR", 1, 5125)},
+                    {"indices", stream(indices, "SCALAR", 1, 5125, {}, 34963)},
                     {"material", materials.size()}};
         materials.append(J{{"name", m.name + "." + finishes.at(finish.role)},
                            {"pbrMetallicRoughness", pbr},
