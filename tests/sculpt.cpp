@@ -49,6 +49,14 @@ int main() {
         d.brush = Brush::Smooth;
         tool.apply(m, d);
         CHECK(m.points[front].z() < .53);
+        // A grab centered on the symmetry plane must not drag both sides in the same direction.
+        m = original;
+        d.brush = Brush::Grab;
+        d.center = V(0, 0, .5);
+        d.offset = V(.02, .02, 0);
+        tool.apply(m, d);
+        CHECK(m.points[front + 2].y() > 0);
+        CHECK(std::abs(m.points[front - 2].x() + m.points[front + 2].x()) < 1e-5);
         auto old = s;
         auto result = execute(
             s, {{"command", "sculpt.dab"}, {"brush", "draw"}, {"center", A{0, 0, .5}}, {"radius", .1}});

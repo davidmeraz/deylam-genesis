@@ -132,6 +132,9 @@ int Sculpt::apply(Mesh &m, const Dab &d) const {
             }
             case Brush::Grab:
                 delta = pass ? reflect(d.offset) : d.offset;
+                // On the mirror plane both passes have identical weights. Keep only tangential motion.
+                if (d.mirror && std::abs(d.center.x()) < 1e-6f)
+                    delta.setX(0);
                 break;
             }
             delta *= d.strength * weight;
@@ -160,6 +163,7 @@ J sculptCommand(Mesh &m, J j, bool sym) {
     d.brush = Brush(brush);
     d.center = vec(j["center"]);
     d.radius = j["radius"].toDouble(-1);
+    require(!j.contains("strength") || j["strength"].isDouble(), "Intensidad no numérica");
     d.strength = j.value("strength").toDouble(.4);
     d.mirror = j.value("symmetry").toBool(sym);
     d.invert = j.value("invert").toBool();
