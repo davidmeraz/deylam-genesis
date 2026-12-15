@@ -440,6 +440,12 @@ int main(int argc, char **argv) {
                                                   qRound(-hand.y() * pane.rect.height() / 2)));
     if (v.selectedBone != HandR)
         return 67;
+    auto *gesture = playback.findChild<QPushButton *>("keyGesture");
+    if (!gesture || !gesture->isEnabled())
+        return 140;
+    gesture->click();
+    if (!s.motion.keys.contains(fingerJoint(5)) || s.motion.keys.contains(fingerJoint(0)))
+        return 141;
     QTest::keyClick(&v, Qt::Key_Escape);
     if (v.motionMode || s.meshes.at(0).points != originalBody)
         return 68;
@@ -640,6 +646,13 @@ int main(int argc, char **argv) {
         v.focusHand(1);
         if (back == grab())
             return 122;
+        if (handPose->count() != handTests.size())
+            return 142;
+        for (QString name : {"opposition", "pinch"}) {
+            handPose->setCurrentIndex(handTests.indexOf(name));
+            if (v.armTest != armTests.indexOf(name) || hands.compare(false).report["pose"] != name)
+                return 143;
+        }
         handPose->setCurrentIndex(2);
         if (v.armTest != armTests.indexOf("grip"))
             return 123;

@@ -168,11 +168,23 @@ struct Renderer : QVulkanWindowRenderer {
         if (clip.empty() || !w->showBones || w->bodyMode)
             return;
         auto &pose = clip.at(w->scene.motion.frame);
-        auto project = [&](int i) {
-            auto a = pane.vp.map(pose.skin[i].map(rig[i]));
+        auto screen = [&](V point) {
+            auto a = pane.vp.map(point);
             return QPointF(pane.rect.center().x() + a.x() * pane.rect.width() / 2,
                            pane.rect.center().y() - a.y() * pane.rect.height() / 2);
         };
+        auto project = [&](int i) { return screen(pose.skin[i].map(rig[i])); };
+        for (int d = 0; d < int(rig.tips.size()); ++d) {
+            int distal = fingerJoint(d, 2);
+            auto tip = screen(pose.skin[distal].map(rig.tips[d]));
+            QColor color = distal == w->selectedBone ? QColor("#ffcb59") : QColor("#66f4df");
+            p.setPen(QPen(QColor("#291c43"), 4, Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(project(distal), tip);
+            p.setPen(QPen(color, 2, Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(project(distal), tip);
+            p.setBrush(color);
+            p.drawEllipse(tip, 1.6, 1.6);
+        }
         for (int pass = 0; pass < 2; pass++)
             for (int i = 1; i < JointCount; i++) {
                 bool active = i == w->selectedBone;

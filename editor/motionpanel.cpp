@@ -77,6 +77,12 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     keybox->setContentsMargins(4, 6, 4, 6);
     bone = new QComboBox;
     bone->addItems(boneNames);
+    for (int first : {0, 5})
+        for (int i = 0; i < 3; ++i)
+            bone->setItemData(fingerJoint(first, i),
+                              QStringList{"CMC · Base del pulgar", "MCP · Nudillo del pulgar",
+                                          "IP · Última falange"}[i],
+                              Qt::ToolTipRole);
     bone->setObjectName("joint");
     bone->setCurrentIndex(view.selectedBone);
     keybox->addWidget(bone);
@@ -113,6 +119,45 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     connect(remove, &QPushButton::clicked, this, [this] {
         dispatch(
             {{"command", "motion.remove"}, {"bone", bone->currentText()}, {"frame", frame->value()}});
+    });
+    auto *hands = new QWidget;
+    hands->setObjectName("motionTab");
+    tabs->addTab(hands, "Manos");
+    auto *gestures = new QFormLayout(hands);
+    gestures->setContentsMargins(4, 6, 4, 6);
+    auto *side = new QComboBox;
+    side->setObjectName("gestureSide");
+    side->addItem("Derecha", "right");
+    side->addItem("Izquierda", "left");
+    side->addItem("Ambas", "both");
+    gestures->addRow("Mano", side);
+    auto *gesture = new QComboBox;
+    gesture->setObjectName("gesture");
+    gesture->addItem("Pinza", "pinch");
+    gesture->addItem("Oposición", "opposition");
+    gesture->addItem("Agarre", "grip");
+    gesture->addItem("Abrir dedos", "spread");
+    gesture->addItem("Reposo", "normal");
+    gestures->addRow("Gesto", gesture);
+    auto *amount = new QSpinBox;
+    amount->setRange(0, 100);
+    amount->setSuffix(" %");
+    amount->setValue(100);
+    gestures->addRow("Intensidad", amount);
+    savePose = new QPushButton("Guardar gesto en este fotograma");
+    savePose->setObjectName("keyGesture");
+    gestures->addRow(savePose);
+    auto *help =
+        new QLabel("Reemplaza las claves de los cinco dedos en este fotograma. Conserva la muñeca.");
+    help->setWordWrap(true);
+    gestures->addRow(help);
+    connect(savePose, &QPushButton::clicked, this, [this, side, gesture, amount] {
+        play(false);
+        dispatch({{"command", "motion.handPose"},
+                  {"side", side->currentData().toString()},
+                  {"pose", gesture->currentData().toString()},
+                  {"strength", amount->value()},
+                  {"frame", frame->value()}});
     });
     auto *spring = new QWidget;
     spring->setObjectName("motionTab");
@@ -162,6 +207,7 @@ void MotionPanel::play(bool on) {
     }
     playback->setText(timer.isActive() ? "Pausa" : "Reproducir");
     bone->parentWidget()->setEnabled(!timer.isActive());
+    savePose->setEnabled(!timer.isActive());
 }
 void MotionPanel::timeline() {
     const auto &m = view.scene.motion;
