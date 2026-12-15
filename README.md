@@ -1,6 +1,17 @@
-# Deylam Genesis 0.14.0 · Workspaces & Body Mode
+# Deylam Genesis 0.15.0 · Anatomical Sculpting
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Pulido anatómico
+
+En **Cuerpo → Pulido anatómico**, selecciona una zona. **Diagnosticar superficie** calcula el relieve local en reposo. Activa **Relieve** para ver las protuberancias en naranja y las concavidades en azul. Un pliegue intencional también puede aparecer coloreado. Las flechas permiten revisar el contorno en ocho ángulos.
+
+- Para limpiar una zona, deja **Músculo** en cero. Ajusta **Suavizar** y **Pasadas**. La compensación de volumen se limita a la zona seleccionada.
+- Para definir el cuerpo, prueba una intensidad muscular de 15 a 25 %. La intensidad se suma en cada aplicación. **Simular** evalúa la propuesta y **Aplicar** la registra si supera la protección. **Ctrl+Z** revierte una operación. La selección de zona se aplica también a los pinceles al pulsar **B**.
+- **Base vinculada** modifica el personaje y mantiene el rig. Los niveles **Detalle 1** y **Detalle 2** subdividen la base con Catmull-Clark y guardan desplazamientos independientes. Puedes volver a un nivel inferior y recuperar el detalle al subir. **Borrar nivel** quita solo los desplazamientos del nivel activo.
+- Las capas finas se guardan en el proyecto y se ven en Cuerpo y en la exportación estática del cuerpo al nivel elegido. La vista del personaje completo y la exportación animada usan la base vinculada. Vuelve a Base para ajustar la silueta con IA multivista.
+
+El [flujo MCP de revisión](docs/commands.md#pulido-anatómico) permite obtener las capturas de antes y después sin guardar archivos ni mover la cámara de trabajo.
 
 ## Trabajar por espacios
 

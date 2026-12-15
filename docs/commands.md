@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.14
+# Comandos de Genesis 0.15
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -94,6 +94,31 @@ Ejemplo de consola para una escena vacía. El destino del GLB debe ser una ruta 
 `anatomy.sculpt` usa los parámetros de `sculpt.dab` sobre la superficie corporal neutra en reposo. Requiere una base nativa vinculada con transformación identidad. Ignora la pieza seleccionada. Si la deformación invierte triángulos o los distorsiona demasiado, se descarta el trazo. Reduce la intensidad en ese caso. Los pinceles del espacio Cuerpo siguen este mismo flujo. La escultura directa con `sculpt.dab` sigue editando una malla individual.
 
 Con `bodyOnly` se exporta una única malla estática en reposo. En consola se admiten OBJ y GLB. Este selector es incompatible con `activeOnly` y `wardrobeOnly`. La exportación general y el guardado del proyecto siguen incluyendo el resto de las piezas.
+
+### Pulido anatómico
+
+Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas para `region` son `all` (predeterminada), `neck`, `shoulders`, `chest`, `back`, `abdomen`, `pelvis`, `arms`, `legs`, `hands`, `feet` y `head`. Las máscaras se calculan sobre la topología de referencia y se atenúan en los bordes. `anatomy.sculpt` acepta la misma opción.
+
+| Operación | Parámetros y resultado |
+|---|---|
+| anatomy.detail | `level` entero de 0 a 2. Con `clear:true` borra los desplazamientos del nivel 1 o 2 seleccionado. La capa 2 se suma tras subdividir la 1. La restauración de fábrica con `anatomy.refine` descarta ambas |
+| anatomy.diagnose | `region` opcional. Devuelve `before` con volumen global en litros, irregularidad local en mm, máximo firmado, posición en metros y número de vértices que superan ±0,65 mm |
+| anatomy.polish | `strength` de 0 a 100 (55), `iterations` de 1 a 8 (3), `definition` de −100 a 100 (0), `preview` (false en consola) y `protect` (true). Manos, pies y cabeza solo admiten suavizado |
+
+El relieve se mide como la componente normal del desplazamiento respecto a los vecinos, descontando parte de la curvatura media local. `rmsMm` pondera por área. `angles` pondera también por orientación de la normal en cada giro de 45° y omite la oclusión. Compara valores del mismo nivel y la misma zona. Estas mediciones ayudan a localizar cambios de superficie y no miden la calidad artística.
+
+El modo protegido conserva los extremos del cuerpo y comprueba la irregularidad regional y la variación de volumen global (hasta 0,01 % para suavizado y 0,5 % al definir músculo). Si están las tres referencias, exige conservar o mejorar cada IoU global a la precisión del comparador, en la pose del clip cuando esté disponible. Sin las tres vistas, los campos de referencia están vacíos. La comprobación geométrica de pliegues sigue activa con `protect:false`. `accepted` indica si se acepta la propuesta, `applied` si se aplicó y `reason` explica un rechazo.
+
+```json
+[
+    {"command":"anatomy.detail","level":0},
+    {"command":"anatomy.diagnose","region":"shoulders"},
+    {"command":"anatomy.polish","region":"shoulders","strength":65,"iterations":4,"definition":10,"preview":true},
+    {"command":"anatomy.polish","region":"shoulders","strength":65,"iterations":4,"definition":10,"preview":false}
+]
+```
+
+Con MCP, abre Cuerpo con `genesis_view` y `{"workspace":"body","region":"full","view":"front","bodyPose":true}`. Pide `genesis_polish` con `{"region":"shoulders","review":true}`. Por defecto **MCP solo simula**. Devuelve el informe y ocho imágenes, antes a la izquierda y propuesta a la derecha. Se usa el encuadre actual, con proyección ortográfica, desde 0° hasta 315° en pasos de 45°. Para aplicar repite con `preview:false`. Un cambio aceptado constituye una entrada de historial. Una simulación o rechazo deja el documento intacto. Para subir de nivel usa `genesis_edit` con `{"commands":[{"command":"anatomy.detail","level":1}]}`.
 
 ### Referencias corporales
 
@@ -445,11 +470,14 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_analyze | profile opcional |
 | genesis_fit | profile, height, strength y pose opcionales |
 | genesis_refine | Admite los campos de `intelligence.refine`. Con `preview:true` devuelve la propuesta sin modificar la escena |
+| genesis_diagnose | `region` opcional. Mide la superficie del nivel activo |
+| genesis_polish | Parámetros de `anatomy.polish` con `preview:true` predeterminado. `review:true` añade las comparaciones visuales en el editor con Cuerpo activo |
+| genesis_turntable | Solo con editor. Devuelve ocho PNG y restaura la cámara y el modo de vistas |
 | genesis_edit | commands con 1 a 16 operaciones, incluida anatomy.sculpt. Si una falla, el lote se descarta. Consulta tools/list para ver las operaciones admitidas |
 | genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
 | genesis_save | path de un nuevo .dgen sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion o bodyOnly true para la base estática |
-| genesis_view | Solo con editor. workspace elige el espacio. bodyPose alterna la pose del clip en Cuerpo. region puede ser current, full, portrait o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
+| genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. region puede ser current, full, portrait o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
 | genesis_compare | Devuelve el informe y tres PNG en orden frontal, lateral y posterior. Admite outfit, motion, head y body. Con editor, show activa el panel en la misma ventana |
 | genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |
 

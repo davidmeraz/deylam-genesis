@@ -1,5 +1,12 @@
 # Historial
 
+## 0.15.0 · Anatomical Sculpting
+
+- Cuerpo incorpora once regiones y una máscara global para pinceles, suavizado con compensación de volumen y definición muscular por zona.
+- Diagnóstico de relieve en milímetros, mapa de color en Vulkan y revisión en ocho direcciones. El pulido protegido descarta cambios que empeoren las mediciones.
+- Dos niveles de detalle editables y reversibles sobre la base. Los proyectos anteriores se abren en nivel cero. Las capas nuevas se guardan como campos opcionales dentro del archivo.
+- MCP permite simular, aplicar y obtener ocho pares de capturas en una sola ventana. Se conserva el encuadre de trabajo.
+
 ## 0.14.0 · Workspaces & Body Mode
 
 - Nueve espacios accesibles desde la barra y el menú Espacios. Los paneles actuales de identidad, cabello, prendas, materiales y movimiento siguen trabajando sobre el mismo personaje.
