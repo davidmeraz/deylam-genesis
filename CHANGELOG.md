@@ -1,5 +1,10 @@
 # Historial
 
+## En desarrollo
+
+- Vista en vivo de la sesión MCP con cámara independiente, pausa e historial de 32 pasos.
+- Repetición local de una secuencia de diseño y creación de un cuerpo base desde `genesis_edit`.
+
 ## 0.10.0 · Intelligence
 
 - Análisis local de tres siluetas mediante regresión supervisada entrenada con cuerpos sintéticos de Genesis.
