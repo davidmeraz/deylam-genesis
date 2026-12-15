@@ -172,6 +172,10 @@ Motion readMotion(const J &j) {
 J motionCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
     auto m = s.motion;
+    if (cmd == "motion.export") {
+        exportMotion(s, j["path"].toString());
+        return {{"clip", m.clip}, {"frames", duration(m)}};
+    }
     if (cmd == "motion.create") {
         require(motionReady(s), "Motion requiere una base nativa activa");
         m = {};

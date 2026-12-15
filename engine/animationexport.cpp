@@ -1,0 +1,168 @@
+#include "motion.h"
+#include "celestial.h"
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <bit>
+
+namespace deylam {
+namespace {
+// glTF 2.0 with one shared skin. Preserve the same vertex order, joint IDs
+// and normalized byte weights as the Vulkan input.
+struct Glb {
+    QByteArray bin;
+    A views, accessors, nodes, meshes, materials, channels, samplers, roots;
+    template <class T>
+    int stream(const QList<T> &data, QString type, int components, int componentType = 5126,
+               J extra = {}) {
+        static_assert(std::endian::native == std::endian::little);
+        auto size = data.size() * qsizetype(sizeof(T));
+        while (bin.size() % 4)
+            bin.append(char(0));
+        extra["bufferView"] = views.size();
+        extra["componentType"] = componentType;
+        extra["count"] = data.size() / components;
+        extra["type"] = type;
+        views.append(J{{"buffer", 0}, {"byteOffset", bin.size()}, {"byteLength", size}});
+        bin.append(reinterpret_cast<const char *>(data.constData()), size);
+        accessors.append(extra);
+        return accessors.size() - 1;
+    }
+    void geometry(const Scene &s, const Mesh &m, const Rig &rig) {
+        auto weights = bindSkin(rig, m);
+        QList<float> points, normals;
+        QList<quint8> ids, influences;
+        QList<quint32> indices;
+        V lo(1e9, 1e9, 1e9), hi = -lo;
+        auto transform = m.transform.matrix(), normal = transform.inverted().transposed();
+        for (int i = 0; i < m.points.size(); i++) {
+            V p = transform.map(m.points[i]), n = normal.mapVector(m.normals[i]).normalized();
+            if (n.isNull())
+                n = V(0, 1, 0);
+            for (int k = 0; k < 3; k++) {
+                points << p[k];
+                normals << n[k];
+                lo[k] = std::min(lo[k], p[k]);
+                hi[k] = std::max(hi[k], p[k]);
+            }
+            for (int k = 0; k < 4; k++) {
+                ids << weights.at(i).joints[k];
+                influences << weights.at(i).weights[k];
+            }
+        }
+        for (auto &face : m.faces)
+            for (int i = 2; i < face.size(); i++)
+                indices << face[0] << face[i - 1] << face[i];
+        J attributes{{"POSITION", stream(points, "VEC3", 3, 5126, {{"min", arr(lo)}, {"max", arr(hi)}})},
+                     {"NORMAL", stream(normals, "VEC3", 3)},
+                     {"JOINTS_0", stream(ids, "VEC4", 4, 5121)},
+                     {"WEIGHTS_0", stream(influences, "VEC4", 4, 5121, {{"normalized", true}})}};
+        auto finish = surface(s, m);
+        bool cel = s.celestial.value("enabled").toBool();
+        QColor c = cel ? finish.color : m.color;
+        // glTF baseColorFactor is linear RGB.
+        auto linear = [](double x) {
+            return x <= .04045 ? x / 12.92 : std::pow((x + .055) / 1.055, 2.4);
+        };
+        double r = linear(c.redF()), g = linear(c.greenF()), b = linear(c.blueF()),
+               e = cel ? finish.emission * .01 : 0;
+        J pbr{{"baseColorFactor", A{r, g, b, 1}},
+              {"metallicFactor", cel && finish.role == 3 ? 1 : 0},
+              {"roughnessFactor", cel ? 1 - .009 * finish.shine : 1}};
+        J primitive{{"attributes", attributes},
+                    {"indices", stream(indices, "SCALAR", 1, 5125)},
+                    {"material", materials.size()}};
+        materials.append(J{{"name", m.name + "." + finishes.at(finish.role)},
+                           {"pbrMetallicRoughness", pbr},
+                           {"emissiveFactor", A{r * e, g * e, b * e}},
+                           {"doubleSided", true}});
+        roots.append(nodes.size());
+        nodes.append(J{{"name", m.name}, {"mesh", meshes.size()}, {"skin", 0}});
+        meshes.append(J{{"name", m.name}, {"primitives", A{primitive}}});
+    }
+    J animation(const Rig &rig, const Motion &motion) {
+        const auto poses = sampleClip(rig, motion);
+        QList<float> times, matrices;
+        for (int i = 0; i <= poses.size(); i++)
+            times << float(i) / motionFps;
+        int input = stream(times, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{times.last()}}});
+        auto channel = [&](int bone, QString path, int output) {
+            channels.append(
+                J{{"sampler", samplers.size()}, {"target", J{{"node", bone}, {"path", path}}}});
+            samplers.append(J{{"input", input}, {"output", output}, {"interpolation", "LINEAR"}});
+        };
+        A joints;
+        roots.append(Hips);
+        for (int i = 0; i < JointCount; i++) {
+            V rest = rig[i] - (i == Hips ? V() : rig[parentJoint[i]]);
+            J joint{{"name", boneNames[i]}, {"translation", arr(rest)}};
+            A children;
+            for (int k = 0; k < JointCount; k++)
+                if (parentJoint[k] == i)
+                    children.append(k);
+            if (!children.empty())
+                joint["children"] = children;
+            nodes.append(joint);
+            joints.append(i);
+            QMatrix4x4 inverse;
+            inverse.translate(-rig[i]);
+            for (int k = 0; k < 16; k++)
+                matrices << inverse.constData()[k];
+            QList<float> rotations, positions;
+            for (int k = 0; k <= poses.size(); k++) {
+                auto &pose = poses.at(k % poses.size());
+                auto q = pose.rotations[i].normalized();
+                rotations << q.x() << q.y() << q.z() << q.scalar();
+                if (i == Hips) {
+                    V p = rest + pose.offset;
+                    positions << p.x() << p.y() << p.z();
+                }
+            }
+            channel(i, "rotation", stream(rotations, "VEC4", 4));
+            if (i == Hips)
+                channel(i, "translation", stream(positions, "VEC3", 3));
+        }
+        return {{"joints", joints},
+                {"skeleton", Hips},
+                {"inverseBindMatrices", stream(matrices, "MAT4", 16)}};
+    }
+    void write(QString path, QString name, J skin) {
+        J anim{{"name", name}, {"channels", channels}, {"samplers", samplers}};
+        J doc{{"asset", J{{"version", "2.0"}, {"generator", "Deylam Genesis " GENESIS_VERSION}}},
+              {"scene", 0},
+              {"scenes", A{J{{"nodes", roots}}}},
+              {"nodes", nodes},
+              {"meshes", meshes},
+              {"materials", materials},
+              {"skins", A{skin}},
+              {"animations", A{anim}},
+              {"accessors", accessors},
+              {"bufferViews", views},
+              {"buffers", A{J{{"byteLength", bin.size()}}}}};
+        auto json = QJsonDocument(doc).toJson(QJsonDocument::Compact);
+        while (json.size() % 4)
+            json.append(' ');
+        QSaveFile file(path);
+        require(file.open(QIODevice::WriteOnly), file.errorString());
+        QDataStream out(&file);
+        out.setByteOrder(QDataStream::LittleEndian);
+        out << quint32(0x46546c67) << quint32(2) << quint32(28 + json.size() + bin.size())
+            << quint32(json.size()) << quint32(0x4e4f534a);
+        out.writeRawData(json.constData(), json.size());
+        out << quint32(bin.size()) << quint32(0x004e4942);
+        out.writeRawData(bin.constData(), bin.size());
+        require(out.status() == QDataStream::Ok && file.commit(), "Error al escribir GLB animado");
+    }
+};
+} // namespace
+void exportMotion(const Scene &s, QString path) {
+    require(path.endsWith(".glb", Qt::CaseInsensitive), "Motion exporta en .glb");
+    auto rig = skeleton(s);
+    Glb file;
+    auto skin = file.animation(rig, s.motion);
+    for (auto &mesh : s.meshes)
+        if (mesh.visible)
+            file.geometry(s, mesh, rig);
+    require(!file.meshes.empty(), "No hay mallas visibles");
+    file.write(path, s.motion.clip, skin);
+}
+} // namespace deylam
