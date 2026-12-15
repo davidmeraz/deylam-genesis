@@ -28,10 +28,11 @@ float ease(float a, float b, float x) {
 }
 float band(float x, float a, float b, float fade) { return ease(a, a + fade, x) * ease(b, b - fade, x); }
 struct Landmark {
-    float x, y, z, arm, along;
+    float x, y, z, arm, along, radial;
     explicit Landmark(V p)
         : x(std::abs(p.x()) * 1000), y(p.y() * 1000), z(p.z() * 1000), arm(ease(172, 234, x)),
-          along((x - 190) * .755f + (1450 - y) * .656f) {}
+          along((x - 190) * .755f + (1450 - y) * .656f), radial((x - 190) * .656f + (y - 1450) * .755f) {
+    }
     float weight(int region) const {
         float trunk = 1 - arm, front = ease(-12, 58, z);
         switch (region) {
@@ -59,17 +60,46 @@ struct Landmark {
             return ease(155, 82, y);
         case 11:
             return ease(1564, 1600, y);
+        case 12: // Deltoid cap, tapering towards its insertion on the arm.
+            return band(x, 114, 341, 62) * band(along, -98, 163, 63) * ease(-53, 8, radial);
+        case 13: // Medial upper arm and both walls of the axillary fold.
+            return band(x, 123, 269, 47) * band(y, 1278, 1463, 53) * ease(-7, -48, radial);
+        case 14:
+            return front * band(x, 0, 205, 41) * band(y - .105f * x, 1439, 1533, 30);
+        case 15:
+            return ease(26, -37, z) * ease(193, 102, x) * band(y + .31f * x, 1432, 1588, 47);
         }
         return 0;
     }
     // Paired lobes and shallow separations in millimetres. Normal displacement
     // keeps the modeling controls independent of the chosen front/back view.
-    float form() const {
+    float form(int region) const {
         auto bell = [](float t) { return std::exp(-t * t); };
         auto lobe = [&](float cx, float cy, float w, float h) {
             return bell((x - cx) / w) * bell((y - cy) / h);
         };
         float f = ease(5, 67, z), b = ease(-3, -64, z);
+        // Local relief for the upper girdle. Keep the original broad
+        // controls independent of these finer, signed adjustments.
+        switch (region) {
+        case 1:
+            return (4.2f * lobe(18 + .53f * (y - 1504), 1541, 13, 43) - 2.4f * lobe(0, 1507, 19, 21)) *
+                   ease(-5, 32, z);
+        case 12:
+            return 8 * bell((along - 29) / 85) * ease(-51, 19, radial) -
+                   3 * bell((along - 121) / 28) * ease(-42, 20, radial);
+        case 13:
+            return 6 * lobe(167 + .45f * (y - 1368), 1374, 29, 59) * f +
+                   5 * lobe(165 + .32f * (y - 1350), 1363, 31, 61) * b -
+                   6 * lobe(204, 1368, 40, 47) * bell(z / 39);
+        case 14: {
+            float ridge = 1485 + .12f * x + 7 * std::sin(x * .033f);
+            return 6 * lobe(96, ridge, 105, 16) - 2.8f * lobe(102, ridge - 23, 78, 18) -
+                   2 * lobe(65, ridge + 21, 52, 18);
+        }
+        case 15:
+            return 6 * lobe(70, 1544 - .36f * x, 87, 36) - 2.5f * lobe(0, 1513, 16, 72);
+        }
         float collar =
             4 * lobe(91, 1491 + .105f * x, 83, 12) - 1.6f * lobe(92, 1473 + .105f * x, 75, 15);
         float chest = 7 * lobe(91, 1394, 78, 64) - 2.6f * lobe(0, 1392, 14, 73) -
@@ -240,7 +270,7 @@ J polishBody(Scene &s, const J &j, Scene *candidate) {
     };
     int strength = integer("strength", 55), iterations = integer("iterations", 3),
         definition = integer("definition", 0);
-    require(!definition || bodyRegions.indexOf(region) < 9, "Esta zona solo admite suavizado");
+    require(!definition || supportsDefinition(region), "Esta zona solo admite suavizado");
     require(strength >= 0 && strength <= 100 && iterations >= 1 && iterations <= 8 &&
                 definition >= -100 && definition <= 100 && (strength || definition),
             "Ajustes de pulido inválidos");
@@ -265,10 +295,12 @@ J polishBody(Scene &s, const J &j, Scene *candidate) {
     Mesh refined = base;
     if (definition) {
         const auto &coords = atlas(level).points;
+        int index = bodyRegions.indexOf(region);
         float scale = s.anatomy.params["height"].toDouble() / 180 * .001 * definition * .01;
         for (int i = 0; i < movable.size(); i++)
             if (movable[i])
-                refined.points[i] += base.normals[i] * (Landmark(coords[i]).form() * movable[i] * scale);
+                refined.points[i] +=
+                    base.normals[i] * (Landmark(coords[i]).form(index) * movable[i] * scale);
         refined.update();
     }
     if (strength)

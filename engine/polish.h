@@ -1,8 +1,12 @@
 #pragma once
 #include "scene.h"
 namespace deylam {
-inline const QStringList bodyRegions{"all",    "neck", "shoulders", "chest", "back", "abdomen",
-                                     "pelvis", "arms", "legs",      "hands", "feet", "head"};
+inline const QStringList bodyRegions{"all",      "neck",    "shoulders", "chest",    "back", "abdomen",
+                                     "pelvis",   "arms",    "legs",      "hands",    "feet", "head",
+                                     "deltoids", "axillae", "clavicles", "trapezius"};
+inline bool supportsDefinition(const QString &region) {
+    return bodyRegions.contains(region) && region != "hands" && region != "feet" && region != "head";
+}
 QList<float> bodyMask(const Mesh &, int level, QString region);
 QList<float> surfaceRelief(const Mesh &);
 J polishBody(Scene &, const J &, Scene *candidate = nullptr);

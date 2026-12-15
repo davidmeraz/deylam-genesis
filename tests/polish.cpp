@@ -49,6 +49,28 @@ int main() {
                 auto mask = bodyMask(base, 0, key);
                 CHECK(*std::max_element(mask.begin(), mask.end()) > .8f);
             }
+            for (QString zone : {"neck", "deltoids", "axillae", "clavicles", "trapezius"}) {
+                auto mask = bodyMask(base, 0, zone);
+                Scene patch = t;
+                CHECK(execute(patch, {{"command", "anatomy.polish"},
+                                      {"region", zone},
+                                      {"definition", 60},
+                                      {"strength", 0},
+                                      {"protect", false}})["applied"]
+                          .toBool());
+                auto &a = patch.anatomy.rest[0];
+                auto &b = t.anatomy.rest[0];
+                bool left = false, right = false;
+                for (int i = 0; i < a.size(); ++i) {
+                    if (!mask[i])
+                        CHECK(a[i] == b[i]);
+                    if (a[i] != b[i]) {
+                        left |= b[i].x() > 0;
+                        right |= b[i].x() < 0;
+                    }
+                }
+                CHECK(left && right);
+            }
             auto pelvis = bodyMask(base, 0, "pelvis"), hands = bodyMask(base, 0, "hands");
             for (int i = 0; i < hands.size(); i++)
                 if (hands[i] > 0)

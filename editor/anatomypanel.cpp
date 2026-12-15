@@ -121,7 +121,8 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     region = new QComboBox;
     region->setObjectName("bodyRegion");
     region->addItems({"Todo el cuerpo", "Cuello", "Hombros y clavículas", "Pecho", "Espalda", "Abdomen",
-                      "Pelvis", "Brazos", "Piernas", "Manos", "Pies", "Cabeza"});
+                      "Pelvis", "Brazos", "Piernas", "Manos", "Pies", "Cabeza", "Deltoides", "Axilas",
+                      "Clavículas", "Trapecios"});
     region->setToolTip("Esta zona también limita los pinceles al pulsar B.");
     panel->addWidget(region, 1, 0, 1, 2);
     heat = new QCheckBox("Relieve · naranja + / azul −");
@@ -149,7 +150,7 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
         return box;
     };
     auto *strength = field(4, "Suavizar", 0, 100, 55);
-    auto *definition = field(5, "Músculo", -100, 100, 0);
+    auto *definition = field(5, "Definición", -100, 100, 0);
     definition->setToolTip("Aumenta o reduce el relieve muscular por pasada.");
     auto *iterations = field(6, "Pasadas", 1, 8, 3);
     auto *protect = new QCheckBox("Proteger forma y siluetas");
@@ -161,7 +162,7 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     panel->addWidget(review, 10, 0, 1, 2);
     connect(region, &QComboBox::currentIndexChanged, this, [this, definition](int index) {
         view.sculptRegion = bodyRegions.at(index);
-        definition->setEnabled(index < 9);
+        definition->setEnabled(supportsDefinition(view.sculptRegion));
         review->clear();
         if (view.reliefMap)
             view.refresh();
