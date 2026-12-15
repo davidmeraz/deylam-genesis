@@ -29,5 +29,6 @@ QImage readPlate(QString path);
 using Measurements = std::array<double, 9>;
 Measurements projections(bool female, const J &params);
 J estimateBody(bool female, const Measurements &);
+J refineSilhouette(Scene &, const J &);
 J intelligenceCommand(Scene &, const J &);
 } // namespace deylam

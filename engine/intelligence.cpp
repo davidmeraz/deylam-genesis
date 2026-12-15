@@ -83,6 +83,8 @@ Study analyze(const Scene &s, QString profile) {
 } // namespace
 J intelligenceCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
+    if (cmd == "intelligence.refine")
+        return refineSilhouette(s, j);
     if (cmd == "intelligence.compare") {
         for (auto key : {"outfit", "motion"})
             require(!j.contains(key) || j[key].isBool(), "Usa valores booleanos para comparar");
