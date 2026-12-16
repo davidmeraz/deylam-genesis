@@ -1,9 +1,12 @@
 #include "motion.h"
+#include "running.h"
 #include <numbers>
 namespace deylam {
 int duration(const Motion &m) {
     if (m.frames && !m.clip.isEmpty())
         return m.frames;
+    if (m.clip == "run")
+        return runFrames;
     if (m.clip == "walk")
         return 36;
     if (m.clip == "wave")
@@ -395,7 +398,11 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
     QList<Pose> result(count);
     for (int i = 0; i < count; i++) {
         auto &p = result[i];
-        animate(p, m, 2 * std::numbers::pi_v<float> * i / count, rig[Head].y());
+        const auto phase = 2 * std::numbers::pi_v<float> * i / count;
+        if (m.clip == "run")
+            p.offset = runOffset(rig, phase);
+        else
+            animate(p, m, phase, rig[Head].y());
         for (auto it = m.keys.constBegin(); it != m.keys.constEnd(); ++it)
             p.rotations[it.key()] *= interpolate(it.value(), i, m);
     }
@@ -466,6 +473,20 @@ J motionCommand(Scene &s, const J &j) {
         m = {};
         m.clip = j.contains("clip") ? j["clip"].toString() : QString("idle");
         require(duration(m) > 0, "Clip desconocido");
+        if (m.clip == "run") {
+            auto rig = skeleton(s);
+            keyRun(m, rig);
+            for (int first : {0, 5}) {
+                const auto grip = gesture(rig, first, "grip");
+                for (int f = 0; f < runFrames; f += strideFrames / 4) {
+                    float amount = .63f + (first ? .07f : -.07f) *
+                                              std::cos(2 * std::numbers::pi_v<float> * f / strideFrames);
+                    for (int k = 0; k < int(grip.size()); ++k)
+                        m.keys[fingerJoint(first) + k][f] =
+                            QQuaternion::slerp(QQuaternion(), grip[k], amount).toEulerAngles();
+                }
+            }
+        }
     } else if (cmd == "motion.clear")
         m = {};
     else if (cmd == "motion.stats") {

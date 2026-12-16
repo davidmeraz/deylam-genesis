@@ -14,6 +14,7 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     clips->addItem("Respiración", "idle");
     clips->addItem("Saludo", "wave");
     clips->addItem("Caminata", "walk");
+    clips->addItem("Carrera", "run");
     clips->addItem("Pose base", "rest");
     create = new QPushButton("Crear clip");
     create->setObjectName("createClip");
