@@ -121,7 +121,11 @@ cmake --build --preset release
 ctest --test-dir build/release --output-on-failure
 ```
 
-El preset debug utiliza el mismo procedimiento. La prueba del visor se registra al configurar con DISPLAY o WAYLAND_DISPLAY. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio. La interfaz en reposo solo repinta cuando hay cambios.
+El preset debug utiliza el mismo procedimiento. La prueba del visor se registra al configurar con DISPLAY o WAYLAND_DISPLAY. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio.
+
+Con la ventana visible, la barra de estado actualiza cada medio segundo el dispositivo Vulkan, los FPS del visor y el tiempo medio por fotograma. Con la cámara quieta se solicitan repintados cada 16 ms en GPU y cada 200 ms en el modo de respaldo por CPU. La cámara y los pinceles pueden solicitar fotogramas adicionales. La frecuencia del clip de animación se mantiene independiente.
+
+Si aparece **CPU** después de una actualización de NVIDIA, comprueba que la versión del módulo cargado coincida con las bibliotecas del sistema. El lanzador `./scripts/deylam-genesis` admite una copia local compatible en `build/nvidia-compat/<versión del módulo>/` mientras el sistema carezca de la biblioteca de esa versión. Este ajuste solo afecta al proceso que inicia el lanzador.
 
 ## Refinamiento del personaje
 

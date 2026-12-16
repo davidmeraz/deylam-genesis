@@ -93,41 +93,54 @@ struct Buffer {
     size_t capacity{};
     void free(VkDevice d) {
         if (handle) {
-            vkUnmapMemory(d, memory);
+            if (ptr)
+                vkUnmapMemory(d, memory);
             vkDestroyBuffer(d, handle, nullptr);
             vkFreeMemory(d, memory, nullptr);
             *this = {};
         }
     }
-    void upload(View *w, const void *data, size_t size) {
+    void allocate(View *w, size_t size, bool local) {
         auto d = w->device();
         if (capacity < size) {
             free(d);
             capacity = size;
             VkBufferCreateInfo b{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
             b.size = size;
-            b.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+            b.usage = local ? VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
+                                  VK_BUFFER_USAGE_INDEX_BUFFER_BIT
+                            : VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
             check(vkCreateBuffer(d, &b, nullptr, &handle));
             VkMemoryRequirements req;
             vkGetBufferMemoryRequirements(d, handle, &req);
             VkPhysicalDeviceMemoryProperties mem;
             vkGetPhysicalDeviceMemoryProperties(w->physicalDevice(), &mem);
+            VkMemoryPropertyFlags flags =
+                local ? VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+                      : VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
             unsigned i = 0;
             for (; i < mem.memoryTypeCount; i++)
-                if ((req.memoryTypeBits & (1u << i)) && (mem.memoryTypes[i].propertyFlags & 6) == 6)
+                if ((req.memoryTypeBits & (1u << i)) &&
+                    (mem.memoryTypes[i].propertyFlags & flags) == flags)
                     break;
+            if (i == mem.memoryTypeCount)
+                qFatal("Vulkan buffer memory type unavailable");
             VkMemoryAllocateInfo a{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
             a.allocationSize = req.size;
             a.memoryTypeIndex = i;
             check(vkAllocateMemory(d, &a, nullptr, &memory));
             check(vkBindBufferMemory(d, handle, memory, 0));
-            check(vkMapMemory(d, memory, 0, size, 0, &ptr));
+            if (!local)
+                check(vkMapMemory(d, memory, 0, size, 0, &ptr));
         }
+    }
+    void upload(View *w, const void *data, size_t size) {
+        allocate(w, size, false);
         memcpy(ptr, data, size);
     }
 };
 struct Frame {
-    Buffer vertices, hud, palette;
+    Buffer geometry, staging, hud, palette;
     VkDescriptorSet set{};
     int geom = 0, revision = 0;
 };
@@ -140,6 +153,8 @@ struct Renderer : QVulkanWindowRenderer {
     VkPipeline pipes[5]{};
     Frame frames[3];
     QList<Vertex> vertices;
+    QList<uint32_t> indices;
+    int lineStart = 0;
     int helpers = 0, gridCount = 0, counts[3]{}, built = 0, painted = 0;
     QImage overlay;
     Rig rig;
@@ -316,7 +331,8 @@ struct Renderer : QVulkanWindowRenderer {
     void initSwapChainResources() override { w->revision++; }
     void releaseResources() override {
         for (auto &f : frames) {
-            f.vertices.free(d);
+            f.geometry.free(d);
+            f.staging.free(d);
             f.hud.free(d);
             f.palette.free(d);
             f.geom = f.revision = 0;
@@ -331,6 +347,7 @@ struct Renderer : QVulkanWindowRenderer {
         const Scene &s = w->display();
         QList<Vertex> lines, points;
         vertices.clear();
+        indices.clear();
         clip.clear();
         if ((w->armTest || w->legTest) && motionReady(s)) {
             rig = skeleton(s);
@@ -387,7 +404,7 @@ struct Renderer : QVulkanWindowRenderer {
                 for (int j = 0; j < relief.size(); ++j)
                     relief[j] *= mask[j] * 1000;
             }
-            QList<Vertex> temp;
+            const uint32_t base = vertices.size();
             auto weights = clip.empty() ? QList<Skin>{} : bindSkin(rig, m);
             for (int j = 0; j < m.points.size(); j++) {
                 Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(), c};
@@ -401,33 +418,38 @@ struct Renderer : QVulkanWindowRenderer {
                     float h = (v.p.y() - top) / unit;
                     v.fiber = 1000 + h + 7 * std::sin(i * 9.f) + 4 * std::sin(v.p.x() / unit * .24f);
                 }
-                temp.append(v);
+                vertices.append(v);
                 if (active && s.edit)
                     points.append({v.p, {}, V(.89, .76, 1)});
             }
+            const Vertex *temp = vertices.constData() + base;
+            const bool solid = s.style != "wire";
+            const bool edges =
+                s.style != "solid" || (active && (s.edit || (w->topologyMode && !w->drawing)));
             for (auto &f : m.faces) {
                 // Exclude geometry that would occlude a local camera.
                 if ((w->foot.active || (w->hand.active && w->hand.volume && !w->sculptMode)) &&
                     std::any_of(f.begin(), f.end(),
                                 [&](int j) { return w->limb().geometry.indices.at(j) < 0; }))
                     continue;
-                if (s.style != "wire")
+                if (solid)
                     for (int j = 2; j < f.size(); j++)
-                        vertices << temp[f[0]] << temp[f[j - 1]] << temp[f[j]];
-                if (s.style != "solid" || (active && (s.edit || (w->topologyMode && !w->drawing))))
+                        indices << base + f[0] << base + f[j - 1] << base + f[j];
+                if (edges)
                     for (int j = 0; j < f.size(); j++) {
                         line(temp[f[j]].p, temp[f[(j + 1) % f.size()]].p,
                              active && w->topologyMode ? V(.07, .34, .31)
                              : active                  ? V(.47, .34, .75)
                                                        : V(.27, .27, .35));
                         if (!weights.empty()) {
-                            lines[lines.size() - 2].skin = temp.at(f[j]).skin;
-                            lines.last().skin = temp.at(f[(j + 1) % f.size()]).skin;
+                            lines[lines.size() - 2].skin = temp[f[j]].skin;
+                            lines.last().skin = temp[f[(j + 1) % f.size()]].skin;
                         }
                     }
             }
         }
-        counts[0] = vertices.size();
+        lineStart = vertices.size();
+        counts[0] = indices.size();
         counts[1] = lines.size();
         counts[2] = points.size();
         vertices += lines;
@@ -576,16 +598,40 @@ struct Renderer : QVulkanWindowRenderer {
         if (built != w->geom)
             build();
         uploadPose(f);
+        auto cb = w->currentCommandBuffer();
+        const VkDeviceSize indexOffset = vertices.size() * sizeof(Vertex);
         if (f.geom != built) {
-            f.vertices.upload(w, vertices.constData(), vertices.size() * sizeof(Vertex));
+            // Keep repeated vertex fetches on the GPU, including the outline pass.
+            const auto indexBytes = indices.size() * sizeof(uint32_t);
+            const auto bytes = indexOffset + indexBytes;
+            f.staging.allocate(w, bytes, false);
+            f.geometry.allocate(w, bytes, true);
+            memcpy(f.staging.ptr, vertices.constData(), indexOffset);
+            if (indexBytes)
+                memcpy(static_cast<char *>(f.staging.ptr) + indexOffset, indices.constData(),
+                       indexBytes);
+            VkBufferCopy copy{0, 0, bytes};
+            vkCmdCopyBuffer(cb, f.staging.handle, f.geometry.handle, 1, &copy);
+            VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            barrier.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_INDEX_READ_BIT;
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,
+                                 0, 1, &barrier, 0, nullptr, 0, nullptr);
             f.geom = built;
         }
-        if (painted != w->revision)
+        const bool hud = !clean() || (!clip.empty() && w->showBones);
+        if (hud && painted != w->revision)
             paint();
-        if (f.revision != painted) {
-            f.hud.upload(w, overlay.constBits(), overlay.sizeInBytes());
-            f.revision = painted;
-            VkDescriptorBufferInfo info{f.hud.handle, 0, VkDeviceSize(overlay.sizeInBytes())};
+        if (!f.hud.handle || (hud && f.revision != painted)) {
+            // The descriptor must remain bound even when the overlay pass is omitted.
+            const uint32_t empty = 0;
+            if (hud) {
+                f.hud.upload(w, overlay.constBits(), overlay.sizeInBytes());
+                f.revision = painted;
+            } else {
+                f.hud.upload(w, &empty, sizeof(empty));
+            }
+            VkDescriptorBufferInfo info{f.hud.handle, 0, VK_WHOLE_SIZE};
             VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             wr.dstSet = f.set;
             wr.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -593,7 +639,6 @@ struct Renderer : QVulkanWindowRenderer {
             wr.pBufferInfo = &info;
             vkUpdateDescriptorSets(d, 1, &wr, 0, nullptr);
         }
-        auto cb = w->currentCommandBuffer();
         VkClearValue cv[2]{};
         cv[0].color = {{.114, .119, .152, 1}};
         cv[1].depthStencil = {1, 0};
@@ -605,7 +650,9 @@ struct Renderer : QVulkanWindowRenderer {
         begin.pClearValues = cv;
         vkCmdBeginRenderPass(cb, &begin, VK_SUBPASS_CONTENTS_INLINE);
         VkDeviceSize offset = 0;
-        vkCmdBindVertexBuffers(cb, 0, 1, &f.vertices.handle, &offset);
+        vkCmdBindVertexBuffers(cb, 0, 1, &f.geometry.handle, &offset);
+        if (!indices.empty())
+            vkCmdBindIndexBuffer(cb, f.geometry.handle, indexOffset, VK_INDEX_TYPE_UINT32);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &f.set, 0, nullptr);
         Push push = lightState(w->scene);
         auto draw = [&](QRect r, QMatrix4x4 mat, int mode, int first, int count) {
@@ -627,7 +674,10 @@ struct Renderer : QVulkanWindowRenderer {
                               pipes[mode == 6   ? 4
                                     : mode >= 5 ? 0
                                                 : mode]);
-            vkCmdDraw(cb, count, 1, first, 0);
+            if (mode == 0 || mode == 5 || mode == 6)
+                vkCmdDrawIndexed(cb, count, 1, first, 0, 0);
+            else
+                vkCmdDraw(cb, count, 1, first, 0);
         };
         for (auto pane : w->panes()) {
             auto r = pane.rect;
@@ -653,10 +703,11 @@ struct Renderer : QVulkanWindowRenderer {
                         draw(dst, mat, 6, first, counts[i]);
                 } else
                     draw(dst, mat, i, first + skip, counts[i] - skip);
-                first += counts[i];
+                first = i == 0 ? lineStart : first + counts[i];
             }
         }
-        draw(QRect({}, sz), {}, 3, 0, 3);
+        if (hud)
+            draw(QRect({}, sz), {}, 3, 0, 3);
         vkCmdEndRenderPass(cb);
         w->frames++;
         w->frameReady();

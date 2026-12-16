@@ -73,7 +73,8 @@ class Studio : public QMainWindow {
     TopologyPanel *topology;
     QAction *topologyMode, *sculpt, *edit, *quad, *grid, *axes;
     QLabel *stats = new QLabel, *fps = new QLabel, *active = new QLabel;
-    QTimer clock;
+    QTimer clock, redraw;
+    double viewportFps = 0;
     QLabel *connection = new QLabel;
     bool receiving = false, comparingBody = false;
     McpHandler editorEndpoint(QString root) {
@@ -85,6 +86,9 @@ class Studio : public QMainWindow {
             J state{{"file", QFileInfo(path).fileName()},
                     {"modified", dirty},
                     {"pid", QCoreApplication::applicationPid()},
+                    {"viewportFps", viewportFps},
+                    {"device",
+                     v->isValid() ? QString(v->physicalDeviceProperties()->deviceName) : QString{}},
                     {"undoSteps", history.cursor},
                     {"view", v->limb().active ? v->limb().camera.side : s.cam.side},
                     {"handSide", v->hand.left ? "left" : "right"},
@@ -265,19 +269,42 @@ class Studio : public QMainWindow {
             s.style = settings.value("style", "solid").toString();
         }
         defaultCorner = corner(Qt::BottomRightCorner);
+        fps->setText("0 FPS");
+        fps->setToolTip("Fotogramas renderizados por segundo y tiempo medio por fotograma");
         elapsed.start();
         connect(&clock, &QTimer::timeout, this, [this] {
-            if (v->isValid()) {
-                auto n = v->frames;
-                double rate = (n - lastFrame) * 1000. / std::max<qint64>(1, elapsed.restart());
-                lastFrame = n;
-                fps->setText(
-                    QString("Vulkan   ·   %1    |    %2    ")
-                        .arg(v->physicalDeviceProperties()->deviceName)
-                        .arg(n && rate > .1 ? QString::number(rate, 'f', 0) + " FPS" : "En reposo"));
-            }
+            const int n = v->frames;
+            const auto ms = std::max<qint64>(1, elapsed.restart());
+            viewportFps = (n - lastFrame) * 1000. / ms;
+            lastFrame = n;
+            if (!v->isValid())
+                return;
+            const auto *gpu = v->physicalDeviceProperties();
+            const auto device = QString::fromUtf8(gpu->deviceName);
+            const auto timing = viewportFps > 0
+                                    ? QString("   ·   %1 ms").arg(1000. / viewportFps, 0, 'f', 1)
+                                    : QString{};
+            fps->setText(QString("Vulkan   ·   %1%2   |   %3 FPS%4    ")
+                             .arg(device, gpu->deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU ? " (CPU)" : "")
+                             .arg(viewportFps, 0, 'f', 1)
+                             .arg(timing));
         });
-        clock.start(1000);
+        clock.start(500);
+        if (!automation) {
+            // Keep the counter live when stationary. Camera and brush input can
+            // still request frames immediately, without rebuilding the surface.
+            redraw.setTimerType(Qt::PreciseTimer);
+            connect(&redraw, &QTimer::timeout, this, [this] {
+                if (!v->isExposed() || !v->isValid())
+                    return;
+                const auto type = v->physicalDeviceProperties()->deviceType;
+                const int interval = type == VK_PHYSICAL_DEVICE_TYPE_CPU ? 200 : 16;
+                if (redraw.interval() != interval)
+                    redraw.setInterval(interval);
+                v->requestUpdate();
+            });
+            redraw.start(16);
+        }
         sync();
     }
     void message(QString msg) {

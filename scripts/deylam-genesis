@@ -5,4 +5,13 @@ binary="$root/build/release/deylam-genesis"
 if [ ! -x "$binary" ]; then
   (cd "$root" && cmake --preset release && cmake --build --preset release)
 fi
+# A local driver can bridge an NVIDIA package upgrade until the next boot.
+# Never load it with a different kernel module or override a matching system driver.
+if [ -r /sys/module/nvidia/version ]; then
+  version=$(cat /sys/module/nvidia/version)
+  compat="$root/build/nvidia-compat/$version"
+  if [ -f "$compat/libGLX_nvidia.so.$version" ] && [ ! -f "/usr/lib/libGLX_nvidia.so.$version" ]; then
+    export LD_LIBRARY_PATH="$compat${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  fi
+fi
 exec "$binary" "$@"

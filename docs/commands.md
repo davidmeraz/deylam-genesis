@@ -558,7 +558,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 
 | Herramienta | Argumentos |
 |---|---|
-| genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía, rostro y clip. La conexión al editor incluye archivo, PID, cámara, workspace, bodyPose, número de pasos de deshacer y estado de cambios |
+| genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía, rostro y clip. La conexión al editor incluye archivo, PID, cámara, workspace, bodyPose, número de pasos de deshacer, estado de cambios, dispositivo Vulkan en `editor.device` y FPS medidos en `editor.viewportFps` |
 | genesis_views | front, side y back en PNG o JPEG. top es opcional |
 | genesis_head_sheet | path de la lámina 2×2 sin cabello, relativo a la carpeta de trabajo |
 | genesis_analyze | profile opcional |
