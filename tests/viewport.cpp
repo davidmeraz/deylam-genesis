@@ -776,6 +776,11 @@ int main(int argc, char **argv) {
                 execute(s, {{"command", "celestial.set"},
                             {"values", J{{"lineOpacity", 90}, {"lineMode", "anime"}}}});
                 const auto clean = grab();
+                execute(s, {{"command", "celestial.set"}, {"values", J{{"jawShadow", 90}}}});
+                const auto shaded = grab();
+                execute(s, {{"command", "celestial.set"}, {"values", J{{"jawShadow", 0}}}});
+                if (shaded.isNull() || shaded == clean || grab() != clean)
+                    return 237;
                 auto pt = v.panes().first().rect.center();
                 auto pencil = Qt::ControlModifier | Qt::ShiftModifier;
                 auto dest = pt + QPoint(19, 3);
@@ -905,6 +910,36 @@ int main(int argc, char **argv) {
             planes->click();
             if (!switched || v.body.active().points != oldHead)
                 return 233;
+            auto *layers = head.findChild<QComboBox *>("jawLayers");
+            auto *structure = head.findChild<QPushButton *>("volumeInspector");
+            if (!layers || !structure || layers->count() != 7)
+                return 234;
+            layers->setCurrentIndex(1);
+            if (v.jawMap != 1 || v.curvatureMap || v.reliefMap)
+                return 235;
+            const auto composite = grab();
+            layers->setCurrentIndex(2);
+            if (composite.isNull() || composite == grab())
+                return 238;
+            layers->setCurrentIndex(0);
+            bool previewed = false;
+            QTimer::singleShot(0, &head, [&] {
+                auto *modal = QApplication::activeModalWidget();
+                if (!modal)
+                    return;
+                auto *simulate = modal->findChild<QPushButton *>("simulateVolume");
+                auto *shadow = modal->findChild<QSpinBox *>("jawShadow");
+                auto *muscle = modal->findChild<QSpinBox *>("masseter");
+                if (simulate && shadow && muscle && muscle->isVisible() && shadow->isVisible()) {
+                    shadow->setValue(62);
+                    simulate->click();
+                    previewed = v.jawShadowPreview == 62 && v.body.active().points != oldHead;
+                }
+                modal->close();
+            });
+            structure->click();
+            if (!previewed || v.jawShadowPreview != -1 || v.body.active().points != oldHead)
+                return 236;
             auto *separate = head.findChild<QPushButton *>("separateJaw");
             if (!separate)
                 return 217;

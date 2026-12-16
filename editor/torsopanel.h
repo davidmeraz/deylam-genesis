@@ -17,7 +17,7 @@ class TorsoPanel : public QWidget {
     std::function<bool(J)> dispatch;
     const bool headMode;
     const QStringList &zones;
-    QComboBox *pose = nullptr, *level, *zone;
+    QComboBox *pose = nullptr, *level, *zone, *jawLayers = nullptr;
     QSpinBox *definition;
     QCheckBox *heat, *curvature, *overlay;
     QLabel *source, *review, *legend, *summary;
@@ -31,7 +31,7 @@ class TorsoPanel : public QWidget {
     std::array<QString, 2> paths;
     void loadSheet(QString, bool profiles);
     void schedule();
-    enum class Guide { Automatic, Separate, Planes };
+    enum class Guide { Automatic, Separate, Planes, Structure };
     void volumeInspector(Guide guide = Guide::Automatic);
     void displayPlate();
 

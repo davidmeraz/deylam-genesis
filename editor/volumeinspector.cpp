@@ -79,7 +79,10 @@ void TorsoPanel::volumeInspector(Guide guide) {
         region->addItem("Mandíbula · separar del cuello", "jaw");
         region->addItem("Mentón · refinar perfil", "chin");
         region->addItem("Mandíbula y pómulos · planos faciales", "headNeck");
-        if (guide == Guide::Planes)
+        region->addItem("Estructura mandibular · cinco capas", "jaw");
+        if (guide == Guide::Structure)
+            region->setCurrentIndex(6);
+        else if (guide == Guide::Planes)
             region->setCurrentIndex(5);
         else if (guide == Guide::Separate)
             region->setCurrentIndex(3);
@@ -92,7 +95,8 @@ void TorsoPanel::volumeInspector(Guide guide) {
     auto separation = [&] { return region->currentIndex() == 3; };
     auto chinMode = [&] { return region->currentIndex() == 4; };
     auto planeMode = [&] { return region->currentIndex() == 5; };
-    auto sagittal = [&] { return separation() || chinMode(); };
+    auto structure = [&] { return region->currentIndex() == 6; };
+    auto sagittal = [&] { return separation() || chinMode() || structure(); };
     layout->addWidget(region);
     auto *form = new QFormLayout;
     layout->addLayout(form);
@@ -106,7 +110,7 @@ void TorsoPanel::volumeInspector(Guide guide) {
     auto *amount = field("Intensidad", 100, 45);
     amount->setSuffix(" %");
     auto *passes = field("Pasadas Taubin", 8, 3);
-    QList<QSpinBox *> controls, cervical, chin, planes;
+    QList<QSpinBox *> controls, cervical, chin, planes, layers;
     auto jawField = [&](QList<QSpinBox *> &fields, QString name, QString label) {
         auto *box = field(label, 100, 100);
         box->setObjectName(name);
@@ -149,6 +153,17 @@ void TorsoPanel::volumeInspector(Guide guide) {
                     "− retraer · + proyectar");
         signedField(planes, "cheekPlane", "Bajo el pómulo", FacialPlanes::plane,
                     "− rellenar · + ahuecar la mejilla");
+        const QStringList labels{"Masetero", "Grosor del borde", "Ángulo mandibular", "Plano inferior",
+                                 "Separación del cuello"};
+        const QStringList hints{"− aplanar · + dar volumen", "− estrechar · + engrosar",
+                                "− suavizar · + marcar el giro bajo la oreja",
+                                "− bajar · + elevar el plano inferior",
+                                "− rellenar · + retraer la unión con el cuello"};
+        for (int k = 0; k < jawControls.size(); ++k)
+            signedField(layers, jawControls[k], labels[k], jawDefaults[k], hints[k]);
+        jawField(layers, "jawShadow", "Sombra inferior");
+        layers.last()->setValue(view.scene.celestial.value("jawShadow").toInt());
+        layers.last()->setToolTip("Se muestra con líneas en Anime o Anatomía y los mapas desactivados");
     }
     const Scene original = view.body;
     const auto &a = original.anatomy;
@@ -250,6 +265,8 @@ void TorsoPanel::volumeInspector(Guide guide) {
         plot->update();
     };
     auto display = [&](bool preview) {
+        view.jawShadowPreview =
+            preview && command.value("structure").toBool() ? command["jawShadow"].toInt() : -1;
         view.body = preview ? proposal : original;
         ++view.geom;
         view.refresh(false);
@@ -288,12 +305,16 @@ void TorsoPanel::volumeInspector(Guide guide) {
             form->setRowVisible(box, chinMode());
         for (auto *box : planes)
             form->setRowVisible(box, planeMode());
+        for (auto *box : layers)
+            form->setRowVisible(box, structure());
         form->setRowVisible(slices, planeMode());
         slider->setVisible(!planeMode());
         width->setVisible(planeMode());
         form->setRowVisible(offset, sagittal());
         form->setRowVisible(height, !sagittal() && !planeMode());
         depth->setVisible(sagittal());
+        // The centre line is protected by the jaw guide. Start inside the lower plane.
+        offset->setValue(structure() ? 24 : 0);
         QSignalBlocker block(slider);
         auto *field = sagittal() ? offset : height;
         slider->setRange(field->minimum(), field->maximum());
@@ -303,7 +324,7 @@ void TorsoPanel::volumeInspector(Guide guide) {
         invalidate();
     };
     connect(region, &QComboBox::currentIndexChanged, &dialog, changeGuide);
-    for (auto *box : controls + cervical + chin + planes)
+    for (auto *box : controls + cervical + chin + planes + layers)
         connect(box, &QSpinBox::valueChanged, &dialog, invalidate);
     changeGuide();
     for (auto *v : {amount, passes})
@@ -322,7 +343,10 @@ void TorsoPanel::volumeInspector(Guide guide) {
             for (auto *box : fields)
                 command[box->objectName()] = box->value();
         };
-        if (planeMode())
+        if (structure()) {
+            command["structure"] = true;
+            addFields(layers);
+        } else if (planeMode())
             addFields(planes);
         else if (jawMode())
             addFields(controls);
@@ -341,6 +365,10 @@ void TorsoPanel::volumeInspector(Guide guide) {
                     .arg(result["fusionMl"].toDouble(), 0, 'f', 2)
                     .arg(result["driftMl"].toDouble(), 0, 'f', 4)
                     .arg(ok ? "Simulación lista" : result["reason"].toString()));
+            if (structure() && before["jawWidthMm"].isDouble() && after["jawWidthMm"].isDouble())
+                status->setText(status->text() + QString("\nAncho mandibular · %1 → %2 mm")
+                                                     .arg(before["jawWidthMm"].toDouble(), 0, 'f', 2)
+                                                     .arg(after["jawWidthMm"].toDouble(), 0, 'f', 2));
             auto poses = after["neckPoses"].toArray();
             if (!poses.empty()) {
                 int clean = 0;

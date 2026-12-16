@@ -90,6 +90,8 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     heat = new QCheckBox("Mapa de relieve");
     layout->addWidget(heat);
     connect(heat, &QCheckBox::clicked, this, [this](bool on) {
+        if (on && jawLayers)
+            jawLayers->setCurrentIndex(0);
         view.curvatureMap = false;
         curvature->setChecked(false);
         view.reliefMap = on;
@@ -100,15 +102,41 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     curvature->setToolTip("Naranja para salientes y azul para depresiones");
     layout->addWidget(curvature);
     connect(curvature, &QCheckBox::clicked, this, [this](bool on) {
+        if (on && jawLayers)
+            jawLayers->setCurrentIndex(0);
         view.reliefMap = false;
         heat->setChecked(false);
         view.curvatureMap = on;
         view.refresh();
     });
-    auto *volume = new QPushButton("Anatomía volumétrica…");
+    if (headMode) {
+        jawLayers = new QComboBox;
+        jawLayers->setObjectName("jawLayers");
+        jawLayers->addItems({"Sin mapa mandibular", "Todas las capas"});
+        const QStringList names{"Masetero", "Borde mandibular", "Ángulo mandibular", "Plano inferior",
+                                "Unión con el cuello"};
+        for (int k = 0; k < names.size(); ++k) {
+            auto c = View::jawColors[k];
+            QPixmap swatch(14, 14);
+            swatch.fill(QColor::fromRgbF(c.x(), c.y(), c.z()));
+            jawLayers->addItem(QIcon(swatch), names[k]);
+        }
+        layout->addWidget(jawLayers);
+        connect(jawLayers, &QComboBox::currentIndexChanged, this, [this](int index) {
+            view.jawMap = index;
+            if (index) {
+                view.reliefMap = view.curvatureMap = false;
+                heat->setChecked(false);
+                curvature->setChecked(false);
+            }
+            view.refresh();
+        });
+    }
+    auto *volume = new QPushButton(headMode ? "Estructura mandibular…" : "Anatomía volumétrica…");
     volume->setObjectName("volumeInspector");
     layout->addWidget(volume);
-    connect(volume, &QPushButton::clicked, this, [this] { volumeInspector(); });
+    connect(volume, &QPushButton::clicked, this,
+            [this] { volumeInspector(headMode ? Guide::Structure : Guide::Automatic); });
     if (headMode) {
         auto *planes = new QPushButton("Mandíbula y pómulos…");
         planes->setObjectName("facialPlanes");
@@ -373,6 +401,10 @@ void TorsoPanel::sync() {
     level->setCurrentIndex(view.scene.anatomy.detailLevel);
     zone->setCurrentIndex(zones.indexOf(view.sculptRegion));
     definition->setEnabled(supportsDefinition(view.sculptRegion));
+    if (jawLayers) {
+        QSignalBlocker block(jawLayers);
+        jawLayers->setCurrentIndex(view.jawMap);
+    }
     heat->setChecked(view.reliefMap);
     curvature->setChecked(view.curvatureMap);
     schedule();
