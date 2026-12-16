@@ -3,21 +3,28 @@
 #include "identity.h"
 #include <QtWidgets>
 namespace deylam {
-FaceReferences::FaceReferences(View &v, std::function<bool(J)> dispatch) : view(v) {
+PortraitReferences::PortraitReferences(View &v, std::function<bool(J)> dispatch, bool hair)
+    : view(v), prefix(hair ? "hair_" : "face_"), enabled(hair ? v.hairOverlay : v.faceOverlay),
+      alpha(hair ? v.hairOpacity : v.faceOpacity) {
     setObjectName("handGuide");
     auto *layout = new QVBoxLayout(this);
-    auto *views = new QHBoxLayout;
+    auto *views = new QGridLayout;
     layout->addLayout(views);
-    for (QString key : {"front", "side", "sideRight"}) {
-        auto *button = new QPushButton(key == "front" ? "Frente" : key == "side" ? "Perfil izq." : "Perfil der.");
-        button->setObjectName("face_" + key);
+    const auto keys = hair ? QStringList{"front", "side", "back", "top"}
+                           : QStringList{"front", "side", "sideRight"};
+    const auto names = hair ? QStringList{"Frente", "Perfil izq.", "Espalda", "Arriba"}
+                            : QStringList{"Frente", "Perfil izq.", "Perfil der."};
+    for (int i = 0; i < keys.size(); ++i) {
+        const auto key = keys[i];
+        auto *button = new QPushButton(names[i]);
+        button->setObjectName(prefix + key);
         button->setCheckable(true);
         button->setIconSize({32, 36});
         button->setMinimumHeight(48);
         buttons.insert(key, button);
-        views->addWidget(button, 1);
-        connect(button, &QPushButton::clicked, this, [this, dispatch, key] {
-            dispatch({{"command", "identity.frame"}, {"view", key}});
+        views->addWidget(button, hair ? i / 2 : 0, hair ? i % 2 : i);
+        connect(button, &QPushButton::clicked, this, [this, dispatch, key, hair] {
+            dispatch({{"command", hair ? "strands.frame" : "identity.frame"}, {"view", key}});
             sync();
         });
     }
@@ -26,31 +33,31 @@ FaceReferences::FaceReferences(View &v, std::function<bool(J)> dispatch) : view(
     layout->addWidget(plate, 1);
     auto *row = new QHBoxLayout;
     overlay = new QCheckBox("Superponer");
-    overlay->setObjectName("faceOverlay");
+    overlay->setObjectName(hair ? "hairOverlay" : "faceOverlay");
     row->addWidget(overlay);
     row->addWidget(new QLabel("Opacidad"));
     opacity = new QSlider(Qt::Horizontal);
     opacity->setRange(0, 100);
-    opacity->setValue(view.faceOpacity);
+    opacity->setValue(alpha);
     row->addWidget(opacity, 1);
     layout->addLayout(row);
     connect(overlay, &QCheckBox::clicked, this, [this](bool on) {
-        view.faceOverlay = on;
+        enabled = on;
         view.refresh(false);
         sync();
     });
     connect(opacity, &QSlider::valueChanged, this, [this](int n) {
-        view.faceOpacity = n;
+        alpha = n;
         view.refresh(false);
     });
 }
 
-void FaceReferences::sync() {
+void PortraitReferences::sync() {
     const auto &s = view.scene;
     if (buttons.contains(s.cam.side))
         selected = s.cam.side;
     for (auto it = buttons.cbegin(); it != buttons.cend(); ++it) {
-        auto image = s.refs.value("face_" + it.key()).image;
+        auto image = s.refs.value(prefix + it.key()).image;
         it.value()->setEnabled(!image.isNull());
         it.value()->setChecked(selected == it.key());
         if (icons.value(it.key()) != image.cacheKey()) {
@@ -62,9 +69,9 @@ void FaceReferences::sync() {
             plate->update();
         }
     }
-    overlay->setChecked(view.faceOverlay);
-    opacity->setEnabled(view.faceOverlay);
-    opacity->setValue(view.faceOpacity);
+    overlay->setChecked(enabled);
+    opacity->setEnabled(enabled);
+    opacity->setValue(alpha);
 }
 
 IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {

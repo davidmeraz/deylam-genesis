@@ -243,7 +243,7 @@ int main(int argc, char **argv) {
         return 32;
     {
         auto refs = s.refs;
-        FaceReferences plates(v, [&](J command) {
+        PortraitReferences plates(v, [&](J command) {
             execute(s, command);
             return true;
         });
@@ -310,6 +310,36 @@ int main(int argc, char **argv) {
     QTest::keyClick(&v, Qt::Key_H);
     if (!v.strandsMode || v.identityMode || v.anatomyMode || selectedLock(s) != 0)
         return 38;
+    {
+        auto refs = s.refs;
+        auto hair = s.anatomy.hair;
+        PortraitReferences panel(v, [&](J cmd) {
+            execute(s, cmd);
+            return true;
+        }, true);
+        for (QString k : {"front", "side", "back", "top"}) {
+            auto &image = s.refs["hair_" + k].image;
+            image = QImage(20, 18, QImage::Format_RGB32);
+            image.fill(Qt::yellow);
+        }
+        panel.sync();
+        for (QString k : {"side", "back", "top", "front"}) {
+            auto *button = panel.findChild<QPushButton *>("hair_" + k);
+            if (!button || button->icon().isNull())
+                return 38;
+            button->click();
+            if (!button->isChecked() || v.panes().first().side != k || s.anatomy.hair != hair)
+                return 38;
+        }
+        auto *overlay = panel.findChild<QCheckBox *>("hairOverlay");
+        if (!overlay || !v.hairReferences())
+            return 38;
+        overlay->click();
+        if (!v.hairOverlay || v.faceOverlay)
+            return 38;
+        overlay->click();
+        s.refs = refs;
+    }
     StrandPanel strands(v, [&](J cmd) {
         auto old = s;
         execute(s, cmd);

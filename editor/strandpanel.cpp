@@ -28,6 +28,19 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
                   {"profile", profile->currentData().toString()},
                   {"style", style->currentData().toString()}});
     });
+    auto *load = new QPushButton("Referencia 2 × 2…");
+    layout->addWidget(load);
+    connect(load, &QPushButton::clicked, this, [this] {
+        auto file = QFileDialog::getOpenFileName(this, "Frente y perfil arriba, espalda y superior abajo",
+                                                 {}, "Imágenes (*.png *.jpg *.jpeg)");
+        if (file.isEmpty())
+            return;
+        bool ok = false;
+        int split = QInputDialog::getInt(this, "Dividir lámina", "Altura de la primera fila (%)",
+                                         50, 10, 90, 1, &ok);
+        if (ok)
+            dispatch({{"command", "strands.references"}, {"path", file}, {"splitY", split}});
+    });
     tools = new QWidget;
     layout->addWidget(tools);
     auto *box = new QVBoxLayout(tools);
@@ -41,8 +54,7 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
                                                    : "¾");
         views->addWidget(b);
         connect(b, &QPushButton::clicked, this, [this, side] {
-            if (dispatch({{"command", "strands.frame"}}) && side != "front")
-                dispatch({{"command", "camera.set"}, {"view", side}});
+            dispatch({{"command", "strands.frame"}, {"view", side}});
         });
     }
     auto *opts = new QHBoxLayout;

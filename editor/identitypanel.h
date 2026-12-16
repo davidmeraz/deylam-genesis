@@ -9,8 +9,11 @@ class QLabel;
 class QPushButton;
 namespace deylam {
 class ReferencePlate;
-class FaceReferences : public QWidget {
+class PortraitReferences : public QWidget {
     View &view;
+    QString prefix;
+    bool &enabled;
+    int &alpha;
     ReferencePlate *plate;
     QMap<QString, QPushButton *> buttons;
     QMap<QString, qint64> icons;
@@ -19,7 +22,7 @@ class FaceReferences : public QWidget {
     QString selected = "front";
 
   public:
-    FaceReferences(View &, std::function<bool(J)>);
+    PortraitReferences(View &, std::function<bool(J)>, bool hair = false);
     void sync();
 };
 class IdentityPanel : public QWidget {

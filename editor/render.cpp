@@ -659,6 +659,10 @@ struct Renderer : QVulkanWindowRenderer {
                 r = w->faceOverlay && (s.cam.ortho || s.quad) ? s.refs.value("face_" + pane.side)
                                                              : Reference{};
                 r.opacity = w->faceOpacity * .01f;
+            } else if (w->hairReferences() && (w->hairOverlay || !w->comparePlates)) {
+                r = w->hairOverlay && (s.cam.ortho || s.quad) ? s.refs.value("hair_" + pane.side)
+                                                             : Reference{};
+                r.opacity = w->hairOpacity * .01f;
             } else if (w->limb().active) {
                 int n = w->limb().names().indexOf(pane.side);
                 if (w->headNeck.active && w->jawReference)

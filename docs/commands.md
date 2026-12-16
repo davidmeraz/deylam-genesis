@@ -365,6 +365,12 @@ Para seguir editando usa project.save con un destino .dgen. scene.export guarda 
 
 ## Cabello
 
+En **Cabello → Referencia 2 × 2**, abre la lámina y elige la altura de la primera fila. Pulsa una miniatura para encuadrar el peinado y activa **Superponer** para ver la guía con opacidad ajustable. Las cuatro vistas quedan integradas en el proyecto al guardar.
+
+```json
+{"command":"strands.references","path":"Cabello.png","splitY":45}
+```
+
 El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. Al trabajar sobre una base nativa editable, omite `profile` para conservar el cuerpo y el rostro actuales.
 
 ```json
@@ -383,7 +389,8 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 |---|---|
 | strands.create | style admite short, bob o long. En una escena vacía, profile male o female crea también cuerpo y rostro. Si ya hay cabello, sustituye el peinado |
 | strands.mode | enabled abre o cierra el panel. guides controla la curva visible. Ambos valen true por defecto |
-| strands.frame | Encuadra el cabello en vista frontal sólida. Para cambiar de ángulo usa camera.set |
+| strands.references | Importa una lámina 2 × 2 desde `path`. Arriba van frente y perfil izquierdo y debajo espalda y vista superior. `splitY` indica la altura porcentual de la primera fila, de 10 a 90, con 50 por defecto. Conserva las referencias del rostro y del cuerpo. |
+| strands.frame | Encuadra el cabello en vista sólida. `view` admite las vistas de camera.set y usa front por defecto. |
 | strands.set | values admite length y volume de 65 a 145, wave de 0 a 100 y color #RRGGBB |
 | strands.stats | Devuelve count, style, values y current. Con index incluye guide y sus puntos originales |
 | strands.edit | index y values con una o varias propiedades del mechón |

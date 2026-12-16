@@ -108,6 +108,11 @@ class View : public QVulkanWindow {
     void setCelestial(bool);
     bool atelierMode = false;
     void setAtelier(bool);
+    bool hairReferences() const {
+        return strandsMode && scene.refs.contains("hair_front");
+    }
+    bool hairOverlay = false;
+    int hairOpacity = 38;
     bool strandsMode = false, showGuide = true;
     int dragKnot = -1;
     void setStrands(bool);

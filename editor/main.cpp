@@ -56,11 +56,11 @@ class Studio : public QMainWindow {
     LimbPanel *hands, *feet;
     TorsoPanel *torso, *headNeck;
     QStackedWidget *guides = new QStackedWidget;
-    bool restoreComparison = false, faceComparison = false;
-    FaceReferences *faceRefs;
+    bool restoreComparison = false, portraitComparison = false;
+    PortraitReferences *faceRefs, *hairRefs;
     void showComparison() {
-        if (v->faceReferences()) {
-            faceComparison = true;
+        if (v->faceReferences() || v->hairReferences()) {
+            portraitComparison = true;
             guides->setCurrentWidget(comparison);
             comparisonDock->setWindowTitle("Comparación");
         }
@@ -70,9 +70,9 @@ class Studio : public QMainWindow {
     QAction *anatomyMode;
     QMap<QString, QAction *> spaces;
     void workspace(QString name) {
-        faceComparison = false;
+        portraitComparison = false;
         v->setWorkspace(name);
-        if ((v->limb().active || v->faceReferences()) && !automation) {
+        if ((v->limb().active || v->faceReferences() || v->hairReferences()) && !automation) {
             comparisonDock->show();
             comparisonDock->raise();
         }
@@ -367,18 +367,20 @@ class Studio : public QMainWindow {
         motionMode->setChecked(v->motionMode);
         motion->sync();
         intelligence->sync();
-        if (!v->faceReferences())
-            faceComparison = false;
-        if (v->faceReferences() && !faceComparison) {
-            if (guides->currentWidget() != faceRefs) {
+        if (!v->faceReferences() && !v->hairReferences())
+            portraitComparison = false;
+        if ((v->faceReferences() || v->hairReferences()) && !portraitComparison) {
+            auto *panel = v->hairReferences() ? hairRefs : faceRefs;
+            if (guides->currentWidget() != panel) {
                 if (guides->currentWidget() == comparison)
                     restoreComparison = !comparisonDock->isHidden();
-                guides->setCurrentWidget(faceRefs);
-                comparisonDock->setWindowTitle("Rostro · Referencias");
+                guides->setCurrentWidget(panel);
+                comparisonDock->setWindowTitle(v->hairReferences() ? "Cabello · Referencias"
+                                                                   : "Rostro · Referencias");
                 if (!automation)
                     comparisonDock->show();
             }
-            faceRefs->sync();
+            panel->sync();
         } else if (v->limb().active) {
             auto *panel = v->foot.active ? feet : hands;
             auto *upper = v->headNeck.active ? headNeck : torso;
@@ -555,8 +557,8 @@ class Studio : public QMainWindow {
         v->sculptRegion = "all";
         v->curvatureMap = v->reliefMap = false;
         v->armTest = v->legTest = 0;
-        v->hideHair = v->bodyPose = v->bodyOverlay = v->faceOverlay = false;
-        v->faceOpacity = 38;
+        v->hideHair = v->bodyPose = v->bodyOverlay = v->faceOverlay = v->hairOverlay = false;
+        v->faceOpacity = v->hairOpacity = 38;
         history = {};
         path = file;
         dirty = false;
@@ -1444,8 +1446,10 @@ class Studio : public QMainWindow {
         auto *d = studyDock = dock("Estudio", tabs, Qt::BottomDockWidgetArea);
         comparison = new ComparisonPanel(*v, [this](J j) { return run(j); });
         guides->addWidget(comparison);
-        faceRefs = new FaceReferences(*v, [this](J j) { return dispatch(j); });
+        faceRefs = new PortraitReferences(*v, [this](J j) { return dispatch(j); });
         guides->addWidget(faceRefs);
+        hairRefs = new PortraitReferences(*v, [this](J j) { return dispatch(j); }, true);
+        guides->addWidget(hairRefs);
         guides->addWidget(hands->reference);
         guides->addWidget(feet->reference);
         guides->addWidget(torso->reference);

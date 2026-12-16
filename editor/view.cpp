@@ -786,7 +786,7 @@ void View::keyPressEvent(QKeyEvent *e) {
         }
         if (!side.isEmpty()) {
             execute(scene, {{"command", "camera.set"}, {"view", side}});
-            if (faceReferences())
+            if (faceReferences() || hairReferences())
                 changed();
         }
         if (k == Qt::Key_5)
