@@ -48,7 +48,8 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     box->setContentsMargins(0, 0, 0, 0);
     solo = new QCheckBox("Solo cabello");
     solo->setObjectName("hairOnly");
-    solo->setToolTip("Oculta al personaje solo en Cabello. Conserva el casquete y los mechones visibles.");
+    solo->setToolTip(
+        "Oculta al personaje solo en Cabello. Conserva el casquete y los mechones visibles.");
     box->addWidget(solo);
     connect(solo, &QCheckBox::clicked, this, [this](bool on) {
         view.hairOnly = on;
@@ -124,6 +125,24 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     add(global, "length", "Longitud", 65, 145, false);
     add(global, "volume", "Volumen", 65, 145, false);
     add(global, "wave", "Ondulación", 0, 100, false);
+    auto *zones = new QGroupBox("Volumen por zonas · %");
+    zones->setToolTip("100 conserva la forma original. Las raíces quedan fijas y el ajuste se "
+                      "atenúa cerca del casquete.");
+    box->addWidget(zones);
+    auto *region = new QGridLayout(zones);
+    add(region, "crownVolume", "Coronilla", 75, 125, false);
+    add(region, "backVolume", "Posterior", 75, 125, false);
+    add(region, "napeVolume", "Nuca", 75, 125, false);
+    add(region, "sideVolume", "Laterales", 75, 125, false);
+    auto *reset = new QPushButton("Restablecer zonas");
+    reset->setObjectName("resetHairZones");
+    region->addWidget(reset, region->rowCount(), 0, 1, 3);
+    connect(reset, &QPushButton::clicked, this, [this] {
+        dispatch(
+            {{"command", "strands.set"},
+             {"values",
+              J{{"crownVolume", 100}, {"backVolume", 100}, {"napeVolume", 100}, {"sideVolume", 100}}}});
+    });
     auto *layers = new QHBoxLayout;
     box->addLayout(layers);
     auto *amount = new QSpinBox;
@@ -274,6 +293,10 @@ void StrandPanel::sync() {
     set("length", h.length);
     set("volume", h.volume);
     set("wave", h.wave);
+    set("crownVolume", h.crownVolume);
+    set("backVolume", h.backVolume);
+    set("napeVolume", h.napeVolume);
+    set("sideVolume", h.sideVolume);
     if (id >= 0) {
         auto &g = h.locks[id];
         set("width", g.width);

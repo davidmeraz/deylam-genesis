@@ -380,6 +380,28 @@ int main(int argc, char **argv) {
         s.meshes.last().visible = true;
         solo->click();
     }
+    {
+        auto *rear = strands.findChild<QSlider *>("backVolume");
+        auto *reset = strands.findChild<QPushButton *>("resetHairZones");
+        if (!rear || !reset || rear->value() != 100)
+            return 39;
+        rear->setSliderDown(true);
+        rear->setValue(90);
+        rear->setValue(85);
+        rear->setSliderDown(false);
+        if (changes.cursor != cursor + 1 || s.anatomy.hair.backVolume != 85)
+            return 39;
+        reset->click();
+        if (s.anatomy.hair != initialHair)
+            return 39;
+        changes.step(s, -1);
+        if (s.anatomy.hair.backVolume != 85)
+            return 39;
+        changes.step(s, -1);
+        strands.sync();
+        if (changes.cursor != cursor || rear->value() != 100)
+            return 39;
+    }
     width->setSliderDown(true);
     width->setValue(36);
     width->setValue(40);

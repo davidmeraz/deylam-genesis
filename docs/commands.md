@@ -391,7 +391,7 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 | strands.mode | enabled abre o cierra el panel. guides controla la curva visible. Ambos valen true por defecto. `hairOnly` activa **Solo cabello**, desactivado al abrir el documento. |
 | strands.references | Importa una lámina 2 × 2 desde `path`. Arriba van frente y perfil izquierdo y debajo espalda y vista superior. `splitY` indica la altura porcentual de la primera fila, de 10 a 90, con 50 por defecto. Conserva las referencias del rostro y del cuerpo. |
 | strands.frame | Encuadra el cabello en vista sólida. `view` admite las vistas de camera.set y usa front por defecto. |
-| strands.set | values admite length y volume de 65 a 145, wave de 0 a 100 y color #RRGGBB |
+| strands.set | values admite length y volume de 65 a 145, wave de 0 a 100, color #RRGGBB y los ajustes regionales crownVolume, backVolume, napeVolume y sideVolume de 75 a 125 |
 | strands.stats | Devuelve count, style, values y current. Con index incluye guide y sus puntos originales |
 | strands.edit | index y values con una o varias propiedades del mechón |
 | strands.align | Ajusta una referencia de cabello de forma independiente. `view` admite front, side, back o top. `scale` de 50 a 160, `x` e `y` de −50 a 50, en porcentajes de la altura escalada de la lámina. X positivo desplaza a la derecha, Y positivo hacia abajo. Para restaurar usa 100, 0, 0. |
@@ -407,6 +407,12 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 Los índices empiezan en 0 y se admiten hasta 128 guías. Los parámetros de ajuste numéricos son enteros. La lista `points` contiene de 3 a 16 posiciones XYZ desde la raíz a la punta. Se usan coordenadas locales con el origen a la altura del mentón, 225 unidades hasta la coronilla, +Y hacia arriba y +Z hacia el frente. Cada punto debe estar a menos de 1000 unidades del origen y separado al menos una unidad de sus vecinos. Los ajustes globales se aplican después de leer los puntos.
 
 Cada guía admite `width` de 2 a 85 unidades, `twist` de −180 a 180 grados, `shade` de 55 a 155 y `axis` como vector inicial de anchura de longitud mayor que 0,01 y menor que 10. El campo booleano `mirrored` indica el sentido de la ondulación. Al exportar con scene.export se incluyen las mallas resultantes. Las guías solo se conservan mediante project.save con el vínculo activo.
+
+**Volumen por zonas** modifica la silueta en la coronilla, la parte posterior, la nuca y los laterales. Cada valor parte de 100, también al abrir un proyecto anterior. El cambio se atenúa junto al casquete y las raíces. La nuca se comprime horizontalmente y mantiene la longitud. La protección aproxima el cráneo con la envolvente del casquete y no corrige cruces preexistentes. **Restablecer zonas** devuelve los cuatro controles a 100 sin deshacer las ediciones de las guías.
+
+```json
+{"command":"strands.set","values":{"crownVolume":96,"backVolume":79,"napeVolume":84,"sideVolume":100}}
+```
 
 Activa **Solo cabello** en el panel de **Cabello** para ocultar el personaje y conservar el casquete y los mechones visibles. Puedes ocultar también `Hair.Cap` desde el árbol de escena para trabajar por dentro. La casilla de aislamiento solo afecta a este modo y se conserva al volver a él durante la sesión del documento. No cambia el historial ni la visibilidad guardada o exportada. En MCP conectado usa `genesis_view` con `{"workspace":"hair","hairOnly":true}` y cambia a `false` para volver a ver al personaje.
 
