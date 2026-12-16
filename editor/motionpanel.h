@@ -3,6 +3,7 @@
 #include <QWidget>
 #include <QTimer>
 
+class QSlider;
 class QCheckBox;
 class QPushButton;
 class QSpinBox;
@@ -22,7 +23,10 @@ class MotionPanel : public QWidget {
     MotionTrack *track;
     QCheckBox *physics, *bones, *loop, *allKeys;
     QSpinBox *frame, *length, *target, *wind, *damping, *angle[3];
+    QSlider *rotation[3];
+    QPushButton *cancelPreview;
     QLabel *status, *keys;
+    void preview();
     QPushButton *previous, *next, *moveKey, *copyKey;
     void updateActions();
 

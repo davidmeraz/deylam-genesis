@@ -77,6 +77,11 @@ class Studio : public QMainWindow {
             comparisonDock->show();
             comparisonDock->raise();
         }
+        if (!automation && (name == "animation" || name == "rig") && duration(s.motion)) {
+            tabs->setCurrentWidget(motion->sheet);
+            studyDock->show();
+            studyDock->raise();
+        }
         if (v->identityMode)
             identity->focusTraits(v->expressionMode);
         if (!automation && name != "preview") {

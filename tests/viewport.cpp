@@ -742,6 +742,17 @@ int main(int argc, char **argv) {
     track->setValue(0);
     if (s.motion.frame || v.grab() != startPose)
         return 65;
+    auto *twist = playback.findChild<QSlider *>("rotationY");
+    auto *cancel = playback.findChild<QPushButton *>("cancelPosePreview");
+    if (!twist || !cancel || cancel->isEnabled())
+        return 188;
+    const auto unchanged = motionData(s.motion);
+    twist->setValue(40);
+    if (!v.posePreview || v.grab() == startPose || motionData(s.motion) != unchanged || v.geom != geometry)
+        return 189;
+    cancel->click();
+    if (v.posePreview || v.grab() != startPose || twist->value() != 0)
+        return 190;
     auto *speed = playback.findChild<QComboBox *>("playSpeed");
     auto *loop = playback.findChild<QCheckBox *>("playLoop");
     if (!speed || !loop || !loop->isChecked() || v.motionFraction != 0)

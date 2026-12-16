@@ -8,6 +8,7 @@
 #include "torso.h"
 #include <memory>
 namespace deylam {
+struct Pose;
 struct Pane {
     QRect rect;
     QMatrix4x4 vp;
@@ -96,6 +97,7 @@ class View : public QVulkanWindow {
     }
     bool motionMode = false, showBones = false;
     float motionFraction = 0;
+    std::shared_ptr<const Pose> posePreview;
     int selectedBone = 4;
     void setMotion(bool);
     std::function<void()> togglePlay;

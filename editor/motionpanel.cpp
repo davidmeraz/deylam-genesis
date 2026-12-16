@@ -29,6 +29,7 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     auto *layout = new QVBoxLayout(controls);
     layout->setContentsMargins(0, 0, 0, 0);
     sheet = new QWidget(controls);
+    sheet->setObjectName("motionSheet");
     auto *strip = new QVBoxLayout(sheet);
     strip->setContentsMargins(5, 4, 5, 4);
     strip->setSpacing(4);
@@ -189,15 +190,31 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         timeline();
         view.refresh(false);
     });
-    auto *angles = new QHBoxLayout;
-    keybox->addLayout(angles);
     for (int i = 0; i < 3; i++) {
+        auto *row = new QHBoxLayout;
+        keybox->addLayout(row);
+        const auto axis = QString("XYZ").mid(i, 1);
+        row->addWidget(new QLabel(axis));
+        rotation[i] = new QSlider(Qt::Horizontal);
+        rotation[i]->setObjectName("rotation" + axis);
+        rotation[i]->setRange(-120, 120);
         angle[i] = new QSpinBox;
         angle[i]->setRange(-120, 120);
-        angle[i]->setPrefix(QString("XYZ").mid(i, 1) + " ");
+        angle[i]->setSuffix("°");
         angle[i]->setButtonSymbols(QSpinBox::NoButtons);
-        angles->addWidget(angle[i]);
+        row->addWidget(rotation[i], 1);
+        row->addWidget(angle[i]);
+        connect(rotation[i], &QSlider::valueChanged, angle[i], &QSpinBox::setValue);
+        connect(angle[i], &QSpinBox::valueChanged, this, [this, i](int value) {
+            rotation[i]->setValue(value);
+            preview();
+        });
     }
+    cancelPreview = new QPushButton("Descartar vista previa");
+    cancelPreview->setObjectName("cancelPosePreview");
+    cancelPreview->setEnabled(false);
+    keybox->addWidget(cancelPreview);
+    connect(cancelPreview, &QPushButton::clicked, this, [this] { timeline(); });
     auto *actions = new QHBoxLayout;
     keybox->addLayout(actions);
     auto *add = new QPushButton("Guardar clave");
@@ -326,8 +343,27 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     box->addStretch();
     sync();
 }
+void MotionPanel::preview() {
+    if (timer.isActive() || !view.motionMode || !motionReady(view.scene) || !duration(view.scene.motion))
+        return;
+    // Evaluate a temporary key with the same shoulder, spring and foot corrections as export.
+    auto draft = view.scene.motion;
+    draft.keys[view.selectedBone][draft.frame] =
+        V(angle[0]->value(), angle[1]->value(), angle[2]->value());
+    auto poses = sampleClip(skeleton(view.display()), draft);
+    view.posePreview = std::make_shared<Pose>(poses.at(draft.frame));
+    cancelPreview->setEnabled(true);
+    view.updatePose();
+}
 void MotionPanel::play(bool on) {
     timer.stop();
+    if (view.posePreview) {
+        view.posePreview.reset();
+        cancelPreview->setEnabled(false);
+        view.updatePose();
+        if (view.motionMode && duration(view.scene.motion))
+            timeline();
+    }
     if (on && view.motionMode && duration(view.scene.motion) && motionReady(view.scene)) {
         auto &m = view.scene.motion;
         if (!loop->isChecked() && m.frame == duration(m) - 1) {
@@ -348,6 +384,11 @@ void MotionPanel::play(bool on) {
     saveFoot->setEnabled(!timer.isActive());
 }
 void MotionPanel::timeline() {
+    if (view.posePreview) {
+        view.posePreview.reset();
+        cancelPreview->setEnabled(false);
+        view.updatePose();
+    }
     const auto &m = view.scene.motion;
     QSignalBlocker a(track), b(frame);
     int end = std::max(0, duration(m) - 1);
@@ -358,8 +399,11 @@ void MotionPanel::timeline() {
     frame->setValue(m.frame);
     auto values = m.keys.value(view.selectedBone);
     auto r = keyAngles(m, view.selectedBone);
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 3; i++) {
+        QSignalBlocker c(angle[i]), d(rotation[i]);
         angle[i]->setValue(qRound(r[i]));
+        rotation[i]->setValue(angle[i]->value());
+    }
     remove->setEnabled(values.contains(m.frame));
     updateActions();
 }

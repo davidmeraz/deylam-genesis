@@ -571,7 +571,8 @@ void View::mousePressEvent(QMouseEvent *e) {
             auto pane = at(last);
             auto rig = skeleton(display());
             auto clip = sampleClip(rig, scene.motion);
-            const auto pose = playbackPose(rig, clip, scene.motion.frame, motionFraction);
+            const auto pose = posePreview ? *posePreview
+                                          : playbackPose(rig, clip, scene.motion.frame, motionFraction);
             auto nearest = 14.;
             int hit = -1;
             for (int i = 0; i < JointCount; i++) {
