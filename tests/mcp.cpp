@@ -169,6 +169,16 @@ int main(int argc, char **argv) {
             CHECK(request("view", {{"workspace", "face"}, {"hairXray", "character"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "hair"}, {"hairXray", "character"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "hair"}, {"xrayOpacity", 96}})["isError"] == true);
+            {
+                const auto original = document;
+                execute(document, {{"command", "strands.create"}, {"style", "short"}});
+                auto hair = document.anatomy.hair;
+                auto sim = request("hair_roots", {{"operation", "fill"}, {"lowerMm", 8}});
+                CHECK(sim["structuredContent"].toObject()["samples"] == 189);
+                CHECK(document.anatomy.hair == hair && commits == 2);
+                CHECK(request("hair_roots", {{"operation", "fill"}, {"lowerMm", 11}})["isError"] == true);
+                document = original;
+            }
             auto png = request("capture")["content"].toArray().first().toObject();
             CHECK(png["mimeType"] == "image/png");
             CHECK(QImage::fromData(QByteArray::fromBase64(png["data"].toString().toLatin1()))

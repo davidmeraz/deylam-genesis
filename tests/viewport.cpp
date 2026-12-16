@@ -364,6 +364,48 @@ int main(int argc, char **argv) {
         return 39;
     auto initialHair = s.anatomy.hair;
     {
+        auto *button = strands.findChild<QPushButton *>("hairCoverage");
+        if (!button)
+            return 39;
+        bool previewed = false;
+        QTimer::singleShot(0, &strands, [&] {
+            auto *modal = QApplication::activeModalWidget();
+            if (!modal)
+                return;
+            auto *edge = modal->findChild<QSpinBox *>("fillEdge");
+            auto *map = modal->findChild<QLabel *>("coverageMap");
+            if (edge && map) {
+                edge->setValue(9);
+                for (auto *b : modal->findChildren<QPushButton *>())
+                    if (b->text() == "Simular")
+                        b->click();
+                previewed =
+                    !map->pixmap().isNull() && s.anatomy.hair.locks.size() > initialHair.locks.size();
+            }
+            modal->close();
+        });
+        button->click();
+        if (!previewed || s.anatomy.hair != initialHair || changes.cursor != cursor)
+            return 39;
+        QTimer::singleShot(0, &strands, [&] {
+            auto *modal = QApplication::activeModalWidget();
+            if (!modal)
+                return;
+            for (auto text : {"Simular", "Aplicar"})
+                for (auto *b : modal->findChildren<QPushButton *>())
+                    if (b->text() == text)
+                        b->click();
+            if (modal->isVisible())
+                modal->close();
+        });
+        button->click();
+        if (changes.cursor != cursor + 1 || initialHair == s.anatomy.hair)
+            return 39;
+        changes.step(s, -1);
+        if (changes.cursor != cursor || s.anatomy.hair != initialHair)
+            return 39;
+    }
+    {
         auto *fit = strands.findChild<QPushButton *>("hairIntegration");
         if (!fit || !strands.findChild<QCheckBox *>("protectGuide") ||
             !strands.findChild<QPushButton *>("hairCompare"))

@@ -4,6 +4,111 @@
 #include <QtWidgets>
 namespace deylam {
 namespace {
+void coverage(QWidget *parent, View &v) {
+    const Scene before = v.scene;
+    QDialog dialog(parent);
+    dialog.setWindowTitle("Cobertura del nacimiento");
+    QVBoxLayout layout(&dialog);
+    auto *edge = new QSpinBox;
+    edge->setObjectName("fillEdge");
+    edge->setRange(-8, 10);
+    edge->setValue(8);
+    edge->setSuffix(" mm");
+    auto *controls = new QFormLayout;
+    controls->addRow("Bajar borde de estudio", edge);
+    layout.addLayout(controls);
+    auto *replace = new QCheckBox("Rehacer las capas interior y de transición");
+    replace->setToolTip(
+        "Se reemplazan sus guías y ediciones. Las guías protegidas bloquean esta acción.");
+    const auto &locks = before.anatomy.hair.locks;
+    bool existing =
+        std::any_of(locks.cbegin(), locks.cend(), [](const Guide &g) { return g.layer >= innerLayer; });
+    replace->setVisible(existing);
+    layout.addWidget(replace);
+    auto *map = new QLabel;
+    map->setObjectName("coverageMap");
+    map->setAlignment(Qt::AlignCenter);
+    layout.addWidget(new QLabel("Sien                         Frente                         Sien"), 0,
+                     Qt::AlignCenter);
+    layout.addWidget(map);
+    layout.addWidget(new QLabel("<font color='#ff8279'>● Expuesto</font>　<font color='#69dcbd'>● "
+                                "Rellenado</font>　<font color='#9392b9'>● Cubierto</font>"),
+                     0, Qt::AlignCenter);
+    auto *report = new QLabel;
+    report->setWordWrap(true);
+    report->setMinimumWidth(340);
+    layout.addWidget(report);
+    auto *row = new QHBoxLayout;
+    auto *base = new QPushButton("Ver antes");
+    auto *simulate = new QPushButton("Simular");
+    auto *apply = new QPushButton("Aplicar");
+    auto *cancel = new QPushButton("Cancelar");
+    for (auto *b : {base, simulate, apply, cancel})
+        row->addWidget(b);
+    layout.addLayout(row);
+    simulate->setDefault(true);
+    auto run = [&](bool preview) {
+        apply->setEnabled(false);
+        v.scene = before;
+        try {
+            Scene work = before;
+            J cmd{{"command", preview ? "strands.fill" : "strands.coverage"},
+                  {"lowerMm", edge->value()}};
+            if (preview)
+                cmd["replaceFill"] = replace->isChecked();
+            const auto r = execute(work, cmd);
+            const auto start = r["before"].toArray(), end = r["after"].toArray();
+            constexpr int step = 12;
+            QPixmap grid(start.first().toString().size() * step, start.size() * step);
+            grid.fill(Qt::transparent);
+            QPainter p(&grid);
+            for (int y = 0; y < start.size(); ++y) {
+                auto line = end[y].toString(), old = start[y].toString();
+                for (int x = 0; x < line.size(); ++x)
+                    p.fillRect(x * step + 1, y * step + 1, step - 2, step - 2,
+                               QColor(line[x] == '1'  ? "#ff8279"
+                                      : old[x] == '1' ? "#69dcbd"
+                                                      : "#777698"));
+            }
+            p.end();
+            map->setPixmap(grid);
+            QString text = QString("Puntos expuestos  %1 de %2")
+                               .arg(r["remaining"].toInt())
+                               .arg(r["samples"].toInt());
+            if (r["layered"].toBool())
+                text += "\nActiva Rehacer solo si quieres sustituir el relleno editado.";
+            else if (preview)
+                text += QString("\nInterior  %1    ·    Transición  %2")
+                            .arg(r["inner"].toInt())
+                            .arg(r["transition"].toInt());
+            report->setText(text);
+            v.scene = std::move(work);
+            apply->setEnabled(preview && before.anatomy.hair != v.scene.anatomy.hair);
+        } catch (const std::exception &e) {
+            map->clear();
+            report->setText(e.what());
+        }
+        v.refresh();
+    };
+    QObject::connect(edge, &QSpinBox::valueChanged, [&] { run(false); });
+    QObject::connect(replace, &QCheckBox::clicked, [&] { run(false); });
+    QObject::connect(base, &QPushButton::clicked, [&] { run(false); });
+    QObject::connect(simulate, &QPushButton::clicked, [&] { run(true); });
+    QObject::connect(apply, &QPushButton::clicked, &dialog, &QDialog::accept);
+    QObject::connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
+    dialog.move(parent->window()->mapToGlobal(QPoint(70, 120)));
+    const bool guide = v.showGuide;
+    v.showGuide = false;
+    run(false);
+    const bool accepted = dialog.exec() == QDialog::Accepted;
+    v.showGuide = guide;
+    if (accepted)
+        v.commit(before, "Relleno multicapa");
+    else
+        v.scene = before;
+    v.refresh();
+}
+
 void integration(QWidget *parent, View &v) {
     const Scene before = v.scene;
     QDialog dialog(parent);
@@ -267,6 +372,10 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     integrationRow->addWidget(compare);
     connect(fit, &QPushButton::clicked, this, [this] { integration(this, view); });
     connect(compare, &QPushButton::clicked, this, [this] { comparison(this, view); });
+    auto *fill = new QPushButton("Cobertura y relleno…");
+    fill->setObjectName("hairCoverage");
+    box->addWidget(fill);
+    connect(fill, &QPushButton::clicked, this, [this] { coverage(this, view); });
     solo = new QCheckBox("Solo cabello");
     solo->setObjectName("hairOnly");
     solo->setToolTip(
@@ -540,8 +649,11 @@ void StrandPanel::sync() {
         lock->removeItem(lock->count() - 1);
     for (int i = 0; i < h.locks.size(); ++i) {
         auto level = h.locks.at(i).layer;
-        auto label = (level ? QString("Capa %1").arg(level) : QString("Base")) +
-                     QString("  ·  %1 / %2").arg(i + 1).arg(h.locks.size());
+        QString group = level == innerLayer        ? "Interior"
+                        : level == transitionLayer ? "Transición"
+                        : level                    ? QString("Capa %1").arg(level)
+                                                   : QString("Base");
+        auto label = group + QString("  ·  %1 / %2").arg(i + 1).arg(h.locks.size());
         if (i == lock->count())
             lock->addItem(label);
         else if (lock->itemText(i) != label)

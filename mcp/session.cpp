@@ -19,7 +19,7 @@ const QStringList edits{"anatomy.detail", "anatomy.sculpt",  "anatomy.create", "
                         "anatomy.set",    "identity.create", "identity.set",   "identity.expression",
                         "strands.create", "strands.layer",   "strands.set",    "atelier.create",
                         "strands.edit", "strands.comb", "strands.profile", "strands.align",
-                        "strands.fit", "strands.anchor", "strands.hairline",
+                        "strands.fit", "strands.anchor", "strands.hairline", "strands.fill",
                         "atelier.set",    "celestial.apply", "celestial.set",  "celestial.material",
                         "motion.create",  "motion.key",      "motion.set",     "motion.seek",
                         "motion.remove",  "motion.handPose", "motion.footPose"};
@@ -36,9 +36,10 @@ A tools(bool attached) {
     const J body{{"type", "boolean"},
                  {"description", "Usar la base sin identidad y sus vistas independientes"}};
     add("genesis_hair_roots",
-        "Diagnostica el contacto en milímetros o simula anchor, hairline o fit sin editar la escena.",
-        {{"operation", J{{"type", "string"}, {"enum", A{"diagnose", "anchor", "hairline", "fit"}}}},
-         {"index", J{{"type", "integer"}, {"minimum", 0}, {"maximum", 127}}},
+        "Mide raíces o cobertura frontal (coverage) y simula anchor, hairline, fit o fill sin editar.",
+        {{"operation", J{{"type", "string"}, {"enum", A{"diagnose", "anchor", "hairline", "fit", "coverage", "fill"}}}},
+         {"replaceFill", J{{"type", "boolean"}}},
+         {"index", J{{"type", "integer"}, {"minimum", 0}, {"maximum", maxLocks - 1}}},
          {"lowerMm", J{{"type", "integer"}, {"minimum", -25}, {"maximum", 25}}},
          {"peakMm", J{{"type", "integer"}, {"minimum", 0}, {"maximum", 20}}},
          {"width", J{{"type", "integer"}, {"minimum", 75}, {"maximum", 125}}},
