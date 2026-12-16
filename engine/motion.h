@@ -114,6 +114,7 @@ Pose legTestPose(const Rig &, int test);
 int duration(const Motion &);
 V keyAngles(const Motion &, int);
 QList<Pose> sampleClip(const Rig &, const Motion &);
+Pose playbackPose(const Rig &, const QList<Pose> &, int frame, float fraction);
 J motionData(const Motion &);
 Motion readMotion(const J &);
 J motionCommand(Scene &, const J &);

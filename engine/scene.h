@@ -86,6 +86,8 @@ struct Motion {
     int frame = 0, wind = 20, damping = 52;
     bool physics = true;
     QMap<int, QMap<int, V>> keys;
+    QString interpolation = "smooth";
+    int frames = 0;
 };
 struct Scene {
     Anatomy anatomy;

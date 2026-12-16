@@ -59,7 +59,8 @@ QString stepName(QString cmd) {
                                                {"motion.key", "Clave de pose"},
                                                {"motion.seek", "Fotograma"},
                                                {"motion.remove", "Eliminar clave"},
-                                               {"motion.set", "Física"}};
+                                               {"motion.transfer", "Trasladar claves"},
+                                               {"motion.set", "Ajustes de animación"}};
     return labels.value(cmd, cmd);
 }
 LiveWindow::LiveWindow(QVulkanInstance &instance, bool replay) : view(new PreviewView), demo(replay) {

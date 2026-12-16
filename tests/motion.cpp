@@ -61,6 +61,62 @@ static void checkExport(const Scene &s, QString file) {
     auto read = loadModel(file, animated);
     CHECK(animated && read.size() == s.meshes.size());
 }
+static void checkTimeline(Scene scene, const Rig &rig) {
+    auto &m = scene.motion;
+    auto legacy = motionData(m);
+    legacy.remove("frames");
+    legacy.remove("interpolation");
+    CHECK(motionData(readMotion(legacy)) == motionData(m));
+    auto set = [&](J values) { execute(scene, {{"command", "motion.set"}, {"values", values}}); };
+    set({{"frames", 120}, {"interpolation", "linear"}});
+    m.frame = 5;
+    CHECK(std::abs(keyAngles(m, Head).y() - 5) < .001);
+    CHECK(duration(m) == 120 && motionData(readMotion(motionData(m))) == motionData(m));
+    m.keys[Head][10] = V(0, 10, 0);
+    set({{"interpolation", "flow"}});
+    auto clip = sampleClip(rig, m);
+    auto yaw = [&](int f) { return clip[f].rotations[Head].toEulerAngles().y(); };
+    CHECK(std::abs(yaw(10) - 10) < .001);
+    CHECK(yaw(10) - yaw(9) > .9 && yaw(11) - yaw(10) > .9);
+    for (int i = 0; i < clip.size(); ++i) {
+        m.frame = i;
+        CHECK(std::abs(yaw(i) - keyAngles(m, Head).y()) < .001);
+        CHECK(yaw(i) >= -.001 && yaw(i) < 30.001);
+    }
+    auto mid = playbackPose(rig, clip, 10, .5f);
+    CHECK(std::abs(mid.rotations[Head].toEulerAngles().y() - (yaw(10) + yaw(11)) / 2) < .001);
+    CHECK(playbackPose(rig, clip, 119, 1).skin == clip[0].skin);
+    CHECK(playbackPose(rig, clip, 10, 0).skin == clip[10].skin);
+    set({{"frames", 60}});
+    CHECK(m.frame == 59);
+    reject(scene, {{"command", "motion.set"}, {"values", J{{"frames", 30}}}});
+    reject(scene, {{"command", "motion.set"}, {"values", J{{"frames", 601}}}});
+    reject(scene, {{"command", "motion.set"}, {"values", J{{"interpolation", "bad"}}}});
+    m.keys[Neck][0] = V(2, 3, 4);
+    J op{{"command", "motion.transfer"}, {"from", 0}, {"to", 30}, {"copy", false}};
+    reject(scene, op); // Head collides, Neck must remain at zero.
+    op["bone"] = "Neck";
+    execute(scene, op);
+    CHECK(m.frame == 30 && !m.keys[Neck].contains(0) && m.keys[Head].contains(0));
+    op.remove("bone");
+    op["from"] = 30;
+    op["to"] = 40;
+    op["copy"] = true;
+    execute(scene, op);
+    CHECK(m.frame == 40 && m.keys[Neck][40] == V(2, 3, 4) && m.keys[Head][40] == V(0, 30, 0));
+    CHECK(m.keys[Neck].contains(30) && m.keys[Head].contains(30));
+    op["copy"] = false;
+    op["to"] = 50;
+    execute(scene, op);
+    CHECK(!m.keys[Head].contains(30) && m.keys[Neck].contains(50));
+    reject(scene, op);
+    op["from"] = 50;
+    op["to"] = 60;
+    reject(scene, op);
+    op["to"] = 51;
+    op.remove("copy");
+    reject(scene, op);
+}
 static void checkShoulders(const Rig &rig) {
     CHECK(parentJoint[ArmL] == ClavicleL && parentJoint[ArmR] == ClavicleR);
     Motion m;
@@ -325,6 +381,13 @@ int main() {
                 auto a = sampleClip(rig, s.motion);
                 auto b = sampleClip(rig, s.motion);
                 CHECK(a.size() == duration(s.motion));
+                auto mid = playbackPose(rig, a, a.size() - 1, .5f);
+                CHECK(mid.offset.distanceToPoint((a.last().offset + a.first().offset) * .5f) < 1e-5);
+                for (int j = 1; j < JointCount; ++j) {
+                    CHECK(std::abs(mid.skin[j].determinant() - 1) < .0001);
+                    CHECK(mid.skin[j].map(rig[j]).distanceToPoint(
+                              mid.skin[parentJoint[j]].map(rig[j])) < 1e-5);
+                }
                 for (int i = 0; i < a.size(); i++)
                     for (int j = 0; j < JointCount; j++) {
                         auto &mat = a[i].skin[j];
@@ -358,6 +421,7 @@ int main() {
                             {"frame", f},
                             {"bone", "Head"},
                             {"rotation", A{0, f, 0}}});
+            checkTimeline(s, rig);
             auto poses = sampleClip(rig, s.motion);
             for (int f : {15, 45})
                 CHECK(std::abs(poses[f].rotations[Head].toEulerAngles().y() - 15) < .01);
