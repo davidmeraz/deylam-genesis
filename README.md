@@ -35,7 +35,7 @@ En **Manos**, elige derecha o izquierda y cambia entre dorso, palma y los perfil
 1. Coloca una lámina horizontal de cuatro vistas en `referencia/Manos.png` junto al proyecto y ábrelo. También puedes usar **Abrir lámina…**. Activa **Superponer** y ajusta opacidad, escala y posición en cada vista.
 2. Pulsa **Comparar** para ver la coincidencia de silueta en las cuatro vistas. Selecciona un ángulo para ampliar el resultado. El turquesa indica partes que solo aparecen en el modelo y el coral indica partes que solo aparecen en el dibujo. **Referencia** vuelve a mostrar la lámina. Para comparar proporciones elige una pose parecida a la del dibujo.
 3. Prueba el agarre, los dedos abiertos y la flexión o extensión de la muñeca. **Revisar cruces** señala intersecciones en la mano activa. **Corregir cruces** intenta reducirlas y comprueba las otras poses antes de aplicar el cambio. Usa **Ctrl+Z** para deshacer.
-4. Selecciona la zona y pulsa **B** para esculpir en reposo. Puedes aislar un dedo o trabajar la muñeca. **Shift** suaviza y **B** vuelve a las pruebas. Revisa **Simetría X** antes de retocar un solo lado. Para cambios visibles en animación, trabaja en **Base**. Las dos capas de detalle se ven en la escultura y en la exportación estática del cuerpo.
+4. Selecciona la zona y pulsa **B** para esculpir en reposo. Puedes aislar un dedo o trabajar la muñeca. **Shift** suaviza y **B** vuelve a las pruebas. Revisa **Simetría X** antes de retocar un solo lado. El nivel activo se mantiene al pasar a **Rig**, **Animación** y los demás espacios del personaje.
 
 ### Revisar el volumen de la mano
 
@@ -76,7 +76,7 @@ En **Cuerpo → Pulido anatómico**, selecciona una zona. **Diagnosticar superfi
 - Para limpiar una zona, deja **Definición** en cero. Ajusta **Suavizar** y **Pasadas**. La compensación de volumen se limita a la zona seleccionada.
 - Para definir el cuerpo, prueba una intensidad muscular de 15 a 25 %. La intensidad se suma en cada aplicación. **Simular** evalúa la propuesta y **Aplicar** la registra si supera la protección. **Ctrl+Z** revierte una operación. La selección de zona se aplica también a los pinceles al pulsar **B**.
 - **Base vinculada** modifica el personaje y mantiene el rig. Los niveles **Detalle 1** y **Detalle 2** subdividen la base con Catmull-Clark y guardan desplazamientos independientes. Puedes volver a un nivel inferior y recuperar el detalle al subir. **Borrar nivel** quita solo los desplazamientos del nivel activo.
-- Las capas finas se guardan en el proyecto y se ven en Cuerpo y en la exportación estática del cuerpo al nivel elegido. La vista del personaje completo y la exportación animada usan la base vinculada. Vuelve a Base para ajustar la silueta con IA multivista.
+- El nivel elegido en **Cuerpo**, **Manos** o **Pies** se muestra en todos los espacios del personaje y se aplica al exportar el cuerpo estático o el GLB animado. La edición de vértices y las herramientas de topología siguen usando la base vinculada. Vuelve a Base para ajustar la silueta con IA multivista.
 
 El [flujo MCP de revisión](docs/commands.md#pulido-anatómico) permite obtener las capturas de antes y después sin guardar archivos ni mover la cámara de trabajo.
 

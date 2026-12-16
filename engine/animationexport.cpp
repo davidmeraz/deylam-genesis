@@ -1,5 +1,6 @@
 #include "motion.h"
 #include "celestial.h"
+#include "anatomy.h"
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <bit>
@@ -166,7 +167,8 @@ struct Glb {
     }
 };
 } // namespace
-void exportMotion(const Scene &s, QString path) {
+void exportMotion(const Scene &source, QString path) {
+    const auto s = characterPreview(source);
     require(path.endsWith(".glb", Qt::CaseInsensitive), "Motion exporta en .glb");
     auto rig = skeleton(s);
     Glb file;

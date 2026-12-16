@@ -22,6 +22,16 @@ int main() {
         CHECK(report["quads"] == 24 && report["vertices"] == 26 && report["edges"] == 48);
         CHECK(report["boundary"] == 0 && report["orientation"] == 0 && s.selection.vertices.empty());
         CHECK((s.active().points[0] - V(-5, -5, -5) / 18).length() < 1e-6);
+        // The fast path must include layer offsets before computing the normals.
+        auto detailed = old.active();
+        QList<V> layer(s.active().points.size());
+        layer[0] = {.02f, -.04f, .08f};
+        subdivideSurface(detailed, layer, 1.8f);
+        auto validated = s.active();
+        validated.points[0] += layer[0] * 1.8f;
+        validated.update();
+        CHECK(detailed.points == validated.points && detailed.faces == validated.faces);
+        CHECK(detailed.normals == validated.normals);
         History history;
         history.record(old, s, "sub");
         history.step(s, -1);

@@ -68,7 +68,7 @@ void View::pressGuide(QPointF pos) {
             return;
         }
     }
-    auto hit = surface(scene, pane, pos);
+    auto hit = surface(display(), pane, pos);
     if (hit.object >= firstLock(scene)) {
         scene.selection = {hit.object, {}};
         showGuide = true;

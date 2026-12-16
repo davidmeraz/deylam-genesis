@@ -421,7 +421,8 @@ class Studio : public QMainWindow {
                                   (s.selection.object > 0 && s.active().parent == key));
                 roots[key] = root;
             }
-            auto *node = new QTreeWidgetItem(roots[key], {m.name, QString::number(m.points.size())});
+            auto count = v->display().meshes.at(i).points.size();
+            auto *node = new QTreeWidgetItem(roots[key], {m.name, QString::number(count)});
             node->setData(0, Qt::UserRole, i);
             if (!v->bodyMode)
                 node->setCheckState(0, m.visible ? Qt::Checked : Qt::Unchecked);

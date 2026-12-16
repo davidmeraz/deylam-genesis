@@ -15,6 +15,9 @@ struct Graph {
     QList<V> centers;
     int boundary = 0, nonManifold = 0, orientation = 0, repeated = 0;
     explicit Graph(const Mesh &m) {
+        links.reserve(2 * m.faces.size());
+        index.reserve(2 * m.faces.size());
+        centers.reserve(m.faces.size());
         for (int k = 0; k < m.faces.size(); k++) {
             const auto &f = m.faces[k];
             V p;
@@ -199,9 +202,31 @@ void weld(Mesh &m) {
     require(!graph.nonManifold && !graph.orientation, "La unión crearía aristas incompatibles");
 }
 } // namespace
-void subdivideSurface(Mesh &mesh) {
+void updateSurfaceNormals(Mesh &m) {
+    m.normals.fill(V(), m.points.size());
+    const auto &points = std::as_const(m.points);
+    for (const auto &f : std::as_const(m.faces)) {
+        V n;
+        auto origin = points[f.first()];
+        for (int j = 2; j < f.size(); j++)
+            n += V::crossProduct(points[f[j - 1]] - origin, points[f[j]] - origin);
+        for (int i : f)
+            m.normals[i] += n;
+    }
+    for (auto &n : m.normals) {
+        auto len = n.length();
+        if (len > 0)
+            n /= len;
+    }
+}
+void subdivideSurface(Mesh &mesh, const QList<V> &offsets, float scale) {
     refine(mesh, true);
-    mesh.update();
+    if (!offsets.isEmpty()) {
+        require(offsets.size() == mesh.points.size(), "Capa incompatible con la base");
+        for (int k = 0; k < offsets.size(); ++k)
+            mesh.points[k] += offsets[k] * scale;
+    }
+    updateSurfaceNormals(mesh);
 }
 J topologyStats(const Mesh &m) {
     Graph g(m);

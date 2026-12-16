@@ -1,4 +1,5 @@
 #include "sculpt.h"
+#include "topology.h"
 
 namespace deylam {
 Sculpt::Sculpt(const Mesh &m, QList<float> weights)
@@ -25,22 +26,6 @@ Sculpt::Sculpt(const Mesh &m, QList<float> weights)
                 adjacent[b] << a;
             }
         }
-}
-void Sculpt::normals(Mesh &m) const {
-    m.normals.fill(V());
-    for (const auto &f : std::as_const(m.faces)) {
-        V n;
-        auto origin = m.points[f.first()];
-        for (int j = 2; j < f.size(); j++)
-            n += V::crossProduct(m.points[f[j - 1]] - origin, m.points[f[j]] - origin);
-        for (int i : f)
-            m.normals[i] += n;
-    }
-    for (auto &n : m.normals) {
-        auto len = n.length();
-        if (len > 0)
-            n /= len;
-    }
 }
 static V reflect(V p) { return {-p.x(), p.y(), p.z()}; }
 int Sculpt::apply(Mesh &m, const Dab &d) const {
@@ -156,7 +141,7 @@ int Sculpt::apply(Mesh &m, const Dab &d) const {
         }
     }
     if (changed)
-        normals(m);
+        updateSurfaceNormals(m);
     return changed;
 }
 J sculptCommand(Mesh &m, J j, bool sym, QList<float> weights) {

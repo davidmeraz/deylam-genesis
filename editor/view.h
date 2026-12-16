@@ -66,8 +66,10 @@ class View : public QVulkanWindow {
     void turn(int step);
     QList<QImage> turntable();
     Scene body;
+    Mesh previewCage;
+    void updateCharacter();
     Mesh strokeOrigin;
-    Scene &display() { return bodyMode ? body : scene; }
+    Scene &display() { return body.meshes.empty() ? scene : body; }
     QString workspace() const;
     void setWorkspace(QString);
     void updateBody();

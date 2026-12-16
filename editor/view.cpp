@@ -93,6 +93,33 @@ void View::leaveLimb() {
     bodyPose = study.previousPose;
     armTest = legTest = 0;
 }
+void View::updateCharacter() {
+    const auto &a = scene.anatomy;
+    if (!a.detailLevel || workspace() == "tools" || !motionReady(scene)) {
+        previewCage = {};
+        body = {};
+        return;
+    }
+
+    // Reuse only the subdivided surface. Materials, attachments, pose and
+    // visibility always come from the current document.
+    const Mesh &cage = std::as_const(scene.meshes).first();
+    const auto &prior = body.anatomy;
+    if (previewCage.points.isEmpty() || cage.points != previewCage.points ||
+        cage.faces != previewCage.faces || prior.detailLevel != a.detailLevel ||
+        prior.detail != a.detail || prior.params["height"] != a.params["height"]) {
+        body = characterPreview(scene);
+        previewCage = cage;
+        return;
+    }
+    const Mesh surface = std::as_const(body.meshes).first();
+    body = scene;
+    auto &m = body.meshes.first();
+    m.points = surface.points;
+    m.normals = surface.normals;
+    m.faces = surface.faces;
+    body.anatomy.evaluated[0] = m.points;
+}
 void View::updateBody() {
     bodyMode = (anatomyMode || (bodyMode && sculptMode)) &&
                (scene.meshes.empty() || (nativeBody(scene) && currentMaster(scene)));
@@ -105,6 +132,7 @@ void View::updateBody() {
     if (bodyMode && !scene.meshes.empty()) {
         if (scene.selection.object != 0)
             scene.selection = {0, {}};
+        previewCage = {};
         body = bodyStudy(scene);
         if (limb().active) {
             auto rig = skeleton(body);
@@ -148,7 +176,7 @@ void View::updateBody() {
         if (scene.cam.target != lastTarget)
             trackedBone = -1;
         if (trackedBone >= 0) {
-            auto rig = skeleton(scene);
+            auto rig = skeleton(display());
             Pose pose;
             if (armTest)
                 pose = armTestPose(rig, armTest);
@@ -160,7 +188,7 @@ void View::updateBody() {
         }
     } else {
         trackedBone = -1;
-        body = {};
+        updateCharacter();
     }
 }
 void View::setWorkspace(QString name) {
@@ -293,7 +321,7 @@ void View::pick(QPointF pos, bool multi) {
     if (topologyMode && scene.selection.object >= 0 && !scene.active().source.isEmpty() &&
         scene.active().visible)
         return;
-    int hit = scene.edit ? -1 : trace(scene, origin, ray).object;
+    int hit = scene.edit ? -1 : trace(display(), origin, ray).object;
     float closest = 1e12;
     // Pick the nearest surface with a local-space ray. Vertex mode allows selection through wireframe.
     for (int i = 0; scene.edit && i < scene.meshes.size(); i++) {
@@ -474,9 +502,9 @@ void View::mousePressEvent(QMouseEvent *e) {
         return;
     }
     if (motionMode && e->button() == Qt::LeftButton) {
-        if (showBones && duration(scene.motion) && motionReady(scene)) {
+        if (showBones && duration(scene.motion) && motionReady(display())) {
             auto pane = at(last);
-            auto rig = skeleton(scene);
+            auto rig = skeleton(display());
             auto clip = sampleClip(rig, scene.motion);
             const auto &pose = clip.at(scene.motion.frame);
             auto nearest = 14.;

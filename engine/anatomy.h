@@ -17,6 +17,8 @@ V bodyLandmark(const Anatomy &, V);
 bool currentMaster(const Scene &);
 // Temporary surface for framing, ray hits, strokes and silhouette measurement.
 Scene bodyStudy(const Scene &);
+// Display-only character with the selected sculpt layers and all attached parts.
+Scene characterPreview(const Scene &);
 void applyBodyStroke(Scene &, const Mesh &before, const Mesh &after);
 J anatomyCommand(Scene &, const J &);
 void checkProportions(const J &);

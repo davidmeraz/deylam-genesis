@@ -192,6 +192,23 @@ static QList<V> neutralOffset(bool female) {
         points[i] -= detailed[i];
     return points;
 }
+static void applyDetail(Scene &study) {
+    auto &a = study.anatomy;
+    // Detail never replaces the rigged cage. Reconstruct in order so that
+    // subsequent edits of a coarse level carry its finer layers with them.
+    auto &mesh = study.meshes[0];
+    const float scale = a.params["height"].toDouble() * .01;
+    for (int i = 0; i < a.detailLevel; ++i)
+        subdivideSurface(mesh, a.detail.at(i), scale);
+    if (a.detailLevel)
+        a.evaluated[0] = mesh.points;
+}
+Scene characterPreview(const Scene &source) {
+    Scene preview = source;
+    if (source.anatomy.detailLevel && nativeBody(source) && currentMaster(source))
+        applyDetail(preview);
+    return preview;
+}
 Scene bodyStudy(const Scene &source) {
     require(nativeBody(source) && currentMaster(source), "Se necesita una base nativa vinculada");
     Scene study = source;
@@ -213,21 +230,7 @@ Scene bodyStudy(const Scene &source) {
             if (!offset[i].isNull())
                 points[i] += offset[i] * (a.height / 1.8f);
     evaluateBody(study, a.params);
-    // Detail never replaces the rigged cage. Reconstruct in order so that
-    // subsequent edits of a coarse level carry its finer layers with them.
-    auto &mesh = study.meshes[0];
-    for (int i = 0; i < a.detailLevel; ++i) {
-        subdivideSurface(mesh);
-        const auto &layer = a.detail.at(i);
-        if (layer.isEmpty())
-            continue;
-        require(layer.size() == mesh.points.size(), "Capa incompatible con la base");
-        for (int k = 0; k < layer.size(); ++k)
-            mesh.points[k] += layer[k] * float(a.params["height"].toDouble() * .01);
-        mesh.update();
-    }
-    if (a.detailLevel)
-        a.evaluated[0] = mesh.points;
+    applyDetail(study);
     return study;
 }
 J anatomyCommand(Scene &s, const J &j) {

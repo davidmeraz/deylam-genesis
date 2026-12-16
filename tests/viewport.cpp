@@ -763,6 +763,56 @@ int main(int argc, char **argv) {
         if (v.hideHair || v.bodyMode || v.display().meshes.size() != prior.meshes.size() ||
             isolated == grab())
             return 92;
+        // A foot sculpt must survive the switch to the complete character.
+        const auto cage = s.meshes.first().points;
+        execute(s, {{"command", "anatomy.detail"}, {"level", 2}});
+        v.setWorkspace("feet");
+        auto sole = v.display().active().points;
+        auto low = std::min_element(sole.cbegin(), sole.cend(), [](V a, V b) { return a.y() < b.y(); }) -
+                   sole.cbegin();
+        auto &layer = s.anatomy.detail[1];
+        layer.resize(sole.size());
+        layer[low] = V(0, -.001f, 0);
+        v.refresh();
+        auto foot = v.display().active().points;
+        if (sole[low] == foot[low])
+            return 163;
+        v.setWorkspace("preview");
+        const auto &full = v.display();
+        if (full.meshes.size() != s.meshes.size() || full.meshes.first().points.size() != foot.size() ||
+            full.meshes.first().points[low] != foot[low] || full.meshes.first().points == foot ||
+            full.anatomy.identity != s.anatomy.identity ||
+            full.meshes.last().points != s.meshes.last().points || s.meshes.first().points != cage ||
+            !currentMaster(s) || grab().isNull())
+            return 164;
+        const auto detailed = full.meshes.first().points;
+        for (const auto &mode :
+             {"face", "expression", "hair", "outfit", "material", "rig", "animation"}) {
+            v.setWorkspace(mode);
+            const auto &shown = v.display();
+            if (v.workspace() != mode || !motionReady(shown) ||
+                shown.meshes.first().points.constData() != detailed.constData() ||
+                shown.meshes.first().points[low] != foot[low] ||
+                shown.selection.object != s.selection.object || s.meshes.first().points != cage)
+                return 166;
+        }
+        auto moving = grab();
+        int revision = v.geom;
+        s.motion.frame = duration(s.motion) / 2;
+        v.updatePose();
+        if (moving.isNull() || moving == v.grab() || v.geom != revision)
+            return 167;
+        s.motion.frame = prior.motion.frame;
+        s.anatomy.detail[1][low] = {};
+        v.refresh();
+        if (v.display().meshes.at(0).points.at(low) != sole[low])
+            return 168;
+        v.setWorkspace("preview");
+        execute(s, {{"command", "anatomy.detail"}, {"level", 0}});
+        v.refresh();
+        if (v.display().meshes.first().points != cage || changes.cursor != historySize)
+            return 165;
+        std::cout << "OK Sculpted sole across character workspaces, playback and return to base\n";
         std::cout << "OK Workspaces, neutral mesh, linked brush, cancel and undo\n";
     }
     s = {};

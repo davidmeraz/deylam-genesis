@@ -14,7 +14,6 @@ class Sculpt {
     QList<int> group;
     QList<QList<int>> adjacent;
     QList<int> representatives;
-    void normals(Mesh &) const;
 
   public:
     explicit Sculpt(const Mesh &, QList<float> weights = {});

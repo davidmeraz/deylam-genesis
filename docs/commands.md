@@ -65,7 +65,7 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 
 ## Espacios y cuerpo
 
-Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin crear un paso de historial. Desde MCP conectado al editor usa `genesis_view` con el argumento `workspace`. Los espacios comparten el personaje y la visibilidad guardada.
+Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin crear un paso de historial. Desde MCP conectado al editor usa `genesis_view` con el argumento `workspace`. Los espacios comparten el personaje, la visibilidad guardada y el nivel de escultura del cuerpo nativo. En Rig y Animación el visor aplica la pose al nivel activo. El GLB animado incluye el detalle activo. La edición directa de vértices y la topología conservan la malla base.
 
 | name o workspace | Panel y vista |
 |---|---|
@@ -79,7 +79,7 @@ Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin
 | material | Celestial |
 | rig | Motion con huesos al disponer de un clip |
 | animation | Motion sin la superposición de huesos |
-| preview | Personaje completo en reposo con la visibilidad de cada pieza |
+| preview | Personaje completo en reposo con las piezas visibles y el nivel de escultura activo en el cuerpo nativo |
 
 Ejemplo de consola para una escena vacía. El destino del GLB debe ser una ruta de salida disponible.
 
