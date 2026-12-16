@@ -1,5 +1,13 @@
 # Historial
 
+## 0.30.0 · Animación y edición de poses
+
+- La línea de tiempo de Estudio permite recorrer, copiar y mover las claves de un hueso o de todo el fotograma. Una colisión en el destino cancela la operación completa.
+- Los controles de giro permiten revisar la pose en el visor antes de guardar una clave.
+- La reproducción interpola entre fotogramas. Admite cinco velocidades, reproducción única o en bucle y clips de 12 a 600 fotogramas.
+- Las curvas Suave, Fluida y Lineal se guardan en el proyecto y se aplican al exportar. Los proyectos anteriores mantienen sus tiempos y su curva suave.
+- La consola y MCP admiten `motion.transfer` y ajustes de duración e interpolación mediante `motion.set`.
+
 ## 0.29.0 · Integración capilar multicapa
 
 - **Cabello → Cobertura y relleno** detecta huecos en la línea frontal y las sienes. Permite simular, aplicar y deshacer el relleno en una sola edición.

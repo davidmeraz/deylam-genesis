@@ -1,6 +1,14 @@
-# Deylam Genesis 0.29.0 · Integración capilar multicapa
+# Deylam Genesis 0.30.0 · Animación y edición de poses
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Animación y edición de poses
+
+En **Animación → Estudio → Línea de tiempo**, arrastra el cursor sobre la regla para revisar un gesto. La pista superior reúne las claves de cada fotograma y la inferior muestra las del hueso elegido. Arrastra un rombo para moverlo o mantén **Ctrl** al soltar para copiarlo. **Esc** cancela el arrastre. Genesis protege las claves que ya existen en el destino.
+
+En **Claves**, mueve los controles X, Y y Z para probar un giro. Pulsa **Guardar clave** para conservarlo o **Descartar vista previa** para recuperar la pose. Al cambiar de fotograma o reproducir se descarta el giro provisional. Para trabajar con números, elige **Destino** y pulsa **Mover** o **Copiar**. Desmarca **Todos los huesos** para limitar esas operaciones y la navegación al hueso seleccionado.
+
+Usa **Fluida** para enlazar varios giros, **Suave** para detenerte en cada pose o **Lineal** para mantener una velocidad angular constante entre dos claves. La velocidad del visor y **Bucle** solo afectan a la revisión. La duración y la curva sí se guardan y se usan en el GLB. Consulta los [comandos de animación](docs/commands.md#motion).
 
 ## Integración capilar multicapa
 

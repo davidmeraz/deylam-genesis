@@ -607,14 +607,15 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 |---|---|
 | motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto. Por defecto abre sin guías |
 | motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer |
-| motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, physics, wind y damping |
-| motion.play | Reproduce en bucle en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
+| motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, interpolation, physics, wind y damping |
+| motion.play | Reproduce con la velocidad y el bucle elegidos en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
 | motion.seek | Pausa y muestra frame. La navegación no genera entradas de historial |
 | motion.key | Añade o sustituye una clave para bone en frame. rotation es el ajuste local [X,Y,Z] en grados de −120 a 120 por eje |
 | motion.handPose | Escribe en `frame` las 15 rotaciones de los dedos de cada mano elegida. `side` admite `left`, `right` y `both`. `pose` admite `normal`, `spread`, `grip`, `opposition` y `pinch`. `strength` es un entero de 0 a 100, por defecto 100. El valor 0 escribe reposo. |
 | motion.footPose | En `frame` guarda por pie una clave de talón, 15 de antepié y dedos o 16 en reposo, según el gesto. Usa `side` con `left`, `right` o `both`. Elige `pose` entre `normal`, `toeCurl`, `toeLift`, `toeSpread`, `toePush`, `heelIn` y `heelOut`. La intensidad `strength` va de 0 a 100 y se inicia en 100. |
+| motion.transfer | Mueve las claves de `from` a `to` con `copy` en false o las duplica con true. El campo opcional `bone` limita la operación a un solo hueso. El cursor pasa al destino |
 | motion.remove | Elimina la clave de bone en frame |
-| motion.set | Actualiza uno o más campos de values. physics es booleano, wind y damping son enteros de 0 a 100 |
+| motion.set | Actualiza uno o más campos de values. physics es booleano, wind y damping son enteros de 0 a 100. `frames` admite de 12 a 600 fotogramas. `interpolation` admite `smooth`, `flow` y `linear` |
 | motion.clear | Retira el clip y sus claves. Conserva las mallas |
 | motion.export | Guarda las mallas visibles, el esqueleto, sus pesos y el clip completo en path con extensión .glb |
 
@@ -628,7 +629,23 @@ Los dos últimos huesos son `Heel.L` y `Heel.R` (índices 81 y 82), hijos de `Fo
 
 Los primeros 51 índices se conservan. Tras ellos vienen `Forefoot.L` y `Forefoot.R`, seguidos por los dedos izquierdos y derechos. Se numeran desde `Toe1` hasta `Toe5`, del dedo gordo al meñique. Las falanges se cuentan desde la base, dos para el dedo gordo y tres para cada uno de los otros cuatro. Por ejemplo, `{"command":"motion.key","bone":"Toe5.3.R","frame":12,"rotation":[8,0,0]}` gira la última falange del meñique derecho. Guarda una copia si vas a volver a un editor anterior, que solo reconoce los nombres antiguos. La exportación GLB animada usa la superficie del nivel activo y mantiene la base editable en el proyecto.
 
-Los clips avanzan a 30 fotogramas por segundo. El índice empieza en cero.
+Con un clip activo, esta secuencia de consola también se admite en el campo `commands` de `genesis_edit`. Parte de un clip sin claves, añade una pose en el fotograma 10, la duplica en el 40 y retrasa solo la cabeza dos fotogramas.
+
+```json
+[
+    {"command":"motion.set","values":{"frames":120,"interpolation":"flow"}},
+    {"command":"motion.key","bone":"Head","frame":10,"rotation":[0,12,0]},
+    {"command":"motion.key","bone":"Neck","frame":10,"rotation":[0,5,0]},
+    {"command":"motion.transfer","from":10,"to":40,"copy":true},
+    {"command":"motion.transfer","from":40,"to":42,"bone":"Head","copy":false}
+]
+```
+
+Solo se transfieren las claves explícitas del origen. Si falta el origen, se repite el fotograma o algún hueso afectado ya tiene clave en el destino, se rechaza toda la operación. Se conservan las claves de los demás huesos. Al cambiar la duración, la acción base se adapta al ciclo y las claves mantienen sus índices. Se rechaza cualquier recorte que descarte una clave.
+
+**Suave** (`smooth`) conserva el comportamiento anterior y frena en cada clave. **Fluida** (`flow`) conecta tres o más claves con curvas esféricas y frena al invertir el giro. Con dos claves usa la curva suave. **Lineal** (`linear`) recorre cada arco a velocidad constante. La interpolación sigue siendo cíclica al desactivar la repetición en el visor.
+
+Los clips y la exportación usan 30 muestras por segundo. El visor interpola las rotaciones locales y el desplazamiento entre muestras. El índice empieza en cero. Estas son las duraciones iniciales.
 
 | clip | Fotogramas | Uso |
 |---|---|---|
@@ -641,7 +658,7 @@ Las claves se suman como rotaciones locales a la acción del clip. Cada articula
 
 El rig incorpora `Clavicle.L` y `Clavicle.R` entre el pecho y los brazos. Al elevar el brazo más de 4° por encima de la horizontal, la clavícula absorbe el 40 % del exceso hasta 24°. El brazo compensa el giro automático para conservar su dirección. Las claves manuales de la clavícula se suman al movimiento. Los clips antiguos se leen por nombre. Para los dedos de la mano usa `Thumb`, `Index`, `Middle`, `Ring` o `Little`, el segmento de 1 a 3 desde la palma y el lado `L` o `R`, separados por puntos. Por ejemplo, en un clip activo, `{"command":"motion.key","frame":0,"bone":"Index.2.L","rotation":[12,0,0]}` crea una clave del índice izquierdo. Si un importador externo depende de índices fijos, actualiza la asignación por nombre.
 
-El archivo .dgen guarda en motion.json el clip, el fotograma, las claves y los ajustes físicos. Los pesos y las transformaciones se recalculan con las proporciones actuales. Si se pierde el vínculo nativo, se conserva el clip y se desactiva su evaluación. Para recuperar el vínculo deshaz la edición o abre una copia previa. La exportación animada muestrea las rotaciones y la traslación de la pelvis, con una muestra final que repite la primera. scene.export mantiene su comportamiento estático.
+El archivo .dgen guarda en motion.json el clip, la duración, la interpolación, el fotograma, las claves y los ajustes físicos. Los pesos y las transformaciones se recalculan con las proporciones actuales. Si se pierde el vínculo nativo, se conserva el clip y se desactiva su evaluación. Para recuperar el vínculo deshaz la edición o abre una copia previa. La exportación animada muestrea las rotaciones y la traslación de la pelvis, con una muestra final que repite la primera. scene.export mantiene su comportamiento estático.
 
 ## Intelligence
 
