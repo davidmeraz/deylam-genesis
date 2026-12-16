@@ -154,7 +154,9 @@ struct Renderer : QVulkanWindowRenderer {
     VkPipelineLayout layout;
     VkDescriptorSetLayout desc;
     VkDescriptorPool pool;
-    VkPipeline pipes[5]{};
+    static constexpr int depthOnly = 5, translucent = 6;
+    VkPipeline pipes[7]{};
+    int hairStart = 0;
     Frame frames[3];
     QList<Vertex> vertices;
     QList<uint32_t> indices;
@@ -373,7 +375,8 @@ struct Renderer : QVulkanWindowRenderer {
             VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
         blend.attachmentCount = 1;
         blend.pAttachments = &attachment;
-        VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
+                                VK_DYNAMIC_STATE_BLEND_CONSTANTS};
         VkPipelineDynamicStateCreateInfo dy{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
         dy.dynamicStateCount = 2;
         dy.pDynamicStates = dyn;
@@ -390,14 +393,22 @@ struct Renderer : QVulkanWindowRenderer {
         g.pColorBlendState = &blend;
         g.pDynamicState = &dy;
         g.renderPass = w->defaultRenderPass();
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < int(std::size(pipes)); i++) {
             rs.cullMode = i == 4 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE;
             rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
             ia.topology = i == 1   ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST
                           : i == 2 ? VK_PRIMITIVE_TOPOLOGY_POINT_LIST
                                    : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-            ds.depthTestEnable = ds.depthWriteEnable = i != 3;
-            attachment.blendEnable = i == 3;
+            ds.depthTestEnable = i != 3;
+            ds.depthWriteEnable = i != 3 && i != translucent;
+            ds.depthCompareOp = i == translucent ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS_OR_EQUAL;
+            attachment.colorWriteMask = i == depthOnly ? 0 : 15;
+            attachment.blendEnable = i == 3 || i == translucent;
+            if (i == translucent) {
+                dy.dynamicStateCount = 3;
+                attachment.srcColorBlendFactor = VK_BLEND_FACTOR_CONSTANT_ALPHA;
+                attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA;
+            }
             check(vkCreateGraphicsPipelines(d, {}, 1, &g, nullptr, &pipes[i]));
         }
         for (auto &st : stages)
@@ -424,6 +435,7 @@ struct Renderer : QVulkanWindowRenderer {
         QList<Vertex> lines, points;
         vertices.clear();
         indices.clear();
+        hairStart = -1;
         clip.clear();
         if ((w->armTest || w->legTest) && motionReady(s)) {
             rig = skeleton(s);
@@ -465,6 +477,9 @@ struct Renderer : QVulkanWindowRenderer {
             const Mesh &m = earStudy ? *ears : s.meshes[i];
             if (!m.visible || (w->hideHair && !w->strandsMode && m.name.startsWith("Hair.")))
                 continue;
+            // Native hair is a contiguous suffix, starting at the optional cap.
+            if (w->strandsMode && hairStart < 0 && i >= firstLock(s) - 1 && m.name.startsWith("Hair."))
+                hairStart = indices.size();
             bool active = i == s.selection.object;
             auto mat = m.transform.matrix();
             auto nm = mat.inverted().transposed();
@@ -862,7 +877,7 @@ struct Renderer : QVulkanWindowRenderer {
             vkCmdBindIndexBuffer(cb, f.geometry.handle, indexOffset, VK_INDEX_TYPE_UINT32);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &f.set, 0, nullptr);
         Push push = lightState(w->scene);
-        auto draw = [&](QRect r, QMatrix4x4 mat, int mode, int first, int count) {
+        auto draw = [&](QRect r, QMatrix4x4 mat, int mode, int first, int count, int pipe = -1) {
             if (!count)
                 return;
             VkViewport v{float(r.x()), float(r.y()), float(r.width()), float(r.height()), 0, 1};
@@ -878,10 +893,13 @@ struct Renderer : QVulkanWindowRenderer {
                         : mode == 0 && ((w->sculptMode && w->clay) || w->anatomyMode) ? 4
                                                                                       : mode;
             vkCmdPushConstants(cb, layout, 17, 0, sizeof(push), &push);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                              pipes[mode == 6   ? 4
-                                    : mode >= 5 ? 0
-                                                : mode]);
+            if (pipe < 0)
+                pipe = mode == 6 ? 4 : mode >= 5 ? 0 : mode;
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipes[pipe]);
+            if (pipe == translucent) {
+                const float opacity[] = {0, 0, 0, w->xrayOpacity * .01f};
+                vkCmdSetBlendConstants(cb, opacity);
+            }
             if (mode == 0 || mode == 5 || mode == 6)
                 vkCmdDrawIndexed(cb, count, 1, first, 0, 0);
             else
@@ -906,7 +924,21 @@ struct Renderer : QVulkanWindowRenderer {
                     skip = helpers;
                 auto mat = w->clipCorrectionMatrix() * pane.vp;
                 const bool profile = w->torso.active && !pane.subset.isEmpty();
-                if (i == 0 && celestial()) {
+                if (i == 0 && w->inspectingHair() && hairStart > 0 && hairStart < counts[0]) {
+                    const bool fadeSkin = w->hairXray == "character";
+                    const int opaqueFirst = fadeSkin ? hairStart : 0;
+                    const int opaqueCount = fadeSkin ? counts[0] - hairStart : hairStart;
+                    const int fadeFirst = fadeSkin ? 0 : hairStart;
+                    const int fadeCount = counts[0] - opaqueCount;
+                    const int mode = celestial() ? 5 : 0;
+                    draw(dst, mat, mode, opaqueFirst, opaqueCount);
+                    if (mode == 5 && (push.ink >> 24))
+                        draw(dst, mat, 6, opaqueFirst, opaqueCount);
+                    // Only blend the nearest surface. Overlapping locks and the back
+                    // of the head must not accumulate opacity over the inspected area.
+                    draw(dst, mat, mode, fadeFirst, fadeCount, depthOnly);
+                    draw(dst, mat, mode, fadeFirst, fadeCount, translucent);
+                } else if (i == 0 && celestial()) {
                     int count = profile ? profileCounts[0] : counts[0];
                     draw(dst, mat, 5, first, count);
                     if (profile)

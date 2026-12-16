@@ -115,6 +115,12 @@ class View : public QVulkanWindow {
     int hairOpacity = 38;
     QMap<int, QColor> rootColors;
     bool strandsMode = false, showGuide = true, hairOnly = false;
+    QString hairXray = "off";
+    int xrayOpacity = 45;
+    bool inspectingHair() const {
+        return strandsMode && !hairOnly && hairXray != "off" && scene.style != "wire" &&
+               !scene.anatomy.hair.locks.isEmpty();
+    }
     bool isolatingHair() const {
         return strandsMode && hairOnly && !scene.anatomy.hair.locks.isEmpty();
     }

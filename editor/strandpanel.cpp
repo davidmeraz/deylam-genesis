@@ -274,7 +274,35 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     box->addWidget(solo);
     connect(solo, &QCheckBox::clicked, this, [this](bool on) {
         view.hairOnly = on;
+        xray->setEnabled(!on);
+        opacity->setEnabled(!on && view.hairXray != "off");
         view.changed();
+    });
+    xray = new QComboBox;
+    xray->setObjectName("hairXray");
+    xray->addItem("Vista normal", "off");
+    xray->addItem("Personaje translúcido", "character");
+    xray->addItem("Cabello translúcido", "hair");
+    xray->setToolTip("Inspecciona la unión en modo sólido. Solo afecta al visor de Cabello.");
+    box->addWidget(xray);
+    auto *alpha = new QHBoxLayout;
+    box->addLayout(alpha);
+    alpha->addWidget(new QLabel("Opacidad"));
+    opacity = new QSlider(Qt::Horizontal);
+    opacity->setObjectName("xrayOpacity");
+    opacity->setRange(5, 95);
+    opacityValue = new QLabel;
+    alpha->addWidget(opacity, 1);
+    alpha->addWidget(opacityValue);
+    connect(xray, &QComboBox::currentIndexChanged, this, [this] {
+        view.hairXray = xray->currentData().toString();
+        opacity->setEnabled(!view.hairOnly && view.hairXray != "off");
+        view.refresh(false);
+    });
+    connect(opacity, &QSlider::valueChanged, this, [this](int n) {
+        view.xrayOpacity = n;
+        opacityValue->setText(QString::number(n) + " %");
+        view.refresh(false);
     });
     auto *views = new QHBoxLayout;
     box->addLayout(views);
@@ -499,6 +527,11 @@ void StrandPanel::sync() {
         return;
     style->setCurrentIndex(style->findData(h.style));
     solo->setChecked(view.hairOnly);
+    xray->setEnabled(!view.hairOnly);
+    xray->setCurrentIndex(xray->findData(view.hairXray));
+    opacity->setEnabled(!view.hairOnly && view.hairXray != "off");
+    opacity->setValue(view.xrayOpacity);
+    opacityValue->setText(QString::number(view.xrayOpacity) + " %");
     show->setChecked(view.showGuide);
     QPixmap swatch(18, 14);
     swatch.fill(h.color);
