@@ -14,13 +14,20 @@ int number(J j, QString key, int lo, int hi) {
     return value;
 }
 J options(const Hair &h) {
-    return {{"length", h.length}, {"volume", h.volume}, {"wave", h.wave}, {"color", h.color.name()}};
+    return {{"length", h.length},         {"volume", h.volume},           {"wave", h.wave},
+            {"color", h.color.name()},    {"crownVolume", h.crownVolume}, {"backVolume", h.backVolume},
+            {"napeVolume", h.napeVolume}, {"sideVolume", h.sideVolume}};
 }
 void settings(Hair &h, J edits) {
     J j = options(h);
-    for (auto it = edits.begin(); it != edits.end(); ++it)
+    for (auto it = edits.begin(); it != edits.end(); ++it) {
+        require(j.contains(it.key()), "Ajuste de cabello desconocido");
         j[it.key()] = it.value();
-    require(j.size() == 4, "Ajuste de cabello desconocido");
+    }
+    h.crownVolume = number(j, "crownVolume", 75, 125);
+    h.backVolume = number(j, "backVolume", 75, 125);
+    h.napeVolume = number(j, "napeVolume", 75, 125);
+    h.sideVolume = number(j, "sideVolume", 75, 125);
     h.length = number(j, "length", 65, 145);
     h.volume = number(j, "volume", 65, 145);
     h.wave = number(j, "wave", 0, 100);

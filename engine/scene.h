@@ -63,6 +63,7 @@ struct Hair {
     QColor color{"#665082"};
     int length = 100, volume = 100, wave = 0;
     QList<Guide> locks;
+    int crownVolume = 100, backVolume = 100, napeVolume = 100, sideVolume = 100;
     bool operator==(const Hair &) const = default;
 };
 struct Anatomy {

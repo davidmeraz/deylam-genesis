@@ -158,6 +158,10 @@ int main() {
         CHECK(male.anatomy.hair.locks.mid(0, first) == base.locks);
         {
             auto legacy = hairData(base);
+            auto values = legacy["values"].toObject();
+            for (auto key : {"crownVolume", "backVolume", "napeVolume", "sideVolume"})
+                values.remove(key);
+            legacy["values"] = values;
             auto list = legacy["guides"].toArray();
             auto g = list[0].toObject();
             for (auto key : {"thickness", "taper", "follow"})
@@ -165,6 +169,60 @@ int main() {
             list[0] = g;
             legacy["guides"] = list;
             CHECK(readHair(legacy) == base);
+        }
+        {
+            Scene zones = male;
+            const J reduced{
+                {"crownVolume", 95}, {"backVolume", 75}, {"napeVolume", 85}, {"sideVolume", 96}};
+            for (auto key : reduced.keys()) {
+                rejects(zones, {{"command", "strands.set"}, {"values", J{{key, 74}}}});
+                rejects(zones, {{"command", "strands.set"}, {"values", J{{key, 126}}}});
+            }
+            auto set = [&](J values) {
+                execute(zones, {{"command", "strands.set"}, {"values", values}});
+            };
+            auto &a = zones.anatomy;
+            // Synthetic points at the crown, rear, nape, temple and fringe.
+            const QList<V> tips{
+                {0, 262, 0}, {0, 128, -150}, {0, 28, -102}, {123, 128, 0}, {0, 118, 128}};
+            for (auto p : tips) {
+                execute(zones,
+                        {{"command", "strands.add"}, {"points", A{arr(p * .8f), arr(p * .9f), arr(p)}}});
+            }
+            const Scene neutral = zones;
+            const int start = a.hair.locks.size() - tips.size();
+            for (int i = 0; i < 4; ++i) {
+                QString key = QStringList{"crownVolume", "backVolume", "napeVolume", "sideVolume"}[i];
+                auto tip = [&](int j) { return guidePoints(a, start + j).last(); };
+                auto original = tip(i);
+                set({{key, 75}});
+                auto delta = tip(i) - original;
+                CHECK(delta.length() > .001f &&
+                      tip(4) == guidePoints(neutral.anatomy, start + 4).last());
+                if (i == 1)
+                    CHECK(tip(i).z() > original.z() && tip(i).z() <= -120 * headUnit(a));
+                if (i == 2)
+                    CHECK(tip(i).y() == original.y());
+                set({{key, 125}});
+                CHECK(V::dotProduct(delta, tip(i) - original) < 0);
+                set({{key, 100}});
+            }
+            set(reduced);
+            CHECK(a.hair.locks == neutral.anatomy.hair.locks);
+            CHECK(zones.meshes[firstLock(zones) - 1].points ==
+                  neutral.meshes[firstLock(zones) - 1].points);
+            for (int i = 0; i < a.hair.locks.size(); ++i) {
+                auto points = guidePoints(a, i);
+                CHECK(points.first() == guidePoints(neutral.anatomy, i).first());
+                for (int k = 0; k < points.size(); ++k)
+                    CHECK(guidePosition(a, i, k, points[k]).distanceToPoint(a.hair.locks[i].points[k]) <
+                          .001f);
+            }
+            save(zones, file, {});
+            auto restored = load(file);
+            CHECK(restored.anatomy.hair == a.hair && currentMaster(restored));
+            set({{"crownVolume", 100}, {"backVolume", 100}, {"napeVolume", 100}, {"sideVolume", 100}});
+            CHECK(a.evaluated == neutral.anatomy.evaluated);
         }
         auto previous = male;
         execute(male, {{"command", "strands.edit"},
