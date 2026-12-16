@@ -1,5 +1,11 @@
 # Historial
 
+## 0.29.0 · Integración capilar multicapa
+
+- **Cabello → Cobertura y relleno** detecta huecos en la línea frontal y las sienes. Permite simular, aplicar y deshacer el relleno en una sola edición.
+- Dos capas editables de apoyo con raíces proyectadas sobre la escultura, contornos suaves y sombra de contacto atenuada en las puntas. Hasta 192 guías por peinado.
+- Inspección con personaje o cabello translúcido y opacidad ajustable. Nuevas operaciones de cobertura y relleno en consola y MCP.
+
 ## 0.28.0 · Integración capilar avanzada
 
 - Ajuste de las raíces al cráneo esculpido y mapa de distancias en **Cabello**. Incluye protección por guía, simulación y deshacer.

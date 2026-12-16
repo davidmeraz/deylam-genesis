@@ -399,7 +399,7 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 | strands.profile | Copia espesor, afinado y orientación de `index` a su capa, incluidos los mechones ocultos. Conserva las curvas, el ancho, el giro y el tono de cada guía. |
 | strands.comb | Peina la capa de `index` alrededor del punto `knot` (desde 1 hasta el último). `radius` entre 1 y 160 y `delta` XYZ en unidades de cabeza. El desplazamiento disminuye con la distancia 3D. Omite raíces, guías ocultas y otras capas. |
 | strands.add | points y propiedades opcionales en la raíz del comando. Agrega una guía al peinado |
-| strands.layer | Añade una capa de mechones secundarios. count de 1 a 32, hasta 16 por omisión. Máximo de tres capas secundarias y 128 guías totales. Cada capa necesita al menos count guías base de ancho 10 o superior |
+| strands.layer | Añade una capa de mechones secundarios. count de 1 a 32, hasta 16 por omisión. Máximo de tres capas secundarias y 192 guías totales. Cada capa necesita al menos count guías base de ancho 10 o superior |
 | strands.duplicate | index. Crea una copia desplazada ocho unidades hacia +X |
 | strands.mirror | index. Refleja la curva, el eje, el giro y la onda sobre el plano X = 0 |
 | strands.remove | index. Elimina la guía y renumera las posteriores |
@@ -407,10 +407,12 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 | strands.anchor | Ancla las raíces y desvanece el desplazamiento en el primer tercio de cada guía |
 | strands.hairline | Ancla y modifica el nacimiento de las guías frontales |
 | strands.fit | Combina el ajuste del nacimiento con la adhesión al cráneo |
+| strands.coverage | Mide el pelo cercano a la piel en la frente y las sienes. `lowerMm` desplaza el borde de estudio de −8 a 10 mm. Por defecto baja 8 mm. |
+| strands.fill | Genera relleno editable a partir de los huecos. Usa el mismo `lowerMm` de cobertura. Admite `preview` y `replaceFill`, ambos falsos por defecto. |
 | strands.compare | Mide la coincidencia con las vistas de cabello cargadas |
 | strands.clear | Quita todo el cabello y mantiene la base y la identidad |
 
-Los índices empiezan en 0 y se admiten hasta 128 guías. Los parámetros de ajuste numéricos son enteros. La lista `points` contiene de 3 a 16 posiciones XYZ desde la raíz a la punta. Se usan coordenadas locales con el origen a la altura del mentón, 225 unidades hasta la coronilla, +Y hacia arriba y +Z hacia el frente. Cada punto debe estar a menos de 1000 unidades del origen y separado al menos una unidad de sus vecinos. Los ajustes globales se aplican después de leer los puntos.
+Los índices empiezan en 0 y se admiten hasta 192 guías. Los parámetros de ajuste numéricos son enteros. La lista `points` contiene de 3 a 16 posiciones XYZ desde la raíz a la punta. Se usan coordenadas locales con el origen a la altura del mentón, 225 unidades hasta la coronilla, +Y hacia arriba y +Z hacia el frente. Cada punto debe estar a menos de 1000 unidades del origen y separado al menos una unidad de sus vecinos. Los ajustes globales se aplican después de leer los puntos.
 
 Cada guía admite `width` de 2 a 85 unidades, `twist` de −180 a 180 grados, `shade` de 55 a 155 y `axis` como vector inicial de anchura de longitud mayor que 0,01 y menor que 10. El campo booleano `mirrored` indica el sentido de la ondulación. Al exportar con scene.export se incluyen las mallas resultantes. Las guías solo se conservan mediante project.save con el vínculo activo.
 
@@ -444,6 +446,24 @@ En **Cabello → Comparar**, turquesa indica pelo exclusivo del modelo y coral p
 `strands.compare` proyecta las mallas visibles en reposo con prueba de profundidad. Devuelve `iou` (intersección sobre unión en porcentaje), `manual` y `maskPixels` por vista. Una máscara vacía da una puntuación nula. En `front`, `fringe` mide el pelo en la zona del flequillo y `forehead` el espacio libre de pelo en una ventana central más estrecha. La alineación y la segmentación afectan a estos valores. Las medidas describen superficies proyectadas y dejan fuera el parecido del trazo o del color.
 
 En MCP, `genesis_hair_roots` diagnostica sin argumentos. Usa `{"operation":"fit","lowerMm":6,"adhesion":5}` para simular. Admite también `anchor` y `hairline`. Aplica los cambios con `genesis_edit` sin el campo `preview`. Para recibir el informe y los PNG en orden frente, perfil, espalda y arriba, usa `genesis_compare` con `{"hair":true}`.
+
+### Integración capilar multicapa
+
+En **Cabello → Cobertura y relleno**, ajusta el borde de estudio y pulsa **Simular**. El mapa se lee de sien a sien con la parte alta del nacimiento arriba. Los puntos rojos siguen expuestos, los verdes reciben cobertura nueva y los grises ya estaban cubiertos. **Ver antes** restaura la escena inicial y **Aplicar** guarda una sola edición. Activa **Rehacer** para sustituir el relleno existente. Esto reemplaza también las ediciones manuales de esas dos capas. Si una guía de relleno está protegida, la operación se cancela.
+
+```json
+{"command":"strands.coverage","lowerMm":8}
+{"command":"strands.fill","lowerMm":8,"preview":true}
+{"command":"strands.fill","lowerMm":8}
+```
+
+Ejecuta cada línea por separado. Para consultar o simular por MCP usa `genesis_hair_roots` con `{"operation":"coverage"}` o `{"operation":"fill","lowerMm":8}`. Para aplicar envía `strands.fill` en `genesis_edit` sin `preview`.
+
+El detector lanza 27 × 7 segmentos de 10 mm perpendiculares al cráneo esculpido. Busca cruces con los triángulos de mechones visibles y excluye el casquete. `samples` indica el total. `exposed` y `remaining` cuentan los puntos expuestos antes y después. Cada fila de `before` y `after` contiene un 1 para piel expuesta y un 0 para cobertura. La medición se limita a esta franja. Comprueba el resultado al girar el visor, en especial bajo el flequillo.
+
+El motor conserva las capas exteriores 0 a 3. Añade guías interiores en la capa 4 y guías de transición en la 5. `inner` y `transition` indican cuántas se crean. `removed` cuenta las retiradas y `changed` suma altas y bajas. Si ya hay relleno, `layered` es verdadero y repetir la operación no añade duplicados. Con `replaceFill:true` se analiza el peinado exterior después de retirar ambas capas de relleno. Las escenas de versiones anteriores siguen siendo legibles. Guarda una copia para abrir el peinado original con un editor anterior.
+
+### Inspección del contacto
 
 Activa **Solo cabello** en el panel de **Cabello** para ocultar el personaje y conservar el casquete y los mechones visibles. Puedes ocultar también `Hair.Cap` desde el árbol de escena para trabajar por dentro. La casilla de aislamiento solo afecta a este modo y se conserva al volver a él durante la sesión del documento. No cambia el historial ni la visibilidad guardada o exportada. En MCP conectado usa `genesis_view` con `{"workspace":"hair","hairOnly":true}` y cambia a `false` para volver a ver al personaje.
 

@@ -31,6 +31,7 @@
 | 0.26.0 Mandíbula, pómulos y planos faciales | Escultura bilateral, cortes de anchura y atenuación del trazo en contrapicado |
 | 0.27.0 Estructura mandibular avanzada | Cinco zonas de volumen, mapas de influencia y sombra mandibular en Vulkan |
 | 0.28.0 Integración capilar avanzada | Anclaje sobre el cráneo, nacimiento del pelo y comparación en cuatro vistas |
+| 0.29.0 Integración capilar multicapa | Detección de huecos, relleno editable y transparencia de inspección |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.28.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.29.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

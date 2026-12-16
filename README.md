@@ -1,6 +1,10 @@
-# Deylam Genesis 0.28.0 · Integración capilar avanzada
+# Deylam Genesis 0.29.0 · Integración capilar multicapa
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Integración capilar multicapa
+
+En **Cabello → Cobertura y relleno** revisa los huecos entre la frente y las sienes. Pulsa **Simular** para añadir mechones cortos bajo el peinado y **Ver antes** para comparar. Al aplicar, puedes editar las guías **Interior** y **Transición** por separado. Usa la vista de personaje o cabello translúcido para revisar la unión con la piel. Consulta los [comandos de cobertura](docs/commands.md#integración-capilar-multicapa).
 
 ## Integración capilar avanzada
 
