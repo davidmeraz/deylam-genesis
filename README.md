@@ -1,6 +1,12 @@
-# Deylam Genesis 0.25.0 · Mentón y perfil facial
+# Deylam Genesis 0.26.0 · Mandíbula, pómulos y planos faciales
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Mandíbula y pómulos
+
+Abre **Cabeza y cuello → Mandíbula y pómulos…**. Ajusta el ángulo mandibular, el plano inferior, la proyección del pómulo y el volumen de la mejilla. Pulsa **Simular** y alterna los cortes de **Mandíbula** y **Pómulos**. La línea discontinua indica dónde se mide el ancho en milímetros. Cambiar de corte conserva la propuesta.
+
+Usa **Ver antes** para comparar, **Cerrar** para descartar o **Aplicar** para modificar la escultura del nivel activo. Revisa también el resultado en tres cuartos. En el visor Vulkan, la línea de la mandíbula se desvanece al mirar desde abajo. Puedes regular el efecto en los ajustes de líneas.
 
 ## Mentón y perfil facial
 

@@ -173,7 +173,7 @@ Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas pa
 |---|---|
 | anatomy.detail | `level` entero de 0 a 2. Con `clear:true` borra los desplazamientos del nivel 1 o 2 seleccionado. La capa 2 se suma tras subdividir la 1. La restauración de fábrica con `anatomy.refine` descarta ambas |
 | anatomy.section | `heightMm` desde el origen del cuerpo. Devuelve los segmentos XZ en mm de todas las intersecciones en reposo y las dimensiones totales `widthMm` y `depthMm`. Usa `offsetMm` en lugar de `heightMm` para un corte sagital de la mandíbula |
-| anatomy.volume | `region` (neckBase), `strength` de 1 a 100 (45), `iterations` de 1 a 8 (3), `preview` (true). `fuse` activa la guía de garganta en `neckBase` (por defecto) o las guías opcionales de mandíbula en `jaw` y mentón en `chin`. En `jaw`, `separate:true` activa la separación cervical. Con ambas guías desactivadas solo se suaviza |
+| anatomy.volume | `region` (neckBase), `strength` de 1 a 100 (45), `iterations` de 1 a 8 (3), `preview` (true). `fuse` activa la guía de garganta en `neckBase` (por defecto) o las guías opcionales de mandíbula en `jaw`, mentón en `chin` y planos faciales en `headNeck`. En `jaw`, `separate:true` activa la separación cervical. Con ambas guías desactivadas solo se suaviza |
 | anatomy.diagnose | `region` opcional. Devuelve `before` con volumen global en litros, irregularidad local en mm, máximo firmado, posición en metros y número de vértices que superan ±0,65 mm |
 | anatomy.polish | `strength` de 0 a 100 (55), `iterations` de 1 a 8 (3), `definition` de −100 a 100 (0), `preview` (false en consola) y `protect` (true). `headNeck`, `head`, `cranium`, `jaw`, `chin` y `nape` solo admiten suavizado |
 
@@ -469,7 +469,7 @@ En MCP envía el comando dentro de `commands` en `genesis_edit`. Lee los ajustes
 | lineWidth | Entero de 0 a 40 en décimas de píxel lógico. Cero oculta los trazos interiores |
 | lineOpacity, lineSoftness | Opacidad y suavizado de los bordes, de 0 a 100 |
 | lineSensitivity | Influencia de la curvatura sobre las guías y los detalles de extremidades, de 0 a 100 |
-| lineFade, lineAngle | Atenuación a distancia y en ángulos rasantes, de 0 a 100 |
+| lineFade, lineAngle | Atenuación a distancia y en ángulos rasantes, de 0 a 100. `lineAngle` también atenúa la línea mandibular en contrapicado |
 | lineJaw, lineNeck, lineTorso, lineArms, lineHands, lineLegs, lineFeet, lineArt | Intensidad de cada zona y del dibujo libre, de 0 a 100 |
 | lineStrokes | Lista de trazos. Cada trazo contiene dos o más puntos XYZ en la piel en reposo. El límite conjunto es de 96 puntos. Una lista vacía borra todos los trazos |
 
@@ -701,6 +701,27 @@ La guía usa anclajes del cuerpo maestro para unir un cilindro cervical y un pla
 `before` y `after` reúnen el diagnóstico de superficie desde ocho direcciones. En `neck`, `neckBase` y `jaw` con guía mandibular activa, `neckPoses` incluye seis rotaciones en grados y el número de triángulos en riesgo en cada pose. Se marca un triángulo si su normal gira al menos 90° respecto del reposo o si conserva menos de un cuarto de su área. Esta prueba no detecta todas las autointersecciones.
 
 Consulta `accepted` y `reason`. Se rechazan nuevas alertas de movimiento por pose, una deriva superior a 0,05 ml, aumentos de irregularidad superiores al 5 % con tolerancia numérica y propuestas sin cambios. Los límites de distorsión del trazo siguen activos. Repite el comando con `preview:false` y comprueba `applied`. El mapa de curvatura del editor aproxima la curvatura firmada en la zona seleccionada.
+
+### Mandíbula, pómulos y planos faciales
+
+En una base nativa, usa `anatomy.volume` con `region:"headNeck"` y `fuse:true`. La herramienta MCP `genesis_volume` acepta los mismos campos sin `command`. Con `fuse:false` u omitido, `headNeck` conserva el suavizado general y rechaza los cuatro controles específicos.
+
+```json
+{"command":"anatomy.volume","region":"headNeck","fuse":true,"jawBlend":46,"jawUnderside":35,"cheekProjection":48,"cheekPlane":12,"strength":45,"iterations":3,"preview":true}
+```
+
+Cada control acepta enteros de −100 a 100. El cero elimina su contribución a la guía. La intensidad global y el suavizado siguen activos.
+
+| Control | Inicial | Negativo | Positivo |
+|---|---:|---|---|
+| `jawBlend` | 46 | Ensancha el ángulo | Afina los laterales de la mandíbula |
+| `jawUnderside` | 35 | Baja el plano inferior | Eleva la superficie bajo la mandíbula |
+| `cheekProjection` | 48 | Retrae los pómulos | Proyecta el relieve hacia delante y hacia los lados |
+| `cheekPlane` | 12 | Rellena la mejilla | Profundiza el plano bajo el pómulo |
+
+En `before` y `after`, `jawWidthMm` y `cheekWidthMm` miden la distancia entre los extremos de la línea discontinua del corte transversal. El motor usa 225 unidades desde el mentón teórico hasta la coronilla. El corte mandibular se sitúa a 24 unidades de altura y 42 de profundidad hacia delante. El de pómulos se sitúa a 63 y 86 unidades respectivamente. La altura se redondea al milímetro y la anchura devuelve `null` si la línea no atraviesa ambos lados. Son medidas locales de la malla en reposo.
+
+Comprueba las seis poses de `neckPoses`, revisa `accepted` y repite el comando con `preview:false` para aplicar un ajuste acumulativo al nivel activo.
 
 ### Perfil del mentón
 

@@ -1,5 +1,11 @@
 # Historial
 
+## 0.26.0 · Mandíbula, pómulos y planos faciales
+
+- **Cabeza y cuello** incorpora una guía bilateral de la mandíbula y las mejillas con cuatro controles y dos cortes transversales.
+- El editor, la consola y MCP comparten los ajustes y las medidas de anchura local. Los proyectos mantienen el formato anterior.
+- El trazo mandibular se atenúa al mirar desde abajo y sigue la inclinación de la cabeza durante la animación.
+
 ## 0.25.0 · Mentón y perfil facial
 
 - **Refinar mentón…** permite esculpir la punta, la base y el surco bajo el labio en Cabeza y cuello.
