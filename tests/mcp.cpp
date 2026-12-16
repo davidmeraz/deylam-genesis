@@ -293,7 +293,7 @@ int main(int argc, char **argv) {
         CHECK(hello["result"].toObject()["serverInfo"].toObject()["version"] == GENESIS_VERSION);
         child.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
         CHECK(rpc("ping").contains("result"));
-        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 15);
+        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 16);
         auto call = [&](QString name, J args = J{}, bool fail = false) {
             auto r = rpc("tools/call", {{"name", "genesis_" + name}, {"arguments", args}})["result"]
                          .toObject();

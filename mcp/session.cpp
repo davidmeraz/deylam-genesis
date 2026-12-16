@@ -1,3 +1,4 @@
+#include "strands.h"
 #include "session.h"
 #include "polish.h"
 #include "volume.h"
@@ -18,6 +19,7 @@ const QStringList edits{"anatomy.detail", "anatomy.sculpt",  "anatomy.create", "
                         "anatomy.set",    "identity.create", "identity.set",   "identity.expression",
                         "strands.create", "strands.layer",   "strands.set",    "atelier.create",
                         "strands.edit", "strands.comb", "strands.profile", "strands.align",
+                        "strands.fit", "strands.anchor", "strands.hairline",
                         "atelier.set",    "celestial.apply", "celestial.set",  "celestial.material",
                         "motion.create",  "motion.key",      "motion.set",     "motion.seek",
                         "motion.remove",  "motion.handPose", "motion.footPose"};
@@ -33,6 +35,15 @@ A tools(bool attached) {
     const J str{{"type", "string"}}, profile{{"type", "string"}, {"enum", A{"male", "female"}}};
     const J body{{"type", "boolean"},
                  {"description", "Usar la base sin identidad y sus vistas independientes"}};
+    add("genesis_hair_roots",
+        "Diagnostica el contacto en milímetros o simula anchor, hairline o fit sin editar la escena.",
+        {{"operation", J{{"type", "string"}, {"enum", A{"diagnose", "anchor", "hairline", "fit"}}}},
+         {"index", J{{"type", "integer"}, {"minimum", 0}, {"maximum", 127}}},
+         {"lowerMm", J{{"type", "integer"}, {"minimum", -25}, {"maximum", 25}}},
+         {"peakMm", J{{"type", "integer"}, {"minimum", 0}, {"maximum", 20}}},
+         {"width", J{{"type", "integer"}, {"minimum", 75}, {"maximum", 125}}},
+         {"coverage", J{{"type", "integer"}}},
+         {"adhesion", J{{"type", "integer"}}}});
     add("genesis_inspect", "Consulta las mallas, referencias, anatomía y animación de esta sesión.");
     add("genesis_views",
         "Carga frente, perfil, espalda y opcionalmente vista superior (top). Rutas relativas a la "
@@ -64,6 +75,8 @@ A tools(bool attached) {
         comparisonOptions["show"] =
             J{{"type", "boolean"}, {"description", "Mostrar en el panel Comparación"}};
     }
+    comparisonOptions["hair"] =
+        J{{"type", "boolean"}, {"description", "Compara el cabello visible en las cuatro vistas."}};
     add("genesis_compare",
         "Compara frente, perfil, espalda y, si está disponible, arriba. Devuelve los PNG en ese orden "
         "y el porcentaje de intersección sobre unión. Turquesa solo modelo, coral solo referencia.",
@@ -230,6 +243,11 @@ class Session {
         return QDir(parent).filePath(file.fileName());
     }
     J call(QString name, J args) {
+        if (name == "genesis_hair_roots") {
+            args["command"] = "strands." + args.take("operation").toString("diagnose");
+            args["preview"] = true;
+            return execute(scene, args);
+        }
         if (name == "genesis_inspect") {
             J info{{"scene", scene.stats()},
                    {"identity", scene.anatomy.identity},
@@ -495,8 +513,16 @@ class Session {
                         }
                     } else if (name == "genesis_capture")
                         appendImage(editor.capture());
-                    else if (args["hands"].toBool() || args["feet"].toBool() || args["torso"].toBool() ||
-                             args["headNeck"].toBool()) {
+                    else if (args["hair"].toBool()) {
+                        for (QString key : {"hands", "feet", "torso", "headNeck"})
+                            require(!args[key].toBool(), "Elige una sola zona para comparar");
+                        QMap<QString, QImage> images;
+                        report(compareHair(scene, &images));
+                        for (QString k : {"front", "side", "back", "top"})
+                            if (images.contains(k))
+                                appendImage(images[k]);
+                    } else if (args["hands"].toBool() || args["feet"].toBool() ||
+                               args["torso"].toBool() || args["headNeck"].toBool()) {
                         const bool headNeck = args["headNeck"].toBool();
                         const bool torso = args["torso"].toBool();
                         const bool foot = args["feet"].toBool();
@@ -581,6 +607,8 @@ void applyEdits(Scene &scene, const A &cmds, const PreviewStep &publish) {
     for (auto entry : cmds) {
         auto j = entry.toObject();
         require(edits.contains(j["command"].toString()), "Comando no admitido");
+        require(!j["preview"].toBool() || !j["command"].toString().startsWith("strands."),
+                "Usa genesis_hair_roots para simular sin editar");
         execute(next, j);
         if (publish)
             steps.append(next);
