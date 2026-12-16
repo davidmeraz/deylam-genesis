@@ -6,6 +6,146 @@ namespace deylam {
 static J change(QString key, QJsonValue value, bool local = false) {
     return {{"command", local ? "celestial.material" : "celestial.set"}, {"values", J{{key, value}}}};
 }
+static void editInk(View &v, QWidget *parent) {
+    v.finish(false);
+    const Scene old = v.scene;
+    auto config = lighting(v.scene);
+    const auto initialMode = config["lineMode"].toString();
+    if (initialMode != "anatomy" && initialMode != "anime")
+        config["lineMode"] = v.bodyMode ? "anatomy" : "anime";
+    QDialog dlg(parent);
+    dlg.setWindowTitle("Líneas anatómicas");
+    auto *layout = new QVBoxLayout(&dlg);
+    auto *mode = new QComboBox;
+    mode->addItems({"Anatomía", "Anime"});
+    mode->setCurrentIndex(config["lineMode"] == "anime");
+    layout->addWidget(mode);
+    auto *tabs = new QTabWidget;
+    layout->addWidget(tabs);
+    auto page = [&](QString name) {
+        auto *tab = new QWidget;
+        tabs->addTab(tab, name);
+        return new QFormLayout(tab);
+    };
+    auto *pen = page("Trazo"), *regions = page("Zonas");
+    auto preview = [&](bool rebuild = false) {
+        v.scene.celestial = config;
+        v.refresh(rebuild);
+    };
+    QObject::connect(mode, &QComboBox::currentIndexChanged, &dlg, [&](int i) {
+        config["lineMode"] = i ? "anime" : "anatomy";
+        preview(true);
+    });
+    auto slider = [&](QFormLayout *form, QString key, QString label, int max = 100) {
+        auto *row = new QHBoxLayout;
+        auto *bar = new QSlider(Qt::Horizontal);
+        bar->setObjectName(key);
+        bar->setMinimumWidth(154);
+        bar->setRange(0, max);
+        bar->setValue(config[key].toInt());
+        auto *number = new QLabel;
+        number->setMinimumWidth(52);
+        auto display = [=](int n) {
+            number->setText(max == 40 ? QString::number(n * .1, 'f', 1) + " px"
+                                      : QString::number(n) + " %");
+        };
+        display(bar->value());
+        QObject::connect(bar, &QSlider::valueChanged, &dlg, [&, display, key](int n) {
+            display(n);
+            config[key] = n;
+            preview();
+        });
+        row->addWidget(bar);
+        row->addWidget(number);
+        form->addRow(label, row);
+    };
+    auto *color = new QPushButton;
+    auto updateColor = [&] {
+        auto hex = config["lineColor"].toString();
+        color->setText(hex);
+        QPixmap sample(58, 13);
+        sample.fill(QColor(hex));
+        color->setIcon(sample);
+        color->setIconSize(sample.size());
+    };
+    updateColor();
+    QObject::connect(color, &QPushButton::clicked, &dlg, [&] {
+        auto selected =
+            QColorDialog::getColor(QColor(config["lineColor"].toString()), &dlg, "Color de línea");
+        if (!selected.isValid())
+            return;
+        config["lineColor"] = selected.name();
+        updateColor();
+        preview();
+    });
+    pen->addRow("Color interior", color);
+    slider(pen, "lineWidth", "Grosor interior", 40);
+    slider(pen, "width", "Contorno anime", 40);
+    slider(pen, "lineOpacity", "Opacidad");
+    slider(pen, "lineSoftness", "Suavizado");
+    slider(pen, "lineSensitivity", "Curvatura");
+    slider(pen, "lineFade", "Atenuar a distancia");
+    slider(pen, "lineAngle", "Atenuar en ángulo");
+    const QStringList labels{"Mandíbula", "Cuello",  "Torso", "Brazos",
+                             "Manos",     "Piernas", "Pies",  "A mano alzada"};
+    for (int i = 0; i < labels.size(); ++i)
+        slider(regions, lineRegions.at(i), labels.at(i));
+    auto *help = new QLabel("Ctrl + Mayús + arrastre izquierdo para dibujar sobre la piel en reposo. "
+                            "Esc cancela el trazo. Los mapas de relieve y curvatura ocultan la tinta.");
+    help->setWordWrap(true);
+    layout->addWidget(help);
+    auto *buttons = new QDialogButtonBox;
+    buttons->addButton("Aplicar", QDialogButtonBox::AcceptRole);
+    buttons->addButton("Cancelar", QDialogButtonBox::RejectRole);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    layout->addWidget(buttons);
+    dlg.adjustSize();
+    dlg.move(parent->mapToGlobal(QPoint(16, 105)));
+    preview(true);
+    if (dlg.exec() == QDialog::Accepted) {
+        if (v.scene.celestial != old.celestial)
+            v.commit(old, "Líneas anatómicas");
+    } else {
+        v.scene.celestial = old.celestial;
+        v.refresh();
+    }
+}
+
+QToolButton *lineMenu(View &v, QWidget *parent, std::function<bool(J)> dispatch) {
+    auto *button = new QToolButton(parent);
+    button->setText("Líneas");
+    button->setObjectName("lineMenu");
+    button->setToolTip("Líneas anatómicas · Ctrl + Mayús + arrastre para dibujar");
+    button->setPopupMode(QToolButton::InstantPopup);
+    auto *menu = new QMenu(button);
+    button->setMenu(menu);
+    const QStringList labels{"Según el espacio", "Sólido sin tinta", "Anatomía", "Anime"};
+    for (int i = 0; i < lineModes.size(); ++i) {
+        const auto key = lineModes.at(i);
+        auto *action = menu->addAction(labels.at(i), [&, key, dispatch] {
+            if (lighting(v.scene)["lineMode"] != key)
+                dispatch(change("lineMode", key));
+        });
+        action->setCheckable(true);
+        QObject::connect(menu, &QMenu::aboutToShow, button,
+                         [&, action, key] { action->setChecked(lighting(v.scene)["lineMode"] == key); });
+    }
+    menu->addSeparator();
+    menu->addAction("Ajustar líneas…", [&v, parent] { editInk(v, parent); });
+    auto *remove = menu->addAction("Borrar último trazo libre", [&v, dispatch] {
+        auto paths = v.scene.celestial["lineStrokes"].toArray();
+        if (paths.empty())
+            return;
+        paths.removeLast();
+        dispatch(change("lineStrokes", paths));
+    });
+    QObject::connect(menu, &QMenu::aboutToShow, button, [&v, remove] {
+        remove->setEnabled(!v.scene.celestial["lineStrokes"].toArray().empty());
+    });
+    return button;
+}
+
 CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     setObjectName("celestial");
     auto *layout = new QVBoxLayout(this);

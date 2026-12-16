@@ -1090,6 +1090,7 @@ class Studio : public QMainWindow {
         }));
         style->addItems({"Sólido", "Alambre", "Con aristas"});
         bar->addWidget(style);
+        bar->addWidget(lineMenu(*v, this, [this](J j) { return dispatch(j); }));
         connect(style, &QComboBox::currentIndexChanged, this, [this](int i) {
             if (!busy && i >= 0) {
                 s.style = QStringList{"solid", "wire", "edges"}[i];

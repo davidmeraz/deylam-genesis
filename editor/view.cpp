@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "celestial.h"
 #include "strands.h"
 #include "identity.h"
 #include "view.h"
@@ -495,6 +496,10 @@ void View::finish(bool accept) {
         return;
     auto label = tool;
     tool.clear();
+    if (label == "Tinta") {
+        accept = accept && inkPath.size() >= 2;
+        inkPath = {};
+    }
     if (dragKnot >= 0) {
         dragKnot = -1;
         if (scene.anatomy.hair == base.anatomy.hair)
@@ -531,6 +536,21 @@ void View::mousePressEvent(QMouseEvent *e) {
     last = e->position();
     if (!tool.isEmpty()) {
         finish(dragKnot < 0 && !stroke && e->button() == Qt::LeftButton);
+        return;
+    }
+    if (e->button() == Qt::LeftButton && e->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier)) {
+        const auto mode = scene.celestial.value("lineMode").toString();
+        if ((mode != "anime" && mode != "anatomy") || !nativeBody(scene) || scene.edit ||
+            scene.style == "wire" || sculptMode || topologyMode || motionMode || posedBody() ||
+            armTest || legTest || (bodyMode && (curvatureMap || reliefMap))) {
+            info("Usa Líneas en Anatomía o Anime sobre la piel en reposo, sin mapas ni pinceles");
+            return;
+        }
+        base = scene;
+        tool = "Tinta";
+        axis = -1;
+        start = last;
+        inkSample(last);
         return;
     }
     if (motionMode && e->button() == Qt::LeftButton) {
@@ -584,6 +604,11 @@ void View::mousePressEvent(QMouseEvent *e) {
 void View::mouseMoveEvent(QMouseEvent *e) {
     auto pos = e->position(), delta = pos - last;
     last = pos;
+    if (tool == "Tinta") {
+        if ((pos - sample).manhattanLength() >= 5)
+            inkSample(pos);
+        return;
+    }
     if (dragKnot >= 0) {
         dragGuide(pos);
         return;

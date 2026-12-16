@@ -1,6 +1,7 @@
 #include "view.h"
 #include "anatomy.h"
 #include "polish.h"
+#include "celestial.h"
 #include <QMouseEvent>
 #include <QGuiApplication>
 namespace deylam {
@@ -112,7 +113,55 @@ void View::continueStroke(QPointF pos) {
             stamp(pane, surface(display(), pane, sample));
     }
 }
+void View::inkSample(QPointF pos) {
+    sample = pos;
+    auto pane = at(start);
+    if (!pane.rect.contains(pos.toPoint())) {
+        finish(true);
+        return;
+    }
+    const auto hit = surface(display(), pane, pos);
+    if (hit.object != 0) {
+        // Never bridge a gap, clothing or two different pieces of skin.
+        finish(true);
+        return;
+    }
+    auto q = linePosition(scene.anatomy, hit.point);
+    if (!inkPath.empty()) {
+        float step = (q - vec(inkPath.last())).length();
+        if (step < .6f)
+            return;
+        if (step > 28) {
+            finish(true);
+            return;
+        }
+    }
+    auto paths = base.celestial["lineStrokes"].toArray();
+    int total = inkPath.size();
+    for (auto path : paths)
+        total += path.toArray().size();
+    if (total >= maxInkPoints) {
+        finish(true);
+        info("Límite de 96 puntos de tinta. Elimina un trazo en Líneas");
+        return;
+    }
+    inkPath.append(arr(q));
+    if (inkPath.size() < 2)
+        return;
+    paths.append(inkPath);
+    if (!validLines(paths)) {
+        finish(false);
+        return;
+    }
+    scene.celestial["lineStrokes"] = paths;
+    refresh(false);
+}
 void View::mouseReleaseEvent(QMouseEvent *e) {
+    if (tool == "Tinta" && e->button() == Qt::LeftButton) {
+        inkSample(e->position());
+        finish(true);
+        return;
+    }
     if (dragKnot >= 0 && e->button() == Qt::LeftButton) {
         dragGuide(e->position());
         finish(true);
@@ -130,7 +179,7 @@ bool View::event(QEvent *e) {
         if (sculptMode || drawing)
             refresh(false);
     }
-    if (e->type() == QEvent::FocusOut && (stroke || dragKnot >= 0))
+    if (e->type() == QEvent::FocusOut && (stroke || dragKnot >= 0 || tool == "Tinta"))
         finish(false);
     return QVulkanWindow::event(e);
 }

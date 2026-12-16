@@ -7,6 +7,8 @@
 #include "motion.h"
 #include "motionpanel.h"
 #include "celestialpanel.h"
+#include <QToolButton>
+#include <QMenu>
 #include "atelierpanel.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -755,6 +757,47 @@ int main(int argc, char **argv) {
                 v.headNeck.frames[0].center.y() <= v.torso.frames[0].center.y() ||
                 crop.pixelColor(49, 40) != QColor(Qt::black) || qAlpha(crop.pixel(0, 0)))
                 return 192;
+            {
+                auto saved = s.celestial;
+                auto history = changes;
+                auto original = v.body.active().points;
+                std::unique_ptr<QToolButton> menu(lineMenu(v, nullptr, [&](J j) {
+                    execute(s, j);
+                    v.refresh();
+                    return true;
+                }));
+                menu->menu()->actions().at(2)->trigger();
+                if (s.celestial["lineMode"] != "anatomy")
+                    return 219;
+                auto drawn = grab();
+                execute(s, {{"command", "celestial.set"}, {"values", J{{"lineOpacity", 0}}}});
+                if (drawn.isNull() || drawn == grab())
+                    return 220;
+                execute(s, {{"command", "celestial.set"},
+                            {"values", J{{"lineOpacity", 90}, {"lineMode", "anime"}}}});
+                const auto clean = grab();
+                auto pt = v.panes().first().rect.center();
+                auto pencil = Qt::ControlModifier | Qt::ShiftModifier;
+                auto dest = pt + QPoint(19, 3);
+                QTest::mousePress(&v, Qt::LeftButton, pencil, pt);
+                QTest::mouseRelease(&v, Qt::LeftButton, pencil, dest);
+                if (s.celestial["lineStrokes"].toArray().empty() || v.body.active().points != original ||
+                    clean == grab())
+                    return 221;
+                auto strokes = s.celestial;
+                QTest::mousePress(&v, Qt::LeftButton, pencil, pt);
+                QTest::keyClick(&v, Qt::Key_Escape);
+                QTest::mouseRelease(&v, Qt::LeftButton, pencil, dest);
+                if (s.celestial != strokes)
+                    return 222;
+                changes.step(s, -1);
+                if (!s.celestial["lineStrokes"].toArray().empty() || grab() != clean)
+                    return 223;
+                changes = history;
+                s.celestial = saved;
+                v.refresh();
+                std::cout << "OK Anatomical lines, Vulkan coverage, brush cancel and undo\n";
+            }
             auto heads = head.compare(true);
             if (heads.images.size() != 4 || heads.report["pose"] != "normal" ||
                 heads.images["front"] == result.images["front"])

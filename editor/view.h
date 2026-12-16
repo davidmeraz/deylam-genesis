@@ -139,6 +139,8 @@ class View : public QVulkanWindow {
         geom += mesh;
         requestUpdate();
     }
+    A inkPath;
+    void inkSample(QPointF pos);
     void begin(QString op);
     void finish(bool accept);
     void pick(QPointF, bool);
