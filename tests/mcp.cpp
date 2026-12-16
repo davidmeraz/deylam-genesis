@@ -78,6 +78,7 @@ int main(int argc, char **argv) {
                     result.images[name] = editor.capture();
                 return result;
             };
+            editor.compareHeadNeck = editor.compareTorso;
             editor.compareFeet = [&](bool) {
                 Comparison result;
                 result.report = {{"side", "left"}};
@@ -105,6 +106,9 @@ int main(int argc, char **argv) {
             CHECK(commits == 1 && !document.meshes.empty());
             CHECK(request("compare", {{"torso", true}})["content"].toArray().size() == 5);
             CHECK(request("compare", {{"torso", true}, {"hands", true}})["isError"] == true);
+            CHECK(request("compare", {{"headNeck", true}})["content"].toArray().size() == 5);
+            CHECK(request("compare", {{"headNeck", true}, {"torso", true}})["isError"] == true);
+            CHECK(request("compare", {{"headNeck", true}, {"head", true}})["isError"] == true);
             auto feet = request("compare", {{"feet", true}});
             CHECK(feet["content"].toArray().size() == 5 &&
                   feet["structuredContent"].toObject()["side"] == "left");
@@ -217,6 +221,11 @@ int main(int argc, char **argv) {
             CHECK(request("view", {{"workspace","torso"}, {"torsoView","sideRight"}})["isError"]==false);
             CHECK(request("view", {{"workspace", "torso"}, {"armTest", "grip"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "feet"}, {"torsoView", "side"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "headNeck"}, {"headNeckView", "sideRight"},
+                                   {"headNeckOverlay", true}})["isError"] == false);
+            CHECK(request("view", {{"workspace", "headNeck"}, {"armTest", "raised"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "torso"}, {"headNeckView", "side"}})["isError"] == true);
+            CHECK(request("diagnose", {{"region", "jaw"}})["isError"] == false);
             CHECK(request("diagnose", {{"region", "torso"}})["isError"] == false);
             CHECK(request("diagnose", {{"region", "fingers"}})["isError"] == false);
             CHECK(request("polish",

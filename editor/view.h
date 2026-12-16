@@ -48,9 +48,13 @@ class View : public QVulkanWindow {
         QList<V> markers;
         QString previousMask;
         bool previousPose = false, previousRelief = false;
-    } hand, foot{true}, torso{false, true};
-    LimbStudy &limb() { return torso.active ? torso : foot.active ? foot : hand; }
-    const LimbStudy &limb() const { return torso.active ? torso : foot.active ? foot : hand; }
+    } hand, foot{true}, torso{false, true}, headNeck{false, true};
+    LimbStudy &limb() {
+        return headNeck.active ? headNeck : torso.active ? torso : foot.active ? foot : hand;
+    }
+    const LimbStudy &limb() const {
+        return headNeck.active ? headNeck : torso.active ? torso : foot.active ? foot : hand;
+    }
     QList<float> sculptMask(const Mesh &mesh, bool mirror) const;
     void focusLimb(int angle);
     void setLimbVolume(bool enabled, int angle);

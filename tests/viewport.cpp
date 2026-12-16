@@ -624,6 +624,7 @@ int main(int argc, char **argv) {
                 for (int x = 0; x < 380; ++x)
                     if (std::abs(x % 190 - 95) < (y < 80 ? 28 : y < 100 ? 15 : y < 132 ? 80 : 43))
                         sheet.setPixelColor(x, y, x < 190 ? QColor("#ffcead") : QColor("#f7ba97"));
+            sheet.setPixelColor(94, 45, Qt::black);
             if (!QDir(folder.path()).mkdir("referencia") ||
                 !sheet.save(folder.filePath("referencia/Anatomia del torso.png")))
                 return 177;
@@ -694,6 +695,44 @@ int main(int argc, char **argv) {
             if (v.armTest || v.workspace() != "torso" || !v.sculptMode || v.sculptRegion != "neckBase")
                 return 185;
             v.setSculpt(false);
+            TorsoPanel head(v, [](J) { return false; }, true);
+            std::unique_ptr<QWidget> headGuide(head.reference);
+            head.project(folder.filePath("test.dgen"));
+            v.setWorkspace("headNeck");
+            head.sync();
+            const auto &crop = v.headNeck.refs[0].image;
+            if (v.torso.active || v.workspace() != "headNeck" || v.armTest ||
+                v.sculptRegion != "headNeck" || crop.isNull() ||
+                crop.height() >= v.torso.refs[0].image.height() ||
+                v.headNeck.frames[0].span >= v.torso.frames[0].span ||
+                v.headNeck.frames[0].center.y() <= v.torso.frames[0].center.y() ||
+                crop.pixelColor(49, 40) != QColor(Qt::black) || qAlpha(crop.pixel(0, 0)))
+                return 192;
+            auto heads = head.compare(true);
+            if (heads.images.size() != 4 || heads.report["pose"] != "normal" ||
+                heads.images["front"] == result.images["front"])
+                return 193;
+            v.headNeck.quad = true;
+            if (v.panes().size() != 4 || !v.panes()[2].subset.isEmpty() || grab().isNull())
+                return 194;
+            v.focusLimb(2);
+            auto skull = grab();
+            v.headNeck.overlay = true;
+            if (skull == grab() || v.panes()[0].side != "side")
+                return 195;
+            auto *part = head.findChild<QComboBox *>("headNeckZone");
+            if (!part)
+                return 196;
+            part->setCurrentIndex(headNeckZones.indexOf("jaw"));
+            v.setSculpt(true);
+            if (!v.sculptMode || v.workspace() != "headNeck" || v.sculptRegion != "jaw")
+                return 197;
+            v.setSculpt(false);
+            v.setWorkspace("torso");
+            if (v.headNeck.active || v.sculptRegion != "torso" || v.armTest != 3 ||
+                torso.compare(false).images["side"] != movedProfile.images["side"])
+                return 198;
+            std::cout << "OK Head and neck crops, four views, overlay and independent sculpt mask\n";
             v.setWorkspace("body");
             if (v.torso.active || v.sculptRegion != "all" || v.armTest ||
                 s.cam.target != savedCamera.target || s.anatomy.rest != prior.anatomy.rest ||

@@ -40,6 +40,7 @@ QList<QImage> View::turntable() {
     return images;
 }
 QString View::workspace() const {
+    if (headNeck.active) return "headNeck";
     if (torso.active) return "torso";
     if (limb().active)
         return foot.active ? "feet" : "hands";
@@ -135,6 +136,10 @@ void View::updateBody() {
             scene.selection = {0, {}};
         previewCage = {};
         body = bodyStudy(scene);
+        if (headNeck.active) {
+            headNeck.frames = headNeckFrames(body.anatomy);
+            return;
+        }
         if (torso.active) {
             torso.frames = torsoFrames(body.anatomy);
             torso.geometry.indices = torsoProfileSubset(body);
@@ -200,11 +205,12 @@ void View::updateBody() {
     }
 }
 void View::setWorkspace(QString name) {
-    if (name == "torso" || name == "hands" || name == "feet") {
+    if (name == "headNeck" || name == "torso" || name == "hands" || name == "feet") {
         require(motionReady(scene), "Se necesita un cuerpo nativo vinculado");
         if (limb().active && workspace() != name)
             leaveLimb();
-        auto &study = name == "torso" ? torso : name == "feet" ? foot : hand;
+        auto &study = name == "headNeck" ? headNeck : name == "torso" ? torso
+                                               : name == "feet" ? foot : hand;
         if (!study.active) {
             study.previousMask = sculptRegion;
             study.previousPose = bodyPose;
@@ -214,7 +220,7 @@ void View::setWorkspace(QString name) {
         }
         study.active = true;
         trackedBone = -1;
-        armTest = study.upperBody ? armTests.indexOf("horizontal") : 0;
+        armTest = torso.active ? armTests.indexOf("horizontal") : 0;
         legTest = 0;
         showBones = bodyPose = false;
         focusLimb(study.angle);
@@ -295,8 +301,9 @@ QList<Pane> View::panes() const {
                                                {"top", "Superior"},
                                                {"orbit", "Libre"}};
         QString label = names.value(c.side);
-        if (torso.active) {
-            label = "Torso   ·   " + (c.side == "orbit" ? QString("Libre") : torsoLabels[angle]);
+        if (limb().upperBody) {
+            label = (headNeck.active ? "Cabeza y cuello   ·   " : "Torso   ·   ") +
+                    (c.side == "orbit" ? QString("Libre") : torsoLabels[angle]);
         } else if (limb().active) {
             const QStringList labels = {"Dorso", "Palma", "Perfil del pulgar", "Perfil del meñique"};
             label = (foot.active   ? (foot.left ? QString("Pie izquierdo") : QString("Pie derecho"))

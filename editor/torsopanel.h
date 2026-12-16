@@ -7,6 +7,7 @@ class QCheckBox;
 class QComboBox;
 class QPushButton;
 class QSlider;
+class QSpinBox;
 
 namespace deylam {
 class TorsoPlate;
@@ -14,7 +15,10 @@ class TorsoPanel : public QWidget {
     View &view;
     View::LimbStudy &study;
     std::function<bool(J)> dispatch;
-    QComboBox *pose, *level, *zone;
+    const bool headMode;
+    const QStringList &zones;
+    QComboBox *pose = nullptr, *level, *zone;
+    QSpinBox *definition;
     QCheckBox *heat, *overlay;
     QLabel *source, *review, *legend, *summary;
     QPushButton *compareButton, *reset;
@@ -31,7 +35,7 @@ class TorsoPanel : public QWidget {
 
   public:
     QWidget *reference;
-    TorsoPanel(View &, std::function<bool(J)>);
+    TorsoPanel(View &, std::function<bool(J)>, bool head = false);
     void project(QString);
     void sync();
     Comparison compare(bool show);

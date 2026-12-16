@@ -79,6 +79,14 @@ Abre **Torso** junto a **Cuerpo**. Genesis busca dos láminas opcionales en la c
 3. Selecciona una zona, por ejemplo **Base del cuello**, **Clavículas** o **Trapecios**. Activa **Mapa de relieve** para ver salientes y hundimientos. **Simular** muestra el diagnóstico del pulido antes de **Aplicar**.
 4. **B** activa los pinceles en reposo. Pulsa **B** de nuevo y elige **En T · referencia** para volver a comparar. Las pruebas de movilidad son temporales. Guarda el proyecto para conservar la escultura en el modelo compartido.
 
+## Cabeza y cuello
+
+Abre **Cabeza y cuello** entre **Torso** y **Manos**. Genesis recorta automáticamente las dos láminas del torso desde la coronilla hasta las clavículas. Conserva los originales y la alineación de Torso. Si tienes solo una lámina, puedes usar las dos vistas que contiene.
+
+1. Elige **Frente**, **Espalda** o uno de los dos perfiles. Usa **Superponer** para ajustar la guía o **Comparar** para ver la diferencia de siluetas, incluidas las orejas. La parte oscura de los hombros queda fuera de la puntuación. **Tres cuartos** permite inspeccionar el volumen sin superposición.
+2. Elige el nivel de detalle y una zona. Pulsa **B** para esculpir la base en reposo y mantén **Shift** para suavizar. Pulsa **B** de nuevo para cambiar de zona. **Acercar cuello** centra la unión con el torso y **Encuadrar** recupera el recorte completo.
+3. La escultura se comparte con el cuerpo. El modo **Rostro** conserva los controles de identidad y los rasgos faciales.
+
 ## Hombros y cuello
 
 En **Cuerpo**, pulsa **Encuadrar hombros**. Prueba **Brazos bajos**, **Pose A**, **Pose T** y **Brazos elevados** para revisar cómo se unen los brazos al torso. Vuelve a **Sin prueba de brazos** para recuperar la vista anterior del clip. La prueba es temporal y se cancela al esculpir o cambiar de espacio.
@@ -102,7 +110,7 @@ El [flujo MCP de revisión](docs/commands.md#pulido-anatómico) permite obtener 
 
 ## Trabajar por espacios
 
-La barra superior y el menú **Espacios** reúnen los doce espacios del personaje. Comparten el documento y el historial. Cambiar de espacio actualiza el panel de herramientas y el encuadre.
+La barra superior y el menú **Espacios** reúnen los trece espacios del personaje. Comparten el documento y el historial. Cambiar de espacio actualiza el panel de herramientas y el encuadre.
 
 1. En **Cuerpo** abre una base nativa o crea una masculina o femenina en una escena vacía. El visor muestra una única superficie gris con cabeza neutra. Ajusta las proporciones con las guías o desmarca **Mostrar proporciones**.
 2. **Referencias del cuerpo…** abre IA multivista. Carga una carpeta de vistas corporales o aprovecha la lámina sin cabello. **Comparar** permite revisar las siluetas, simular el ajuste y aplicarlo. Activa **Ver pose del clip** para comprobar una pose distinta a la de reposo.

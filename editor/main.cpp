@@ -54,7 +54,7 @@ class Studio : public QMainWindow {
     StrandPanel *strands;
     AnatomyPanel *anatomy;
     LimbPanel *hands, *feet;
-    TorsoPanel *torso;
+    TorsoPanel *torso, *headNeck;
     QStackedWidget *guides = new QStackedWidget;
     bool restoreComparison = false;
     QAction *anatomyMode;
@@ -135,6 +135,7 @@ class Studio : public QMainWindow {
             return v->turntable();
         };
         hooks.compareHands = [this](bool show) { return compareLimb(hands, show); };
+        hooks.compareHeadNeck = [this](bool show) { return compareLimb(headNeck, show); };
         hooks.compareTorso = [this](bool show) { return compareLimb(torso, show); };
         hooks.compareFeet = [this](bool show) { return compareLimb(feet, show); };
         hooks.capture = [this] {
@@ -169,11 +170,12 @@ class Studio : public QMainWindow {
                     v->armTest = armTests.indexOf(args.value("armTest").toString("normal"));
                     v->legTest = legTests.indexOf(args.value("legTest").toString("normal"));
                 }
-                if (v->torso.active) {
-                    if (args.contains("torsoView"))
-                        v->focusLimb(torsoViews.indexOf(args["torsoView"].toString()));
-                    if (args.contains("torsoOverlay"))
-                        v->torso.overlay = args["torsoOverlay"].toBool();
+                if (v->limb().upperBody) {
+                    const QString prefix = v->headNeck.active ? "headNeck" : "torso";
+                    if (args.contains(prefix + "View"))
+                        v->focusLimb(torsoViews.indexOf(args[prefix + "View"].toString()));
+                    if (args.contains(prefix + "Overlay"))
+                        v->limb().overlay = args[prefix + "Overlay"].toBool();
                 } else if (v->limb().active) {
                     auto &part = v->limb();
                     QString prefix = part.feet ? "foot" : "hand";
@@ -350,15 +352,17 @@ class Studio : public QMainWindow {
         intelligence->sync();
         if (v->limb().active) {
             auto *panel = v->foot.active ? feet : hands;
-            auto *reference = v->torso.active ? torso->reference : panel->reference;
+            auto *upper = v->headNeck.active ? headNeck : torso;
+            auto *reference = v->limb().upperBody ? upper->reference : panel->reference;
             if (guides->currentWidget() != reference) {
                 if (guides->currentWidget() == comparison)
                     restoreComparison = !comparisonDock->isHidden();
                 guides->setCurrentWidget(reference);
             }
-            comparisonDock->setWindowTitle(QString(v->torso.active ? "Torso" : v->foot.active ? "Pies" : "Manos") +
+            comparisonDock->setWindowTitle(QString(v->headNeck.active ? "Cabeza y cuello" :
+                                               v->torso.active ? "Torso" : v->foot.active ? "Pies" : "Manos") +
                                            (v->limb().volume ? " · Volumen" : " · Referencia"));
-            if (v->torso.active) torso->sync();
+            if (v->limb().upperBody) upper->sync();
             else panel->sync();
         } else if (guides->currentWidget() != comparison) {
             guides->setCurrentWidget(comparison);
@@ -395,6 +399,7 @@ class Studio : public QMainWindow {
                                    : v->atelierMode                     ? 6
                                    : v->strandsMode                     ? 5
                                    : v->identityMode                    ? 4
+                                   : v->headNeck.active && !v->sculptMode ? 12
                                    : v->torso.active && !v->sculptMode ? 11
                                    : v->limb().active && !v->sculptMode ? (v->foot.active ? 10 : 9)
                                    : v->anatomyMode                     ? 3
@@ -407,6 +412,7 @@ class Studio : public QMainWindow {
             : v->atelierMode   ? "Vestuario"
             : v->strandsMode   ? "Cabello"
             : v->identityMode  ? "Identidad"
+            : v->headNeck.active ? (v->sculptMode ? "Cabeza · Pinceles" : "Cabeza y cuello")
             : v->torso.active ? (v->sculptMode ? "Torso · Pinceles" : "Torso · Anatomía")
             : v->foot.active   ? (v->sculptMode ? "Pies · Pinceles" : "Pies · Corrección")
             : v->limb().active ? (v->sculptMode ? "Manos · Pinceles" : "Manos · Corrección")
@@ -468,6 +474,7 @@ class Studio : public QMainWindow {
                      : v->atelierMode   ? "Vestuario"
                      : v->strandsMode   ? "Cabello"
                      : v->identityMode  ? "Identidad"
+                     : v->headNeck.active ? "Cabeza y cuello"
                      : v->torso.active ? "Torso"
                      : v->foot.active   ? "Pies"
                      : v->limb().active ? "Manos"
@@ -509,6 +516,7 @@ class Studio : public QMainWindow {
         hands->project(file);
         feet->project(file);
         torso->project(file);
+        headNeck->project(file);
         v->topologyMode = v->drawing = false;
         v->celestialMode = v->atelierMode = v->strandsMode = v->identityMode = v->anatomyMode =
             v->sculptMode = false;
@@ -562,6 +570,8 @@ class Studio : public QMainWindow {
             studyDock->raise();
             return {};
         }
+        if (c == "headNeck.compare")
+            return compareLimb(headNeck, j.value("show").toBool(true)).report;
         if (c == "torso.compare")
             return compareLimb(torso, j.value("show").toBool(true)).report;
         if (c == "hands.compare" || c == "feet.compare")
@@ -715,7 +725,7 @@ class Studio : public QMainWindow {
                 s = std::move(next);
                 record(old, foot ? "Corregir cruces del pie" : "Corregir cruces de la mano");
             }
-            if (!v->torso.active && v->limb().active && v->foot.active == foot &&
+            if (!v->limb().upperBody && v->limb().active && v->foot.active == foot &&
                 result["side"] == (v->limb().left ? "left" : "right") &&
                 result["pose"] == (foot ? legTests.at(v->legTest) : armTests.at(v->armTest)))
                 (foot ? feet : hands)->report(result, c.endsWith("Repair"));
@@ -727,7 +737,8 @@ class Studio : public QMainWindow {
                 s = std::move(next);
                 record(old, "Pulido anatómico");
             }
-            if (v->torso.active) torso->report(result);
+            if (v->headNeck.active) headNeck->report(result);
+            else if (v->torso.active) torso->report(result);
             else anatomy->report(result);
             return result;
         }
@@ -894,6 +905,7 @@ class Studio : public QMainWindow {
         for (auto [id, title] :
              std::initializer_list<std::pair<QString, QString>>{{"body", "Cuerpo"},
                                                                 {"torso", "Torso"},
+                                                                {"headNeck", "Cabeza y cuello"},
                                                                 {"hands", "Manos"},
                                                                 {"feet", "Pies"},
                                                                 {"face", "Rostro"},
@@ -1304,12 +1316,17 @@ class Studio : public QMainWindow {
         footScroll->setFrameShape(QFrame::NoFrame);
         footScroll->setWidget(feet);
         inspector->addWidget(footScroll);
-        torso = new TorsoPanel(*v, [this](J j) { return dispatch(j); });
-        auto *torsoScroll = new QScrollArea;
-        torsoScroll->setWidgetResizable(true);
-        torsoScroll->setFrameShape(QFrame::NoFrame);
-        torsoScroll->setWidget(torso);
-        inspector->addWidget(torsoScroll);
+        auto addUpperPanel = [this](bool head) {
+            auto *panel = new TorsoPanel(*v, [this](J j) { return dispatch(j); }, head);
+            auto *scroll = new QScrollArea;
+            scroll->setWidgetResizable(true);
+            scroll->setFrameShape(QFrame::NoFrame);
+            scroll->setWidget(panel);
+            inspector->addWidget(scroll);
+            return panel;
+        };
+        torso = addUpperPanel(false);
+        headNeck = addUpperPanel(true);
         properties = dock("Transformación", inspector, Qt::RightDockWidgetArea);
         auto *refs = new QWidget;
         auto *gridLayout = new QGridLayout(refs);
@@ -1390,6 +1407,7 @@ class Studio : public QMainWindow {
         guides->addWidget(hands->reference);
         guides->addWidget(feet->reference);
         guides->addWidget(torso->reference);
+        guides->addWidget(headNeck->reference);
         comparisonDock = dock("Comparación", guides, Qt::LeftDockWidgetArea);
         comparisonDock->hide();
         resizeDocks({d}, {175}, Qt::Vertical);

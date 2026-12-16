@@ -71,6 +71,7 @@ Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin
 |---|---|
 | body | Cuerpo nativo aislado en gris y controles de anatomía |
 | torso | Cuello, hombros y tórax con cuatro referencias, cinco cámaras y pulido regional |
+| headNeck | Cabeza y cuello en reposo, con recortes de las láminas del torso y escultura regional |
 | feet | Pie activo, cuatro siluetas y cuatro cámaras de volumen, escultura local y pruebas de tobillo, antepié y dedos |
 | hands | Mano derecha o izquierda, referencias locales, pruebas de pose y pinceles por dedo |
 | face | Identidad con pestaña Rostro y cabello oculto |
@@ -107,6 +108,14 @@ La segunda lámina opcional, `referencia/Anatomia del torso de perfil.png`, mues
 `{"command":"torso.compare","show":true}` devuelve la puntuación de cada vista cargada (`views.front.iou`, `views.back.iou`, `views.side.iou` y `views.sideRight.iou`) en porcentaje para la pose y el nivel de detalle activos. La comparación mide la intersección sobre unión de las siluetas dentro del ancho de cada recorte, entre el 34 % y el 82 % de su altura. El resultado depende de la pose y la alineación. La puntuación solo refleja contornos proyectados.
 
 En MCP conectado, usa `genesis_view` con `{"workspace":"torso","torsoView":"front","torsoOverlay":true,"armTest":"horizontal"}`. Las vistas son `front`, `back`, `side` (perfil izquierdo), `sideRight` (derecho) y `oblique`. Las cuatro primeras admiten superposición. Las pruebas disponibles son `normal`, `down`, `rest`, `horizontal` y `raised`. Usa `genesis_compare` con `{"torso":true,"show":true}` para obtener el informe y un mapa PNG por vista cargada. El pincel vuelve a reposo al entrar en escultura.
+
+### Cabeza y cuello
+
+Con una base nativa, usa `{"command":"workspace.set","name":"headNeck"}`. El editor recorta las dos láminas del torso en memoria a escala de coronilla a hombros. Cada par de vistas es opcional. Los controles de escala, opacidad y desplazamiento son independientes de Torso.
+
+`{"command":"headNeck.compare","show":true}` mide la intersección sobre unión de las siluetas en el 84 % superior de cada recorte en reposo, incluidas las orejas. El resultado contiene `views.front.iou`, `views.back.iou`, `views.side.iou` y `views.sideRight.iou` para las vistas disponibles. El margen inferior sirve de contexto para las clavículas.
+
+En MCP conectado, usa `genesis_view` con `{"workspace":"headNeck","headNeckView":"side","headNeckOverlay":true}`. Las vistas son `front`, `back`, `side`, `sideRight` y `oblique`. La última es para inspección libre. Usa `genesis_compare` con `{"headNeck":true,"show":true}` para obtener el informe y los mapas. La opción anterior `head` sigue usando la lámina craneal de IA multivista.
 
 ### Taller de pies
 
@@ -154,13 +163,13 @@ En la consola del editor, cada comando de revisión de cruces requiere `side` y 
 
 ### Pulido anatómico
 
-Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas para `region` son `all` (predeterminada), `torso`, `neck`, `shoulders`, `chest`, `back`, `abdomen`, `pelvis`, `arms`, `legs`, `hands`, `feet`, `head`, `deltoids`, `axillae`, `clavicles`, `trapezius`, `neckBase`, `glutes`, `thighs`, `knees`, `calves`, `wrists`, `fingers`, `thumbs`, `ankles` y `forefeet`. Las máscaras se calculan sobre la topología de referencia y se atenúan en los bordes. `anatomy.sculpt` acepta la misma opción.
+Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas para `region` son `all` (predeterminada), `torso`, `neck`, `shoulders`, `chest`, `back`, `abdomen`, `pelvis`, `arms`, `legs`, `hands`, `feet`, `head`, `headNeck`, `cranium`, `jaw`, `chin`, `nape`, `deltoids`, `axillae`, `clavicles`, `trapezius`, `neckBase`, `glutes`, `thighs`, `knees`, `calves`, `wrists`, `fingers`, `thumbs`, `ankles` y `forefeet`. Las máscaras se calculan sobre la topología de referencia y se atenúan en los bordes. `anatomy.sculpt` acepta la misma opción.
 
 | Operación | Parámetros y resultado |
 |---|---|
 | anatomy.detail | `level` entero de 0 a 2. Con `clear:true` borra los desplazamientos del nivel 1 o 2 seleccionado. La capa 2 se suma tras subdividir la 1. La restauración de fábrica con `anatomy.refine` descarta ambas |
 | anatomy.diagnose | `region` opcional. Devuelve `before` con volumen global en litros, irregularidad local en mm, máximo firmado, posición en metros y número de vértices que superan ±0,65 mm |
-| anatomy.polish | `strength` de 0 a 100 (55), `iterations` de 1 a 8 (3), `definition` de −100 a 100 (0), `preview` (false en consola) y `protect` (true). La cabeza solo admite suavizado |
+| anatomy.polish | `strength` de 0 a 100 (55), `iterations` de 1 a 8 (3), `definition` de −100 a 100 (0), `preview` (false en consola) y `protect` (true). `headNeck`, `head`, `cranium`, `jaw`, `chin` y `nape` solo admiten suavizado |
 
 El relieve se mide como la componente normal del desplazamiento respecto a los vecinos, descontando parte de la curvatura media local. `rmsMm` pondera por área. `angles` pondera también por orientación de la normal en cada giro de 45° y omite la oclusión. Compara valores del mismo nivel y la misma zona. Estas mediciones ayudan a localizar cambios de superficie y no miden la calidad artística.
 

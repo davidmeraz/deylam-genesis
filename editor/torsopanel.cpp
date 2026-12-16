@@ -1,4 +1,5 @@
 #include "torsopanel.h"
+#include "polish.h"
 #include <QtWidgets>
 
 namespace deylam {
@@ -20,8 +21,9 @@ class TorsoPlate : public QWidget {
     }
 };
 
-TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn)
-    : view(v), study(v.torso), dispatch(std::move(fn)) {
+TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
+    : view(v), study(head ? v.headNeck : v.torso), dispatch(std::move(fn)), headMode(head),
+      zones(head ? headNeckZones : torsoZones) {
     setObjectName("handTools");
     auto *layout = new QVBoxLayout(this);
     layout->setSpacing(8);
@@ -30,26 +32,30 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn)
         label->setObjectName("handTitle");
         layout->addWidget(label);
     };
-    title("Movilidad de hombros");
-    pose = new QComboBox;
-    pose->setObjectName("torsoPose");
-    pose->addItems({"Reposo · escultura", "Brazos abajo", "Postura de descanso", "En T · referencia",
-                    "Brazos elevados"});
-    layout->addWidget(pose);
-    connect(pose, &QComboBox::currentIndexChanged, this, [this](int i) {
-        view.armTest = i;
-        view.refresh();
-        schedule();
-    });
+    if (headMode) {
+        title("Cabeza y cuello · reposo");
+    } else {
+        title("Movilidad de hombros");
+        pose = new QComboBox;
+        pose->setObjectName("torsoPose");
+        pose->addItems({"Reposo · escultura", "Brazos abajo", "Postura de descanso", "En T · referencia",
+                        "Brazos elevados"});
+        layout->addWidget(pose);
+        connect(pose, &QComboBox::currentIndexChanged, this, [this](int i) {
+            view.armTest = i;
+            view.refresh();
+            schedule();
+        });
+    }
     auto *frame = new QHBoxLayout;
     for (bool neck : {false, true}) {
-        auto *button = new QPushButton(neck ? "Acercar cuello" : "Ver torso");
+        auto *button = new QPushButton(neck ? "Acercar cuello" : headMode ? "Encuadrar" : "Ver torso");
         frame->addWidget(button);
         connect(button, &QPushButton::clicked, this, [this, neck] {
             view.focusLimb(study.angle);
             if (neck) {
-                study.camera.target = V(0, .095f * study.frames[0].span, 0);
-                study.camera.span = .38f;
+                study.camera.target = V(0, (headMode ? -.29f : .095f) * study.frames[0].span, 0);
+                study.camera.span = headMode ? .56f : .38f;
             }
             view.refresh(false);
         });
@@ -64,12 +70,17 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn)
             sync();
     });
     zone = new QComboBox;
-    zone->setObjectName("torsoZone");
-    zone->addItems({"Torso superior", "Cuello", "Base del cuello", "Clavículas", "Hombros", "Deltoides",
-                    "Axilas", "Pectorales", "Trapecios", "Espalda"});
+    zone->setObjectName(headMode ? "headNeckZone" : "torsoZone");
+    if (headMode)
+        zone->addItems({"Cabeza y cuello", "Cabeza", "Cráneo", "Mandíbula", "Mentón", "Nuca", "Cuello",
+                        "Base del cuello"});
+    else
+        zone->addItems({"Torso superior", "Cuello", "Base del cuello", "Clavículas", "Hombros",
+                        "Deltoides", "Axilas", "Pectorales", "Trapecios", "Espalda"});
     layout->addWidget(zone);
     connect(zone, &QComboBox::currentIndexChanged, this, [this](int i) {
-        view.sculptRegion = torsoZones.at(i);
+        view.sculptRegion = zones.at(i);
+        definition->setEnabled(supportsDefinition(view.sculptRegion));
         review->clear();
         if (view.reliefMap)
             view.refresh();
@@ -98,7 +109,8 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn)
         return box;
     };
     auto *strength = field("Suavizar", 0, 100, 35);
-    auto *definition = field("Definición", -100, 100, 0);
+    definition = field("Definición", -100, 100, 0);
+    definition->setEnabled(!headMode);
     auto *iterations = field("Pasadas", 1, 8, 2);
     layout->addLayout(form);
     auto *diagnose = new QPushButton("Diagnosticar superficie");
@@ -116,15 +128,18 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn)
                       {"preview", preview},
                       {"protect", true},
                       {"strength", strength->value()},
-                      {"definition", definition->value()},
+                      {"definition", definition->isEnabled() ? definition->value() : 0},
                       {"iterations", iterations->value()}});
         });
     }
     review = new QLabel;
     review->setWordWrap(true);
     layout->addWidget(review);
-    auto *help = new QLabel("El pincel y el pulido actúan en reposo sobre la zona elegida. Usa B para "
-                            "volver y prueba los brazos en T.");
+    auto *help =
+        new QLabel(headMode ? "B activa el pincel en la zona elegida. Shift suaviza. "
+                              "Vuelve con B. Usa Rostro para los ojos y las expresiones."
+                            : "El pincel y el pulido actúan en reposo sobre la zona elegida. Usa B para "
+                              "volver y prueba los brazos en T.");
     help->setWordWrap(true);
     help->setObjectName("sub");
     layout->addWidget(help);
@@ -137,7 +152,7 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn)
     guide->addLayout(grid);
     auto *original = new QPushButton("Referencia");
     compareButton = new QPushButton("Comparar");
-    compareButton->setObjectName("compareTorso");
+    compareButton->setObjectName(headMode ? "compareHeadNeck" : "compareTorso");
     auto *modes = new QButtonGroup(this);
     for (auto *b : {original, compareButton}) {
         b->setCheckable(true);
@@ -265,14 +280,19 @@ void TorsoPanel::project(QString file) {
 void TorsoPanel::loadSheet(QString path, bool profiles) {
     try {
         auto img = readPlate(path);
-        if (profiles) {
-            auto pair = torsoProfiles(img);
-            for (int k = 0; k < 2; ++k)
-                study.refs[2 + k] = defaults[2 + k] = pair[k];
-        } else {
-            auto pair = torsoPlates(img);
-            for (int k = 0; k < 2; ++k)
-                study.refs[k] = defaults[k] = pair[k];
+        std::array<Reference, 2> pair;
+        if (profiles)
+            pair = torsoProfiles(img);
+        else {
+            auto frontBack = torsoPlates(img);
+            pair = {frontBack[0], frontBack[1]};
+        }
+        if (headMode)
+            for (auto &plate : pair)
+                plate = headNeckPlate(plate);
+        for (int k = 0; k < 2; ++k) {
+            const int index = (profiles ? 2 : 0) + k;
+            study.refs[index] = defaults[index] = pair[k];
         }
         paths[profiles] = path;
         if (study.active)
@@ -285,10 +305,14 @@ void TorsoPanel::loadSheet(QString path, bool profiles) {
 }
 
 void TorsoPanel::sync() {
-    QSignalBlocker a(pose), b(zone);
-    pose->setCurrentIndex(view.armTest);
+    QSignalBlocker b(zone);
+    if (pose) {
+        QSignalBlocker a(pose);
+        pose->setCurrentIndex(view.armTest);
+    }
     level->setCurrentIndex(view.scene.anatomy.detailLevel);
-    zone->setCurrentIndex(torsoZones.indexOf(view.sculptRegion));
+    zone->setCurrentIndex(zones.indexOf(view.sculptRegion));
+    definition->setEnabled(supportsDefinition(view.sculptRegion));
     heat->setChecked(view.reliefMap);
     schedule();
 }
@@ -324,7 +348,9 @@ void TorsoPanel::displayPlate() {
                                  : "Abre Frente y espalda… con las dos figuras en pose T.";
     plate->update();
     legend->setVisible(comparing);
-    summary->setText(i == 4      ? "Tres cuartos · sin superposición"
+    summary->setText(i == 4 ? "Tres cuartos · sin superposición"
+                     : headMode
+                         ? (comparing ? "Silueta de cabeza y cuello · IoU" : "Cabeza y cuello · recorte")
                      : i >= 2    ? "Perfil · corte temporal en los hombros"
                      : comparing ? "Silueta del cuello al abdomen superior · IoU"
                                  : "Frente y espalda · brazos en T");
@@ -340,8 +366,10 @@ void TorsoPanel::displayPlate() {
 }
 
 Comparison TorsoPanel::compare(bool show) {
-    require(study.active, "Abre Torso antes de comparar");
-    auto result = compareTorso(view.body, view.armTest, study.refs);
+    require(study.active,
+            headMode ? "Abre Cabeza y cuello antes de comparar" : "Abre Torso antes de comparar");
+    auto result = headMode ? compareHeadNeck(view.body, study.refs)
+                           : compareTorso(view.body, view.armTest, study.refs);
     if (show) {
         compareButton->setChecked(true);
         delay.stop();
