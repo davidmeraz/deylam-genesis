@@ -83,7 +83,7 @@ static Push lightState(const Scene &s) {
     push.shade = color("shade");
     push.ink = color("ink") | (uint32_t(number("width")) << 24);
     push.background = color("background");
-    push.light = color("light");
+    push.light = color("light") | (uint32_t(number("hairInk")) << 24);
     return push;
 }
 static void check(VkResult r) {
@@ -545,7 +545,7 @@ struct Renderer : QVulkanWindowRenderer {
                     v.fiber = 1000 + h + 7 * std::sin(i * 9.f) + 4 * std::sin(v.p.x() / unit * .24f);
                     // Native locks end in two poles. Keep Y zero (no skin ink)
                     // and use negative W to distinguish ribbons from relief.
-                    if (ribbon > 0 && m.points.size() > 2) {
+                    if (m.points.size() > 2) {
                         int count = m.points.size() - 2;
                         float across = j < count ? std::cos(6.2831853f * (j % lockSides) / lockSides) : 0.f;
                         float along = j < count ? float(j - j % lockSides) / count : float(j - count);

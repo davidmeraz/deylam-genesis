@@ -41,11 +41,12 @@ int main() {
             reject(s, {{"command", "celestial.set"}, {"values", bad}});
         execute(s, {{"command", "celestial.set"}, {"values", J{{"azimuth", -95}, {"ink", "#112233"}}}});
         CHECK(lighting(s)["lineMode"] == "auto" && lighting(s)["jawShadow"] == 0 &&
-              lighting(s)["hairShadow"] == 0);
-        for (auto bad : {J{{"lineMode", "invalid"}}, J{{"lineWidth", 41}}, J{{"lineJaw", -1}},
-                         J{{"hairShadow", 101}}, J{{"hairShadow", -1}}, J{{"jawShadow", 101}},
-                         J{{"lineColor", "bad"}}, J{{"lineStrokes", A{A{A{1, 2, 3}}}}},
-                         J{{"lineStrokes", A{A{A{1, 2, 3}, A{2, 3, "bad"}}}}}})
+              lighting(s)["hairShadow"] == 0 && lighting(s)["hairInk"] == 0);
+        for (auto bad :
+             {J{{"lineMode", "invalid"}}, J{{"lineWidth", 41}}, J{{"lineJaw", -1}}, J{{"hairInk", 101}},
+              J{{"hairInk", -1}}, J{{"hairShadow", 101}}, J{{"hairShadow", -1}}, J{{"jawShadow", 101}},
+              J{{"lineColor", "bad"}}, J{{"lineStrokes", A{A{A{1, 2, 3}}}}},
+              J{{"lineStrokes", A{A{A{1, 2, 3}, A{2, 3, "bad"}}}}}})
             reject(s, {{"command", "celestial.set"}, {"values", bad}});
         A points;
         for (int i = 0; i <= maxInkPoints; ++i)
@@ -60,7 +61,7 @@ int main() {
         execute(s, {{"command", "celestial.apply"}, {"preset", "moon"}});
         CHECK(lighting(s)["lineStrokes"].toArray() == strokes && lighting(s)["lineJaw"] == 84);
         execute(s, {{"command", "celestial.set"}, {"values", J{{"azimuth", -95}, {"ink", "#112233"}}}});
-        execute(s, {{"command", "celestial.set"}, {"values", J{{"hairShadow", 64}}}});
+        execute(s, {{"command", "celestial.set"}, {"values", J{{"hairShadow", 64}, {"hairInk", 81}}}});
         execute(s, {{"command", "scene.select"}, {"object", "Wear.Doublet"}});
         auto orig = s.active().color;
         for (auto bad :
@@ -76,7 +77,8 @@ int main() {
         CHECK(f.role == 3 && f.color.name() == "#4488ff" && f.shine == 24 && s.active().color == orig);
         save(s, path, {});
         auto t = load(path);
-        CHECK(lighting(t)["jawShadow"] == 64 && lighting(t)["hairShadow"] == 64);
+        CHECK(lighting(t)["jawShadow"] == 64 && lighting(t)["hairShadow"] == 64 &&
+              lighting(t)["hairInk"] == 81);
         CHECK(t.celestial == s.celestial && t.materials == s.materials);
         Scene part = t;
         part.meshes = {s.active()};

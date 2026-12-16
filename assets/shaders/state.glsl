@@ -9,5 +9,9 @@ layout(push_constant) uniform State {
     uint shade;
     uint ink; // high byte is the stroke width in tenths of a pixel
     uint background;
-    uint light;
+    uint light; // RGB key light, high byte is hair ink strength (0-100)
 } pc;
+
+float hairInkStrength() {
+    return float(pc.light >> 24)*.01;
+}

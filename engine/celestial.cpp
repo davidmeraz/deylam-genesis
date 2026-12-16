@@ -46,7 +46,7 @@ static J preset(QString name) {
         {"azimuth", -35},     {"elevation", 36},
         {"threshold", 18},    {"softness", 7},
         {"shadow", 66},       {"rim", 45},          {"hairShadow", 0},
-        {"gloss", 70},        {"width", 13},
+        {"gloss", 70},        {"width", 13},          {"hairInk", 0},
         {"shade", "#8173a2"}, {"light", "#fff5ea"},
         {"ink", "#291d39"},   {"background", "#a6bfd6"}};
     auto lines = lineDefaults();

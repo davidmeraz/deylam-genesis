@@ -54,6 +54,10 @@ void main() {
         strand=fiber;
         if (pc.mode==6) {
             float width=float(pc.ink>>24)*.1*(finish.x==2. ? .74 : 1.);
+            if (finish.x==2. && fiber>0.) {
+                float taper=1.-smoothstep(.82,1.,anatomy.z);
+                width*=mix(1.,.36+.98*taper,hairInkStrength());
+            }
             gl_Position.xy+=viewNormal.xy*vec2(1,-1)*pc.pixel*width*gl_Position.w;
             gl_Position.z+=(pc.vp[3][3]==1. ? .000002 : .000025)*gl_Position.w;
         }

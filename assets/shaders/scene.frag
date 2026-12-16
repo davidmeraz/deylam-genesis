@@ -53,6 +53,7 @@ vec3 celestial() {
     vec3 base=tint*mix(mix(vec3(1),shade,pc.style.y),light,lit);
     base*=.96+.09*halfTone;
     float shine=.42*band(spec,.958,.023);
+    float lockLine=0.;
     if (role==2) {
         // Broken highlight across the locks with a soft secondary fringe.
         float level=strand>0. ? (strand-952.)*.09 : (spec-.94)*18.;
@@ -69,6 +70,16 @@ vec3 celestial() {
         vec3 paper=tint*mix(mix(vec3(1.),shade,pc.style.y*.72),light,.30+.70*lit);
         paper*=mix(.80,1.03,root)*(1.-.15*edge);
         base=mix(base,paper,ribbon);
+
+        // Trace the visible lips of the ribbon. Convert transverse distance
+        // to pixels so fine locks retain their color as the camera pulls back.
+        float dx=max(length(vec2(dFdx(x),dFdy(x))),.0001);
+        float pixels=(1.-abs(x))/dx;
+        float weight=smoothstep(.04,.38,u)*(1.-.82*smoothstep(.78,1.,u));
+        float width=float(pc.ink>>24)*.1;
+        float edgeInk=1.-smoothstep(-.4,.6,pixels-width*weight);
+        float thin=1.-smoothstep(.22,.65,dx);
+        lockLine=hairInkStrength()*material.w*mix(.45,1.,ribbon)*thin*edgeInk*weight*min(width,1.);
         shine=mix(shine,(.67*flash+.09*streak)*root*facing*(1.-edge),ribbon);
     } else if (role==3 || role==4) {
         float reflection=reflect(vec3(0,0,-1),n).y+.24*n.x;
@@ -89,6 +100,7 @@ vec3 celestial() {
         vec3 excess=max(result-.78,vec3(0));
         result=min(result,vec3(.78))+.22*excess/(.22+excess);
     }
+    result=mix(result,unpackUnorm4x8(pc.ink).rgb,lockLine);
     return result*mix(vec3(1.),vec3(.56,.44,.42),underJaw);
 }
 
@@ -115,7 +127,10 @@ void main() {
         outColor=vec4(lineArt(celestial()),1);
     else if(pc.mode==6) {
         if (material.w<.5) discard;
-        outColor=vec4(mix(unpackUnorm4x8(pc.ink).rgb,tint,.10),1);
+        float tintMix=.10;
+        if(material.x==2. && strand>0.)
+            tintMix+=hairInkStrength()*(.26+.18*smoothstep(.80,1.,body.z));
+        outColor=vec4(mix(unpackUnorm4x8(pc.ink).rgb,tint,tintMix),1);
     } else if(pc.mode==7) {
         vec3 bg=unpackUnorm4x8(pc.background).rgb;
         float halo=1.-smoothstep(.0,1.36,length(tint.xy+vec2(0,.16)));
