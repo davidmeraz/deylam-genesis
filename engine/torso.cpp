@@ -33,13 +33,41 @@ Reference headNeckPlate(const Reference &torso) {
     return r;
 }
 
-std::array<HandFrame, 5> headNeckFrames(const Anatomy &a) {
+JawPlates jawPlates(const QImage &sheet) {
+    auto images = limbColumns(limbForeground(sheet), 3);
+    JawPlates result;
+    // Initial registration in image heights. The low angle is an artistic perspective.
+    constexpr float scale[]{.79f, .81f, .86f}, x[]{0, -.05f, .063f}, y[]{0, .032f, -.029f};
+    for (int k = 0; k < 3; ++k) {
+        auto &r = result[jawAngles[k]];
+        r.image = images.at(k);
+        bool ink = false;
+        for (int row = 0; row < r.image.height() && !ink; ++row) {
+            const auto *pixels = reinterpret_cast<const QRgb *>(r.image.constScanLine(row));
+            ink = std::any_of(pixels, pixels + r.image.width(), [](QRgb c) { return qAlpha(c) > 32; });
+        }
+        require(ink, "Falta una vista de la mandíbula");
+        r.scale = scale[k];
+        r.x = x[k];
+        r.y = y[k];
+    }
+    return result;
+}
+
+std::array<HandFrame, 5> headNeckFrames(const Anatomy &a, bool jaw) {
     auto frames = torsoFrames(a);
     const auto crown = bodyLandmark(a, V(0, 1800, 0));
     const auto rise = crown.y() - frames[0].center.y();
     for (auto &frame : frames) {
         frame.center.setY(crown.y() - headCenter * rise);
         frame.span = headSpan * rise;
+    }
+    if (jaw) {
+        const float unit = a.params["height"].toDouble() * .01 / a.params["heads"].toDouble() / 225;
+        const auto chin = crown - V(0, 225 * unit, 0);
+        frames[0] = {chin + unit * V(0, 55, 65), {}, 240 * unit};
+        frames[2] = {chin + unit * V(0, 50, 31), QQuaternion::fromEulerAngles(0, 90, 0), 250 * unit};
+        frames[4] = {chin + unit * V(0, 50, 43), QQuaternion::fromEulerAngles(24, 41, 12), 248 * unit};
     }
     return frames;
 }

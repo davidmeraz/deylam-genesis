@@ -36,8 +36,9 @@ QImage limbForeground(const QImage &sheet) {
     return img;
 }
 
-// Locate the three gutters, including on sheets with narrower profile drawings.
-QList<QImage> limbColumns(const QImage &img) {
+// Locate the gutters, including on sheets with narrower profile drawings.
+QList<QImage> limbColumns(const QImage &img, int count) {
+    require(count >= 2 && count <= img.width(), "Número de columnas inválido");
     QList<int> ink(img.width());
     for (int y = 0; y < img.height(); ++y) {
         const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
@@ -45,8 +46,8 @@ QList<QImage> limbColumns(const QImage &img) {
             ink[x] += qAlpha(row[x]) > 32;
     }
     QList<int> cuts{0};
-    for (int i = 1; i < 4; i++) {
-        int mid = img.width() * i / 4, margin = img.width() / 9;
+    for (int i = 1; i < count; i++) {
+        int mid = img.width() * i / count, margin = img.width() / (2 * count + 1);
         int best = mid;
         for (int x = mid - margin; x <= mid + margin; x++) {
             if (ink[x] < ink[best] || (ink[x] == ink[best] && std::abs(mid - x) < std::abs(mid - best)))
@@ -56,7 +57,7 @@ QList<QImage> limbColumns(const QImage &img) {
     }
     cuts << img.width();
     QList<QImage> plates;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < count; i++) {
         int a = cuts[i], b = cuts[i + 1];
         while (a < b && !ink[a])
             ++a;
