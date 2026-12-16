@@ -116,7 +116,10 @@ class MaskCanvas final : public QLabel {
         auto line = [&](QPaintDevice &device, QColor color) {
             QPainter painter(&device);
             painter.setPen(QPen(color, 11, Qt::SolidLine, Qt::RoundCap));
-            painter.drawLine(last, p);
+            if (last == p)
+                painter.drawPoint(p);
+            else
+                painter.drawLine(last, p);
         };
         line(mask, add ? Qt::white : Qt::black);
         auto overlay = pixmap();

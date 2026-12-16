@@ -22,6 +22,7 @@
 #include "handpanel.h"
 #include "torsopanel.h"
 #include <QSlider>
+#include <QScrollArea>
 #include <QLabel>
 #include <QApplication>
 #include <QTest>
@@ -377,6 +378,33 @@ int main(int argc, char **argv) {
         fit->click();
         if (!simulated || !v.rootColors.empty() || initialHair != s.anatomy.hair || changes.cursor != cursor)
             return 39;
+    }
+    {
+        auto refs = s.refs;
+        auto &ref = s.refs["hair_front"];
+        ref.image = QImage(64, 64, QImage::Format_RGB32);
+        ref.image.fill(Qt::black);
+        QTimer::singleShot(0, &strands, [&] {
+            auto *modal = QApplication::activeModalWidget();
+            if (!modal)
+                return;
+            auto *scroll = modal->findChild<QScrollArea *>();
+            if (scroll)
+                QTest::mouseClick(scroll->widget(), Qt::LeftButton, {}, QPoint(18, 18));
+            for (auto *button : modal->findChildren<QPushButton *>())
+                if (button->text() == "Guardar máscaras") {
+                    button->click();
+                    return;
+                }
+            modal->close();
+        });
+        strands.findChild<QPushButton *>("hairCompare")->click();
+        if (changes.cursor != cursor + 1 || qRed(hairMask(s, "front").pixel(18, 18)) != 255)
+            return 39;
+        changes.step(s, -1);
+        if (changes.cursor != cursor || s.refs.contains("mask_hair_front"))
+            return 39;
+        s.refs = refs;
     }
     auto *solo = strands.findChild<QCheckBox *>("hairOnly");
     if (!solo || solo->isChecked())
