@@ -73,8 +73,9 @@ struct ZoneVolume {
         const float nape = Cranium::smooth((drop - 5) / 67);
         const float back = std::lerp(float(h.backVolume - 100), float(h.napeVolume - 100), nape);
         const float front = Cranium::smooth((dir.z() - .35f) / .52f);
-        const float lower =
-            std::lerp(sides * (h.sideVolume - 100), back, rear) + front * (h.frontVolume - 100);
+        const float lower = std::clamp(std::lerp(sides * (h.sideVolume - 100), back, rear) +
+                                           front * (h.frontVolume - 100),
+                                       -25.f, 25.f);
         const float delta =
             .01f * Cranium::smooth(along / .34f) * std::lerp(lower, float(h.crownVolume - 100), crown);
         if (!delta)

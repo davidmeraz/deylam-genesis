@@ -10,15 +10,27 @@ QImage hairMask(const Scene &s, QString side) {
     auto mask = s.refs.value("mask_hair_" + side).image;
     if (!mask.isNull())
         return mask.convertToFormat(QImage::Format_RGB32);
+    require(source.height() <= 8 * source.width(), "Lámina demasiado alta");
     mask = source.scaledToWidth(512, Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32);
     for (int y = 0; y < mask.height(); y++)
         for (int x = 0; x < mask.width(); x++) {
             auto pixel = mask.pixel(x, y);
             int r = qRed(pixel), g = qGreen(pixel), b = qBlue(pixel);
-            bool hair = qAlpha(pixel) > 100 && r > 68 && r > b + 20 && g - b > (r - g) * .68;
+            bool hair = qAlpha(pixel) > 100 && r > 68 && r > b + 20 &&
+                        g - b > (r - g) * (r > 211 ? .78 : .68) && g - b < 1.65 * (r - g) && r > g + 8;
             mask.setPixel(x, y, hair ? qRgb(255, 255, 255) : qRgb(0, 0, 0));
         }
-    return mask.convertToFormat(QImage::Format_RGB32);
+    // Suppress isolated compression noise and small breaks along inked edges.
+    auto result = mask.convertToFormat(QImage::Format_RGB32);
+    for (int y = 2; y < mask.height() - 2; y++)
+        for (int x = 2; x < mask.width() - 2; x++) {
+            int neighbors = 0;
+            for (int j = -2; j <= 2; j++)
+                for (int i = -2; i <= 2; i++)
+                    neighbors += qRed(mask.pixel(x + i, y + j)) > 127;
+            result.setPixel(x, y, neighbors >= 13 ? qRgb(255, 255, 255) : qRgb(0, 0, 0));
+        }
+    return result;
 }
 namespace {
 struct Score {
