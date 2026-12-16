@@ -122,6 +122,15 @@ void View::updateCharacter() {
     m.faces = surface.faces;
     body.anatomy.evaluated[0] = m.points;
 }
+const Mesh *View::headEars() const {
+    // Keep the brush on the single body surface, including during ray picking.
+    if (!headNeck.active || !includeHeadEars || sculptMode || scene.anatomy.identity.isEmpty())
+        return nullptr;
+    for (const auto &m : scene.meshes)
+        if (m.name == "Face.Ears" && m.visible)
+            return &m;
+    return nullptr;
+}
 void View::updateBody() {
     bodyMode = (anatomyMode || (bodyMode && sculptMode)) &&
                (scene.meshes.empty() || (nativeBody(scene) && currentMaster(scene)));

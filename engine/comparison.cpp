@@ -109,8 +109,8 @@ void compareTop(Comparison &result, const QImage &image, const QList<Projected> 
     result.report["views"] = views;
 }
 } // namespace
-static Comparison compareUpperBody(const Scene &study, int test,
-                                   const std::array<Reference, 4> &refs, bool headNeck) {
+static Comparison compareUpperBody(const Scene &study, int test, const std::array<Reference, 4> &refs,
+                                   bool headNeck, const Mesh *ears = nullptr) {
     require(motionReady(study) && study.meshes.size() == 1, "Abre Torso con un cuerpo nativo");
     require(test >= 0 && test <= 4, "Prueba de hombros desconocida");
     auto frames = headNeck ? headNeckFrames(study.anatomy) : torsoFrames(study.anatomy);
@@ -149,6 +149,15 @@ static Comparison compareUpperBody(const Scene &study, int test,
             points << center / (2 * edges.size());
         }
     }
+    // A separate portrait mesh shares the projection of the neutral sculpt cage.
+    QList<Projected> geometry{{points, &mesh}};
+    if (headNeck && ears && ears->visible) {
+        auto world = ears->points;
+        const auto transform = ears->transform.matrix();
+        for (auto &point : world)
+            point = transform.map(point);
+        geometry.append({world, ears});
+    }
     for (int i = 0; i < 4; ++i) {
         const auto &r = refs[i];
         if (r.image.isNull())
@@ -158,12 +167,12 @@ static Comparison compareUpperBody(const Scene &study, int test,
         const auto &frame = frames[i];
         // Invert the viewport's reference transform, including per-view offsets.
         const double ratio = plate.height() / (frame.span * r.scale);
-        auto model =
-            raster({{points, !headNeck && i >= 2 ? &profile : &mesh}}, plate.width(), plate.height(), [&](V p) {
-                V local = frame.orientation.conjugated().rotatedVector(p - frame.center);
-                return QPointF(plate.width() * .5 + local.x() * ratio - r.x * plate.height(),
-                               plate.height() * (.5 - r.y) - local.y() * ratio);
-            });
+        geometry.first().mesh = !headNeck && i >= 2 ? &profile : &mesh;
+        auto model = raster(geometry, plate.width(), plate.height(), [&](V p) {
+            V local = frame.orientation.conjugated().rotatedVector(p - frame.center);
+            return QPointF(plate.width() * .5 + local.x() * ratio - r.x * plate.height(),
+                           plate.height() * (.5 - r.y) - local.y() * ratio);
+        });
         QImage map(plate.size(), QImage::Format_RGB32);
         Area area;
         // The head crop includes the ears. Stop before the shoulder line so
@@ -197,8 +206,10 @@ Comparison compareTorso(const Scene &study, int test, const std::array<Reference
     return compareUpperBody(study, test, refs, false);
 }
 
-Comparison compareHeadNeck(const Scene &study, const std::array<Reference, 4> &refs) {
-    return compareUpperBody(study, 0, refs, true);
+Comparison compareHeadNeck(const Scene &study, const std::array<Reference, 4> &refs, const Mesh *ears) {
+    auto result = compareUpperBody(study, 0, refs, true, ears);
+    result.report["ears"] = ears && ears->visible;
+    return result;
 }
 
 static Comparison compareLimb(bool foot, const Scene &study, bool left, int test,

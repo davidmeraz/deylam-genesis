@@ -384,27 +384,29 @@ struct Renderer : QVulkanWindowRenderer {
                         !s.meshes[s.selection.object].source.isEmpty() &&
                         s.meshes[s.selection.object].visible;
         int overlay = w->drawing ? retopoIndex(s) : -1;
-        for (int i = 0; i < s.meshes.size(); i++) {
+        const auto *ears = w->headEars();
+        for (int i = 0; i < s.meshes.size() + (ears ? 1 : 0); i++) {
             if (i == overlay || (isolated && i != s.selection.object))
                 continue;
-            const Mesh &m = s.meshes[i];
+            const bool earStudy = i == s.meshes.size();
+            const Mesh &m = earStudy ? *ears : s.meshes[i];
             if (!m.visible || (w->hideHair && !w->strandsMode && m.name.startsWith("Hair.")))
                 continue;
             bool active = i == s.selection.object;
             auto mat = m.transform.matrix();
             auto nm = mat.inverted().transposed();
             auto finish = surface(s, m);
-            auto color = celestial() ? finish.color : m.color;
+            auto color = earStudy ? s.meshes.first().color : celestial() ? finish.color : m.color;
             V c(color.redF(), color.greenF(), color.blueF());
-            if (!celestial() && active && s.anatomy.outfit.isEmpty() && s.anatomy.identity.isEmpty() &&
-                s.anatomy.hair.locks.empty())
+            if (!celestial() && (active || earStudy) && s.anatomy.outfit.isEmpty() &&
+                s.anatomy.identity.isEmpty() && s.anatomy.hair.locks.empty())
                 c = .81f * c + .19f * V(.72, .56, 1);
             const bool hair =
                 !s.anatomy.hair.locks.empty() && i >= firstLock(s) && m.name.startsWith("Hair.");
             const float unit = hair ? headUnit(s.anatomy) : 1;
             const float top = hair ? s.anatomy.params["height"].toDouble() * .01f : 0;
             QList<float> relief;
-            if (w->bodyMode && w->reliefMap) {
+            if (w->bodyMode && w->reliefMap && !earStudy) {
                 relief = surfaceRelief(m);
                 auto mask = w->sculptMask(m, false);
                 for (int j = 0; j < relief.size(); ++j)

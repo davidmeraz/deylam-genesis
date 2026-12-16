@@ -71,6 +71,8 @@ class View : public QVulkanWindow {
     bool reliefMap = false;
     void turn(int step);
     QList<QImage> turntable();
+    bool includeHeadEars = true;
+    const Mesh *headEars() const;
     Scene body;
     Mesh previewCage;
     void updateCharacter();

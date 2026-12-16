@@ -113,7 +113,9 @@ En MCP conectado, usa `genesis_view` con `{"workspace":"torso","torsoView":"fron
 
 Con una base nativa, usa `{"command":"workspace.set","name":"headNeck"}`. El editor recorta las dos láminas del torso en memoria a escala de coronilla a hombros. Cada par de vistas es opcional. Los controles de escala, opacidad y desplazamiento son independientes de Torso.
 
-`{"command":"headNeck.compare","show":true}` mide la intersección sobre unión de las siluetas en el 84 % superior de cada recorte en reposo, incluidas las orejas. El resultado contiene `views.front.iou`, `views.back.iou`, `views.side.iou` y `views.sideRight.iou` para las vistas disponibles. El margen inferior sirve de contexto para las clavículas.
+`{"command":"headNeck.compare","show":true}` mide la intersección sobre unión de las siluetas en el 84 % superior de cada recorte en reposo. El resultado contiene `views.front.iou`, `views.back.iou`, `views.side.iou` y `views.sideRight.iou` para las vistas disponibles. El margen inferior sirve de contexto para las clavículas.
+
+**Incluir orejas del rostro** está activado al abrir el editor. El visor y la comparación usan la misma pieza visible `Face.Ears` con la base neutra, sin cabello ni ojos. El campo `ears` del informe indica si la medición incluye esa pieza. Desactiva la casilla para comparar solo la base. Mientras esculpes, las orejas se ocultan y se excluyen de la medición para que el pincel actúe sobre el cuerpo. Vuelve con B para ver el conjunto. La selección de la casilla pertenece a la sesión del editor.
 
 En MCP conectado, usa `genesis_view` con `{"workspace":"headNeck","headNeckView":"side","headNeckOverlay":true}`. Las vistas son `front`, `back`, `side`, `sideRight` y `oblique`. La última es para inspección libre. Usa `genesis_compare` con `{"headNeck":true,"show":true}` para obtener el informe y los mapas. La opción anterior `head` sigue usando la lámina craneal de IA multivista.
 

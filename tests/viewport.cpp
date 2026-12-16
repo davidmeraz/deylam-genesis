@@ -232,7 +232,7 @@ int main(int argc, char **argv) {
     auto *blink = face.findChild<QSlider *>("blink");
     auto *happy = face.findChild<QPushButton *>("happy");
     if (!blink || !happy || s.cam.span > .4 || !face.findChild<QSlider *>("skullWidth") ||
-        !face.findChild<QSlider *>("earLength"))
+        !face.findChild<QSlider *>("earLength") || !face.findChild<QSlider *>("earRim"))
         return 32;
     auto rest = s.anatomy.evaluated;
     blink->setSliderDown(true);
@@ -712,6 +712,18 @@ int main(int argc, char **argv) {
             if (heads.images.size() != 4 || heads.report["pose"] != "normal" ||
                 heads.images["front"] == result.images["front"])
                 return 193;
+            auto *ears = headGuide->findChild<QCheckBox *>("headNeckEars");
+            if (!ears || !ears->isChecked() || !v.headEars() || heads.report["ears"] != true)
+                return 199;
+            auto withEars = grab();
+            ears->click();
+            auto bare = head.compare(false);
+            if (v.headEars() || bare.report["ears"] != false || withEars == grab() ||
+                heads.images["front"] == bare.images["front"] || v.body.meshes.size() != 1)
+                return 200;
+            ears->click();
+            if (head.compare(false).images["front"] != heads.images["front"])
+                return 201;
             v.headNeck.quad = true;
             if (v.panes().size() != 4 || !v.panes()[2].subset.isEmpty() || grab().isNull())
                 return 194;
@@ -725,7 +737,7 @@ int main(int argc, char **argv) {
                 return 196;
             part->setCurrentIndex(headNeckZones.indexOf("jaw"));
             v.setSculpt(true);
-            if (!v.sculptMode || v.workspace() != "headNeck" || v.sculptRegion != "jaw")
+            if (!v.sculptMode || v.headEars() || v.workspace() != "headNeck" || v.sculptRegion != "jaw")
                 return 197;
             v.setSculpt(false);
             v.setWorkspace("torso");

@@ -161,6 +161,18 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     }
     original->setChecked(true);
     connect(compareButton, &QPushButton::toggled, this, [this] { schedule(); });
+    if (headMode) {
+        auto *ears = new QCheckBox("Incluir orejas del rostro");
+        ears->setObjectName("headNeckEars");
+        ears->setChecked(view.includeHeadEars);
+        ears->setToolTip("Muestra y compara las orejas visibles. Al esculpir se ocultan temporalmente.");
+        guide->addWidget(ears);
+        connect(ears, &QCheckBox::toggled, this, [this](bool on) {
+            view.includeHeadEars = on;
+            view.refresh();
+            schedule();
+        });
+    }
     auto *group = new QButtonGroup(this);
     for (int i = 0; i < torsoLabels.size(); ++i) {
         auto *b = new QPushButton(torsoLabels[i]);
@@ -350,7 +362,9 @@ void TorsoPanel::displayPlate() {
     legend->setVisible(comparing);
     summary->setText(i == 4 ? "Tres cuartos · sin superposición"
                      : headMode
-                         ? (comparing ? "Silueta de cabeza y cuello · IoU" : "Cabeza y cuello · recorte")
+                         ? (comparing ? (comparison.report["ears"].toBool() ? "Base con orejas · IoU"
+                                                                            : "Base sin orejas · IoU")
+                                      : "Cabeza y cuello · recorte")
                      : i >= 2    ? "Perfil · corte temporal en los hombros"
                      : comparing ? "Silueta del cuello al abdomen superior · IoU"
                                  : "Frente y espalda · brazos en T");
@@ -368,7 +382,7 @@ void TorsoPanel::displayPlate() {
 Comparison TorsoPanel::compare(bool show) {
     require(study.active,
             headMode ? "Abre Cabeza y cuello antes de comparar" : "Abre Torso antes de comparar");
-    auto result = headMode ? compareHeadNeck(view.body, study.refs)
+    auto result = headMode ? compareHeadNeck(view.body, study.refs, view.headEars())
                            : compareTorso(view.body, view.armTest, study.refs);
     if (show) {
         compareButton->setChecked(true);
