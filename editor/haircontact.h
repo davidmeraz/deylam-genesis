@@ -42,6 +42,8 @@ class HairContact {
             return;
         center = V(0, s.anatomy.params["height"].toDouble() * .01 - 110 * unit, 0);
         scale = 1 / (4 * unit);
+        const float base = s.celestial.value("hairShadow").toInt() * .01f;
+        const float roots = s.celestial.value("rootShadow").toInt() * .01f;
         field.resize(size * plane);
         for (int i = firstLock(s); i < s.meshes.size(); ++i) {
             const auto &lock = s.meshes.at(i);
@@ -54,7 +56,8 @@ class HairContact {
             const int count = lock.points.size() - 2;
             for (int j = 0; j < count; j += lockSides / 6) {
                 const float u = float(j - j % lockSides) / count;
-                const float weight = std::clamp((1 - u) * 3.f, .15f, 1.f);
+                const float shadow = base * std::clamp((1 - u) * 3.f, .15f, 1.f);
+                const float weight = shadow + (1 - shadow) * roots * std::max(0.f, 1 - u * 2.5f);
                 stamp(grid(transform.map(lock.points.at(j))) - V(0, .85f, 0), weight);
             }
         }

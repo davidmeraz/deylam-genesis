@@ -208,7 +208,7 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
             }
             try {
                 execute(view.scene, cmd);
-                view.refresh(local || key == "hairShadow");
+                view.refresh(local || key == "hairShadow" || key == "rootShadow");
             } catch (std::exception &e) {
                 view.info(e.what());
             }
@@ -250,6 +250,7 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
     slider(light, "softness", "Suavidad");
     slider(light, "shadow", "Sombra");
     slider(light, "hairShadow", "Sombra del pelo");
+    slider(light, "rootShadow", "Sombra de raíces");
     color(light, "light", "Luz");
     color(light, "shade", "Sombra");
     slider(style, "rim", "Contraluz");
