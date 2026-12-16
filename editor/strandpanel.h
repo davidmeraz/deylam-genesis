@@ -11,7 +11,7 @@ class StrandPanel : public QWidget {
     View &view;
     std::function<bool(J)> dispatch;
     QComboBox *profile, *style, *lock;
-    QCheckBox *show;
+    QCheckBox *show, *solo;
     QPushButton *create, *color;
     QLabel *status;
     QWidget *tools, *part;

@@ -113,7 +113,10 @@ class View : public QVulkanWindow {
     }
     bool hairOverlay = false;
     int hairOpacity = 38;
-    bool strandsMode = false, showGuide = true;
+    bool strandsMode = false, showGuide = true, hairOnly = false;
+    bool isolatingHair() const {
+        return strandsMode && hairOnly && !scene.anatomy.hair.locks.isEmpty();
+    }
     bool combHair = false;
     int combRadius = 48;
     int dragKnot = -1;

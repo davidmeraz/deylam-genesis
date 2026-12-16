@@ -46,6 +46,14 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     layout->addWidget(tools);
     auto *box = new QVBoxLayout(tools);
     box->setContentsMargins(0, 0, 0, 0);
+    solo = new QCheckBox("Solo cabello");
+    solo->setObjectName("hairOnly");
+    solo->setToolTip("Oculta al personaje solo en Cabello. Conserva el casquete y los mechones visibles.");
+    box->addWidget(solo);
+    connect(solo, &QCheckBox::clicked, this, [this](bool on) {
+        view.hairOnly = on;
+        view.changed();
+    });
     auto *views = new QHBoxLayout;
     box->addLayout(views);
     for (QString side : {"front", "side", "back", "orbit"}) {
@@ -238,6 +246,7 @@ void StrandPanel::sync() {
     if (!active)
         return;
     style->setCurrentIndex(style->findData(h.style));
+    solo->setChecked(view.hairOnly);
     show->setChecked(view.showGuide);
     QPixmap swatch(18, 14);
     swatch.fill(h.color);

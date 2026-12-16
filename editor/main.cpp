@@ -8,6 +8,7 @@
 #include "atelier.h"
 #include "anatomy.h"
 #include "strandpanel.h"
+#include "strands.h"
 #include "identitypanel.h"
 #include "brushpanel.h"
 #include "anatomypanel.h"
@@ -112,7 +113,8 @@ class Studio : public QMainWindow {
                     {"legTest", legTests.at(v->legTest)},
                     {"reliefMap", v->reliefMap},
                     {"region", v->sculptRegion},
-                    {"hideHair", v->hideHair}};
+                    {"hideHair", v->hideHair},
+                    {"hairOnly", v->isolatingHair()}};
             const auto &hand = v->limb();
             if (hand.active && hand.volume) {
                 J section{{"percent", hand.percent},
@@ -176,6 +178,8 @@ class Studio : public QMainWindow {
                     v->faceOverlay = args["faceOverlay"].toBool();
                 if (args.contains("hideHair"))
                     v->hideHair = args["hideHair"].toBool();
+                if (args.contains("hairOnly"))
+                    v->hairOnly = args["hairOnly"].toBool();
                 if (args.contains("bodyPose")) {
                     v->armTest = v->legTest = 0;
                     v->bodyPose = args["bodyPose"].toBool();
@@ -458,9 +462,10 @@ class Studio : public QMainWindow {
                 .arg(dirty ? "* " : "", path.isEmpty() ? "Sin título" : QFileInfo(path).fileName()));
         tree->clear();
         QMap<QString, QTreeWidgetItem *> roots;
-        for (int i = 0; i < s.meshes.size(); i++) {
-            if (v->bodyMode && i > 0)
-                break;
+        const int firstObject = v->isolatingHair() ? firstLock(s) - 1 : 0;
+        const auto &displayed = v->display().meshes;
+        int vertices = 0, faces = 0;
+        for (int i = firstObject; i < displayed.size(); i++) {
             const auto &m = s.meshes.at(i);
             auto key = m.parent.isEmpty() ? QString("Escena") : m.parent;
             if (!roots.contains(key)) {
@@ -470,7 +475,9 @@ class Studio : public QMainWindow {
                                   (s.selection.object > 0 && s.active().parent == key));
                 roots[key] = root;
             }
-            auto count = v->display().meshes.at(i).points.size();
+            auto count = displayed.at(i).points.size();
+            vertices += count;
+            faces += displayed.at(i).faces.size();
             auto *node = new QTreeWidgetItem(roots[key], {m.name, QString::number(count)});
             node->setData(0, Qt::UserRole, i);
             if (!v->bodyMode)
@@ -497,12 +504,13 @@ class Studio : public QMainWindow {
         guide->setChecked(s.guides);
         heads->setValue(s.divisions);
         style->setCurrentIndex(QStringList{"solid", "wire", "edges"}.indexOf(s.style));
-        auto j = v->display().stats();
+        const auto objectCount = displayed.size() - firstObject;
         stats->setText(
             QString("   %1    ·    %2    |    %3 vértices    |    %4 caras    |    %5 seleccionados")
                 .arg(v->motionMode      ? "Motion"
                      : v->celestialMode ? "Celestial"
                      : v->atelierMode   ? "Vestuario"
+                     : v->isolatingHair() ? "Solo cabello"
                      : v->strandsMode   ? "Cabello"
                      : v->identityMode  ? "Identidad"
                      : v->headNeck.active ? "Cabeza y cuello"
@@ -515,11 +523,9 @@ class Studio : public QMainWindow {
                      : v->sculptMode    ? "Escultura"
                      : s.edit           ? "Edición"
                                         : "Objeto")
-                .arg(v->display().meshes.size() == 1
-                         ? "1 objeto"
-                         : QString("%1 objetos").arg(v->display().meshes.size()))
-                .arg(j["vertices"].toInt())
-                .arg(j["faces"].toInt())
+                .arg(objectCount == 1 ? "1 objeto" : QString("%1 objetos").arg(objectCount))
+                .arg(vertices)
+                .arg(faces)
                 .arg(s.selection.vertices.size()));
         syncRef();
         busy = false;
@@ -558,6 +564,7 @@ class Studio : public QMainWindow {
         v->curvatureMap = v->reliefMap = false;
         v->armTest = v->legTest = 0;
         v->hideHair = v->bodyPose = v->bodyOverlay = v->faceOverlay = v->hairOverlay = false;
+        v->hairOnly = false;
         v->faceOpacity = v->hairOpacity = 38;
         history = {};
         path = file;
@@ -659,6 +666,7 @@ class Studio : public QMainWindow {
         }
         if (c == "strands.mode") {
             v->showGuide = j.value("guides").toBool(true);
+            v->hairOnly = j.value("hairOnly").toBool(v->hairOnly);
             v->setStrands(j.value("enabled").toBool(true));
             return {};
         }

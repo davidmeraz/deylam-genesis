@@ -357,6 +357,29 @@ int main(int argc, char **argv) {
     if (!width || width->value() != 35)
         return 39;
     auto initialHair = s.anatomy.hair;
+    auto *solo = strands.findChild<QCheckBox *>("hairOnly");
+    if (!solo || solo->isChecked())
+        return 39;
+    {
+        const int cap = firstLock(s) - 1;
+        s.meshes.last().visible = false;
+        auto original = s;
+        solo->click();
+        if (!v.isolatingHair() || !v.display().meshes.at(cap).visible ||
+            v.display().meshes.last().visible || changes.cursor != cursor)
+            return 39;
+        for (int i = 0; i < s.meshes.size(); ++i) {
+            if (s.meshes.at(i).visible != original.meshes.at(i).visible ||
+                v.display().meshes.at(i).visible != (i >= cap && s.meshes.at(i).visible))
+                return 39;
+        }
+        solo->click();
+        if (!v.display().meshes.first().visible || v.display().meshes.last().visible ||
+            s.anatomy.hair != initialHair || changes.cursor != cursor)
+            return 39;
+        s.meshes.last().visible = true;
+        solo->click();
+    }
     width->setSliderDown(true);
     width->setValue(36);
     width->setValue(40);
@@ -412,7 +435,7 @@ int main(int argc, char **argv) {
     if (initialHair != s.anatomy.hair)
         return 45;
     QTest::keyClick(&v, Qt::Key_I);
-    if (v.strandsMode || !v.identityMode)
+    if (v.strandsMode || !v.identityMode || v.isolatingHair() || !v.display().meshes.first().visible)
         return 46;
     face.sync();
     auto *hide = face.findChild<QCheckBox *>("hideHair");
@@ -1345,6 +1368,7 @@ int main(int argc, char **argv) {
             v.setWorkspace(mode);
             const auto &shown = v.display();
             if (v.workspace() != mode || !motionReady(shown) ||
+                shown.meshes.first().visible != (mode != QString("hair") && s.meshes.first().visible) ||
                 shown.meshes.first().points.constData() != detailed.constData() ||
                 shown.meshes.first().points[low] != foot[low] ||
                 shown.selection.object != s.selection.object || s.meshes.first().points != cage)

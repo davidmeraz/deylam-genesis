@@ -215,6 +215,15 @@ void View::updateBody() {
     } else {
         trackedBone = -1;
         updateCharacter();
+        if (isolatingHair()) {
+            // Keep the detail cache and indices shared by the renderer and picking.
+            // At base resolution there is no display copy yet.
+            if (body.meshes.empty())
+                body = scene;
+            const int cap = firstLock(scene) - 1;
+            for (int i = 0; i < cap; ++i)
+                body.meshes[i].visible = false;
+        }
     }
 }
 void View::setWorkspace(QString name) {
