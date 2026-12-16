@@ -19,6 +19,7 @@ class PortraitReferences : public QWidget {
     QMap<QString, qint64> icons;
     QCheckBox *overlay;
     QSlider *opacity;
+    QSpinBox *hairScale = nullptr, *hairX = nullptr, *hairY = nullptr;
     QString selected = "front";
 
   public:

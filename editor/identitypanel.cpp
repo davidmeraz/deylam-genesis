@@ -10,8 +10,8 @@ PortraitReferences::PortraitReferences(View &v, std::function<bool(J)> dispatch,
     auto *layout = new QVBoxLayout(this);
     auto *views = new QGridLayout;
     layout->addLayout(views);
-    const auto keys = hair ? QStringList{"front", "side", "back", "top"}
-                           : QStringList{"front", "side", "sideRight"};
+    const auto keys =
+        hair ? QStringList{"front", "side", "back", "top"} : QStringList{"front", "side", "sideRight"};
     const auto names = hair ? QStringList{"Frente", "Perfil izq.", "Espalda", "Arriba"}
                             : QStringList{"Frente", "Perfil izq.", "Perfil der."};
     for (int i = 0; i < keys.size(); ++i) {
@@ -50,6 +50,32 @@ PortraitReferences::PortraitReferences(View &v, std::function<bool(J)> dispatch,
         alpha = n;
         view.refresh(false);
     });
+    if (hair) {
+        auto *alignment = new QHBoxLayout;
+        layout->addLayout(alignment);
+        auto field = [&](QString label, int lo, int hi) {
+            auto *n = new QSpinBox;
+            n->setPrefix(label + " ");
+            n->setSuffix("%");
+            n->setRange(lo, hi);
+            n->setKeyboardTracking(false);
+            alignment->addWidget(n);
+            return n;
+        };
+        hairScale = field("Escala", 50, 160);
+        hairX = field("X", -50, 50);
+        hairY = field("Y", -50, 50);
+        hairScale->setObjectName("hairScale");
+        for (auto *n : {hairScale, hairX, hairY})
+            connect(n, &QSpinBox::valueChanged, this, [this, dispatch] {
+                if (!dispatch({{"command", "strands.align"},
+                               {"view", selected},
+                               {"scale", hairScale->value()},
+                               {"x", hairX->value()},
+                               {"y", hairY->value()}}))
+                    sync();
+            });
+    }
 }
 
 void PortraitReferences::sync() {
@@ -72,6 +98,15 @@ void PortraitReferences::sync() {
     overlay->setChecked(enabled);
     opacity->setEnabled(enabled);
     opacity->setValue(alpha);
+    if (hairScale) {
+        auto r = s.refs.value(prefix + selected);
+        QSignalBlocker a(hairScale), b(hairX), c(hairY);
+        for (auto *n : {hairScale, hairX, hairY})
+            n->setEnabled(enabled && s.cam.side == selected && !r.image.isNull());
+        hairScale->setValue(qRound(100 * r.scale));
+        hairX->setValue(qRound(100 * r.x));
+        hairY->setValue(qRound(100 * r.y));
+    }
 }
 
 IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {

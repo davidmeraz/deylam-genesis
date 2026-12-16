@@ -31,13 +31,14 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     auto *load = new QPushButton("Referencia 2 × 2…");
     layout->addWidget(load);
     connect(load, &QPushButton::clicked, this, [this] {
-        auto file = QFileDialog::getOpenFileName(this, "Frente y perfil arriba, espalda y superior abajo",
-                                                 {}, "Imágenes (*.png *.jpg *.jpeg)");
+        auto file =
+            QFileDialog::getOpenFileName(this, "Frente y perfil arriba, espalda y superior abajo", {},
+                                         "Imágenes (*.png *.jpg *.jpeg)");
         if (file.isEmpty())
             return;
         bool ok = false;
-        int split = QInputDialog::getInt(this, "Dividir lámina", "Altura de la primera fila (%)",
-                                         50, 10, 90, 1, &ok);
+        int split = QInputDialog::getInt(this, "Dividir lámina", "Altura de la primera fila (%)", 50, 10,
+                                         90, 1, &ok);
         if (ok)
             dispatch({{"command", "strands.references"}, {"path", file}, {"splitY", split}});
     });
@@ -53,9 +54,8 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
                                   : side == "back" ? "Nuca"
                                                    : "¾");
         views->addWidget(b);
-        connect(b, &QPushButton::clicked, this, [this, side] {
-            dispatch({{"command", "strands.frame"}, {"view", side}});
-        });
+        connect(b, &QPushButton::clicked, this,
+                [this, side] { dispatch({{"command", "strands.frame"}, {"view", side}}); });
     }
     auto *opts = new QHBoxLayout;
     box->addLayout(opts);
@@ -155,6 +155,46 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     add(grid, "width", "Ancho", 2, 85, true);
     add(grid, "twist", "Giro (°)", -180, 180, true);
     add(grid, "shade", "Tono", 55, 155, true);
+    add(grid, "thickness", "Espesor (%)", 20, 140, true);
+    add(grid, "taper", "Afinar punta", -50, 80, true);
+    add(grid, "follow", "Seguir cráneo", 0, 100, true);
+    auto *shape = new QHBoxLayout;
+    grid->addLayout(shape, grid->rowCount(), 0, 1, 3);
+    auto *anime = new QPushButton("Perfil anime");
+    anime->setObjectName("animeProfile");
+    anime->setToolTip("Aplana el mechón, afina la punta y orienta la sección sobre el cráneo.");
+    shape->addWidget(anime);
+    connect(anime, &QPushButton::clicked, this, [this] {
+        dispatch({{"command", "strands.edit"},
+                  {"index", selectedLock(view.scene)},
+                  {"values", J{{"thickness", 52}, {"taper", 22}, {"follow", 80}}}});
+    });
+    auto *copy = new QPushButton("A la capa");
+    copy->setObjectName("copyProfile");
+    copy->setToolTip(
+        "Copia solo espesor, afinado y orientación a toda la capa, incluso a los mechones ocultos.");
+    shape->addWidget(copy);
+    connect(copy, &QPushButton::clicked, this,
+            [this] { dispatch({{"command", "strands.profile"}, {"index", selectedLock(view.scene)}}); });
+    auto *brush = new QHBoxLayout;
+    grid->addLayout(brush, grid->rowCount(), 0, 1, 3);
+    auto *comb = new QCheckBox("Peine");
+    comb->setObjectName("combHair");
+    comb->setChecked(view.combHair);
+    brush->addWidget(comb);
+    auto *radius = new QSpinBox;
+    radius->setRange(1, 160);
+    radius->setPrefix("Radio  ");
+    radius->setValue(view.combRadius);
+    radius->setEnabled(view.combHair);
+    brush->addWidget(radius, 1);
+    connect(comb, &QCheckBox::toggled, this, [this, radius](bool active) {
+        view.combHair = active;
+        radius->setEnabled(active);
+        if (active)
+            show->setChecked(true);
+    });
+    connect(radius, &QSpinBox::valueChanged, this, [this](int n) { view.combRadius = n; });
     auto *actions = new QHBoxLayout;
     grid->addLayout(actions, grid->rowCount(), 0, 1, 3);
     for (QString name : {"duplicate", "mirror", "remove"}) {
@@ -168,7 +208,8 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
             dispatch({{"command", "strands." + name}, {"index", selectedLock(view.scene)}});
         });
     }
-    auto *help = new QLabel("Selecciona un mechón y arrastra sus puntos. Esc cancela el movimiento.");
+    auto *help = new QLabel("Arrastra un punto. El peine mueve las guías cercanas de la capa y fija las "
+                            "raíces. Esc cancela.");
     help->setWordWrap(true);
     help->setObjectName("sub");
     box->addWidget(help);
@@ -229,6 +270,9 @@ void StrandPanel::sync() {
         set("width", g.width);
         set("twist", g.twist);
         set("shade", g.shade);
+        set("thickness", g.thickness);
+        set("taper", g.taper);
+        set("follow", g.follow);
     }
 }
 } // namespace deylam

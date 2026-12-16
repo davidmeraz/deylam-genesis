@@ -337,6 +337,12 @@ int main(int argc, char **argv) {
         overlay->click();
         if (!v.hairOverlay || v.faceOverlay)
             return 38;
+        auto *scale = panel.findChild<QSpinBox *>("hairScale");
+        if (!scale || !scale->isEnabled())
+            return 38;
+        scale->setValue(106);
+        if (qRound(s.refs["hair_front"].scale * 100) != 106 || s.refs["hair_side"].scale != 1)
+            return 38;
         overlay->click();
         s.refs = refs;
     }
@@ -382,6 +388,28 @@ int main(int argc, char **argv) {
         return 44;
     changes.step(s, -1);
     if (initialHair != s.anatomy.hair || v.grab().isNull())
+        return 45;
+    auto *anime = strands.findChild<QPushButton *>("animeProfile");
+    auto *copyProfile = strands.findChild<QPushButton *>("copyProfile");
+    auto *comb = strands.findChild<QCheckBox *>("combHair");
+    if (!anime || !copyProfile || !comb)
+        return 45;
+    anime->click();
+    copyProfile->click();
+    if (s.anatomy.hair.locks[1].thickness != 52 || changes.cursor != cursor + 2)
+        return 45;
+    comb->click();
+    QTest::mousePress(&v, Qt::LeftButton, {}, origin);
+    QTest::mouseMove(&v, destTip);
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, destTip);
+    if (changes.cursor != cursor + 3 || !v.combHair ||
+        s.anatomy.hair.locks[0].points.first() != initialHair.locks[0].points.first() ||
+        s.anatomy.hair.locks[0].points.last() == initialHair.locks[0].points.last())
+        return 45;
+    comb->click();
+    for (int i = 0; i < 3; ++i)
+        changes.step(s, -1);
+    if (initialHair != s.anatomy.hair)
         return 45;
     QTest::keyClick(&v, Qt::Key_I);
     if (v.strandsMode || !v.identityMode)

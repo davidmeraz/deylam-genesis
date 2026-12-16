@@ -29,6 +29,12 @@ void View::paintGuide(QPainter &p, const Pane &pane) const {
         !scene.meshes.at(scene.selection.object).visible)
         return;
     p.save();
+    if (combHair && dragKnot > 0) {
+        p.setPen(QPen(QColor("#98f6e6"), 1, Qt::DashLine));
+        p.setBrush(QColor(80, 200, 190, 18));
+        float radius = combRadius * headUnit(scene.anatomy) / pane.pixel;
+        p.drawEllipse(project(pane, guidePoints(scene.anatomy, id).at(dragKnot)), radius, radius);
+    }
     QPolygonF path;
     for (auto pt : guideCurve(scene.anatomy, id))
         path << project(pane, pt);
@@ -61,9 +67,14 @@ void View::pressGuide(QPointF pos) {
             }
         }
         if (dragKnot >= 0) {
+            if (combHair && dragKnot == 0) {
+                dragKnot = -1;
+                info("El peine fija las raíces. Desactívalo para mover la raíz.");
+                return;
+            }
             start = pos;
             base = scene;
-            tool = "Mover punto de guía";
+            tool = combHair ? "Peinar capa" : "Mover punto de guía";
             refresh(false);
             return;
         }
@@ -90,14 +101,25 @@ void View::dragGuide(QPointF pos) {
     auto ndc = pane.vp.map(world);
     auto delta = pos - start;
     ndc += V(2 * delta.x() / pane.rect.width(), -2 * delta.y() / pane.rect.height(), 0);
-    V knot = guidePosition(a, index, dragKnot, pane.vp.inverted().map(ndc));
-    auto points = a.hair.locks[index].points;
-    points[dragKnot] = knot;
-    A data;
-    for (auto pt : points)
-        data << arr(pt);
+    V dest = pane.vp.inverted().map(ndc);
     try {
-        execute(scene, {{"command", "strands.edit"}, {"index", index}, {"values", J{{"points", data}}}});
+        Scene next = base;
+        if (combHair) {
+            execute(next, {{"command", "strands.comb"},
+                           {"index", index},
+                           {"knot", dragKnot},
+                           {"delta", arr((dest - world) / headUnit(a))},
+                           {"radius", combRadius}});
+        } else {
+            auto points = a.hair.locks[index].points;
+            points[dragKnot] = guidePosition(a, index, dragKnot, dest);
+            A data;
+            for (auto pt : points)
+                data << arr(pt);
+            execute(next,
+                    {{"command", "strands.edit"}, {"index", index}, {"values", J{{"points", data}}}});
+        }
+        scene = std::move(next);
         refresh();
     } catch (std::exception &e) {
         info(e.what());
