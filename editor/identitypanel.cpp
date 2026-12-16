@@ -185,7 +185,7 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
                   : key == "anime" || key == "angular"                                       ? shape
                   : cranialTrait(key)                                                        ? skull
                   : key.endsWith("Lid") || key == "lash"                                     ? lids
-                  : key == "eyeVolume"                                                       ? eyes
+                  : key == "eyeVolume" || key == "eyeTaper"                                  ? eyes
                   : refinementTrait(key)                                                     ? bone
                   : QStringList{"jaw", "nose", "mouth"}.contains(key)                        ? shape
                   : QStringList{"width", "spacing", "iris", "opening", "tilt"}.contains(key) ? eyes

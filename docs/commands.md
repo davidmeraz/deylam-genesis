@@ -323,6 +323,7 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 | mouth | 70–130 | Anchura de la boca |
 | width, opening | 80–115 y 70–125 | Ancho y alto de los ojos |
 | spacing, iris | 88–110 y 75–120 | Separación ocular y tamaño del iris |
+| eyeTaper | 0–100 | **Rostro → Ojos → Afinado**. Estiliza la abertura del ojo, el delineado y el pliegue superior. Ajusta el relieve y la altura de cejas e iris sin cambiar la dirección de la mirada ni la malla de la cabeza. El valor 0 conserva el aspecto anterior. |
 | eyeVolume | 0–100 | Curvatura de los ojos y relieve de los párpados. En 0 conserva el aspecto anterior. |
 | tilt | −100–100 | Inclinación de los ojos |
 | gazeX, gazeY | −100–100 | Mirada. Positivo hacia la derecha o arriba en vista frontal |

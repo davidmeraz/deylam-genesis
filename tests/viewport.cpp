@@ -238,7 +238,8 @@ int main(int argc, char **argv) {
     if (!blink || !happy || !face.findChild<QSlider *>("anime") ||
         !face.findChild<QSlider *>("angular") || s.cam.span > .4 ||
         !face.findChild<QSlider *>("skullWidth") || !face.findChild<QSlider *>("earLength") ||
-        !face.findChild<QSlider *>("earRim") || !face.findChild<QSlider *>("eyeVolume"))
+        !face.findChild<QSlider *>("earRim") || !face.findChild<QSlider *>("eyeVolume") ||
+        !face.findChild<QSlider *>("eyeTaper"))
         return 32;
     {
         auto refs = s.refs;
