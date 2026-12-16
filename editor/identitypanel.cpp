@@ -109,6 +109,7 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
     for (auto t : traits) {
         QString key = t.key;
         auto *g = key.startsWith("ear")                                                      ? ears
+                  : key == "anime"                                                           ? shape
                   : cranialTrait(key)                                                        ? skull
                   : key.endsWith("Lid") || key == "lash"                                     ? lids
                   : refinementTrait(key)                                                     ? bone

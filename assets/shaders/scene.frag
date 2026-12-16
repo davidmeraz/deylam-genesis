@@ -38,6 +38,13 @@ vec3 celestial() {
     }
     float lit=band(diffuse,split,softness);
     float halfTone=band(diffuse,split+.37,softness+.06);
+    // Broaden the light on the central face while keeping a narrow
+    // terminator at the nose and the original shadow along the jaw.
+    if (role==1 && strand<0.) {
+        float fill=clamp(-strand,0.,1.);
+        lit=mix(lit,.38+.62*band(diffuse,split-.18,softness+.08),fill);
+        halfTone=mix(halfTone,.64+.36*halfTone,fill);
+    }
     float gloss=material.y*pc.style.w;
     float spec=dot(n,normalize(key+vec3(0,0,1.001)));
     float rim=band(1.-facing,.68,.09)*smoothstep(-.65,.65,dot(n.xy,-key.xy));

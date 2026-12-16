@@ -122,6 +122,7 @@ void View::updateCharacter() {
     m.normals = surface.normals;
     m.faces = surface.faces;
     body.anatomy.evaluated[0] = m.points;
+    conformPortrait(cage, body);
 }
 const Mesh *View::headEars() const {
     // Keep the brush on the single body surface, including during ray picking.

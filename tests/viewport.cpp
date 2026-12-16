@@ -233,8 +233,9 @@ int main(int argc, char **argv) {
     });
     auto *blink = face.findChild<QSlider *>("blink");
     auto *happy = face.findChild<QPushButton *>("happy");
-    if (!blink || !happy || s.cam.span > .4 || !face.findChild<QSlider *>("skullWidth") ||
-        !face.findChild<QSlider *>("earLength") || !face.findChild<QSlider *>("earRim"))
+    if (!blink || !happy || !face.findChild<QSlider *>("anime") || s.cam.span > .4 ||
+        !face.findChild<QSlider *>("skullWidth") || !face.findChild<QSlider *>("earLength") ||
+        !face.findChild<QSlider *>("earRim"))
         return 32;
     auto rest = s.anatomy.evaluated;
     blink->setSliderDown(true);

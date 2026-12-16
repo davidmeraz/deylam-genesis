@@ -404,8 +404,9 @@ struct Renderer : QVulkanWindowRenderer {
                 c = .81f * c + .19f * V(.72, .56, 1);
             const bool hair =
                 !s.anatomy.hair.locks.empty() && i >= firstLock(s) && m.name.startsWith("Hair.");
-            const float unit = hair ? headUnit(s.anatomy) : 1;
-            const float top = hair ? s.anatomy.params["height"].toDouble() * .01f : 0;
+            const float portrait = m.name == "Body" ? s.anatomy.identity.value("anime").toInt()*.01f : 0;
+            const float unit = (hair || portrait) ? headUnit(s.anatomy) : 1;
+            const float top = (hair || portrait) ? s.anatomy.params["height"].toDouble() * .01f : 0;
             QList<float> relief;
             if (w->bodyMode && (w->reliefMap || w->curvatureMap) && !earStudy) {
                 relief = w->curvatureMap ? curvature(m) : surfaceRelief(m);
@@ -423,6 +424,17 @@ struct Renderer : QVulkanWindowRenderer {
                     v.skin = weights.at(j);
                 v.finish = QVector4D(finish.role, finish.shine * .01f, finish.emission * .01f,
                                      finish.outline ? 1.f : 0.f);
+                if (portrait) {
+                    // Negative values are reserved for the facial shading mask.
+                    // Fade out towards the temples, under the jaw and at the scalp.
+                    auto smooth = [](float t) {
+                        t = std::clamp(t, 0.f, 1.f);
+                        return t * t * (3 - 2 * t);
+                    };
+                    float h = (v.p.y() - top) / unit + 225;
+                    v.fiber = -portrait * smooth((v.p.z() / unit - 42) / 50) * smooth((h - 3) / 29) *
+                              smooth((185 - h) / 55);
+                }
                 if (hair) {
                     float h = (v.p.y() - top) / unit;
                     v.fiber = 1000 + h + 7 * std::sin(i * 9.f) + 4 * std::sin(v.p.x() / unit * .24f);

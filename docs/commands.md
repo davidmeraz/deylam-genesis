@@ -287,6 +287,7 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 
 | Campo | Rango | Efecto |
 |---|---|---|
+| anime | 0–100 | Estiliza los planos del rostro, afina párpados y labios, suaviza las sombras de la piel con Celestial y añade luz al iris. El valor inicial es 0. |
 | jaw | 80–115 | Anchura de la mandíbula |
 | skullWidth, skullDepth | −100–100 | Anchura y profundidad craneal |
 | forehead, occiput | −100–100 | Proyección de la frente y del occipital |
@@ -310,6 +311,14 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 | blink, open | 0–100 | Cierre ocular y apertura bucal |
 | brow, smile | −100–100 | Inclinación de cejas y curvatura de la boca |
 | skinColor, irisColor, inkColor | #RRGGBB | Piel, iris y trazo |
+
+Para probar el estilo del elfo en una identidad existente, usa el control **Rostro → Estilo anime** o ejecuta el siguiente comando.
+
+```json
+{"command":"identity.set","values":{"anime":100,"width":97,"opening":76,"iris":84,"irisColor":"#59b7b0","upperLid":-45,"lowerLid":-7,"lash":89,"tilt":39}}
+```
+
+Con `anime` activo, los trazos faciales se ajustan a la superficie de los niveles de detalle 1 y 2 al evaluar el personaje. La base neutra de Cuerpo se conserva. Para volver al estilo anterior pon `anime` en 0. El resto de controles mantiene sus valores. Los archivos con este rasgo requieren una compilación que lo reconozca.
 
 Para probar los controles en un rostro existente usa `{"command":"identity.set","values":{"jawAngle":-20,"cheeks":15,"chinWidth":-42,"chinLength":40,"chinDepth":7,"upperLid":-25,"lowerLid":-22,"lash":115}}`. Los proyectos anteriores reciben valores neutros para los nuevos controles. [expressions.json](../examples/expressions.json) permite probar el ciclo de expresiones con `--replay`.
 
