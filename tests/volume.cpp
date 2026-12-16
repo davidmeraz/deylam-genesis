@@ -18,6 +18,35 @@ int main() {
             Scene s;
             execute(s, {{"command", "anatomy.create"}, {"profile", profile}});
             auto old = bodyStudy(s);
+            {
+                Scene face = s;
+                execute(face, {{"command", "identity.create"}});
+                execute(face, {{"command", "identity.set"}, {"values", J{{"useSculptedHead", true}}}});
+                execute(face, {{"command", "anatomy.set"}, {"values", J{{"heads", 7.6}}}});
+                J cmd{{"command", "anatomy.volume"},
+                      {"region", "jaw"},
+                      {"fuse", true},
+                      {"strength", 45},
+                      {"jawAngle", 80},
+                      {"chinTaper", 65},
+                      {"underChin", 82}};
+                auto original = bodyStudy(face).active();
+                auto mask = bodyMask(original, 0, "jaw");
+                Scene trial;
+                auto report = volumeBody(face, cmd, &trial);
+                CHECK(report["accepted"].toBool() && !report["applied"].toBool());
+                CHECK(bodyStudy(face).active().points == original.points);
+                CHECK(trial.active().points != original.points &&
+                      trial.active().faces == original.faces);
+                CHECK(report["after"].toObject()["neckPoses"].toArray().size() == 6 &&
+                      std::abs(report["driftMl"].toDouble()) < .05);
+                for (int i = 0; i < mask.size(); ++i)
+                    if (!mask[i])
+                        CHECK(trial.active().points[i] == original.points[i]);
+                cmd["preview"] = false;
+                CHECK(execute(face, cmd)["applied"].toBool());
+                CHECK(characterPreview(face).meshes.first().points == trial.active().points);
+            }
             auto sec = execute(s, {{"command", "anatomy.section"}, {"heightMm", 1450}});
             CHECK(sec["widthMm"].toDouble() > 0 && sec["depthMm"].toDouble() > 0);
             J args{{"command", "anatomy.volume"}, {"strength", 40}};
@@ -45,7 +74,10 @@ int main() {
             CHECK(smooth["fusionMl"].toDouble() == 0 && std::abs(smooth["driftMl"].toDouble()) < .05);
             CHECK(smooth["applied"].toBool() && currentMaster(s));
             for (auto bad : {J{{"strength", 0}}, J{{"iterations", 9}}, J{{"preview", 1}},
-                             J{{"region", "head"}, {"fuse", true}}, J{{"region", "?"}}}) {
+                             J{{"region", "head"}, {"fuse", true}}, J{{"region", "?"}},
+                             J{{"region", "jaw"}, {"jawEdge", 10}},
+                             J{{"region", "jaw"}, {"fuse", true}, {"chinTaper", 101}},
+                             J{{"region", "jaw"}, {"fuse", true}, {"underChin", -1}}}) {
                 bool rejected = false;
                 try {
                     volumeBody(s, bad);

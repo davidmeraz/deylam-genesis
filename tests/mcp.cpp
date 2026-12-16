@@ -126,6 +126,8 @@ int main(int argc, char **argv) {
             auto volume = request("volume", {{"review", true}});
             CHECK(volume["content"].toArray().size() == 9 && commits == 1);
             CHECK(request("volume", {{"iterations", 12}})["isError"] == true);
+            auto jaw = request("volume", {{"region", "jaw"}, {"fuse", true}, {"jawEdge", 70}});
+            CHECK(jaw["structuredContent"].toObject()["region"] == "jaw" && commits == 1);
             auto proposal =
                 request("polish", {{"review", true}, {"region", "chest"}, {"definition", -4}});
             CHECK(proposal["content"].toArray().size() == 9 && commits == 1);

@@ -113,8 +113,11 @@ A tools(bool attached) {
     volume.remove("protect");
     volume["strength"] = J{{"type", "integer"}, {"minimum", 1}, {"maximum", 100}};
     volume["fuse"] = J{{"type", "boolean"}};
+    for (auto key : {"jawEdge", "jawAngle", "chinTaper", "underChin"})
+        volume[key] = J{{"type", "integer"}, {"minimum", 0}, {"maximum", 100}};
     add("genesis_volume",
-        "Simula un suavizado con conservación de volumen. En neckBase fusiona la garganta por defecto.",
+        "Simula un suavizado con conservación de volumen. En neckBase fusiona la garganta por defecto. "
+        "En jaw usa fuse=true para guiar el borde, el ángulo, el mentón y la transición al cuello.",
         volume);
     add("genesis_section", "Corte transversal del cuerpo en reposo en milímetros.",
         {{"heightMm", J{{"type", "number"}}}}, {"heightMm"});
