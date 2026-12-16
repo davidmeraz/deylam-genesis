@@ -1,6 +1,12 @@
-# Deylam Genesis 0.27.0 · Estructura mandibular avanzada
+# Deylam Genesis 0.28.0 · Integración capilar avanzada
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Integración capilar avanzada
+
+En **Cabello → Integración**, pulsa **Diagnosticar base** para ver el contacto de cada raíz con la cabeza esculpida. Ajusta el nacimiento, el pico central, las sienes, la adhesión y la sombra. Cada simulación parte de la escena inicial. **Aplicar** guarda el ajuste en un paso del historial. Puedes proteger guías individuales antes de empezar.
+
+En **Cabello → Comparar**, revisa el frente, el perfil, la espalda y la vista superior de tu lámina. Corrige la máscara automática con el ratón si confunde piel y cabello. Las máscaras se guardan con el proyecto. Consulta los [comandos de integración](docs/commands.md#integración-capilar).
 
 ## Estructura mandibular avanzada
 

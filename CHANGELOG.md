@@ -1,5 +1,11 @@
 # Historial
 
+## 0.28.0 · Integración capilar avanzada
+
+- Ajuste de las raíces al cráneo esculpido y mapa de distancias en **Cabello**. Incluye protección por guía, simulación y deshacer.
+- Controles de nacimiento, pico central, sienes, adhesión, volumen frontal y sombra de raíces. Al abrir un proyecto anterior, se conserva la forma guardada hasta que se aplica el ajuste.
+- Comparación de cabello visible en cuatro vistas con máscara editable y medidas locales de flequillo y frente libre. Diagnóstico y comparación disponibles en consola y MCP.
+
 ## 0.27.0 · Estructura mandibular avanzada
 
 - **Cabeza y cuello** permite dar volumen al masetero, marcar el borde y el ángulo mandibular, y modelar el plano inferior y la transición al cuello. Un mapa de color muestra las cinco zonas juntas o por separado.

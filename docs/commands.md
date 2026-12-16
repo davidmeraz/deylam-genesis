@@ -392,7 +392,7 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 | strands.mode | enabled abre o cierra el panel. guides controla la curva visible. Ambos valen true por defecto. `hairOnly` activa **Solo cabello**, desactivado al abrir el documento. |
 | strands.references | Importa una lámina 2 × 2 desde `path`. Arriba van frente y perfil izquierdo y debajo espalda y vista superior. `splitY` indica la altura porcentual de la primera fila, de 10 a 90, con 50 por defecto. Conserva las referencias del rostro y del cuerpo. |
 | strands.frame | Encuadra el cabello en vista sólida. `view` admite las vistas de camera.set y usa front por defecto. |
-| strands.set | values admite length y volume de 65 a 145, wave de 0 a 100, color #RRGGBB y los ajustes regionales crownVolume, backVolume, napeVolume y sideVolume de 75 a 125 |
+| strands.set | values admite length y volume de 65 a 145, wave de 0 a 100, color #RRGGBB y los ajustes regionales frontVolume, crownVolume, backVolume, napeVolume y sideVolume de 75 a 125 |
 | strands.stats | Devuelve count, style, values y current. Con index incluye guide y sus puntos originales |
 | strands.edit | index y values con una o varias propiedades del mechón |
 | strands.align | Ajusta una referencia de cabello de forma independiente. `view` admite front, side, back o top. `scale` de 50 a 160, `x` e `y` de −50 a 50, en porcentajes de la altura escalada de la lámina. X positivo desplaza a la derecha, Y positivo hacia abajo. Para restaurar usa 100, 0, 0. |
@@ -403,17 +403,47 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 | strands.duplicate | index. Crea una copia desplazada ocho unidades hacia +X |
 | strands.mirror | index. Refleja la curva, el eje, el giro y la onda sobre el plano X = 0 |
 | strands.remove | index. Elimina la guía y renumera las posteriores |
+| strands.diagnose | Distancia de cada raíz visible al cráneo esculpido, en milímetros |
+| strands.anchor | Ancla las raíces y desvanece el desplazamiento en el primer tercio de cada guía |
+| strands.hairline | Ancla y modifica el nacimiento de las guías frontales |
+| strands.fit | Combina el ajuste del nacimiento con la adhesión al cráneo |
+| strands.compare | Mide la coincidencia con las vistas de cabello cargadas |
 | strands.clear | Quita todo el cabello y mantiene la base y la identidad |
 
 Los índices empiezan en 0 y se admiten hasta 128 guías. Los parámetros de ajuste numéricos son enteros. La lista `points` contiene de 3 a 16 posiciones XYZ desde la raíz a la punta. Se usan coordenadas locales con el origen a la altura del mentón, 225 unidades hasta la coronilla, +Y hacia arriba y +Z hacia el frente. Cada punto debe estar a menos de 1000 unidades del origen y separado al menos una unidad de sus vecinos. Los ajustes globales se aplican después de leer los puntos.
 
 Cada guía admite `width` de 2 a 85 unidades, `twist` de −180 a 180 grados, `shade` de 55 a 155 y `axis` como vector inicial de anchura de longitud mayor que 0,01 y menor que 10. El campo booleano `mirrored` indica el sentido de la ondulación. Al exportar con scene.export se incluyen las mallas resultantes. Las guías solo se conservan mediante project.save con el vínculo activo.
 
-**Volumen por zonas** modifica la silueta en la coronilla, la parte posterior, la nuca y los laterales. Cada valor parte de 100, también al abrir un proyecto anterior. El cambio se atenúa junto al casquete y las raíces. La nuca se comprime horizontalmente y mantiene la longitud. La protección aproxima el cráneo con la envolvente del casquete y no corrige cruces preexistentes. **Restablecer zonas** devuelve los cuatro controles a 100 sin deshacer las ediciones de las guías.
+**Volumen por zonas** modifica la silueta en el frente, la coronilla, la parte posterior, la nuca y los laterales. Cada valor parte de 100, también al abrir un proyecto anterior. El cambio se atenúa junto al casquete y las raíces. La nuca se comprime horizontalmente y mantiene la longitud. La protección aproxima el cráneo con la envolvente del casquete y no corrige cruces preexistentes. **Restablecer zonas** devuelve los cinco controles a 100 sin deshacer las ediciones de las guías.
 
 ```json
 {"command":"strands.set","values":{"crownVolume":96,"backVolume":79,"napeVolume":84,"sideVolume":100}}
 ```
+
+### Integración capilar
+
+Los comandos de raíces admiten un `index` opcional. Si lo omites se revisan todas las guías visibles. `strands.edit` acepta `{"values":{"protected":true}}` para excluir una guía del ajuste, el peine y la copia del perfil de capa. La protección permite seguir editando esa guía directamente. Los controles globales de volumen siguen afectando a todo el peinado.
+
+`strands.anchor`, `strands.hairline` y `strands.fit` admiten `preview:true` para calcular el informe sin escribir cambios. La raíz se sitúa 1 mm dentro del cráneo. Se mantiene la punta de la guía. Al cambiar las proporciones craneales se recalcula el contacto de las guías vinculadas. El informe contiene `changed`, `issues` y `roots`. Cada entrada incluye `index`, `beforeMm`, `distanceMm` y `state`. Las distancias negativas indican penetración.
+
+| Color | Estado | Distancia |
+|---|---|---|
+| Verde | ok | −2 a 2 mm |
+| Amarillo | gap | Más de 2 y hasta 5 mm |
+| Rojo | deep o floating | Menos de −2 o más de 5 mm |
+| Azul | protected | Guía protegida, excluida de las alertas |
+
+Para el nacimiento usa `lowerMm` de −25 a 25 (positivo baja), `width` de 75 a 125 %, `peakMm` de 0 a 20 y `coverage` de 0 a 100 % para las sienes. Los valores iniciales son 0, 100, 0 y 0. En `strands.fit`, `adhesion` de 0 a 100 % controla cuánto se acercan los primeros puntos al cuero cabelludo y parte de 40. Los cambios de nacimiento se acumulan si vuelves a aplicarlos.
+
+```json
+{"command":"strands.fit","lowerMm":6,"peakMm":3,"coverage":25,"adhesion":5,"preview":true}
+```
+
+En **Cabello → Comparar**, turquesa indica pelo exclusivo del modelo y coral pelo exclusivo de la referencia. La máscara automática estima los tonos rubios. Usa el botón izquierdo para añadir y el derecho para borrar, pulsa **Recalcular** y después **Guardar máscaras**. **Automática** descarta la corrección de esa vista. Cargar otra lámina reinicia las máscaras.
+
+`strands.compare` proyecta las mallas visibles en reposo con prueba de profundidad. Devuelve `iou` (intersección sobre unión en porcentaje), `manual` y `maskPixels` por vista. Una máscara vacía da una puntuación nula. En `front`, `fringe` mide el pelo en la zona del flequillo y `forehead` el espacio libre de pelo en una ventana central más estrecha. La alineación y la segmentación afectan a estos valores. Las medidas describen superficies proyectadas y dejan fuera el parecido del trazo o del color.
+
+En MCP, `genesis_hair_roots` diagnostica sin argumentos. Usa `{"operation":"fit","lowerMm":6,"adhesion":5}` para simular. Admite también `anchor` y `hairline`. Aplica los cambios con `genesis_edit` sin el campo `preview`. Para recibir el informe y los PNG en orden frente, perfil, espalda y arriba, usa `genesis_compare` con `{"hair":true}`.
 
 Activa **Solo cabello** en el panel de **Cabello** para ocultar el personaje y conservar el casquete y los mechones visibles. Puedes ocultar también `Hair.Cap` desde el árbol de escena para trabajar por dentro. La casilla de aislamiento solo afecta a este modo y se conserva al volver a él durante la sesión del documento. No cambia el historial ni la visibilidad guardada o exportada. En MCP conectado usa `genesis_view` con `{"workspace":"hair","hairOnly":true}` y cambia a `false` para volver a ver al personaje.
 
@@ -500,6 +530,7 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 | azimuth, elevation | De −180 a 180 y de −90 a 90 grados respecto a la cámara |
 | threshold | De −100 a 100. Al subirlo aumenta el área de sombra |
 | hairInk | De 0 a 100. **Material → Estilo → Trazo del pelo** realza los bordes de los mechones y afina la línea en las puntas. Usa el color de tinta y el grosor global. El valor 0 conserva el dibujo anterior. Solo afecta a la vista Celestial y a sus capturas. |
+| rootShadow | De 0 a 100, inicialmente 0. Sombra sobre la piel que se atenúa en el primer 40 % del mechón. Se combina con hairShadow en el visor. |
 | hairShadow | De 0 a 100. **Material → Luz → Sombra del pelo** oscurece la piel y las orejas junto a los mechones visibles. El valor inicial es 0. La sombra de contacto se calcula en el visor Celestial y se guarda como ajuste en el proyecto. No se hornea en las exportaciones. |
 | softness, shadow, rim, gloss | De 0 a 100 para transición, intensidad de sombra, contraluz y reflejos |
 | width | De 0 a 40 décimas de píxel. Cero desactiva el pase de tinta |
