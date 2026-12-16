@@ -1,6 +1,16 @@
-# Deylam Genesis 0.20.0 · Pies
+# Deylam Genesis 0.21.0 · Anatomía volumétrica
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Anatomía volumétrica
+
+En **Torso** o **Cabeza y cuello**, pulsa **Acercar cuello** y selecciona **Base del cuello**. El **Mapa de curvatura** muestra salientes en naranja y depresiones en azul. Desactívalo para revisar las sombras en modo sólido.
+
+1. Abre **Anatomía volumétrica…** y elige **Garganta · fusión con el pecho**. Para otra zona, selecciónala previamente en el panel y usa la segunda opción de suavizado.
+2. Pulsa **Simular**. Desplaza el corte horizontal en milímetros para comparar el perfil anterior en naranja y el propuesto en turquesa. Usa **Ver antes** y **Ver después** para alternar la superficie en el visor.
+3. Revisa la irregularidad, el volumen añadido y la deriva del suavizado. En cuello y base del cuello se comprueban seis poses. **Cerrar** descarta la propuesta. **Aplicar** registra un cambio que puedes deshacer con **Ctrl+Z**.
+
+La corrección se guarda en el nivel seleccionado. Empieza en Base para modificar la malla de animación y revisa los detalles finos después. El pincel **Volumen SDF** también permite añadir volumen local con simetría y retirarlo con **Invertir**.
 
 ## Pies
 

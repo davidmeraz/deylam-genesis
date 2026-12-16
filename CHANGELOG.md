@@ -1,5 +1,12 @@
 # Historial
 
+## 0.21.0 · Anatomía volumétrica
+
+- Torso y Cabeza y cuello incorporan el inspector de cortes horizontales, la simulación de volumen y el mapa de curvatura.
+- El pincel Volumen SDF y la guía de garganta desplazan vértices de la superficie existente. El suavizado bilateral de Taubin compensa la variación de volumen.
+- La transición de pesos entre pecho y cuello se extiende a lo largo de 65 mm en el cuerpo maestro. Se comprueban seis poses antes de aplicar cambios de volumen en el cuello.
+- La consola y MCP ofrecen cortes y simulaciones con informes. El formato de proyecto y la jerarquía de huesos se conservan.
+
 ## 0.20.0 · Pies
 
 - El espacio Pies aísla un pie en el visor y permite esculpir nueve zonas en tres niveles de detalle.

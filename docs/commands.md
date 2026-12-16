@@ -39,9 +39,9 @@ En modo interactivo los cambios pendientes se consultan antes de reemplazar el p
 {"command":"sculpt.dab","brush":"draw","center":[0,0,0.5],"radius":0.12,"strength":0.5,"symmetry":true}
 ```
 
-- `brush` admite draw, inflate, smooth, flatten, pinch y grab.
+- `brush` admite draw, inflate, smooth, flatten, pinch, grab y volume. El pincel volume fusiona el campo de una esfera con la superficie bajo el trazo. La proyección tiene alcance local y conserva la conectividad de la malla.
 - `center` es un punto XYZ de la superficie en coordenadas locales. `radius` es positivo y se mide en unidades de escena.
-- `strength` va de 0 a 1 y vale 0.4 por defecto. `invert` invierte draw, inflate y pinch.
+- `strength` va de 0 a 1 y vale 0.4 por defecto. `invert` invierte draw, inflate, pinch y volume.
 - `symmetry` refleja la zona en X local. Si se omite, se utiliza la simetría de la escena.
 - `grab` requiere además `offset` como desplazamiento XYZ local.
 
@@ -170,6 +170,8 @@ Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas pa
 | Operación | Parámetros y resultado |
 |---|---|
 | anatomy.detail | `level` entero de 0 a 2. Con `clear:true` borra los desplazamientos del nivel 1 o 2 seleccionado. La capa 2 se suma tras subdividir la 1. La restauración de fábrica con `anatomy.refine` descarta ambas |
+| anatomy.section | `heightMm` desde el origen del cuerpo. Devuelve los segmentos XZ en mm de todas las intersecciones en reposo y las dimensiones totales `widthMm` y `depthMm` |
+| anatomy.volume | `region` (neckBase), `strength` de 1 a 100 (45), `iterations` de 1 a 8 (3), `preview` (true). `fuse` activa la guía SDF solo en neckBase, donde se activa por defecto. Con false solo se suaviza |
 | anatomy.diagnose | `region` opcional. Devuelve `before` con volumen global en litros, irregularidad local en mm, máximo firmado, posición en metros y número de vértices que superan ±0,65 mm |
 | anatomy.polish | `strength` de 0 a 100 (55), `iterations` de 1 a 8 (3), `definition` de −100 a 100 (0), `preview` (false en consola) y `protect` (true). `headNeck`, `head`, `cranium`, `jaw`, `chin` y `nape` solo admiten suavizado |
 
@@ -595,6 +597,8 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_fit | profile, height, strength y pose opcionales |
 | genesis_refine | Admite los campos de `intelligence.refine`. Con `preview:true` devuelve la propuesta sin modificar la escena |
 | genesis_diagnose | `region` opcional. Mide la superficie del nivel activo |
+| genesis_volume | Como `anatomy.volume`. Con el editor conectado en Cuerpo, `review:true` devuelve ocho pares de vistas. Solo se modifica el documento al aceptar una propuesta con `preview:false` |
+| genesis_section | Como `anatomy.section`. Requiere `heightMm` |
 | genesis_polish | Parámetros de `anatomy.polish` con `preview:true` predeterminado. `review:true` añade las comparaciones visuales en el editor con Cuerpo activo |
 | genesis_turntable | Solo con editor. Devuelve ocho PNG y restaura la cámara y el modo de vistas |
 | genesis_edit | commands con 1 a 16 operaciones, incluida anatomy.sculpt. Si una falla, el lote se descarta. Consulta tools/list para ver las operaciones admitidas |
@@ -631,3 +635,21 @@ env_vars = ["DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY", "LANG
 ```
 
 El lanzador usa `deylam-genesis-mcp --attach <ruta-a-projects>` en el escritorio. Sin DISPLAY ni WAYLAND_DISPLAY, o con `DEYLAM_LIVE=0`, utiliza el servidor sin ventana con once herramientas. El modo anterior `deylam-genesis --live-mcp <carpeta>` sigue disponible para solicitar explícitamente una vista independiente de solo lectura.
+
+## Anatomía volumétrica
+
+En un cuerpo nativo de 180 cm, estos comandos permiten inspeccionar el cuello y evaluar una corrección antes de aplicarla.
+
+```json
+{"command":"anatomy.section","heightMm":1520}
+```
+
+```json
+{"command":"anatomy.volume","region":"neckBase","strength":40,"iterations":3,"preview":true}
+```
+
+La guía usa anclajes del cuerpo maestro para unir un cilindro cervical y un plano torácico con una unión suave de campos de distancia. Proyecta la corrección sobre los vértices del nivel activo. El suavizado de Taubin pondera longitud y orientación de las aristas y compensa el cambio de volumen en la región. `fusionMl` mide el aporte de la guía y `driftMl` la desviación tras el suavizado.
+
+`before` y `after` reúnen el diagnóstico de superficie desde ocho direcciones. En `neck` y `neckBase`, `neckPoses` incluye seis rotaciones en grados y el número de triángulos en riesgo en cada pose. Se marca un triángulo si su normal gira al menos 90° respecto del reposo o si conserva menos de un cuarto de su área. Esta prueba no detecta todas las autointersecciones.
+
+Consulta `accepted` y `reason`. Se rechazan nuevas alertas de movimiento por pose, una deriva superior a 0,05 ml, aumentos de irregularidad superiores al 5 % con tolerancia numérica y propuestas sin cambios. Los límites de distorsión del trazo siguen activos. Repite el comando con `preview:false` y comprueba `applied`. El mapa de curvatura del editor aproxima la curvatura firmada en la zona seleccionada.
