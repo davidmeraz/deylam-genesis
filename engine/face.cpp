@@ -46,10 +46,11 @@ struct Portrait {
     QMap<QString, Mesh> parts;
     QColor ink, iris, tone;
     int side = 1;
+    float anime;
     float get(const char *key) const { return p[key].toInt() * .01f; }
     explicit Portrait(const Anatomy &a)
         : p(a.identity), skull(p), ink(p["inkColor"].toString()), iris(p["irisColor"].toString()),
-          tone(p["skinColor"].toString()) {
+          tone(p["skinColor"].toString()), anime(get("anime")) {
         float h = a.params["height"].toDouble() * .01;
         scale = h / a.params["heads"].toDouble() / 225;
         chin = V(0, h - 225 * scale, 0);
@@ -84,6 +85,17 @@ struct Portrait {
                        front * (nose * (get("nose") - .88f) * 12 + bridge * (get("nose") - .83f) * 5 -
                                 4 * groove - 6 * lower + 2.6f * lip - 2 * orbit) +
                        pad * (4 + 7 * get("chinDepth")) + cheek * (1.8f + 5 * get("cheeks")));
+                if (anime > 0) {
+                    // Soften the ridge running across the cheeks while retaining
+                    // the tip of the nose and a short plane above the upper lip.
+                    float malar = std::exp(-sq(x / 52) - sq((y - 60) / 20));
+                    float mid = std::exp(-sq(x / 32) - sq((y - 60) / 13));
+                    float muzzle = std::exp(-sq(x / 27) - sq((y - 35) / 13));
+                    float hollow = std::exp(-sq((lateral - 32) / 22) - sq((y - 91) / 17));
+                    v.setZ(v.z() + anime * front *
+                                       (-4.4f * malar - 3.7f * mid + 2.1f * muzzle + 3.1f * hollow +
+                                        1.7f * pad));
+                }
                 pt = chin + skull.project(v) * scale;
             }
             local << v;
@@ -118,11 +130,12 @@ struct Portrait {
                 break;
             for (int j = 0; j <= rows; j++) {
                 float y = std::lerp(lo, hi, float(j) / rows);
-                m.points << chin + skull.project(V(side * x, y,
-                                                   skin.depth(side * x, y) + offset +
-                                                       (m.name.endsWith("Lid")
-                                                            ? .85f * std::sin(3.14159265f * j / rows)
-                                                            : 0.f))) *
+                m.points << chin + skull.project(V(
+                                       side * x, y,
+                                       skin.depth(side * x, y) + offset * (1 - .42f * anime) +
+                                           (m.name.endsWith("Lid") ? (.85f - .47f * anime) *
+                                                                         std::sin(3.14159265f * j / rows)
+                                                                   : 0.f))) *
                                        scale;
                 if (prev >= 0 && j) {
                     Face f{prev + j - 1, start + j - 1, start + j, prev + j};
@@ -142,15 +155,17 @@ struct Portrait {
         auto lids = [&](float x) {
             float u = (x - center) / w;
             float aperture = (1 - blink) * h * std::pow(std::max(0.f, 1 - sq(u)), .73f);
-            float upper = 1 + .13f * u + get("upperLid") * (.36f - .14f * u);
+            float upper = 1 + (.13f - .10f * anime) * u + get("upperLid") * (.36f - .14f * u);
             float lower = .67f + get("lowerLid") * (.28f + .12f * u);
-            return Bounds{base(u) - lower * aperture, base(u) + upper * aperture};
+            float flat = anime * .12f * (1 - sq(u));
+            return Bounds{base(u) - lower * aperture * (1 - flat), base(u) + upper * aperture};
         };
         float a = center - w, b = center + w;
         // Both eyelids use the same aperture as the clipped iris. Their rolled
         // margins track the skin and meet at the lash line during a blink.
         for (bool upper : {true, false}) {
-            auto &lid = part(upper ? "UpperLid" : "LowerLid", tone.darker(upper ? 112 : 105));
+            auto &lid = part(upper ? "UpperLid" : "LowerLid",
+                             tone.darker(upper ? 112 : 105 - qRound(3 * anime)));
             band(
                 lid, a, b, .8f,
                 [&](float x) {
@@ -167,14 +182,15 @@ struct Portrait {
         band(
             part("Nose", tone.darker(144)), 1, 6.5f, .65f,
             [&](float x) {
-                float t = (x - 3.75f) / 2.75f, y = 56 + .9f * t;
+                float t = (x - 3.75f) / 2.75f, y = 56 + (.9f + .12f * anime) * t;
                 return Bounds{y, y + 1.35f * arch(t)};
             },
             12);
         for (int i = 0; i < 3; ++i) {
             float start = 44 + i * 3.4f;
             band(
-                part("Blush", QColor::fromRgbF(tone.redF(), tone.greenF() * .76, tone.blueF() * .8)),
+                part("Blush", QColor::fromRgbF(tone.redF(), tone.greenF() * (.76 + .09 * anime),
+                                               tone.blueF() * (.8 + .13 * anime))),
                 start, start + 2.5, .6f,
                 [&](float x) {
                     float t = (x - start) / 2.5f, y = 70 + i * .5f + 4 * t;
@@ -198,12 +214,18 @@ struct Portrait {
                     },
                     32, 6);
             };
-            ellipse("Rim", iris.darker(320), 1.05, 0, 0, .93, 1.1);
+            ellipse("Rim", iris.darker(320 + qRound(40 * anime)), 1.05, 0, 0, .93, 1.1);
             ellipse("Iris", iris, 1.32, 0, -.03, .81, .97);
-            ellipse("Halo", iris.lighter(142), 1.57, 0, -.4, .65, .52);
-            ellipse("Shade", iris.darker(167), 1.83, 0, .3, .77, .66);
-            ellipse("Pupil", iris.darker(395), 2.1, 0, .06, .36, .6);
-            ellipse("Light", "#ffffff", 2.36, -side * .39, .36, .2, .19);
+            ellipse("Halo", iris.lighter(142 - qRound(13 * anime)), 1.57, 0, -.4, .65, .52);
+            if (anime > .1f) {
+                // Lower crescent and paired accents share the iris clipping
+                // function so both upper and lower lids occlude them.
+                ellipse("Prism", iris.lighter(163), 1.69, 0, -.52, .43, .17 * anime);
+            }
+            ellipse("Shade", iris.darker(167 + qRound(44 * anime)), 1.83, 0, .3, .77, .66);
+            ellipse("Pupil", iris.darker(395 + qRound(135 * anime)), 2.1, 0, .06, .36 - .04 * anime,
+                    .6 - .055 * anime);
+            ellipse("Light", "#ffffff", 2.36, -side * .39, .36, .2 + .033 * anime, .19 + .03 * anime);
             ellipse("Light", "#ffffff", 2.36, side * .48, -.34, .09, .09);
             ellipse("Light", "#ffffff", 2.36, -side * .09, -.61, .07, .055);
             band(
@@ -218,7 +240,9 @@ struct Portrait {
             line, a, b, 2.62f,
             [&](float x) {
                 float u = (x - center) / w, y = lids(x).high;
-                return Bounds{y - .55f, y + get("lash") * (.22f + 2.7f * arch(u) + 1.3f * u)};
+                float weight = .22f + 2.7f * arch(u) + 1.3f * u;
+                float taper = arch(u) * (2.84f + 1.6f * u) + 1.35f * std::max(0.f, u);
+                return Bounds{y - .55f, y + get("lash") * std::lerp(weight, taper, anime)};
             },
             48);
         float tip = base(1);
@@ -226,7 +250,8 @@ struct Portrait {
             line, b - 4, b + 5, 2.68f,
             [&](float x) {
                 float t = (x - b + 4) / 9;
-                return Bounds{tip + .3f + 6 * t, tip + 6.45f + 1.1f * t};
+                return Bounds{tip + .3f + (6 + 1.5f * anime) * t + 3.2f * anime * sq(1 - t),
+                              tip + 6.45f + 1.1f * t + anime * (1.2f * t + .3f * sq(t))};
             },
             18);
         band(part("Crease", tone.darker(136)), a + 3, b - 3, .65f, [&](float x) {
@@ -236,7 +261,8 @@ struct Portrait {
         band(part("Brow", ink), center - 19, center + 23, .8f, [&](float x) {
             float u = (x - center - 2) / 21;
             float y = 117 + 4 * (1 - sq(u - .18f)) + slope * u * .35f + mood * (3 - 8 * u);
-            return Bounds{y, y + .15f + (3.5f - 1.9f * u) * arch(u)};
+            y -= anime * (2.6f + 1.4f * sq(u));
+            return Bounds{y, y + .15f + (3.5f - 1.9f * u + .3f * anime) * arch(u)};
         });
     }
     void mouth() {
@@ -245,7 +271,9 @@ struct Portrait {
         auto lips = [&](float x) {
             float t = x / w, y = 36 + smile * (7 * sq(t) - 1) + .65f * std::exp(-sq(t * 5));
             float gap = (1 - sq(t)) * open;
-            return Bounds{y - .7f - 13 * gap, y + .7f + 4 * gap};
+            float thickness = .7f + anime * (.10f - .65f * sq(t)) * (1 - open);
+            y += anime * (.4f - 1.1f * std::exp(-sq(t * 6)));
+            return Bounds{y - thickness - 13 * gap, y + thickness + 4 * gap};
         };
         band(part("Mouth", "#763943"), -w, w, .72f, lips, 56, 5);
         if (open > .18f) {
@@ -345,6 +373,41 @@ struct Portrait {
     }
 };
 } // namespace
+// Preserve each layer's clearance above the skin when the sculpt changes
+// the cage at higher levels. The source document stays in cage coordinates.
+void conformPortrait(const Mesh &cage, Scene &preview) {
+    auto &a = preview.anatomy;
+    if (!a.identity.value("anime").toInt())
+        return;
+    float h = a.params["height"].toDouble() * .01f;
+    float unit = h / a.params["heads"].toDouble() / 225;
+    V origin(0, h - 225 * unit, 0);
+    auto index = [&](Surface &surface, const Mesh &body) {
+        for (const auto &f : body.faces) {
+            if (body.points[f[0]].y() < origin.y() - unit * 40)
+                continue;
+            auto point = [&](int k) { return (body.points[f[k]] - origin) / unit; };
+            for (int j = 2; j < f.size(); ++j)
+                surface.add(point(0), point(j - 1), point(j));
+        }
+    };
+    Surface coarse, fine;
+    index(coarse, cage);
+    index(fine, preview.meshes.first());
+    for (int i = 1; i < preview.meshes.size(); ++i) {
+        auto &m = preview.meshes[i];
+        if (!m.name.startsWith("Face.") || m.name == "Face.Ears")
+            continue;
+        for (auto &p : m.points) {
+            auto q = (p - origin) / unit;
+            float old = coarse.depth(q.x(), q.y()), now = fine.depth(q.x(), q.y());
+            if (old > 0 && now > 0)
+                p.setZ(p.z() + (now - old) * unit);
+        }
+        m.update();
+        a.evaluated[i] = m.points;
+    }
+}
 void buildFace(Scene &s) {
     auto &a = s.anatomy;
     QSet<QString> hidden;

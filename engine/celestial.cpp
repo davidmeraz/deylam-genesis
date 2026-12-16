@@ -47,7 +47,7 @@ static int category(QString name) {
         return 2;
     if (name.startsWith("Face.")) {
         static const QSet<QString> eyes{"Iris", "Pupil", "Gleam", "Sclera",
-                                        "Halo", "Light", "Shade", "Rim"};
+                                        "Halo", "Light", "Shade", "Rim", "Prism"};
         return eyes.contains(name.mid(5)) ? 6 : 7;
     }
     if (name.startsWith("Wear.")) {

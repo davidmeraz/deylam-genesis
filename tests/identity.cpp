@@ -91,6 +91,38 @@ int main() {
               restored.anatomy.evaluated == elf.anatomy.evaluated);
         execute(elf, {{"command", "identity.set"}, {"values", J{{"earRim", 0}}}});
         CHECK(elf.anatomy.evaluated == pointed);
+        Scene anime = elf;
+        CHECK(anime.anatomy.identity["anime"] == 0);
+        rejects(anime, {{"command", "identity.set"}, {"values", J{{"anime", 101}}}});
+        execute(anime, {{"command", "identity.set"}, {"values", J{{"anime", 100}}}});
+        CHECK(has(anime, "Face.Prism") && anime.anatomy.rest[0] == elf.anatomy.rest[0]);
+        CHECK(anime.meshes[0].points != elf.meshes[0].points);
+        CHECK(bodyStudy(anime).active().points == bodyStudy(elf).active().points);
+        execute(anime, {{"command", "anatomy.detail"}, {"level", 1}});
+        auto preview = characterPreview(anime);
+        validate(preview);
+        bool projected = false;
+        for (int i = 1; i < preview.meshes.size(); ++i) {
+            auto &a = anime.meshes[i], &b = preview.meshes[i];
+            CHECK(a.name == b.name && a.faces == b.faces);
+            if (a.name == "Face.Ears")
+                CHECK(a.points == b.points);
+            if (a.name == "Face.Liner")
+                projected = (a.points != b.points);
+        }
+        CHECK(projected);
+        save(anime, elfPath, {});
+        auto loadedAnime = load(elfPath);
+        CHECK(loadedAnime.anatomy.identity["anime"] == 100 &&
+              characterPreview(loadedAnime).anatomy.evaluated == preview.anatomy.evaluated);
+        for (QString pose : {"angry", "happy", "surprised", "closed"}) {
+            execute(anime, {{"command", "identity.expression"}, {"name", pose}});
+            auto expression = characterPreview(anime);
+            validate(expression);
+            CHECK(has(expression, "Face.Prism") == (pose != "closed"));
+        }
+        execute(anime, {{"command", "identity.set"}, {"values", J{{"anime", 0}}}});
+        CHECK(!has(anime, "Face.Prism"));
         Scene styled = s;
         execute(styled, {{"command", "strands.create"}, {"style", "short"}});
         auto locks = hairData(styled.anatomy.hair);

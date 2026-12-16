@@ -206,8 +206,10 @@ static void applyDetail(Scene &study) {
 }
 Scene characterPreview(const Scene &source) {
     Scene preview = source;
-    if (source.anatomy.detailLevel && nativeBody(source) && currentMaster(source))
+    if (source.anatomy.detailLevel && nativeBody(source) && currentMaster(source)) {
         applyDetail(preview);
+        conformPortrait(source.meshes.first(), preview);
+    }
     return preview;
 }
 Scene bodyStudy(const Scene &source) {
