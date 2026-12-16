@@ -811,6 +811,32 @@ int main(int argc, char **argv) {
             jaw->click();
             if (!reverted || part->currentIndex() != headNeckZones.indexOf("jaw"))
                 return 216;
+            auto *separate = head.findChild<QPushButton *>("separateJaw");
+            if (!separate)
+                return 217;
+            bool section = false;
+            QTimer::singleShot(0, &head, [&] {
+                auto *modal = QApplication::activeModalWidget();
+                if (!modal)
+                    return;
+                auto *simulate = modal->findChild<QPushButton *>("simulateVolume");
+                auto *field = modal->findChild<QSpinBox *>("sagittalOffset");
+                auto *depth = modal->findChild<QLabel *>("submentalDepth");
+                auto *throat = modal->findChild<QSpinBox *>("throat");
+                if (simulate && field && depth && throat && field->isVisible() && throat->isVisible()) {
+                    field->setValue(-5);
+                    simulate->click();
+                    field->setValue(0);
+                    section = depth->text().contains("mm →") && v.body.active().points != oldHead;
+                    throat->setValue(50);
+                    section =
+                        section && !depth->text().contains("→") && v.body.active().points == oldHead;
+                }
+                modal->close();
+            });
+            separate->click();
+            if (!section)
+                return 218;
             v.setSculpt(true);
             if (!v.sculptMode || v.headEars() || v.workspace() != "headNeck" || v.sculptRegion != "jaw")
                 return 197;

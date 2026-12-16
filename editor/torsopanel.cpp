@@ -108,7 +108,7 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     auto *volume = new QPushButton("Anatomía volumétrica…");
     volume->setObjectName("volumeInspector");
     layout->addWidget(volume);
-    connect(volume, &QPushButton::clicked, this, &TorsoPanel::volumeInspector);
+    connect(volume, &QPushButton::clicked, this, [this] { volumeInspector(); });
     if (headMode) {
         auto *jaw = new QPushButton("Definir mandíbula…");
         jaw->setObjectName("defineJaw");
@@ -116,6 +116,13 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
         connect(jaw, &QPushButton::clicked, this, [this] {
             zone->setCurrentIndex(zones.indexOf("jaw"));
             volumeInspector();
+        });
+        auto *separate = new QPushButton("Separar mandíbula y cuello…");
+        separate->setObjectName("separateJaw");
+        layout->addWidget(separate);
+        connect(separate, &QPushButton::clicked, this, [this] {
+            zone->setCurrentIndex(zones.indexOf("jaw"));
+            volumeInspector(true);
         });
     }
     auto *sculpt = new QPushButton("Esculpir en reposo   ·   B");

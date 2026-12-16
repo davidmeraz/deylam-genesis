@@ -8,6 +8,8 @@ namespace {
 class SectionPlot : public QWidget {
   public:
     QList<QLineF> before, after;
+    bool sagittal = false;
+    QList<QPointF> marks;
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.fillRect(rect(), QColor("#191b24"));
@@ -37,16 +39,23 @@ class SectionPlot : public QWidget {
             p.setPen(pen);
             p.drawLines(*lines);
         }
+        if (sagittal) {
+            QPen pen(QColor("#f6d38f"), 5, Qt::SolidLine, Qt::RoundCap);
+            pen.setCosmetic(true);
+            p.setPen(pen);
+            p.drawPoints(marks);
+        }
         p.restore();
         p.setPen(QColor("#d5d2e5"));
-        p.drawText(rect().adjusted(0, 7, 0, 0), Qt::AlignTop | Qt::AlignHCenter, "Frente");
+        p.drawText(rect().adjusted(0, 7, 0, 0), Qt::AlignTop | Qt::AlignHCenter,
+                   sagittal ? "Corte sagital  ·  Frente →" : "Frente");
         p.drawText(rect().adjusted(0, 0, 0, -7), Qt::AlignBottom | Qt::AlignHCenter,
                    QString("Escala · 100 px ≈ %1 mm").arg(100000 / scale, 0, 'f', 1));
     }
 };
 } // namespace
 
-void TorsoPanel::volumeInspector() {
+void TorsoPanel::volumeInspector(bool separate) {
     if (view.body.meshes.empty() || view.stroke)
         return;
     QDialog dialog(this);
@@ -60,10 +69,14 @@ void TorsoPanel::volumeInspector() {
         region->setCurrentIndex(1);
     if (headMode) {
         region->addItem("Mandíbula · definir contorno", "jaw");
-        if (view.sculptRegion == "jaw" || view.sculptRegion == "chin")
+        region->addItem("Mandíbula · separar del cuello", "jaw");
+        if (separate)
+            region->setCurrentIndex(3);
+        else if (view.sculptRegion == "jaw" || view.sculptRegion == "chin")
             region->setCurrentIndex(2);
     }
     auto jawMode = [&] { return region->currentIndex() == 2; };
+    auto separation = [&] { return region->currentIndex() == 3; };
     layout->addWidget(region);
     auto *form = new QFormLayout;
     layout->addLayout(form);
@@ -77,25 +90,36 @@ void TorsoPanel::volumeInspector() {
     auto *amount = field("Intensidad", 100, 45);
     amount->setSuffix(" %");
     auto *passes = field("Pasadas Taubin", 8, 3);
-    QList<QSpinBox *> controls;
-    auto jawField = [&](QString name, QString label) {
+    QList<QSpinBox *> controls, cervical;
+    auto jawField = [&](QList<QSpinBox *> &fields, QString name, QString label) {
         auto *box = field(label, 100, 100);
         box->setObjectName(name);
         box->setMinimum(0);
         box->setSuffix(" %");
-        controls << box;
+        fields << box;
     };
     if (headMode) {
-        jawField("jawEdge", "Borde mandibular");
-        jawField("jawAngle", "Ángulo bajo la oreja");
-        jawField("chinTaper", "Afinar mentón");
-        jawField("underChin", "Elevar bajo el mentón");
+        jawField(controls, "jawEdge", "Borde mandibular");
+        jawField(controls, "jawAngle", "Ángulo bajo la oreja");
+        jawField(controls, "chinTaper", "Afinar mentón");
+        jawField(controls, "underChin", "Elevar bajo el mentón");
+    }
+    if (headMode) {
+        jawField(cervical, "border", "Borde inferior");
+        jawField(cervical, "recess", "Hueco bajo la mandíbula");
+        jawField(cervical, "throat", "Retraer garganta");
+        jawField(cervical, "muscle", "Relieve cervical");
     }
     const Scene original = view.body;
     const auto &a = original.anatomy;
     auto *height = field("Corte en reposo", qRound(a.params["height"].toDouble() * 10) - 1,
                          qRound((bodyLandmark(a, {0, 1520, 0}).y() - a.origin.y()) * 1000));
     height->setSuffix(" mm");
+    auto *offset = field("Corte sagital · X", 35, 1);
+    offset->setObjectName("sagittalOffset");
+    offset->setMinimum(-35);
+    offset->setValue(0);
+    offset->setSuffix(" mm");
     auto *slider = new QSlider(Qt::Horizontal);
     slider->setRange(1, height->maximum());
     slider->setValue(height->value());
@@ -108,6 +132,11 @@ void TorsoPanel::volumeInspector() {
         new QLabel("<font color='#efb06d'>● Antes</font>　<font color='#45dcca'>● Después</font>");
     key->setAlignment(Qt::AlignCenter);
     layout->addWidget(key);
+    auto *depth = new QLabel;
+    depth->setObjectName("submentalDepth");
+    depth->setAlignment(Qt::AlignCenter);
+    depth->setToolTip("Diferencia de proyección entre los dos puntos del perfil en este corte.");
+    layout->addWidget(depth);
     auto *status = new QLabel("Simula para comparar el corte y la superficie.");
     status->setWordWrap(true);
     status->setMinimumHeight(66);
@@ -128,6 +157,27 @@ void TorsoPanel::volumeInspector() {
     Scene proposal;
     J command;
     auto redraw = [&] {
+        plot->sagittal = separation();
+        if (separation()) {
+            plot->marks.clear();
+            plot->after.clear();
+            auto section = [&](const Mesh &m, QList<QLineF> &lines) {
+                auto cut = jawSection(m, a, offset->value());
+                lines = cut.lines;
+                if (!cut.chinZ || !cut.throatZ)
+                    return QString("—");
+                plot->marks = {{*cut.chinZ, cut.chinY}, {*cut.throatZ, cut.throatY}};
+                return QString::number(cut.depthMm().toDouble(), 'f', 2) + " mm";
+            };
+            auto value = section(original.meshes.first(), plot->before);
+            if (!proposal.meshes.empty())
+                value += " → " + section(proposal.active(), plot->after);
+            depth->setText((offset->value() == 0 ? "Profundidad bajo el mentón · "
+                                                 : "Proyección relativa del corte · ") +
+                           value);
+            plot->update();
+            return;
+        }
         auto y = a.origin.y() + height->value() * .001f;
         plot->before = sectionXZ(original.meshes.first(), y);
         plot->after = proposal.meshes.empty() ? QList<QLineF>{} : sectionXZ(proposal.active(), y);
@@ -149,30 +199,53 @@ void TorsoPanel::volumeInspector() {
         redraw();
     };
     connect(height, &QSpinBox::valueChanged, &dialog, [&](int h) {
-        slider->setValue(h);
-        redraw();
+        if (!separation()) {
+            slider->setValue(h);
+            redraw();
+        }
     });
-    connect(slider, &QSlider::valueChanged, height, &QSpinBox::setValue);
+    connect(offset, &QSpinBox::valueChanged, &dialog, [&](int h) {
+        if (separation()) {
+            slider->setValue(h);
+            redraw();
+        }
+    });
+    connect(slider, &QSlider::valueChanged, &dialog,
+            [&](int h) { (separation() ? offset : height)->setValue(h); });
     auto changeGuide = [&] {
         for (auto *box : controls)
             form->setRowVisible(box, jawMode());
+        for (auto *box : cervical)
+            form->setRowVisible(box, separation());
+        form->setRowVisible(offset, separation());
+        form->setRowVisible(height, !separation());
+        depth->setVisible(separation());
+        QSignalBlocker block(slider);
+        auto *field = separation() ? offset : height;
+        slider->setRange(field->minimum(), field->maximum());
         int level = jawMode() ? 1594 : 1520;
         height->setValue(qRound((bodyLandmark(a, {0, float(level), 0}).y() - a.origin.y()) * 1000));
+        slider->setValue(field->value());
         invalidate();
     };
     connect(region, &QComboBox::currentIndexChanged, &dialog, changeGuide);
-    for (auto *box : controls)
+    for (auto *box : controls + cervical)
         connect(box, &QSpinBox::valueChanged, &dialog, invalidate);
     changeGuide();
     for (auto *v : {amount, passes})
         connect(v, &QSpinBox::valueChanged, &dialog, invalidate);
     connect(simulate, &QPushButton::clicked, &dialog, [&] {
         invalidate();
-        command = {{"command", "anatomy.volume"},         {"region", region->currentData().toString()},
-                   {"fuse", region->currentIndex() != 1}, {"strength", amount->value()},
-                   {"iterations", passes->value()},       {"preview", true}};
-        if (jawMode())
-            for (auto *box : controls)
+        command = {{"command", "anatomy.volume"},
+                   {"region", region->currentData().toString()},
+                   {"fuse", region->currentIndex() == 0 || jawMode()},
+                   {"strength", amount->value()},
+                   {"iterations", passes->value()},
+                   {"preview", true}};
+        if (separation())
+            command["separate"] = true;
+        if (jawMode() || separation())
+            for (auto *box : separation() ? cervical : controls)
                 command[box->objectName()] = box->value();
         try {
             auto result = volumeBody(view.scene, command, &proposal);
