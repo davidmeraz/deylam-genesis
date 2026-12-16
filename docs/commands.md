@@ -652,7 +652,10 @@ Los clips y la exportación usan 30 muestras por segundo. El visor interpola las
 | idle | 0–89 | Respiración, predeterminado |
 | wave | 0–71 | Saludo con la mano derecha |
 | walk | 0–35 | Marcha en el sitio |
+| run | 0–59 | Carrera en el sitio con seis pasos y claves editables de cuerpo, manos y pies |
 | rest | 0–59 | Pose base para crear una animación propia. Desactiva physics para mantener los accesorios inmóviles |
+
+En un personaje nativo, `{"command":"motion.create","clip":"run"}` genera la carrera a partir de las proporciones actuales del esqueleto. Está disponible en consola y en `genesis_edit`. Reemplaza el clip activo. Guarda una copia antes de cambiar de animación. El ciclo de dos segundos contiene tres zancadas completas. La cadera sube y baja, con desplazamiento lateral y sin avance longitudinal. El movimiento hacia delante corresponde al controlador del juego. Para revisar un apoyo usa el fotograma 2 y para el vuelo el 8. Si cambias las proporciones, puedes volver a crear la carrera para recalcular las claves de las piernas.
 
 Las claves se suman como rotaciones locales a la acción del clip. Cada articulación se interpola por separado mediante cuaterniones, también entre la última y la primera clave. Una única clave aplica el mismo ajuste a todo el ciclo. Los nombres de los huesos principales son Hips, Spine, Chest, Neck y Head. Los pares Clavicle, UpperArm, Forearm, Hand, Thigh, Shin y Foot llevan sufijos .L y .R según el lado del personaje. HairSwing y CoatSwing controlan el movimiento secundario.
 

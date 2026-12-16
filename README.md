@@ -266,11 +266,13 @@ Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y u
 
 ## Motion
 
-1. Abre un personaje nativo o créalo en **Vestuario**. Pulsa **M** en el visor y elige Respiración, Saludo, Caminata o Pose base. Pulsa **Crear clip**.
+1. Abre un personaje nativo o créalo en **Vestuario**. Pulsa **M** en el visor y elige Respiración, Saludo, Caminata, Carrera o Pose base. Pulsa **Crear clip**.
 2. Pulsa **Espacio** en el visor para reproducir o pausar. Arrastra la línea de tiempo para revisar un fotograma.
 3. Activa **Mostrar esqueleto** y haz clic en una articulación. También puedes seleccionarla en la lista de **Claves**. Introduce los giros locales X, Y y Z en grados y pulsa **Guardar clave**. Añade otra en un fotograma distinto para ver la interpolación en bucle.
 4. Ajusta el viento y la amortiguación del cabello y del faldón en **Física**. **Esc** vuelve a la geometría de trabajo y conserva el clip. Pulsa **M** para recuperarlo.
 5. Guarda el .dgen para seguir editando. **Exportar GLB animado** incluye las piezas visibles con el detalle activo, 83 huesos y el ciclo completo con movimiento secundario a 30 fps. **Archivo → Exportar escena** conserva la geometría estática.
+
+**Carrera** genera seis pasos en dos segundos con claves para el torso, las piernas, los brazos y los dedos. El personaje corre en el sitio para que el juego controle la velocidad de avance. Revisa el apoyo y el impulso de los pies de perfil a 0,25×.
 
 Hay un clip editable por proyecto. **Reemplazar** inicia otro clip y admite deshacer. Guarda copias independientes para conservar variantes. El esqueleto se adapta a las proporciones de los cuerpos nativos. Las mallas importadas siguen siendo estáticas. La marcha es en el sitio y los resortes de cabello y ropa no resuelven colisiones. Revisa cruces en poses extremas. El GLB utiliza materiales PBR aproximados y conserva el movimiento de los resortes en las pistas de animación.
 
