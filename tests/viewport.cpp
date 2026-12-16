@@ -854,6 +854,28 @@ int main(int argc, char **argv) {
             jaw->click();
             if (!reverted || part->currentIndex() != headNeckZones.indexOf("jaw"))
                 return 216;
+            auto *chin = head.findChild<QPushButton *>("refineChin");
+            if (!chin)
+                return 230;
+            bool profiled = false;
+            QTimer::singleShot(0, &head, [&] {
+                auto *modal = QApplication::activeModalWidget();
+                if (!modal)
+                    return;
+                auto *simulate = modal->findChild<QPushButton *>("simulateVolume");
+                auto *depth = modal->findChild<QLabel *>("submentalDepth");
+                auto *height = modal->findChild<QSpinBox *>("chinHeight");
+                if (simulate && depth && height && height->isVisible() && height->minimum() == -100) {
+                    height->setValue(-10);
+                    simulate->click();
+                    profiled = depth->text().contains("mm →") && v.body.active().points != oldHead;
+                }
+                modal->close();
+            });
+            chin->click();
+            if (!profiled || part->currentIndex() != headNeckZones.indexOf("chin") ||
+                v.body.active().points != oldHead)
+                return 231;
             auto *separate = head.findChild<QPushButton *>("separateJaw");
             if (!separate)
                 return 217;

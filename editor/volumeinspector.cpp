@@ -70,13 +70,18 @@ void TorsoPanel::volumeInspector(bool separate) {
     if (headMode) {
         region->addItem("Mandíbula · definir contorno", "jaw");
         region->addItem("Mandíbula · separar del cuello", "jaw");
+        region->addItem("Mentón · refinar perfil", "chin");
         if (separate)
             region->setCurrentIndex(3);
-        else if (view.sculptRegion == "jaw" || view.sculptRegion == "chin")
+        else if (view.sculptRegion == "chin")
+            region->setCurrentIndex(4);
+        else if (view.sculptRegion == "jaw")
             region->setCurrentIndex(2);
     }
     auto jawMode = [&] { return region->currentIndex() == 2; };
     auto separation = [&] { return region->currentIndex() == 3; };
+    auto chinMode = [&] { return region->currentIndex() == 4; };
+    auto sagittal = [&] { return separation() || chinMode(); };
     layout->addWidget(region);
     auto *form = new QFormLayout;
     layout->addLayout(form);
@@ -90,7 +95,7 @@ void TorsoPanel::volumeInspector(bool separate) {
     auto *amount = field("Intensidad", 100, 45);
     amount->setSuffix(" %");
     auto *passes = field("Pasadas Taubin", 8, 3);
-    QList<QSpinBox *> controls, cervical;
+    QList<QSpinBox *> controls, cervical, chin;
     auto jawField = [&](QList<QSpinBox *> &fields, QString name, QString label) {
         auto *box = field(label, 100, 100);
         box->setObjectName(name);
@@ -109,6 +114,19 @@ void TorsoPanel::volumeInspector(bool separate) {
         jawField(cervical, "recess", "Hueco bajo la mandíbula");
         jawField(cervical, "throat", "Retraer garganta");
         jawField(cervical, "muscle", "Relieve cervical");
+    }
+    if (headMode) {
+        auto chinField = [&](QString name, QString label, int value, QString help) {
+            jawField(chin, name, label);
+            chin.last()->setMinimum(-100);
+            chin.last()->setValue(value);
+            chin.last()->setToolTip(help);
+        };
+        chinField("chinProjection", "Proyección", ChinProfile::projection, "− retraer · + adelantar");
+        chinField("chinHeight", "Altura", ChinProfile::height, "− bajar · + elevar");
+        chinField("chinRoundness", "Redondez", ChinProfile::roundness, "− angular · + redondeado");
+        chinField("chinDefinition", "Definición", ChinProfile::definition,
+                  "− suavizar · + marcar el surco bajo el labio");
     }
     const Scene original = view.body;
     const auto &a = original.anatomy;
@@ -157,8 +175,8 @@ void TorsoPanel::volumeInspector(bool separate) {
     Scene proposal;
     J command;
     auto redraw = [&] {
-        plot->sagittal = separation();
-        if (separation()) {
+        plot->sagittal = sagittal();
+        if (sagittal()) {
             plot->marks.clear();
             plot->after.clear();
             auto section = [&](const Mesh &m, QList<QLineF> &lines) {
@@ -199,29 +217,31 @@ void TorsoPanel::volumeInspector(bool separate) {
         redraw();
     };
     connect(height, &QSpinBox::valueChanged, &dialog, [&](int h) {
-        if (!separation()) {
+        if (!sagittal()) {
             slider->setValue(h);
             redraw();
         }
     });
     connect(offset, &QSpinBox::valueChanged, &dialog, [&](int h) {
-        if (separation()) {
+        if (sagittal()) {
             slider->setValue(h);
             redraw();
         }
     });
     connect(slider, &QSlider::valueChanged, &dialog,
-            [&](int h) { (separation() ? offset : height)->setValue(h); });
+            [&](int h) { (sagittal() ? offset : height)->setValue(h); });
     auto changeGuide = [&] {
         for (auto *box : controls)
             form->setRowVisible(box, jawMode());
         for (auto *box : cervical)
             form->setRowVisible(box, separation());
-        form->setRowVisible(offset, separation());
-        form->setRowVisible(height, !separation());
-        depth->setVisible(separation());
+        for (auto *box : chin)
+            form->setRowVisible(box, chinMode());
+        form->setRowVisible(offset, sagittal());
+        form->setRowVisible(height, !sagittal());
+        depth->setVisible(sagittal());
         QSignalBlocker block(slider);
-        auto *field = separation() ? offset : height;
+        auto *field = sagittal() ? offset : height;
         slider->setRange(field->minimum(), field->maximum());
         int level = jawMode() ? 1594 : 1520;
         height->setValue(qRound((bodyLandmark(a, {0, float(level), 0}).y() - a.origin.y()) * 1000));
@@ -229,7 +249,7 @@ void TorsoPanel::volumeInspector(bool separate) {
         invalidate();
     };
     connect(region, &QComboBox::currentIndexChanged, &dialog, changeGuide);
-    for (auto *box : controls + cervical)
+    for (auto *box : controls + cervical + chin)
         connect(box, &QSpinBox::valueChanged, &dialog, invalidate);
     changeGuide();
     for (auto *v : {amount, passes})
@@ -238,14 +258,14 @@ void TorsoPanel::volumeInspector(bool separate) {
         invalidate();
         command = {{"command", "anatomy.volume"},
                    {"region", region->currentData().toString()},
-                   {"fuse", region->currentIndex() == 0 || jawMode()},
+                   {"fuse", region->currentIndex() == 0 || jawMode() || chinMode()},
                    {"strength", amount->value()},
                    {"iterations", passes->value()},
                    {"preview", true}};
         if (separation())
             command["separate"] = true;
-        if (jawMode() || separation())
-            for (auto *box : separation() ? cervical : controls)
+        if (jawMode() || sagittal())
+            for (auto *box : chinMode() ? chin : separation() ? cervical : controls)
                 command[box->objectName()] = box->value();
         try {
             auto result = volumeBody(view.scene, command, &proposal);

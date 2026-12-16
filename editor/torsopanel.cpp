@@ -117,6 +117,13 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
             zone->setCurrentIndex(zones.indexOf("jaw"));
             volumeInspector();
         });
+        auto *chin = new QPushButton("Refinar mentón…");
+        chin->setObjectName("refineChin");
+        layout->addWidget(chin);
+        connect(chin, &QPushButton::clicked, this, [this] {
+            zone->setCurrentIndex(zones.indexOf("chin"));
+            volumeInspector();
+        });
         auto *separate = new QPushButton("Separar mandíbula y cuello…");
         separate->setObjectName("separateJaw");
         layout->addWidget(separate);
