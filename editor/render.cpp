@@ -4,6 +4,7 @@
 #include "celestial.h"
 #include "identity.h"
 #include "strands.h"
+#include "haircontact.h"
 #include "view.h"
 #include "anatomy.h"
 #include "polish.h"
@@ -454,6 +455,9 @@ struct Renderer : QVulkanWindowRenderer {
                         s.meshes[s.selection.object].visible;
         int overlay = w->drawing ? retopoIndex(s) : -1;
         const auto *ears = w->headEars();
+        const float contact = s.celestial.value("hairShadow").toInt() * .01f;
+        const HairContact occlusion(s, contact > 0 && celestial() && !isolated && !w->bodyMode &&
+                                           !w->isolatingHair() && (!w->hideHair || w->strandsMode));
         for (int i = 0; i < s.meshes.size() + (ears ? 1 : 0); i++) {
             if (i == overlay || (isolated && i != s.selection.object))
                 continue;
@@ -493,10 +497,16 @@ struct Renderer : QVulkanWindowRenderer {
             const auto bends = inkBody ? curvature(m) : QList<float>{};
             const uint32_t base = vertices.size();
             const auto gradient = celestial() ? eyeColors(s.anatomy, m, c) : QList<V>{};
+            const bool skinContact = contact > 0 && finish.role == 1 &&
+                                     (m.name == "Body" || m.name == "Face.Ears");
             auto weights = clip.empty() ? QList<Skin>{} : bindSkin(rig, m);
             for (int j = 0; j < m.points.size(); j++) {
                 Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(),
                          gradient.isEmpty() ? c : gradient[j]};
+                if (skinContact) {
+                    const float shade = contact * occlusion.at(v.p);
+                    v.c *= V(1 - .20f * shade, 1 - .36f * shade, 1 - .39f * shade);
+                }
                 if (inkBody)
                     v.anatomy = QVector4D(linePosition(w->scene.anatomy, m.points[j]), bends[j] * .001f);
                 if (!relief.empty())
