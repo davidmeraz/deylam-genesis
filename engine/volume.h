@@ -23,6 +23,11 @@ struct FacialPlanes {
 struct ChinProfile {
     static constexpr int projection = -3, height = 12, roundness = 35, definition = 100;
 };
+using JawLayers = std::array<float, 5>;
+inline const QStringList jawControls{"masseter", "jawThickness", "mandibleAngle", "submandibular",
+                                     "neckClearance"};
+inline constexpr std::array<int, 5> jawDefaults{55, 74, 58, 65, 60};
+QList<JawLayers> jawLayerMap(const Mesh &, const Anatomy &);
 struct JawSection {
     QList<QLineF> lines;
     double chinY, throatY;

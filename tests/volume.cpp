@@ -142,6 +142,48 @@ int main() {
                 CHECK(execute(copy, op)["applied"].toBool());
                 CHECK(bodyStudy(copy).active().points == candidate.active().points);
             }
+            {
+                J op{{"command", "anatomy.volume"},
+                     {"region", "jaw"},
+                     {"structure", true},
+                     {"jawShadow", 58}};
+                Scene copy = s, candidate;
+                const auto &base = old.active();
+                auto fields = jawLayerMap(base, old.anatomy);
+                CHECK(fields.size() == base.points.size());
+                auto report = volumeBody(copy, op, &candidate);
+                CHECK(report["accepted"].toBool() && !report["applied"].toBool());
+                CHECK(copy.celestial == s.celestial && bodyStudy(copy).active().points == base.points);
+                const auto after = report["after"].toObject();
+                CHECK(after["neckPoses"].toArray().size() == 6 && after["jawWidthMm"].isDouble() &&
+                      after["submentalDepthMm"].isDouble());
+                CHECK(candidate.active().faces == base.faces &&
+                      std::abs(report["driftMl"].toDouble()) < .05);
+                JawLayers peak{};
+                for (int i = 0; i < fields.size(); ++i) {
+                    const auto &layer = fields.at(i);
+                    for (size_t k = 0; k < layer.size(); ++k) {
+                        CHECK(layer[k] >= 0 && layer[k] <= 1);
+                        peak[k] = std::max(peak[k], layer[k]);
+                    }
+                    if (std::abs(base.points[i].x() - old.anatomy.origin.x()) < .002f)
+                        CHECK(layer == JawLayers{});
+                    if (layer == JawLayers{})
+                        CHECK(candidate.active().points[i] == base.points[i]);
+                }
+                for (int k = 0; k < jawControls.size(); ++k) {
+                    CHECK(peak[k] > .01f);
+                    op[jawControls[k]] = -60;
+                    Scene other;
+                    volumeBody(copy, op, &other);
+                    CHECK(other.active().points != candidate.active().points);
+                    op.remove(jawControls[k]);
+                }
+                op["preview"] = false;
+                CHECK(execute(copy, op)["applied"].toBool());
+                CHECK(copy.celestial["jawShadow"] == 58 &&
+                      bodyStudy(copy).active().points == candidate.active().points);
+            }
             auto sec = execute(s, {{"command", "anatomy.section"}, {"heightMm", 1450}});
             CHECK(sec["widthMm"].toDouble() > 0 && sec["depthMm"].toDouble() > 0);
             J args{{"command", "anatomy.volume"}, {"strength", 40}};
@@ -182,6 +224,13 @@ int main() {
                              J{{"region", "chin"}, {"fuse", true}, {"chinDefinition", 101}},
                              J{{"region", "chin"}, {"fuse", true}, {"chinRoundness", "high"}},
                              J{{"region", "chin"}, {"fuse", true}, {"separate", true}},
+                             J{{"region", "jaw"}, {"structure", true}, {"separate", true}},
+                             J{{"region", "jaw"}, {"structure", true}, {"fuse", true}},
+                             J{{"region", "neck"}, {"structure", true}},
+                             J{{"region", "jaw"}, {"masseter", 50}},
+                             J{{"region", "jaw"}, {"structure", true}, {"neckClearance", -101}},
+                             J{{"region", "jaw"}, {"structure", true}, {"jawThickness", 101}},
+                             J{{"region", "jaw"}, {"structure", true}, {"jawShadow", -1}},
                              J{{"region", "jaw"}, {"jawEdge", 10}},
                              J{{"region", "jaw"}, {"separate", true}, {"fuse", true}},
                              J{{"region", "jaw"}, {"separate", true}, {"throat", 101}},

@@ -132,6 +132,10 @@ int main(int argc, char **argv) {
             CHECK(
                 planes["structuredContent"].toObject()["after"].toObject()["cheekWidthMm"].isDouble() &&
                 commits == 1);
+            auto layers = request(
+                "volume", {{"region", "jaw"}, {"structure", true}, {"masseter", 40}, {"jawShadow", 70}});
+            CHECK(layers["structuredContent"].toObject()["after"].toObject()["jawWidthMm"].isDouble() &&
+                  commits == 1);
             auto separated = request("volume", {{"region", "jaw"}, {"separate", true}, {"throat", 65}});
             CHECK(separated["structuredContent"]
                       .toObject()["after"]

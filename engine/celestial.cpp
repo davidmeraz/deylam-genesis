@@ -5,9 +5,9 @@
 
 namespace deylam {
 J lineDefaults() {
-    J j{{"lineMode", "auto"}, {"lineWidth", 18},    {"lineColor", "#532f39"},
-        {"lineOpacity", 82},  {"lineSoftness", 38}, {"lineSensitivity", 48},
-        {"lineFade", 68},     {"lineAngle", 65},    {"lineStrokes", A{}}};
+    J j{{"lineMode", "auto"}, {"lineWidth", 18},       {"lineColor", "#532f39"}, {"lineOpacity", 82},
+        {"lineSoftness", 38}, {"lineSensitivity", 48}, {"jawShadow", 0},         {"lineFade", 68},
+        {"lineAngle", 65},    {"lineStrokes", A{}}};
     const int defaults[]{100, 74, 80, 65, 62, 70, 58, 100};
     for (int i = 0; i < lineRegions.size(); ++i)
         j[lineRegions[i]] = defaults[i];

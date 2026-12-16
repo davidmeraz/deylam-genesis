@@ -113,6 +113,10 @@ A tools(bool attached) {
     volume.remove("protect");
     volume["strength"] = J{{"type", "integer"}, {"minimum", 1}, {"maximum", 100}};
     volume["fuse"] = J{{"type", "boolean"}};
+    volume["structure"] = J{{"type", "boolean"}};
+    volume["jawShadow"] = J{{"type", "integer"}, {"minimum", 0}, {"maximum", 100}};
+    for (auto key : jawControls)
+        volume[key] = J{{"type", "integer"}, {"minimum", -100}, {"maximum", 100}};
     volume["separate"] = J{{"type", "boolean"}};
     for (auto key :
          {"jawEdge", "jawAngle", "chinTaper", "underChin", "border", "recess", "throat", "muscle"})
@@ -122,7 +126,8 @@ A tools(bool attached) {
         volume[key] = J{{"type", "integer"}, {"minimum", -100}, {"maximum", 100}};
     add("genesis_volume",
         "Simula un suavizado con conservación de volumen. En neckBase fusiona la garganta por defecto. "
-        "En jaw usa fuse=true para definir el contorno o separate=true para separar mandíbula y cuello. "
+        "En jaw elige structure=true para las cinco capas, fuse=true para contorno o separate=true para "
+        "separar el cuello. "
         "En chin usa fuse=true para ajustar el perfil del mentón. "
         "En headNeck usa fuse=true para ajustar los pómulos y planos de la mandíbula.",
         volume);

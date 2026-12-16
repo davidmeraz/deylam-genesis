@@ -909,6 +909,65 @@ struct Sweep {
     }
 };
 
+// The same five fields drive the brush mask, simulation and inspection map.
+// Distances are measured on a mirrored half-head in chin-relative coordinates.
+struct JawGuide {
+    const Sweep masseter{{53, 63, 51}, {52, 51, 46}, {49, 39, 39}, {47, 30, 35}};
+    const Sweep border{{12, -4, 96}, {34, 3, 75}, {46, 19, 48}, {47, 28, 34}};
+    const Sweep ramus{{46, 22, 40}, {48, 26, 32}, {47, 36, 26}, {47, 46, 23}};
+    const Sweep floor{{8, -5, 77}, {21, 1, 60}, {34, 9, 47}, {40, 16, 34}};
+    const Sweep recess{{9, -9, 57}, {25, -5, 49}, {38, 3, 33}, {43, 14, 22}};
+    float unit;
+    V origin;
+    explicit JawGuide(const Anatomy &a)
+        : unit(a.params["height"].toDouble() * .01 / a.params["heads"].toDouble() / 225),
+          origin(bodyLandmark(a, {0, 1800, 0}) - V(0, 225 * unit, 0)) {}
+    JawLayers sample(V point) const {
+        V p = (point - origin) / unit;
+        p.setX(std::abs(p.x()));
+        float x = p.x(), y = p.y(), z = p.z();
+        float mask =
+            band(y, -31, 74, 19) * ease(4, 25, z) * ease(98, 78, z) * ease(4, 18, x) * ease(76, 58, x);
+        if (!mask)
+            return {};
+        auto field = [&](const Sweep &curve, float radius) {
+            return ease(radius, -radius, curve.distance(p, radius));
+        };
+        return {mask * field(masseter, 14), mask * field(border, 11), mask * field(ramus, 12),
+                mask * field(floor, 13), mask * field(recess, 14)};
+    }
+};
+
+void structureJaw(Mesh &m, const Anatomy &a, QList<float> &mask, float strength, const J &j) {
+    const JawGuide guide(a);
+    JawLayers controls;
+    for (int k = 0; k < int(controls.size()); ++k) {
+        const auto &key = jawControls[k];
+        int value = j.contains(key) ? j[key].toInt(101) : jawDefaults[k];
+        require(value >= -100 && value <= 100, "Control mandibular fuera de −100 a 100");
+        controls[k] = value * .01f;
+    }
+    for (int i = 0; i < mask.size(); ++i) {
+        if (!mask[i])
+            continue;
+        auto fields = guide.sample(m.points[i]);
+        mask[i] *= *std::max_element(fields.begin(), fields.end());
+        if (!mask[i])
+            continue;
+        for (int k = 0; k < int(fields.size()); ++k)
+            fields[k] *= controls[k];
+        auto [muscle, rim, angle, underside, throat] = fields;
+        // Roll the side into a flatter underside. The inner surface moves
+        // up and in, leaving a continuous lip of bone below the masseter.
+        float dx = 3.4f * muscle + 2.4f * rim + .9f * angle - 3.4f * underside - 4.4f * throat;
+        float dy = -2.5f * rim - 2.8f * angle + 4.2f * underside + .8f * throat;
+        float dz = .8f * muscle - 2.5f * angle - .7f * underside - 4.3f * throat;
+        m.points[i] +=
+            V(m.points[i].x() < guide.origin.x() ? -dx : dx, dy, dz) * (guide.unit * strength * mask[i]);
+    }
+    updateSurfaceNormals(m);
+}
+
 void separateJaw(Mesh &m, const Anatomy &a, QList<float> &mask, float strength, const J &j) {
     auto control = [&](QString key) {
         int n = j.contains(key) ? j[key].toInt(-1) : 100;
@@ -1028,6 +1087,20 @@ A neckFlexion(const Scene &study, const QList<float> &mask) {
 }
 } // namespace
 
+QList<JawLayers> jawLayerMap(const Mesh &m, const Anatomy &a) {
+    JawGuide guide(a);
+    auto mask = bodyMask(m, a.detailLevel, "headNeck");
+    QList<JawLayers> map(m.points.size(), JawLayers{});
+    for (int i = 0; i < map.size(); ++i) {
+        if (!mask[i])
+            continue;
+        map[i] = guide.sample(m.points[i]);
+        for (auto &weight : map[i])
+            weight *= mask[i];
+    }
+    return map;
+}
+
 J volumeBody(Scene &s, const J &j, Scene *candidate) {
     const int level = s.anatomy.detailLevel;
     QString region = j.contains("region") ? j["region"].toString() : "neckBase";
@@ -1036,7 +1109,7 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
     bool fuse = j.value("fuse").toBool(region == "neckBase");
     require(strength >= 1 && strength <= 100 && passes >= 1 && passes <= 8,
             "Ajustes de volumen inválidos");
-    for (auto key : {"preview", "fuse", "separate"})
+    for (auto key : {"preview", "fuse", "separate", "structure"})
         require(!j.contains(key) || j[key].isBool(), "Se esperaba un booleano");
     const bool planes = region == "headNeck" && fuse;
     for (auto key : {"jawBlend", "jawUnderside", "cheekProjection", "cheekPlane"})
@@ -1046,6 +1119,14 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
     for (auto key : {"chinProjection", "chinHeight", "chinRoundness", "chinDefinition"})
         require(chin || !j.contains(key), "Activa la guía de mentón para usar estos controles");
     const bool separate = j.value("separate").toBool();
+    const bool structure = j.value("structure").toBool();
+    require(!structure || (region == "jaw" && !fuse && !separate),
+            "Estructura mandibular requiere jaw sin fusión ni separación");
+    for (const auto &key : jawControls)
+        require(structure || !j.contains(key), "Activa la estructura mandibular");
+    if (j.contains("jawShadow"))
+        require(structure && j["jawShadow"].toInt(-1) >= 0 && j["jawShadow"].toInt() <= 100,
+                "Sombra mandibular inválida");
     require(!separate || (region == "jaw" && !fuse), "La separación requiere mandíbula sin fusión");
     for (auto key : {"border", "recess", "throat", "muscle"})
         require(separate || !j.contains(key), "Activa la separación mandibular");
@@ -1055,10 +1136,12 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
         require(jaw || !j.contains(key), "Activa la guía de mandíbula para usar estos controles");
     auto study = bodyStudy(s);
     const auto &base = study.active();
-    auto mask = bodyMask(base, level, separate ? "headNeck" : region);
+    auto mask = bodyMask(base, level, (structure || separate) ? "headNeck" : region);
     Surface surface(base);
     Mesh m = base;
-    if (separate)
+    if (structure)
+        structureJaw(m, study.anatomy, mask, strength * .01f, j);
+    else if (separate)
         separateJaw(m, study.anatomy, mask, strength * .01f, j);
     else if (planes)
         shapeFacialPlanes(m, study.anatomy, mask, strength * .01f, j);
@@ -1074,7 +1157,7 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
     // On an exceptionally smooth base the guide may introduce more local
     // curvature than the cage can resolve. Dampen only the normal residual,
     // stopping as soon as it fits the original surface's roughness budget.
-    if (jaw || separate || chin || planes) {
+    if (jaw || separate || chin || planes || structure) {
         for (int pass = 0; pass < 8 * (level + 1); ++pass) {
             QList<float> residual;
             if (Review(m, surface, mask, &residual).rms <= before.rms * 1.04)
@@ -1111,19 +1194,20 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
         reason = "No se pudo conservar el volumen";
     else if (after.rms > before.rms * 1.05 + 1.e-5)
         reason = "Aumenta la irregularidad local";
-    if (region == "neckBase" || region == "neck" || jaw || separate || chin || planes) {
-        if (separate || chin) {
+    if (region == "neckBase" || region == "neck" || jaw || separate || chin || planes || structure) {
+        if (separate || chin || structure) {
             before.data["submentalDepthMm"] = jawSection(base, study.anatomy).depthMm();
             after.data["submentalDepthMm"] = jawSection(result.active(), study.anatomy).depthMm();
         }
-        if (planes) {
+        if (planes || structure) {
             for (bool cheeks : {false, true}) {
                 QString key = cheeks ? "cheekWidthMm" : "jawWidthMm";
                 before.data[key] = faceSection(base, study.anatomy, cheeks).widthMm();
                 after.data[key] = faceSection(result.active(), study.anatomy, cheeks).widthMm();
             }
         }
-        const auto checkMask = (separate || chin || planes) ? mask : bodyMask(base, level, region);
+        const auto checkMask =
+            (separate || chin || planes || structure) ? mask : bodyMask(base, level, region);
         auto prior = neckFlexion(study, checkMask), proposed = neckFlexion(result, checkMask);
         before.data["neckPoses"] = prior;
         after.data["neckPoses"] = proposed;
@@ -1132,6 +1216,9 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
                 reason = "Aumentan los pliegues al mover el cuello";
     }
     bool applied = reason.isEmpty() && !j.value("preview").toBool(true);
+    if (applied && structure && j.contains("jawShadow") &&
+        j["jawShadow"].toInt() != next.celestial.value("jawShadow").toInt())
+        execute(next, {{"command", "celestial.set"}, {"values", J{{"jawShadow", j["jawShadow"]}}}});
     if (candidate)
         *candidate = std::move(result);
     if (applied)
