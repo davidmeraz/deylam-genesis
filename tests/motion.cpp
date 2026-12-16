@@ -61,6 +61,33 @@ static void checkExport(const Scene &s, QString file) {
     auto read = loadModel(file, animated);
     CHECK(animated && read.size() == s.meshes.size());
 }
+static void checkRun(Scene scene, const Rig &rig, const QString &path) {
+    execute(scene, {{"command", "motion.create"}, {"clip", "run"}});
+    const auto &m = scene.motion;
+    CHECK(duration(m) == 60 && m.interpolation == "flow");
+    CHECK(motionData(m)["keys"].toArray().size() > 1800);
+    CHECK(m.keys[ThighL].size() == 60 && m.keys[HandR].size() == 60);
+    CHECK(m.keys.contains(toeJoint(0)) && m.keys.contains(fingerJoint(5)));
+    const auto poses = sampleClip(rig, readMotion(motionData(m)));
+    auto pos = [&](int f, int j) { return poses.at(f).skin[j].map(rig[j]); };
+    for (int f = 0; f < 60; f += 10) {
+        const bool left = f % 20 == 0;
+        int support = left ? FootL : FootR, swing = left ? FootR : FootL;
+        CHECK(std::abs(pos(f + 2, support).y() - rig[support].y()) < .005f);
+        CHECK(pos(f + 2, swing).y() > rig[swing].y() + .20f);
+        CHECK(pos(f + 8, support).y() > rig[support].y() + .15f);
+        CHECK(pos(f + 8, swing).y() > rig[swing].y() + .05f);
+        CHECK(pos(f, left ? HandR : HandL).z() > pos(f, left ? HandL : HandR).z());
+        CHECK(pos(f + 8, Hips).y() > pos(f + 2, Hips).y() + .05f);
+    }
+    for (int i = 0; i < poses.size(); ++i)
+        for (int j = 0; j < JointCount; ++j) {
+            const auto &a = poses.at(i).rotations[j];
+            const auto &b = poses.at((i + 1) % poses.size()).rotations[j];
+            CHECK(std::abs(QQuaternion::dotProduct(a, b)) > .95f);
+        }
+    checkExport(scene, path);
+}
 static void checkTimeline(Scene scene, const Rig &rig) {
     auto &m = scene.motion;
     auto legacy = motionData(m);
@@ -332,6 +359,7 @@ int main() {
             execute(s, {{"command", "atelier.create"}, {"profile", profile}, {"style", "astral"}});
             auto original = s.meshes.first().points;
             auto rig = skeleton(s);
+            checkRun(s, rig, dir.filePath("run.glb"));
             checkShoulders(rig);
             checkLegs(s, rig);
             checkToes(s, rig);

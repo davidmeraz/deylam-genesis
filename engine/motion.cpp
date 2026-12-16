@@ -479,7 +479,7 @@ J motionCommand(Scene &s, const J &j) {
             for (int first : {0, 5}) {
                 const auto grip = gesture(rig, first, "grip");
                 for (int f = 0; f < runFrames; f += strideFrames / 4) {
-                    float amount = .63f + (first ? .07f : -.07f) *
+                    float amount = .89f + (first ? .045f : -.045f) *
                                               std::cos(2 * std::numbers::pi_v<float> * f / strideFrames);
                     for (int k = 0; k < int(grip.size()); ++k)
                         m.keys[fingerJoint(first) + k][f] =

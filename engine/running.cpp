@@ -10,9 +10,9 @@ struct Step {
     float reach, height, pitch, arch, toes;
 };
 constexpr std::array<Step, strideFrames> steps{
-    {{235, 102, -9, 0, -4},    {130, 97, -3, 0, -2},     {25, 94, 0, 0, 0},
-     {-80, 94, 0, 0, 0},       {-190, 108, 7, -2, -5},   {-300, 140, 22, -5, -16},
-     {-410, 190, 42, -8, -29}, {-495, 282, 56, -5, -19}, {-547, 393, 65, 0, -5},
+    {{235, 100, -9, 0, -4},    {130, 95, -3, 0, -2},     {25, 94, 0, 0, 0},
+     {-80, 94, 0, 0, 0},       {-190, 105, 7, -2, -5},   {-295, 132, 22, -5, -16},
+     {-398, 178, 42, -8, -29}, {-495, 282, 56, -5, -19}, {-547, 393, 65, 0, -5},
      {-509, 469, 67, 2, 4},    {-418, 489, 65, 3, 7},    {-300, 465, 60, 3, 6},
      {-164, 403, 52, 2, 4},    {-14, 351, 41, 1, 2},     {140, 317, 27, 0, 0},
      {278, 293, 11, -1, -2},   {365, 267, -3, -2, -4},   {398, 234, -12, -2, -6},
@@ -68,25 +68,32 @@ void keyRun(Motion &m, const Rig &r) {
         float stride = 2 * pi * f / strideFrames;
         float swing = std::cos(stride + .64f), roll = std::sin(stride - .6f);
         float bounce = std::sin(2 * stride - 1.3f), breath = std::sin(phase);
-        V hips(3 + bounce, -7 * swing, -2.5f * roll);
+        V hips(5 + bounce, -7 * swing, -2.5f * roll);
         m.keys[Hips][f] = hips;
-        m.keys[Spine][f] = V(5 - .8f * bounce, 6 * swing, 1.7f * roll);
+        m.keys[Spine][f] = V(6 - .8f * bounce, 6 * swing, 1.7f * roll);
         m.keys[Chest][f] = V(4 + .8f * breath, 10 * swing, 2 * roll);
-        m.keys[Neck][f] = V(-5, -4 * swing, -.6f * roll);
-        m.keys[Head][f] = V(-4 - breath + 1.3f * std::cos(2 * stride), -4 * swing + 2 * breath, -roll);
+        m.keys[Neck][f] = V(-7, -4 * swing, -.6f * roll);
+        m.keys[Head][f] = V(-6 - breath + 1.3f * std::cos(2 * stride), -4 * swing + 2 * breath, -roll);
         for (int side : {1, -1}) {
             legKeys(m, r, f, side, QQuaternion::fromEulerAngles(hips), runOffset(r, phase));
             int arm = side > 0 ? ArmL : ArmR;
-            float drive = side * std::cos(stride + .78f);
+            float drive = side * std::cos(stride + .65f);
             m.keys[side > 0 ? ClavicleL : ClavicleR][f] = V(0, 4 * side * drive, side * (1 - bounce));
             // Bring the diagonal rest arm down first. Conjugate the flexion
             // axis back into its local space so the elbow bends forwards.
             auto down = QQuaternion::fromAxisAndAngle(0, 0, 1, -45.f * side);
-            auto upper = QQuaternion::fromEulerAngles(4 + 39 * drive, -6 * side, 0) * down;
-            auto elbow = down.conjugated() * pitch(-78 + 12 * drive) * down;
+            auto upper = QQuaternion::fromEulerAngles(-2 + 37 * drive, -7 * side, 0) * down;
+            auto elbow = down.conjugated() * pitch(-80 + 15 * drive) * down;
+            // Supinate around the forearm itself to lead with the thumb,
+            // keeping the wrist on the swing arc.
+            auto axis = (r[arm + 2] - r[arm + 1]).normalized();
+            auto twist = QQuaternion::fromAxisAndAngle(axis, -side * 14.f);
             m.keys[arm][f] = upper.toEulerAngles();
-            m.keys[arm + 1][f] = elbow.toEulerAngles();
-            m.keys[arm + 2][f] = V(3 * drive, -5 * side, 4 * side * std::sin(stride + .2f));
+            m.keys[arm + 1][f] = (elbow * twist).toEulerAngles();
+            auto wrist = QQuaternion::fromAxisAndAngle(axis, -side * (31 - 6 * drive));
+            m.keys[arm + 2][f] = (wrist * QQuaternion::fromEulerAngles(
+                                              3 * drive, -5 * side, 4 * side * std::sin(stride + .2f)))
+                                     .toEulerAngles();
         }
     }
 }
