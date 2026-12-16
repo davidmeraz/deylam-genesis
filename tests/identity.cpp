@@ -115,6 +115,38 @@ int main() {
         auto loadedAnime = load(elfPath);
         CHECK(loadedAnime.anatomy.identity["anime"] == 100 &&
               characterPreview(loadedAnime).anatomy.evaluated == preview.anatomy.evaluated);
+        {
+            Scene linked = anime;
+            CHECK(!linked.anatomy.identity.contains("useSculptedHead"));
+            rejects(linked, {{"command", "identity.set"}, {"values", J{{"useSculptedHead", 1}}}});
+            auto link = [&](bool enabled) {
+                execute(linked,
+                        {{"command", "identity.set"}, {"values", J{{"useSculptedHead", enabled}}}});
+            };
+            link(true);
+            CHECK(linked.anatomy.rest[0] == anime.anatomy.rest[0] && has(linked, "Face.Prism"));
+            for (int level : {0, 1, 2}) {
+                execute(linked, {{"command", "anatomy.detail"}, {"level", level}});
+                auto shown = characterPreview(linked);
+                auto reference = bodyStudy(linked);
+                CHECK(shown.meshes.first().points == reference.active().points &&
+                      shown.meshes.first().faces == reference.active().faces);
+            }
+            link(false);
+            CHECK(linked.anatomy.evaluated == anime.anatomy.evaluated &&
+                  linked.anatomy.identity == anime.anatomy.identity);
+            link(true);
+            save(linked, elfPath, {});
+            linked = load(elfPath);
+            CHECK(linked.anatomy.identity.value("useSculptedHead").toBool());
+            execute(linked, {{"command", "identity.expression"}, {"name", "closed"}});
+            CHECK(!has(linked, "Face.Prism"));
+            execute(linked, {{"command", "identity.set"}, {"values", J{{"nose", 140}, {"jaw", 84}}}});
+            CHECK(characterPreview(linked).meshes.first().points == bodyStudy(linked).active().points);
+            execute(linked, {{"command", "identity.reset"}});
+            CHECK(linked.anatomy.identity.value("useSculptedHead").toBool());
+            validate(linked);
+        }
         for (QString pose : {"angry", "happy", "surprised", "closed"}) {
             execute(anime, {{"command", "identity.expression"}, {"name", pose}});
             auto expression = characterPreview(anime);

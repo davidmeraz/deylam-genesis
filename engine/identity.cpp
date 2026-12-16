@@ -31,7 +31,9 @@ void checkIdentity(const J &p) {
         auto c = p[key].toString();
         require(c.size() == 7 && c.startsWith('#') && QColor(c).isValid(), "Usa un color #RRGGBB");
     }
-    require(p.size() == std::size(traits) + 3, "Rasgo desconocido");
+    const bool linked = p.contains("useSculptedHead");
+    require(!linked || p["useSculptedHead"].isBool(), "useSculptedHead debe ser booleano");
+    require(p.size() == std::size(traits) + 3 + linked, "Rasgo desconocido");
 }
 static void portrait(Scene &s) {
     execute(s, {{"command", "camera.set"}, {"view", "front"}});
@@ -77,9 +79,11 @@ J identityCommand(Scene &s, const J &j) {
             require(create == a.identity.isEmpty(),
                     create ? "Ya hay un rostro" : "Crea el rostro primero");
             auto p = a.identity;
-            if (create || cmd == "identity.reset")
+            if (create || cmd == "identity.reset") {
                 p = defaults(a.profile == "female");
-            else if (cmd == "identity.expression")
+                if (a.identity.value("useSculptedHead").toBool())
+                    p["useSculptedHead"] = true;
+            } else if (cmd == "identity.expression")
                 express(p, j["name"].toString(),
                         j.value("intensity").toDouble(j.contains("intensity") ? -1 : 1));
             else {
@@ -90,6 +94,8 @@ J identityCommand(Scene &s, const J &j) {
                     p[it.key()] = it.value();
             }
             checkIdentity(p);
+            if (!p.value("useSculptedHead").toBool())
+                p.remove("useSculptedHead");
             bool resize =
                 !a.hair.locks.empty() && (p["forehead"].toInt() != a.identity["forehead"].toInt() ||
                                           p["skullWidth"].toInt() != a.identity["skullWidth"].toInt() ||

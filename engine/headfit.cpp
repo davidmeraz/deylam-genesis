@@ -155,6 +155,8 @@ bool improved(const J &before, const J &after) {
 } // namespace
 J fitHead(Scene &s, bool motion, bool preview, int iterations, int strength) {
     require(!s.anatomy.identity.empty(), "Crea una identidad facial primero");
+    require(!s.anatomy.identity.value("useSculptedHead").toBool(),
+            "Desactiva el vínculo con Cabeza y cuello para ajustar el cráneo paramétrico");
     Registration frame;
     auto before = compareHead(s, motion, &frame).report;
     Study study(s, frame, before["posed"].toBool());

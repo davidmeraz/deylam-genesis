@@ -122,6 +122,24 @@ struct Shape {
 } // namespace
 // Apply the same proportion map to landmarks in the 1800-unit master cage.
 V bodyLandmark(const Anatomy &a, V point) { return a.origin + Shape(a)(point / 1800.f); }
+// Remove only the built-in nose and orbital relief, preserving hand-sculpted offsets.
+static QList<V> neutralOffset(bool female) {
+    auto points = bodyMaster(female, true).points;
+    auto detailed = bodyMaster(female).points;
+    for (int i = 0; i < points.size(); ++i)
+        points[i] -= detailed[i];
+    return points;
+}
+static QList<V> neutralRest(const Anatomy &a) {
+    static const auto male = neutralOffset(false), female = neutralOffset(true);
+    const auto &offset = a.profile == "female" ? female : male;
+    auto points = a.rest.first();
+    if (points.size() == offset.size())
+        for (int i = 0; i < points.size(); ++i)
+            if (!offset[i].isNull())
+                points[i] += offset[i] * (a.height / 1.8f);
+    return points;
+}
 void evaluateBody(Scene &s, J params) {
     auto &a = s.anatomy;
     checkProportions(params);
@@ -150,7 +168,8 @@ void evaluateBody(Scene &s, J params) {
     }
     for (int i = 0; i < count; i++) {
         Mesh &m = s.meshes[i];
-        auto &points = a.rest.at(i);
+        const auto points =
+            i == 0 && a.identity.value("useSculptedHead").toBool() ? neutralRest(a) : a.rest.at(i);
         m.points = points;
         if (!reset) {
             auto mat = a.transforms[i];
@@ -185,14 +204,6 @@ void evaluateBody(Scene &s, J params) {
         }
     }
 }
-// Remove only the built-in nose and orbital relief, preserving hand-sculpted offsets.
-static QList<V> neutralOffset(bool female) {
-    auto points = bodyMaster(female, true).points;
-    auto detailed = bodyMaster(female).points;
-    for (int i = 0; i < points.size(); ++i)
-        points[i] -= detailed[i];
-    return points;
-}
 static void applyDetail(Scene &study) {
     auto &a = study.anatomy;
     // Detail never replaces the rigged cage. Reconstruct in order so that
@@ -225,13 +236,7 @@ Scene bodyStudy(const Scene &source) {
     study.selection = {0, {}};
     study.meshes[0].visible = true;
     study.meshes[0].color = QColor("#b4b4b4");
-    static const auto male = neutralOffset(false), female = neutralOffset(true);
-    const auto &offset = a.profile == "female" ? female : male;
-    auto &points = a.rest[0];
-    if (points.size() == offset.size())
-        for (int i = 0; i < points.size(); ++i)
-            if (!offset[i].isNull())
-                points[i] += offset[i] * (a.height / 1.8f);
+    a.rest[0] = neutralRest(a);
     evaluateBody(study, a.params);
     applyDetail(study);
     return study;

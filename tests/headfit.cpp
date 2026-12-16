@@ -79,6 +79,16 @@ int main() {
         auto p = s.anatomy.identity;
         execute(opened, {{"command", "identity.expression"}, {"name", "happy"}});
         CHECK(opened.anatomy.identity["skullWidth"] == p["skullWidth"]);
+        execute(opened, {{"command", "identity.set"}, {"values", J{{"useSculptedHead", true}}}});
+        CHECK(compareHead(opened, true).report.contains("views"));
+        auto linked = opened.anatomy.evaluated;
+        failed = false;
+        try {
+            execute(opened, refine);
+        } catch (std::exception &) {
+            failed = true;
+        }
+        CHECK(failed && opened.anatomy.evaluated == linked);
         return 0;
     } catch (std::exception &e) {
         std::cerr << e.what() << "\n";

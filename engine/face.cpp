@@ -47,6 +47,7 @@ struct Portrait {
     QColor ink, iris, tone;
     int side = 1;
     float anime;
+    bool sculpted = p.value("useSculptedHead").toBool();
     float get(const char *key) const { return p[key].toInt() * .01f; }
     explicit Portrait(const Anatomy &a)
         : p(a.identity), skull(p), ink(p["inkColor"].toString()), iris(p["irisColor"].toString()),
@@ -60,7 +61,7 @@ struct Portrait {
         QList<V> local;
         for (auto &pt : m.points) {
             auto v = (pt - chin) / scale;
-            if (v.y() > -10) {
+            if (!sculpted && v.y() > -10) {
                 float x = v.x(), y = v.y(), z = v.z();
                 // Fit paired landmarks in head units, with separate masks for the
                 // mandibular angle, the chin pad, the cheek arch and the orbital rim.
@@ -130,13 +131,12 @@ struct Portrait {
                 break;
             for (int j = 0; j <= rows; j++) {
                 float y = std::lerp(lo, hi, float(j) / rows);
-                m.points << chin + skull.project(V(
-                                       side * x, y,
-                                       skin.depth(side * x, y) + offset * (1 - .42f * anime) +
-                                           (m.name.endsWith("Lid") ? (.85f - .47f * anime) *
-                                                                         std::sin(3.14159265f * j / rows)
-                                                                   : 0.f))) *
-                                       scale;
+                float relief = m.name.endsWith("Lid")
+                                   ? (.85f - .47f * anime) * std::sin(3.14159265f * j / rows)
+                                   : 0.f;
+                V point(side * x, y, skin.depth(side * x, y) + offset * (1 - .42f * anime) + relief);
+                // A linked surface is already in the sculpt's final coordinates.
+                m.points << chin + (sculpted ? point : skull.project(point)) * scale;
                 if (prev >= 0 && j) {
                     Face f{prev + j - 1, start + j - 1, start + j, prev + j};
                     if (side < 0)
@@ -377,7 +377,7 @@ struct Portrait {
 // the cage at higher levels. The source document stays in cage coordinates.
 void conformPortrait(const Mesh &cage, Scene &preview) {
     auto &a = preview.anatomy;
-    if (!a.identity.value("anime").toInt())
+    if (!a.identity.value("anime").toInt() && !a.identity.value("useSculptedHead").toBool())
         return;
     float h = a.params["height"].toDouble() * .01f;
     float unit = h / a.params["heads"].toDouble() / 225;

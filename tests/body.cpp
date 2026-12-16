@@ -47,6 +47,19 @@ int main() {
             save(s, file, {});
             auto opened = load(file);
             CHECK(currentMaster(opened) && bodyStudy(opened).active().points == after.active().points);
+            execute(opened, {{"command", "identity.set"}, {"values", J{{"useSculptedHead", true}}}});
+            CHECK(opened.meshes.first().points == after.active().points);
+            auto nose = trace(after, {0, 1.68f, 1}, {0, 0, -1});
+            CHECK(nose.object == 0);
+            execute(opened, {{"command", "anatomy.sculpt"},
+                             {"brush", "inflate"},
+                             {"center", arr(nose.point)},
+                             {"radius", .025},
+                             {"strength", .1},
+                             {"symmetry", true}});
+            CHECK(opened.meshes.first().points != after.active().points &&
+                  opened.meshes.first().points == bodyStudy(opened).active().points &&
+                  motionReady(opened) && opened.anatomy.hair == hair);
             execute(s, {{"command", "intelligence.headSheet"}, {"path", path}});
             auto report = execute(s, {{"command", "intelligence.compare"}, {"body", true}});
             CHECK(report["references"] == "head" && report["posed"].toBool());
