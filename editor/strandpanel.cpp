@@ -3,6 +3,214 @@
 #include "strands.h"
 #include <QtWidgets>
 namespace deylam {
+namespace {
+void integration(QWidget *parent, View &v) {
+    const Scene before = v.scene;
+    QDialog dialog(parent);
+    dialog.setWindowTitle("Integración capilar");
+    QFormLayout form(&dialog);
+    QMap<QString, QSpinBox *> fields;
+    QMap<QString, int> defaults;
+    auto field = [&](QString key, QString label, int low, int high, int initial) {
+        auto *spin = new QSpinBox;
+        spin->setObjectName(key);
+        spin->setRange(low, high);
+        spin->setValue(initial);
+        fields[key] = spin;
+        defaults[key] = initial;
+        form.addRow(label, spin);
+    };
+    field("lowerMm", "Bajar nacimiento (mm)", -25, 25, 0);
+    field("width", "Ancho frontal (%)", 75, 125, 100);
+    field("peakMm", "Pico central (mm)", 0, 20, 0);
+    field("coverage", "Cubrir sienes (%)", 0, 100, 0);
+    field("adhesion", "Adhesión (%)", 0, 100, 40);
+    field("frontVolume", "Volumen frontal (%)", 75, 125, before.anatomy.hair.frontVolume);
+    field("rootShadow", "Sombra de raíces (%)", 0, 100, before.celestial.value("rootShadow").toInt());
+    auto *report = new QLabel;
+    report->setWordWrap(true);
+    form.addRow(new QLabel(
+        "<font color='#6de596'>● Contacto</font> · <font color='#ffd16a'>● Separada</font><br>"
+        "<font color='#ff697b'>● Profunda o flotante</font> · <font color='#70adff'>● "
+        "Protegida</font>"));
+    form.addRow(report);
+    auto show = [&](J result) {
+        v.rootColors.clear();
+        for (auto item : result["roots"].toArray()) {
+            auto root = item.toObject();
+            auto state = root["state"].toString();
+            v.rootColors[root["index"].toInt()] = QColor(state == "ok"          ? "#6de596"
+                                                         : state == "protected" ? "#70adff"
+                                                         : state == "gap"       ? "#ffd16a"
+                                                                                : "#ff697b");
+        }
+        report->setText(QString("%1 raíces visibles · %2 por corregir")
+                            .arg(v.rootColors.size())
+                            .arg(result["issues"].toInt()));
+    };
+    auto run = [&](bool simulate) {
+        try {
+            Scene next = before;
+            J cmd{{"command", simulate ? "strands.fit" : "strands.diagnose"}};
+            if (simulate) {
+                for (QString key : {"lowerMm", "width", "peakMm", "coverage", "adhesion"})
+                    cmd[key] = fields[key]->value();
+                for (QString key : {"frontVolume", "rootShadow"})
+                    if (fields[key]->value() != defaults[key])
+                        execute(next,
+                                {{"command", key == "frontVolume" ? "strands.set" : "celestial.set"},
+                                 {"values", J{{key, fields[key]->value()}}}});
+            }
+            show(execute(next, cmd));
+            v.scene = std::move(next);
+            v.refresh();
+            return true;
+        } catch (std::exception &e) {
+            report->setText(e.what());
+            return false;
+        }
+    };
+    auto *diagnose = new QPushButton("Diagnosticar base");
+    auto *preview = new QPushButton("Simular");
+    auto *reset = new QPushButton("Restablecer");
+    auto *apply = new QPushButton("Aplicar");
+    auto *cancel = new QPushButton("Cancelar");
+    form.addRow(diagnose, preview);
+    form.addRow(reset, apply);
+    form.addRow(cancel);
+    QObject::connect(diagnose, &QPushButton::clicked, [&] { run(false); });
+    QObject::connect(preview, &QPushButton::clicked, [&] { run(true); });
+    QObject::connect(reset, &QPushButton::clicked, [&] {
+        for (auto key : fields.keys())
+            fields[key]->setValue(defaults[key]);
+        v.scene = before;
+        v.rootColors.clear();
+        report->clear();
+        v.refresh();
+    });
+    QObject::connect(apply, &QPushButton::clicked, [&] {
+        if (run(true))
+            dialog.accept();
+    });
+    QObject::connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
+    dialog.move(parent->window()->mapToGlobal(QPoint(70, 120)));
+    bool applied = dialog.exec() == QDialog::Accepted;
+    v.rootColors.clear();
+    if (!applied)
+        v.scene = before;
+    v.refresh();
+    if (applied &&
+        (before.anatomy.hair != v.scene.anatomy.hair || before.celestial != v.scene.celestial))
+        v.commit(before, "Integración capilar");
+}
+
+class MaskCanvas final : public QLabel {
+    QPoint last;
+    void stroke(QMouseEvent *event, bool first) {
+        if (mask.isNull() || !(event->buttons() & (Qt::LeftButton | Qt::RightButton)))
+            return;
+        auto p = event->position().toPoint();
+        if (first)
+            last = p;
+        bool add = event->buttons() & Qt::LeftButton;
+        auto line = [&](QPaintDevice &device, QColor color) {
+            QPainter painter(&device);
+            painter.setPen(QPen(color, 11, Qt::SolidLine, Qt::RoundCap));
+            painter.drawLine(last, p);
+        };
+        line(mask, add ? Qt::white : Qt::black);
+        auto overlay = pixmap();
+        line(overlay, add ? QColor("#ffe093") : QColor("#485471"));
+        setPixmap(overlay);
+        last = p;
+        edited();
+    }
+    void mousePressEvent(QMouseEvent *e) override { stroke(e, true); }
+    void mouseMoveEvent(QMouseEvent *e) override { stroke(e, false); }
+
+  public:
+    QImage mask;
+    std::function<void()> edited;
+};
+void comparison(QWidget *parent, View &v) {
+    Scene study = v.scene;
+    QDialog dialog(parent);
+    dialog.setWindowTitle("Comparar cabello · IoU");
+    QVBoxLayout box(&dialog);
+    QComboBox views;
+    for (auto [key, label] :
+         {std::pair{"front", "Frente"}, {"side", "Perfil"}, {"back", "Espalda"}, {"top", "Arriba"}})
+        if (study.refs.contains(QString("hair_") + key))
+            views.addItem(label, key);
+    if (!views.count()) {
+        v.info("Carga primero la lámina de cabello");
+        return;
+    }
+    box.addWidget(&views);
+    auto *canvas = new MaskCanvas;
+    canvas->setCursor(Qt::CrossCursor);
+    auto *scroll = new QScrollArea;
+    scroll->setWidget(canvas);
+    scroll->setMinimumSize(540, 380);
+    box.addWidget(scroll);
+    auto *score = new QLabel;
+    box.addWidget(score);
+    box.addWidget(new QLabel(
+        "<font color='#24c3b5'>■ Solo modelo</font> · <font color='#fb695b'>■ Solo referencia</font><br>"
+        "Máscara de referencia · Clic izquierdo añade pelo, derecho borra."));
+    auto *buttons = new QHBoxLayout;
+    box.addLayout(buttons);
+    auto *reset = new QPushButton("Automática");
+    auto *update = new QPushButton("Recalcular");
+    auto *save = new QPushButton("Guardar máscaras");
+    auto *cancel = new QPushButton("Cancelar");
+    for (auto b : {reset, update, save, cancel})
+        buttons->addWidget(b);
+    auto side = [&] { return views.currentData().toString(); };
+    bool dirty = false;
+    auto refresh = [&] {
+        try {
+            QMap<QString, QImage> maps;
+            auto scores = compareHair(study, &maps).value(side()).toObject();
+            canvas->mask = hairMask(study, side());
+            canvas->setFixedSize(canvas->mask.size());
+            canvas->setPixmap(QPixmap::fromImage(maps[side()]));
+            auto percent = [&](QString k) {
+                return scores[k].isDouble() ? QString::number(scores[k].toDouble(), 'f', 1) + " %"
+                                            : QString("—");
+            };
+            auto text = QString("Cabello %1").arg(percent("iou"));
+            if (side() == "front")
+                text += " · Flequillo " + percent("fringe") + " · Frente libre " + percent("forehead");
+            score->setText(text + (scores["manual"].toBool() ? " · Manual" : " · Auto"));
+        } catch (std::exception &e) {
+            canvas->mask = {};
+            canvas->clear();
+            score->setText(e.what());
+        }
+    };
+    canvas->edited = [&] {
+        study.refs["mask_hair_" + side()].image = canvas->mask;
+        dirty = true;
+        score->setText("Máscara editada · Recalcula para ver los porcentajes.");
+    };
+    QObject::connect(&views, &QComboBox::currentIndexChanged, refresh);
+    QObject::connect(update, &QPushButton::clicked, refresh);
+    QObject::connect(reset, &QPushButton::clicked, [&] {
+        dirty |= study.refs.remove("mask_hair_" + side()) > 0;
+        refresh();
+    });
+    QObject::connect(save, &QPushButton::clicked, &dialog, &QDialog::accept);
+    QObject::connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
+    refresh();
+    dialog.resize(570, 720);
+    if (dialog.exec() == QDialog::Accepted && dirty) {
+        Scene before = v.scene;
+        v.scene.refs = study.refs;
+        v.commit(before, "Máscaras de cabello");
+    }
+}
+} // namespace
 StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     setObjectName("strandPanel");
     auto *layout = new QVBoxLayout(this);
@@ -46,6 +254,16 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     layout->addWidget(tools);
     auto *box = new QVBoxLayout(tools);
     box->setContentsMargins(0, 0, 0, 0);
+    auto *integrationRow = new QHBoxLayout;
+    box->addLayout(integrationRow);
+    auto *fit = new QPushButton("Integración…");
+    auto *compare = new QPushButton("Comparar…");
+    fit->setObjectName("hairIntegration");
+    compare->setObjectName("hairCompare");
+    integrationRow->addWidget(fit);
+    integrationRow->addWidget(compare);
+    connect(fit, &QPushButton::clicked, this, [this] { integration(this, view); });
+    connect(compare, &QPushButton::clicked, this, [this] { comparison(this, view); });
     solo = new QCheckBox("Solo cabello");
     solo->setObjectName("hairOnly");
     solo->setToolTip(
@@ -130,6 +348,7 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
                       "atenúa cerca del casquete.");
     box->addWidget(zones);
     auto *region = new QGridLayout(zones);
+    add(region, "frontVolume", "Frente", 75, 125, false);
     add(region, "crownVolume", "Coronilla", 75, 125, false);
     add(region, "backVolume", "Posterior", 75, 125, false);
     add(region, "napeVolume", "Nuca", 75, 125, false);
@@ -138,10 +357,12 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     reset->setObjectName("resetHairZones");
     region->addWidget(reset, region->rowCount(), 0, 1, 3);
     connect(reset, &QPushButton::clicked, this, [this] {
-        dispatch(
-            {{"command", "strands.set"},
-             {"values",
-              J{{"crownVolume", 100}, {"backVolume", 100}, {"napeVolume", 100}, {"sideVolume", 100}}}});
+        dispatch({{"command", "strands.set"},
+                  {"values", J{{"frontVolume", 100},
+                               {"crownVolume", 100},
+                               {"backVolume", 100},
+                               {"napeVolume", 100},
+                               {"sideVolume", 100}}}});
     });
     auto *layers = new QHBoxLayout;
     box->addLayout(layers);
@@ -174,6 +395,15 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
                   {"points",
                    A{arr({-18, 234, 55}), arr({-4, 209, 105}), arr({20, 162, 127}), arr({8, 111, 128})}},
                   {"width", 18}});
+    });
+    protect = new QCheckBox("Proteger guía del ajuste y peine");
+    protect->setObjectName("protectGuide");
+    box->addWidget(protect);
+    connect(protect, &QCheckBox::clicked, this, [this](bool on) {
+        if (!dispatch({{"command", "strands.edit"},
+                       {"index", selectedLock(view.scene)},
+                       {"values", J{{"protected", on}}}}))
+            sync();
     });
     part = new QWidget;
     box->addWidget(part);
@@ -284,6 +514,8 @@ void StrandPanel::sync() {
     int id = selectedLock(s);
     lock->setCurrentIndex(id);
     part->setVisible(id >= 0);
+    protect->setVisible(id >= 0);
+    protect->setChecked(id >= 0 && h.locks[id].protectedRoot);
     auto set = [this](QString key, int n) {
         auto row = controls[key];
         QSignalBlocker block(row.slider);
@@ -293,6 +525,7 @@ void StrandPanel::sync() {
     set("length", h.length);
     set("volume", h.volume);
     set("wave", h.wave);
+    set("frontVolume", h.frontVolume);
     set("crownVolume", h.crownVolume);
     set("backVolume", h.backVolume);
     set("napeVolume", h.napeVolume);

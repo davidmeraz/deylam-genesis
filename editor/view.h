@@ -113,6 +113,7 @@ class View : public QVulkanWindow {
     }
     bool hairOverlay = false;
     int hairOpacity = 38;
+    QMap<int, QColor> rootColors;
     bool strandsMode = false, showGuide = true, hairOnly = false;
     bool isolatingHair() const {
         return strandsMode && hairOnly && !scene.anatomy.hair.locks.isEmpty();

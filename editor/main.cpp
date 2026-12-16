@@ -756,6 +756,10 @@ class Studio : public QMainWindow {
             require(QStringList{"wire", "solid", "edges"}.contains(next.style), "Estilo desconocido");
         } else
             result = execute(next, j);
+        if (c == "strands.diagnose" || c == "strands.compare" ||
+            ((c == "strands.fit" || c == "strands.anchor" || c == "strands.hairline") &&
+             (j["preview"].toBool() || result["changed"].toInt() == 0)))
+            return result;
         if (c == "anatomy.handCheck" || c == "anatomy.handRepair" || c == "anatomy.footCheck" ||
             c == "anatomy.footRepair") {
             bool foot = c.startsWith("anatomy.foot");

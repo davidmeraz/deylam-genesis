@@ -24,6 +24,18 @@ static QPointF project(const Pane &pane, V pt) {
             pane.rect.top() + (.5 - .5 * v.y()) * pane.rect.height()};
 }
 void View::paintGuide(QPainter &p, const Pane &pane) const {
+    if (!rootColors.isEmpty() && currentMaster(scene)) {
+        p.save();
+        p.setPen(QPen(QColor("#211d2c"), 1));
+        for (auto [index, color] : rootColors.asKeyValueRange()) {
+            if (index >= scene.anatomy.hair.locks.size())
+                continue;
+            p.setBrush(color);
+            p.drawEllipse(project(pane, guidePoints(scene.anatomy, index).first()), 5, 5);
+        }
+        p.restore();
+        return;
+    }
     int id = selectedLock(scene);
     if (!showGuide || id < 0 || !currentMaster(scene) ||
         !scene.meshes.at(scene.selection.object).visible)
