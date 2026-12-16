@@ -1,5 +1,11 @@
 # Historial
 
+## 0.27.0 · Estructura mandibular avanzada
+
+- **Cabeza y cuello** permite dar volumen al masetero, marcar el borde y el ángulo mandibular, y modelar el plano inferior y la transición al cuello. Un mapa de color muestra las cinco zonas juntas o por separado.
+- La simulación incluye el corte sagital y la revisión de seis poses. El editor, la consola y MCP comparten la operación sobre el nivel de detalle activo.
+- **Líneas** incorpora una sombra de intensidad regulable que sigue el giro de la cabeza en Vulkan. Los proyectos anteriores se abren con esta sombra a cero.
+
 ## 0.26.0 · Mandíbula, pómulos y planos faciales
 
 - **Cabeza y cuello** incorpora una guía bilateral de la mandíbula y las mejillas con cuatro controles y dos cortes transversales.

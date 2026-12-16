@@ -1,6 +1,14 @@
-# Deylam Genesis 0.26.0 · Mandíbula, pómulos y planos faciales
+# Deylam Genesis 0.27.0 · Estructura mandibular avanzada
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Estructura mandibular avanzada
+
+En **Cabeza y cuello**, abre el selector **Sin mapa mandibular** y elige **Todas las capas** o una zona concreta. El mapa muestra dónde actúa cada control. Vuelve a **Sin mapa mandibular** para juzgar el volumen y las sombras.
+
+Abre **Estructura mandibular…** para ajustar el masetero, el grosor del borde, el ángulo bajo la oreja, el plano inferior y la separación del cuello. Pulsa **Simular**, desplaza el corte sagital y alterna **Ver antes** y **Ver después**. Revisa las seis poses del cuello antes de pulsar **Aplicar**. Cada aplicación modifica la escultura actual. El mapa es una ayuda visual y los cinco controles se aplican juntos en un paso del historial.
+
+Para cambiar solo el sombreado, abre **Líneas → Zonas → Sombra mandibular** y elige el modo **Anime** o **Anatomía**. [Consulta los parámetros de consola y MCP](docs/commands.md#estructura-mandibular-avanzada).
 
 ## Mandíbula y pómulos
 
@@ -43,7 +51,7 @@ En **Cabeza y cuello**, selecciona un perfil y pulsa **Separar mandíbula y cuel
 
 En **Torso** o **Cabeza y cuello**, pulsa **Acercar cuello** y selecciona **Base del cuello**. El **Mapa de curvatura** muestra salientes en naranja y depresiones en azul. Desactívalo para revisar las sombras en modo sólido.
 
-1. Abre **Anatomía volumétrica…** y elige **Garganta · fusión con el pecho**. Para otra zona, selecciónala previamente en el panel y usa la segunda opción de suavizado.
+1. Abre **Anatomía volumétrica…** en Torso o **Estructura mandibular…** en Cabeza y cuello y elige **Garganta · fusión con el pecho**. Para otra zona, selecciónala previamente en el panel y usa la segunda opción de suavizado.
 2. Pulsa **Simular**. Desplaza el corte horizontal en milímetros para comparar el perfil anterior en naranja y el propuesto en turquesa. Usa **Ver antes** y **Ver después** para alternar la superficie en el visor.
 3. Revisa la irregularidad, el volumen añadido y la deriva del suavizado. En cuello y base del cuello se comprueban seis poses. **Cerrar** descarta la propuesta. **Aplicar** registra un cambio que puedes deshacer con **Ctrl+Z**.
 

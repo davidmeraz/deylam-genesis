@@ -173,7 +173,7 @@ Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas pa
 |---|---|
 | anatomy.detail | `level` entero de 0 a 2. Con `clear:true` borra los desplazamientos del nivel 1 o 2 seleccionado. La capa 2 se suma tras subdividir la 1. La restauración de fábrica con `anatomy.refine` descarta ambas |
 | anatomy.section | `heightMm` desde el origen del cuerpo. Devuelve los segmentos XZ en mm de todas las intersecciones en reposo y las dimensiones totales `widthMm` y `depthMm`. Usa `offsetMm` en lugar de `heightMm` para un corte sagital de la mandíbula |
-| anatomy.volume | `region` (neckBase), `strength` de 1 a 100 (45), `iterations` de 1 a 8 (3), `preview` (true). `fuse` activa la guía de garganta en `neckBase` (por defecto) o las guías opcionales de mandíbula en `jaw`, mentón en `chin` y planos faciales en `headNeck`. En `jaw`, `separate:true` activa la separación cervical. Con ambas guías desactivadas solo se suaviza |
+| anatomy.volume | `region` (neckBase), `strength` de 1 a 100 (45), `iterations` de 1 a 8 (3), `preview` (true). `fuse` activa la guía de garganta en `neckBase` (por defecto) o las guías opcionales de mandíbula en `jaw`, mentón en `chin` y planos faciales en `headNeck`. En `jaw`, `separate:true` activa la separación cervical y `structure:true` activa la [estructura mandibular](#estructura-mandibular-avanzada). Elige una sola guía. Sin guías se aplica el suavizado |
 | anatomy.diagnose | `region` opcional. Devuelve `before` con volumen global en litros, irregularidad local en mm, máximo firmado, posición en metros y número de vértices que superan ±0,65 mm |
 | anatomy.polish | `strength` de 0 a 100 (55), `iterations` de 1 a 8 (3), `definition` de −100 a 100 (0), `preview` (false en consola) y `protect` (true). `headNeck`, `head`, `cranium`, `jaw`, `chin` y `nape` solo admiten suavizado |
 
@@ -470,6 +470,7 @@ En MCP envía el comando dentro de `commands` en `genesis_edit`. Lee los ajustes
 | lineOpacity, lineSoftness | Opacidad y suavizado de los bordes, de 0 a 100 |
 | lineSensitivity | Influencia de la curvatura sobre las guías y los detalles de extremidades, de 0 a 100 |
 | lineFade, lineAngle | Atenuación a distancia y en ángulos rasantes, de 0 a 100. `lineAngle` también atenúa la línea mandibular en contrapicado |
+| jawShadow | Sombra bajo la mandíbula en Anime y Anatomía, de 0 a 100 (0 por defecto) |
 | lineJaw, lineNeck, lineTorso, lineArms, lineHands, lineLegs, lineFeet, lineArt | Intensidad de cada zona y del dibujo libre, de 0 a 100 |
 | lineStrokes | Lista de trazos. Cada trazo contiene dos o más puntos XYZ en la piel en reposo. El límite conjunto es de 96 puntos. Una lista vacía borra todos los trazos |
 
@@ -701,6 +702,36 @@ La guía usa anclajes del cuerpo maestro para unir un cilindro cervical y un pla
 `before` y `after` reúnen el diagnóstico de superficie desde ocho direcciones. En `neck`, `neckBase` y `jaw` con guía mandibular activa, `neckPoses` incluye seis rotaciones en grados y el número de triángulos en riesgo en cada pose. Se marca un triángulo si su normal gira al menos 90° respecto del reposo o si conserva menos de un cuarto de su área. Esta prueba no detecta todas las autointersecciones.
 
 Consulta `accepted` y `reason`. Se rechazan nuevas alertas de movimiento por pose, una deriva superior a 0,05 ml, aumentos de irregularidad superiores al 5 % con tolerancia numérica y propuestas sin cambios. Los límites de distorsión del trazo siguen activos. Repite el comando con `preview:false` y comprueba `applied`. El mapa de curvatura del editor aproxima la curvatura firmada en la zona seleccionada.
+
+### Estructura mandibular avanzada
+
+En un cuerpo nativo usa `anatomy.volume` con `region:"jaw"` y `structure:true`. Omite `fuse` y `separate` o déjalos en `false`. MCP admite los mismos argumentos en `genesis_volume` sin la clave `command`.
+
+```json
+{"command":"anatomy.volume","region":"jaw","structure":true,"masseter":55,"jawThickness":74,"mandibleAngle":58,"submandibular":65,"neckClearance":60,"jawShadow":58,"strength":45,"iterations":3,"preview":true}
+```
+
+Cada control geométrico admite enteros de −100 a 100. Un valor negativo invierte el desplazamiento. Para aislar una zona, usa cero en las otras cuatro. El suavizado sigue activo en la región mandibular.
+
+| Campo | Inicial | Efecto positivo |
+|---|---:|---|
+| `masseter` | 55 | Aumenta el volumen lateral bajo el pómulo |
+| `jawThickness` | 74 | Engrosa el borde inferior |
+| `mandibleAngle` | 58 | Marca el giro bajo la oreja |
+| `submandibular` | 65 | Eleva la cara inferior de la mandíbula |
+| `neckClearance` | 60 | Retrae la transición hacia la garganta |
+
+Los campos de distancia siguen curvas de Bézier simétricas. En **Cabeza y cuello**, el selector de mapas permite inspeccionar cada influencia o ver las cinco a la vez. Son máscaras de trabajo sobre una única malla. El mapa se oculta al salir y queda fuera del proyecto.
+
+Compara `jawWidthMm`, `cheekWidthMm`, `submentalDepthMm` y `neckPoses` de `before` y `after`. El corte central puede mantenerse igual al cambiar los laterales. El corte sagital de esta guía se abre a 24 mm del centro y puedes desplazarlo hasta 35 mm a cada lado. Tras revisar `accepted`, repite con `preview:false` para aplicar una vez sobre el nivel activo. Aplicar de nuevo acumula el efecto.
+
+El parámetro opcional `jawShadow` admite enteros de 0 a 100. Al omitirlo se conserva el valor del proyecto. Se guarda con la escultura solo al aplicar una propuesta aceptada. Para cambiar únicamente la sombra usa el siguiente comando.
+
+```json
+{"command":"celestial.set","values":{"lineMode":"anime","jawShadow":58}}
+```
+
+La sombra modifica la iluminación y el tono del plano inferior en el visor Vulkan con `lineMode` en `anime` o `anatomy`. Desactiva los mapas para verla. El ajuste se guarda en el DGEN y no se exporta como shader de Unity.
 
 ### Mandíbula, pómulos y planos faciales
 
