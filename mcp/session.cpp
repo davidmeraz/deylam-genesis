@@ -49,7 +49,7 @@ A tools(bool attached) {
                         {"motion", J{{"type", "boolean"}}}};
     if (attached) {
         comparisonOptions["torso"] =
-            J{{"type", "boolean"}, {"description", "Silueta del torso de frente y espalda en la pose activa."}};
+            J{{"type", "boolean"}, {"description", "Siluetas del torso de frente, espalda y ambos perfiles disponibles."}};
         comparisonOptions["feet"] =
             J{{"type", "boolean"},
               {"description", "Pie activo. PNG de empeine, planta, perfil interno y externo."}};

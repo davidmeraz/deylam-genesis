@@ -74,7 +74,7 @@ int main(int argc, char **argv) {
             };
             editor.compareTorso = [&](bool) {
                 Comparison result;
-                for (auto name : {"front", "back"})
+                for (auto name : {"front", "back", "side", "sideRight"})
                     result.images[name] = editor.capture();
                 return result;
             };
@@ -103,7 +103,7 @@ int main(int argc, char **argv) {
             CHECK(request("edit", {{"commands", A{J{{"command", "anatomy.create"},
                                                     {"profile", "male"}}}}})["isError"] == false);
             CHECK(commits == 1 && !document.meshes.empty());
-            CHECK(request("compare", {{"torso", true}})["content"].toArray().size() == 3);
+            CHECK(request("compare", {{"torso", true}})["content"].toArray().size() == 5);
             CHECK(request("compare", {{"torso", true}, {"hands", true}})["isError"] == true);
             auto feet = request("compare", {{"feet", true}});
             CHECK(feet["content"].toArray().size() == 5 &&
@@ -214,6 +214,7 @@ int main(int argc, char **argv) {
             CHECK(request("view", {{"workspace", "hands"}, {"footView", "sole"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "torso"}, {"torsoView", "back"},
                                    {"torsoOverlay", true}, {"armTest", "horizontal"}})["isError"] == false);
+            CHECK(request("view", {{"workspace","torso"}, {"torsoView","sideRight"}})["isError"]==false);
             CHECK(request("view", {{"workspace", "torso"}, {"armTest", "grip"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "feet"}, {"torsoView", "side"}})["isError"] == true);
             CHECK(request("diagnose", {{"region", "torso"}})["isError"] == false);

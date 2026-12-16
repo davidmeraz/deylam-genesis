@@ -137,6 +137,7 @@ void View::updateBody() {
         body = bodyStudy(scene);
         if (torso.active) {
             torso.frames = torsoFrames(body.anatomy);
+            torso.geometry.indices = torsoProfileSubset(body);
             return;
         }
         if (limb().active) {
@@ -173,8 +174,10 @@ void View::updateBody() {
                 limb().frames[i] = handFrame(rig, limb().left, i);
             if (armTest) {
                 auto pose = armTestPose(rig, armTest);
-                for (auto &f : limb().frames)
+                for (int i = 0; i < 4; ++i) {
+                    auto &f = limb().frames[i];
                     f.center = pose.skin[limb().left ? HandL : HandR].map(f.center);
+                }
             }
             return;
         }
@@ -307,7 +310,10 @@ QList<Pane> View::panes() const {
         }
         result.append({r, vp, label + (c.ortho ? "   ·   Ortográfica" : "   ·   Perspectiva"), c.side,
                        right, up, h / std::max(1, r.height()),
-                       foot.active ? foot.geometry.indices : QList<int>{}});
+                       foot.active ? foot.geometry.indices
+                       : torso.active && (c.side == "side" || c.side == "sideRight")
+                           ? torso.geometry.indices
+                           : QList<int>{}});
     }
     return result;
 }

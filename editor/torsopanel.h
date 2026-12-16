@@ -17,14 +17,15 @@ class TorsoPanel : public QWidget {
     QComboBox *pose, *level, *zone;
     QCheckBox *heat, *overlay;
     QLabel *source, *review, *legend, *summary;
-    QPushButton *compareButton;
+    QPushButton *compareButton, *reset;
     QList<QPushButton *> angles;
     QList<QSlider *> sliders;
     TorsoPlate *plate;
     std::array<Reference, 4> defaults;
     QTimer delay;
     Comparison comparison;
-    void loadSheet(QString);
+    std::array<QString, 2> paths;
+    void loadSheet(QString, bool profiles);
     void schedule();
     void displayPlate();
 

@@ -5,12 +5,12 @@ namespace deylam {
 class TorsoPlate : public QWidget {
   public:
     QImage image;
+    QString notice;
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.fillRect(rect(), QColor("#1b1c25"));
         if (image.isNull()) {
-            p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap,
-                       "Abre una lámina con el frente a la izquierda y la espalda a la derecha.");
+            p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap, notice);
             return;
         }
         QRect target({}, image.size().scaled(size() - QSize(12, 12), Qt::KeepAspectRatio));
@@ -147,12 +147,12 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn)
     original->setChecked(true);
     connect(compareButton, &QPushButton::toggled, this, [this] { schedule(); });
     auto *group = new QButtonGroup(this);
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < torsoLabels.size(); ++i) {
         auto *b = new QPushButton(torsoLabels[i]);
         b->setCheckable(true);
         angles << b;
         group->addButton(b);
-        grid->addWidget(b, 1 + i / 2, i % 2);
+        grid->addWidget(b, 1 + i / 2, i % 2, 1, i == 4 ? 2 : 1);
         connect(b, &QPushButton::clicked, this, [this, i] {
             view.focusLimb(i);
             displayPlate();
@@ -182,14 +182,17 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn)
             view.focusLimb(study.angle);
         view.refresh(false);
     });
-    auto *open = new QPushButton("Abrir lámina…");
-    options->addWidget(open);
-    connect(open, &QPushButton::clicked, this, [this] {
-        auto path = QFileDialog::getOpenFileName(this, "Referencia del torso", {},
-                                                 "Imagen (*.png *.jpg *.jpeg)");
-        if (!path.isEmpty())
-            loadSheet(path);
-    });
+    for (bool profile : {false, true}) {
+        auto *open = new QPushButton(profile ? "Perfiles…" : "Frente y espalda…");
+        options->addWidget(open);
+        connect(open, &QPushButton::clicked, this, [this, profile] {
+            auto path = QFileDialog::getOpenFileName(
+                this, profile ? "Dos perfiles del torso" : "Frente y espalda", {},
+                "Imagen (*.png *.jpg *.jpeg)");
+            if (!path.isEmpty())
+                loadSheet(path, profile);
+        });
+    }
     auto *adjust = new QFormLayout;
     guide->addLayout(adjust);
     for (auto name : {"Opacidad", "Escala", "Pos. X", "Pos. Y"}) {
@@ -199,6 +202,8 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn)
         s->setRange(i == 0 ? 0 : i == 1 ? 500 : -400, i == 0 ? 100 : i == 1 ? 1600 : 400);
         adjust->addRow(name, s);
         connect(s, &QSlider::valueChanged, this, [this, i](int value) {
+            if (study.angle >= 4)
+                return;
             auto &r = study.refs[study.angle];
             if (i == 0)
                 r.opacity = value * .01f;
@@ -209,9 +214,11 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn)
             view.refresh(false);
         });
     }
-    auto *reset = new QPushButton("Restablecer alineación");
+    reset = new QPushButton("Restablecer alineación");
     guide->addWidget(reset);
     connect(reset, &QPushButton::clicked, this, [this] {
+        if (study.angle >= 4)
+            return;
         study.refs[study.angle] = defaults[study.angle];
         schedule();
         view.refresh(false);
@@ -241,16 +248,35 @@ void TorsoPanel::project(QString file) {
     comparison = {};
     review->clear();
     source->setText("Sin lámina");
-    auto path = QFileInfo(file).dir().filePath("referencia/Anatomia del torso.png");
-    if (!file.isEmpty() && QFileInfo::exists(path))
-        loadSheet(path);
+    paths = {};
+    if (file.isEmpty())
+        return;
+    auto dir = QFileInfo(file).dir();
+    for (bool profile : {false, true}) {
+        auto path = dir.filePath(profile ? "referencia/Anatomia del torso de perfil.png"
+                                         : "referencia/Anatomia del torso.png");
+        if (QFileInfo::exists(path))
+            loadSheet(path, profile);
+    }
+    if (paths[0].isEmpty() && !paths[1].isEmpty())
+        study.angle = 2;
 }
 
-void TorsoPanel::loadSheet(QString path) {
+void TorsoPanel::loadSheet(QString path, bool profiles) {
     try {
-        study.refs = defaults = torsoPlates(readPlate(path));
-        source->setText(QFileInfo(path).fileName().left(35));
-        source->setToolTip(path);
+        auto img = readPlate(path);
+        if (profiles) {
+            auto pair = torsoProfiles(img);
+            for (int k = 0; k < 2; ++k)
+                study.refs[2 + k] = defaults[2 + k] = pair[k];
+        } else {
+            auto pair = torsoPlates(img);
+            for (int k = 0; k < 2; ++k)
+                study.refs[k] = defaults[k] = pair[k];
+        }
+        paths[profiles] = path;
+        if (study.active)
+            view.focusLimb(profiles ? 2 : 0);
         schedule();
         view.refresh(false);
     } catch (const std::exception &e) {
@@ -270,38 +296,45 @@ void TorsoPanel::sync() {
 void TorsoPanel::schedule() {
     comparison = {};
     displayPlate();
-    if (study.active && compareButton->isChecked() && !study.refs[0].image.isNull())
+    if (study.active && compareButton->isChecked() && compareButton->isEnabled())
         delay.start();
 }
 
 void TorsoPanel::displayPlate() {
     const int i = study.angle;
-    const int plateId = i < 2 ? i : 0;
+    const int plateId = i < 4 ? i : paths[0].isEmpty() ? 2 : 0;
     const auto &r = study.refs[plateId];
     bool ready = !r.image.isNull();
-    bool comparing = !comparison.images.empty() && compareButton->isChecked();
-    compareButton->setEnabled(ready);
+    bool comparing = comparison.images.contains(torsoViews[plateId]) && compareButton->isChecked();
+    compareButton->setEnabled(!paths[0].isEmpty() || !paths[1].isEmpty());
     angles[i]->setChecked(true);
-    for (int k = 0; k < 2; ++k) {
+    for (int k = 0; k < 4; ++k) {
         auto label = torsoLabels[k];
-        if (comparing)
+        if (compareButton->isChecked() && comparison.images.contains(torsoViews[k]))
             label += QString("   %1 %").arg(
                 comparison.report["views"].toObject()[torsoViews[k]].toObject()["iou"].toDouble(), 0,
                 'f', 1);
         angles[k]->setText(label);
     }
+    auto path = paths[plateId / 2];
+    source->setToolTip(path);
+    source->setText(ready ? QFileInfo(path).fileName().left(35) : "Sin lámina");
     plate->image = comparing ? comparison.images.value(torsoViews[plateId]) : r.image;
+    plate->notice = plateId >= 2 ? "Abre Perfiles… con las dos figuras de perfil mirando hacia fuera."
+                                 : "Abre Frente y espalda… con las dos figuras en pose T.";
     plate->update();
     legend->setVisible(comparing);
-    summary->setText(i >= 2      ? "Guía frontal · sin superposición en este ángulo"
+    summary->setText(i == 4      ? "Tres cuartos · sin superposición"
+                     : i >= 2    ? "Perfil · corte temporal en los hombros"
                      : comparing ? "Silueta del cuello al abdomen superior · IoU"
                                  : "Frente y espalda · brazos en T");
-    overlay->setEnabled(ready && i < 2);
-    overlay->setChecked(ready && i < 2 && study.overlay);
+    overlay->setEnabled(ready && i < 4);
+    overlay->setChecked(ready && i < 4 && study.overlay);
+    reset->setEnabled(ready && i < 4);
     const float values[] = {r.opacity * 100, r.scale * 1000, r.x * 1000, r.y * 1000};
     for (int j = 0; j < 4; ++j) {
         QSignalBlocker block(sliders[j]);
-        sliders[j]->setEnabled(ready && i < 2);
+        sliders[j]->setEnabled(ready && i < 4);
         sliders[j]->setValue(qRound(values[j]));
     }
 }

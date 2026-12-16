@@ -70,7 +70,7 @@ Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin
 | name o workspace | Panel y vista |
 |---|---|
 | body | Cuerpo nativo aislado en gris y controles de anatomía |
-| torso | Cuello, hombros y tórax con dos referencias, cuatro cámaras y pulido regional |
+| torso | Cuello, hombros y tórax con cuatro referencias, cinco cámaras y pulido regional |
 | feet | Pie activo, cuatro siluetas y cuatro cámaras de volumen, escultura local y pruebas de tobillo, antepié y dedos |
 | hands | Mano derecha o izquierda, referencias locales, pruebas de pose y pinceles por dedo |
 | face | Identidad con pestaña Rostro y cabello oculto |
@@ -102,9 +102,11 @@ Con `bodyOnly` se exporta una única malla estática en reposo. En consola se ad
 
 Con una base nativa, abre `{"command":"workspace.set","name":"torso"}`. Genesis lee `referencia/Anatomia del torso.png` junto al archivo del proyecto. La lámina debe contener dos figuras separadas, de frente y de espalda con los brazos horizontales. La cámara se registra con la coronilla y los extremos de los brazos. La escala y los desplazamientos de cada referencia son locales a la sesión.
 
-`{"command":"torso.compare","show":true}` devuelve `views.front.iou` y `views.back.iou` en porcentaje para la pose y el nivel de detalle activos. La comparación mide la intersección sobre unión de las siluetas dentro del ancho de cada recorte, entre el 34 % y el 82 % de su altura. El resultado depende de la pose y la alineación. La puntuación solo refleja contornos proyectados.
+La segunda lámina opcional, `referencia/Anatomia del torso de perfil.png`, muestra dos perfiles de coronilla a cintura mirando hacia fuera. Genesis centra cada perfil a partir del cuello y sitúa el eje de los hombros al 45 % de la altura del recorte. Ajusta la alineación individual si tu dibujo usa otras proporciones. El visor y la comparación omiten el brazo a partir del hombro y cierran temporalmente el corte. La malla guardada conserva los brazos completos.
 
-En MCP conectado, usa `genesis_view` con `{"workspace":"torso","torsoView":"front","torsoOverlay":true,"armTest":"horizontal"}`. Las vistas son `front`, `back`, `side` y `oblique`. Solo las dos primeras admiten superposición. Las pruebas disponibles son `normal`, `down`, `rest`, `horizontal` y `raised`. Usa `genesis_compare` con `{"torso":true,"show":true}` para obtener el informe y los dos mapas PNG. El pincel vuelve a reposo al entrar en escultura.
+`{"command":"torso.compare","show":true}` devuelve la puntuación de cada vista cargada (`views.front.iou`, `views.back.iou`, `views.side.iou` y `views.sideRight.iou`) en porcentaje para la pose y el nivel de detalle activos. La comparación mide la intersección sobre unión de las siluetas dentro del ancho de cada recorte, entre el 34 % y el 82 % de su altura. El resultado depende de la pose y la alineación. La puntuación solo refleja contornos proyectados.
+
+En MCP conectado, usa `genesis_view` con `{"workspace":"torso","torsoView":"front","torsoOverlay":true,"armTest":"horizontal"}`. Las vistas son `front`, `back`, `side` (perfil izquierdo), `sideRight` (derecho) y `oblique`. Las cuatro primeras admiten superposición. Las pruebas disponibles son `normal`, `down`, `rest`, `horizontal` y `raised`. Usa `genesis_compare` con `{"torso":true,"show":true}` para obtener el informe y un mapa PNG por vista cargada. El pincel vuelve a reposo al entrar en escultura.
 
 ### Taller de pies
 

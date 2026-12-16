@@ -649,8 +649,38 @@ int main(int argc, char **argv) {
                 moved.images["back"] != result.images["back"])
                 return 181;
             v.torso.quad = true;
-            if (v.panes().size() != 4 || v.panes()[1].side != "back" || v.panes()[3].side != "oblique")
+            if (v.panes().size() != 4 || v.panes()[1].side != "back" ||
+                v.panes()[3].side != "sideRight" || v.panes()[2].subset.isEmpty() ||
+                !v.panes()[0].subset.isEmpty())
                 return 182;
+            QImage sides(320, 240, QImage::Format_ARGB32);
+            sides.fill(Qt::black);
+            for (int y = 12; y < 228; ++y)
+                for (int x = 0; x < 320; ++x)
+                    if (std::abs(x % 160 - 80) < (y < 80 ? 28 : y < 100 ? 17 : 33))
+                        sides.setPixelColor(x, y, x < 160 ? QColor("#f7cead") : QColor("#ffba97"));
+            if (!sides.save(folder.filePath("referencia/Anatomia del torso de perfil.png")))
+                return 187;
+            torso.project(folder.filePath("test.dgen"));
+            v.focusLimb(2);
+            torso.sync();
+            auto profiles = torso.compare(true);
+            if (profiles.images.size() != 4 || profiles.images["side"].isNull() ||
+                profiles.images["sideRight"] == profiles.images["side"] ||
+                profiles.images["front"] != result.images["front"])
+                return 188;
+            auto side = grab();
+            v.torso.overlay = true;
+            if (side.isNull() || grab() == side)
+                return 189;
+            v.torso.refs[2].x += .1;
+            auto movedProfile = torso.compare(false);
+            if (movedProfile.images["side"] == profiles.images["side"] ||
+                movedProfile.images["sideRight"] != profiles.images["sideRight"])
+                return 190;
+            v.focusLimb(4);
+            if (v.panes().first().side != "oblique" || grab().isNull())
+                return 191;
             v.focusLimb(1);
             auto *zone = torso.findChild<QComboBox *>("torsoZone");
             auto *pose = torso.findChild<QComboBox *>("torsoPose");

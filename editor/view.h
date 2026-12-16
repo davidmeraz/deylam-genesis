@@ -28,7 +28,7 @@ class View : public QVulkanWindow {
         bool active = false, left = false, overlay = false, quad = false;
         int angle = 0;
         Camera camera;
-        std::array<HandFrame, 4> frames;
+        std::array<HandFrame, 5> frames;
         std::array<Reference, 4> refs;
         bool volume = false, volumeOverlay = false, showSlice = true;
         int percent = 33;

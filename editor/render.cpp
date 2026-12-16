@@ -155,6 +155,7 @@ struct Renderer : QVulkanWindowRenderer {
     QList<Vertex> vertices;
     QList<uint32_t> indices;
     int lineStart = 0;
+    int profileCounts[2]{}, capCount = 0;
     int helpers = 0, gridCount = 0, counts[3]{}, built = 0, painted = 0;
     QImage overlay;
     Rig rig;
@@ -431,30 +432,86 @@ struct Renderer : QVulkanWindowRenderer {
             const bool solid = s.style != "wire";
             const bool edges =
                 s.style != "solid" || (active && (s.edit || (w->topologyMode && !w->drawing)));
-            for (auto &f : m.faces) {
-                // Exclude geometry that would occlude a local camera.
-                if ((w->foot.active || (w->hand.active && w->hand.volume && !w->sculptMode)) &&
-                    std::any_of(f.begin(), f.end(),
-                                [&](int j) { return w->limb().geometry.indices.at(j) < 0; }))
-                    continue;
-                if (solid)
-                    for (int j = 2; j < f.size(); j++)
-                        indices << base + f[0] << base + f[j - 1] << base + f[j];
-                if (edges)
-                    for (int j = 0; j < f.size(); j++) {
-                        line(temp[f[j]].p, temp[f[(j + 1) % f.size()]].p,
-                             active && w->topologyMode ? V(.07, .34, .31)
-                             : active                  ? V(.47, .34, .75)
-                                                       : V(.27, .27, .35));
-                        if (!weights.empty()) {
-                            lines[lines.size() - 2].skin = temp[f[j]].skin;
-                            lines.last().skin = temp[f[(j + 1) % f.size()]].skin;
-                        }
+            // Keep the trunk first in the buffers. The two side panes draw only
+            // that range, even in the four-view layout or during a brush stroke.
+            for (int pass = 0; pass < (w->torso.active ? 2 : 1); ++pass) {
+                if (pass == 1) {
+                    profileCounts[0] = indices.size();
+                    profileCounts[1] = lines.size();
+                }
+                for (auto &f : m.faces) {
+                    if (w->torso.active) {
+                        const auto &subset = w->torso.geometry.indices;
+                        bool arm =
+                            std::any_of(f.begin(), f.end(), [&](int j) { return subset.at(j) < 0; });
+                        if (arm != bool(pass))
+                            continue;
                     }
+                    // Exclude geometry that would occlude a local camera.
+                    if ((w->foot.active || (w->hand.active && w->hand.volume && !w->sculptMode)) &&
+                        std::any_of(f.begin(), f.end(),
+                                    [&](int j) { return w->limb().geometry.indices.at(j) < 0; }))
+                        continue;
+                    if (solid)
+                        for (int j = 2; j < f.size(); j++)
+                            indices << base + f[0] << base + f[j - 1] << base + f[j];
+                    if (edges)
+                        for (int j = 0; j < f.size(); j++) {
+                            line(temp[f[j]].p, temp[f[(j + 1) % f.size()]].p,
+                                 active && w->topologyMode ? V(.07, .34, .31)
+                                 : active                  ? V(.47, .34, .75)
+                                                           : V(.27, .27, .35));
+                            if (!weights.empty()) {
+                                lines[lines.size() - 2].skin = temp[f[j]].skin;
+                                lines.last().skin = temp[f[(j + 1) % f.size()]].skin;
+                            }
+                        }
+                }
             }
         }
-        lineStart = vertices.size();
         counts[0] = indices.size();
+        capCount = 0;
+        if (w->torso.active && s.style != "wire") {
+            // A display-only closure prevents seeing through both shoulder cuts.
+            const auto rims = torsoRims(s.meshes.first(), w->torso.geometry.indices);
+            auto point = [&](int i) {
+                const auto &v = vertices.at(i);
+                if (clip.empty())
+                    return v.p;
+                V p;
+                for (int k = 0; k < 4; ++k)
+                    p += clip.first().skin[v.skin.joints[k]].map(v.p) * (v.skin.weights[k] / 255.f);
+                return p;
+            };
+            for (int side = 0; side < 2; ++side) {
+                const auto &edges = rims[side];
+                if (edges.empty())
+                    continue;
+                V center;
+                for (auto [a, b] : edges)
+                    center += point(a) + point(b);
+                center /= 2 * edges.size();
+                const V axis(side ? -1 : 1, 0, 0);
+                const auto hub = vertices.size();
+                vertices.append(Vertex{center, axis, {}});
+                // The exposed section has its own shading. Normals inherited
+                // from the underside of the arm would suggest a deep crease.
+                auto rimVertex = [&](int i) {
+                    V p = point(i);
+                    V radial(0, p.y() - center.y(), p.z() - center.z());
+                    V n = (axis + .75f * radial.normalized()).normalized();
+                    indices << vertices.size();
+                    vertices.append(Vertex{p, n, {}});
+                };
+                for (auto [a, b] : edges) {
+                    indices << hub;
+                    rimVertex(a);
+                    rimVertex(b);
+                }
+            }
+            capCount = indices.size() - counts[0];
+        }
+        lineStart = vertices.size();
         counts[1] = lines.size();
         counts[2] = points.size();
         vertices += lines;
@@ -490,7 +547,9 @@ struct Renderer : QVulkanWindowRenderer {
                 r = {};
             if (w->limb().active) {
                 int n = w->limb().names().indexOf(pane.side);
-                r = (n >= 0 && w->limb().superimpose()) ? w->limb().reference(n) : Reference{};
+                r = (n >= 0 && n < int(w->limb().refs.size()) && w->limb().superimpose())
+                        ? w->limb().reference(n)
+                        : Reference{};
                 if (n >= 0) {
                     r.anchor = w->limb().frame(n).center;
                     r.height = w->limb().frame(n).span;
@@ -706,8 +765,13 @@ struct Renderer : QVulkanWindowRenderer {
                     draw(dst, mat, 5, first, counts[i]);
                     if (push.ink >> 24)
                         draw(dst, mat, 6, first, counts[i]);
-                } else
-                    draw(dst, mat, i, first + skip, counts[i] - skip);
+                } else {
+                    const bool profile = w->torso.active && !pane.subset.isEmpty();
+                    int count = profile && i < 2 ? profileCounts[i] : counts[i];
+                    draw(dst, mat, i, first + skip, count - skip);
+                    if (profile && i == 0)
+                        draw(dst, mat, i, counts[0], capCount);
+                }
                 first = i == 0 ? lineStart : first + counts[i];
             }
         }

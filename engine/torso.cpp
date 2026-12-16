@@ -2,18 +2,18 @@
 #include "anatomy.h"
 
 namespace deylam {
-std::array<HandFrame, 4> torsoFrames(const Anatomy &a) {
+std::array<HandFrame, 5> torsoFrames(const Anatomy &a) {
     // Stable registration even when the user sculpts the neck or raises the arms.
     auto center = bodyLandmark(a, V(0, 1450, 0));
     float span = 2.2f * (bodyLandmark(a, V(0, 1800, 0)).y() - center.y());
-    std::array<HandFrame, 4> result;
-    constexpr float angles[]{0, 180, 90, 45};
-    for (int i = 0; i < 4; ++i)
+    std::array<HandFrame, 5> result;
+    constexpr float angles[]{0, 180, 90, -90, 45};
+    for (int i = 0; i < int(result.size()); ++i)
         result[i] = {center, QQuaternion::fromAxisAndAngle(0, 1, 0, angles[i]), span};
     return result;
 }
 
-std::array<Reference, 4> torsoPlates(const QImage &sheet) {
+static std::array<Reference, 2> splitTorsos(const QImage &sheet, bool profiles) {
     auto img = limbForeground(sheet);
     // Find the gutter, then trim the two figures independently of the page margins.
     QList<int> ink(img.width());
@@ -26,8 +26,8 @@ std::array<Reference, 4> torsoPlates(const QImage &sheet) {
     for (int x = img.width() / 3; x < 2 * img.width() / 3; ++x)
         if (ink[x] < ink[split])
             split = x;
-    require(ink[split] <= img.height() / 100, "Separa el frente y la espalda con un margen vacío");
-    std::array<Reference, 4> refs;
+    require(ink[split] <= img.height() / 100, "Separa las dos figuras con un margen vacío");
+    std::array<Reference, 2> refs;
     for (int i = 0; i < 2; ++i) {
         int left = i ? split : 0, right = i ? img.width() : split;
         while (left < right && ink[left] <= img.height() / 100)
@@ -56,15 +56,87 @@ std::array<Reference, 4> torsoPlates(const QImage &sheet) {
             }
         }
         require(right - left >= 24 && bottom - top >= img.height() / 3 && samples,
-                "Se necesitan dos torsos con los brazos extendidos");
+                "Se necesitan dos vistas completas del torso");
         auto &r = refs[i];
         r.image = img.copy(left, top, right - left, bottom - top + 1);
         double shoulder = (axis / samples - top) / r.image.height();
+        if (profiles) {
+            // Profile sheets extend from crown to belt. The neck centre is a stable
+            // sagittal landmark even when the chest or shoulder is resculpted.
+            require(r.image.width() < r.image.height(), "Usa dos perfiles de cabeza a cintura");
+            int h = r.image.height();
+            double sum = 0;
+            int rows = 0;
+            for (int y = qRound(.31 * h); y < qRound(.34 * h); ++y) {
+                int a = 0, b = r.image.width();
+                while (a < b && qAlpha(r.image.pixel(a, y)) <= 64)
+                    ++a;
+                while (a < b && qAlpha(r.image.pixel(b - 1, y)) <= 64)
+                    --b;
+                if (a < b) {
+                    sum += .5 * (a + b);
+                    ++rows;
+                }
+            }
+            require(rows, "No se distingue el cuello en el perfil");
+            r.x = (.5 * r.image.width() - sum / rows) / h;
+            shoulder = .45;
+            // Leave space for the entire projection outside the drawing.
+            int margin = qCeil(.20 * h);
+            r.image = r.image.copy(-margin, 0, r.image.width() + 2 * margin, h);
+        }
         require(shoulder > .25 && shoulder < .75, "Revisa el eje de los hombros en la lámina");
         r.scale = 1. / (2.2 * shoulder);
         r.y = .5 - shoulder;
         r.opacity = .32;
     }
     return refs;
+}
+std::array<Reference, 4> torsoPlates(const QImage &sheet) {
+    auto pair = splitTorsos(sheet, false);
+    return {pair[0], pair[1], Reference{}, Reference{}};
+}
+std::array<Reference, 2> torsoProfiles(const QImage &sheet) { return splitTorsos(sheet, true); }
+
+QList<int> torsoProfileSubset(const Scene &study) {
+    // Cut both arms in rest space, before any shoulder rotations. Keep the same
+    // faces for drawing, silhouette measurement and picking.
+    const auto &m = study.meshes.first();
+    const auto mat = m.transform.matrix();
+    const V shoulder =
+        bodyLandmark(study.anatomy, V(study.anatomy.profile == "female" ? 160 : 190, 1450, 0));
+    float unit = study.anatomy.params["height"].toDouble() / 180000.;
+    QList<int> subset;
+    subset.reserve(m.points.size());
+    for (auto p : m.points) {
+        V v = mat.map(p);
+        float dx = (std::abs(v.x()) - std::abs(shoulder.x())) / unit;
+        float dy = (shoulder.y() - v.y()) / unit;
+        subset << ((dx > 15 || (dx > -14 && dy < 150)) && .755f * dx + .656f * dy > 63 ? -1 : 0);
+    }
+    return subset;
+}
+TorsoRims torsoRims(const Mesh &m, const QList<int> &subset) {
+    // At a partial face only edges between two retained vertices can bound the cut.
+    QSet<std::pair<int, int>> rim;
+    for (const auto &face : m.faces) {
+        if (std::none_of(face.begin(), face.end(), [&](int i) { return subset[i] < 0; }))
+            continue;
+        int a = face.last();
+        for (int b : face) {
+            if (subset[a] >= 0 && subset[b] >= 0) {
+                auto e = std::make_pair(std::min(a, b), std::max(a, b));
+                if (!rim.remove(e))
+                    rim.insert(e);
+            }
+            a = b;
+        }
+    }
+    TorsoRims rims;
+    for (auto e : std::as_const(rim))
+        rims[m.points[e.first].x() < 0].append(e);
+    for (auto &edges : rims)
+        std::sort(edges.begin(), edges.end());
+    return rims;
 }
 } // namespace deylam

@@ -69,10 +69,13 @@ En **Pulido anatómico**, selecciona **Pelvis** para suavizar franjas en la cade
 
 ## Torso superior
 
-Abre **Torso** junto a **Cuerpo**. El editor busca `referencia/Anatomia del torso.png` al lado del proyecto. También puedes elegir **Abrir lámina…**. Usa un fondo uniforme, el frente a la izquierda y la espalda a la derecha, con los brazos en T recortados a ambos lados.
+Abre **Torso** junto a **Cuerpo**. Genesis busca dos láminas opcionales en la carpeta `referencia` del proyecto. También puedes abrirlas por separado en el panel izquierdo.
 
-1. Elige **Frente** o **Espalda** y pulsa **Comparar**. El color turquesa indica dónde sobresale la malla y el coral muestra dónde falta volumen en la proyección. Las franjas oscuras quedan fuera de la medición. Usa **Superponer** y ajusta cada alineación por separado.
-2. Revisa el volumen en **Perfil** y **Tres cuartos** o pulsa **Acercar cuello**. La lámina solo se superpone en sus dos ángulos originales.
+- **Frente y espalda…** carga `Anatomia del torso.png`. Usa un fondo uniforme, el frente a la izquierda y la espalda a la derecha, con los brazos en T recortados a ambos lados.
+- **Perfiles…** carga `Anatomia del torso de perfil.png`. Coloca dos figuras desde la coronilla a la cintura, con la primera mirando a la izquierda y la segunda a la derecha.
+
+1. Elige **Frente**, **Espalda** o uno de los perfiles y pulsa **Comparar**. El color turquesa indica dónde sobresale la malla y el coral muestra dónde falta volumen en la proyección. Las franjas oscuras quedan fuera de la medición. Usa **Superponer** y ajusta cada alineación por separado.
+2. Usa **4 vistas** para ver las cuatro proyecciones. Los perfiles ocultan los brazos a partir del hombro y cierran el corte solo en pantalla. Para revisar el brazo completo y la unión con la axila, elige **Tres cuartos**. En ese ángulo se desactiva la superposición.
 3. Selecciona una zona, por ejemplo **Base del cuello**, **Clavículas** o **Trapecios**. Activa **Mapa de relieve** para ver salientes y hundimientos. **Simular** muestra el diagnóstico del pulido antes de **Aplicar**.
 4. **B** activa los pinceles en reposo. Pulsa **B** de nuevo y elige **En T · referencia** para volver a comparar. Las pruebas de movilidad son temporales. Guarda el proyecto para conservar la escultura en el modelo compartido.
 

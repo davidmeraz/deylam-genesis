@@ -131,18 +131,38 @@ Comparison compareTorso(const Scene &study, int test, const std::array<Reference
     }
     Comparison result;
     J views;
-    for (int i = 0; i < 2; ++i) {
+    Mesh profile;
+    if (!refs[2].image.isNull() || !refs[3].image.isNull()) {
+        const auto subset = torsoProfileSubset(study);
+        for (const auto &face : mesh.faces)
+            if (std::none_of(face.begin(), face.end(), [&](int j) { return subset[j] < 0; }))
+                profile.faces << face;
+        for (auto &edges : torsoRims(mesh, subset)) {
+            if (edges.empty())
+                continue;
+            V center;
+            for (auto [a, b] : edges) {
+                center += points[a] + points[b];
+                profile.faces << Face{a, b, int(points.size())};
+            }
+            points << center / (2 * edges.size());
+        }
+    }
+    for (int i = 0; i < 4; ++i) {
         const auto &r = refs[i];
-        require(!r.image.isNull() && r.scale > 0, "Abre la lámina de torso");
+        if (r.image.isNull())
+            continue;
+        require(r.scale > 0, "Escala del torso inválida");
         auto plate = r.image.scaledToHeight(640, Qt::SmoothTransformation);
         const auto &frame = frames[i];
         // Invert the viewport's reference transform, including per-view offsets.
         const double ratio = plate.height() / (frame.span * r.scale);
-        auto model = raster({{points, &mesh}}, plate.width(), plate.height(), [&](V p) {
-            V local = frame.orientation.conjugated().rotatedVector(p - frame.center);
-            return QPointF(plate.width()*.5 + local.x()*ratio - r.x*plate.height(),
-                           plate.height()*(.5 - r.y) - local.y()*ratio);
-        });
+        auto model =
+            raster({{points, i >= 2 ? &profile : &mesh}}, plate.width(), plate.height(), [&](V p) {
+                V local = frame.orientation.conjugated().rotatedVector(p - frame.center);
+                return QPointF(plate.width() * .5 + local.x() * ratio - r.x * plate.height(),
+                               plate.height() * (.5 - r.y) - local.y() * ratio);
+            });
         QImage map(plate.size(), QImage::Format_RGB32);
         Area area;
         // Only score the visible neck to upper abdomen, inside the cut ends of the arms.
@@ -152,7 +172,8 @@ Comparison compareTorso(const Scene &study, int test, const std::array<Reference
             for (int x = 0; x < plate.width(); ++x) {
                 bool drawn = qAlpha(plate.pixel(x, y)) > 100;
                 if (y < from || y >= to) {
-                    line[x] = drawn ? QColor::fromRgba(plate.pixel(x, y)).darker(240).rgb() : qRgb(27,29,40);
+                    line[x] =
+                        drawn ? QColor::fromRgba(plate.pixel(x, y)).darker(240).rgb() : qRgb(27, 29, 40);
                     continue;
                 }
                 bool filled = qRed(model.pixel(x, y)) != 0;
@@ -164,6 +185,7 @@ Comparison compareTorso(const Scene &study, int test, const std::array<Reference
         views[torsoViews[i]] = J{{"iou", area.percent()}};
         result.images[torsoViews[i]] = map;
     }
+    require(!views.empty(), "Abre una lámina del torso");
     result.report = {{"views", views}, {"pose", armTests[test]}, {"level", study.anatomy.detailLevel}};
     return result;
 }

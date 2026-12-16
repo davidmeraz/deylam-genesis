@@ -10,7 +10,14 @@ SurfaceHit surface(const Scene &s, const Pane &p, QPointF pos, int skip) {
     float y = 1 - 2 * (pos.y() - rect.y()) / rect.height();
     auto inv = p.vp.inverted();
     auto o = inv.map(V(x, y, -1));
-    return trace(s, o, (inv.map(V(x, y, 1)) - o).normalized(), skip, p.subset);
+    auto hit = trace(s, o, (inv.map(V(x, y, 1)) - o).normalized(), skip, p.subset);
+    // Never sculpt the interior or the opposite side through an open shoulder cut.
+    if (!p.subset.isEmpty() && (p.side == "side" || p.side == "sideRight") && hit.object >= 0) {
+        float side = p.side == "side" ? 1 : -1;
+        if (hit.normal.x() * side <= 0 || hit.point.x() * side < 0)
+            return {};
+    }
+    return hit;
 }
 QList<float> View::sculptMask(const Mesh &mesh, bool mirror) const {
     int level = scene.anatomy.detailLevel;
