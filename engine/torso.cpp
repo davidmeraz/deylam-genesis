@@ -13,6 +13,37 @@ std::array<HandFrame, 5> torsoFrames(const Anatomy &a) {
     return result;
 }
 
+// Express both the crop and the camera in crown-to-shoulder units. Keep a
+// transparent border above the skull and room on either side for long ears.
+static constexpr double headCenter = .445, headSpan = 1.12;
+
+Reference headNeckPlate(const Reference &torso) {
+    const auto &img = torso.image;
+    const double rise = (.5 - torso.y) * img.height();
+    require(rise >= 8 && rise <= img.height(), "No se distingue la cabeza en la lámina");
+    const double axis = .5 * img.width() - torso.x * img.height();
+    const int width = qRound(.96 * rise), height = qRound(.99 * rise);
+    const int left = qRound(axis - .5 * width), top = -qRound(.05 * rise);
+    Reference r;
+    r.image = img.copy(left, top, width, height);
+    r.scale = height / (headSpan * rise);
+    r.x = (.5 * width + left - axis) / height;
+    r.y = .5 - (headCenter * rise - top) / height;
+    r.opacity = torso.opacity;
+    return r;
+}
+
+std::array<HandFrame, 5> headNeckFrames(const Anatomy &a) {
+    auto frames = torsoFrames(a);
+    const auto crown = bodyLandmark(a, V(0, 1800, 0));
+    const auto rise = crown.y() - frames[0].center.y();
+    for (auto &frame : frames) {
+        frame.center.setY(crown.y() - headCenter * rise);
+        frame.span = headSpan * rise;
+    }
+    return frames;
+}
+
 static std::array<Reference, 2> splitTorsos(const QImage &sheet, bool profiles) {
     auto img = limbForeground(sheet);
     // Find the gutter, then trim the two figures independently of the page margins.
@@ -60,6 +91,20 @@ static std::array<Reference, 2> splitTorsos(const QImage &sheet, bool profiles) 
         auto &r = refs[i];
         r.image = img.copy(left, top, right - left, bottom - top + 1);
         double shoulder = (axis / samples - top) / r.image.height();
+        // Dark irises and linework can match the sheet background. The
+        // hairless head has a continuous silhouette between the two temples.
+        const int headRows = qRound(.70 * (profiles ? .45 : shoulder) * r.image.height());
+        for (int y = 0; y < headRows; ++y) {
+            auto *row = reinterpret_cast<QRgb *>(r.image.scanLine(y));
+            int a = 0, b = r.image.width();
+            while (a < b && !qAlpha(row[a]))
+                ++a;
+            while (a < b && !qAlpha(row[b - 1]))
+                --b;
+            for (int x = a; x < b; ++x)
+                if (!qAlpha(row[x]))
+                    row[x] = sheet.pixelColor(left + x, top + y).rgba();
+        }
         if (profiles) {
             // Profile sheets extend from crown to belt. The neck centre is a stable
             // sagittal landmark even when the chest or shoulder is resculpted.

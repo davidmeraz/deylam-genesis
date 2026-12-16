@@ -109,10 +109,11 @@ void compareTop(Comparison &result, const QImage &image, const QList<Projected> 
     result.report["views"] = views;
 }
 } // namespace
-Comparison compareTorso(const Scene &study, int test, const std::array<Reference, 4> &refs) {
+static Comparison compareUpperBody(const Scene &study, int test,
+                                   const std::array<Reference, 4> &refs, bool headNeck) {
     require(motionReady(study) && study.meshes.size() == 1, "Abre Torso con un cuerpo nativo");
     require(test >= 0 && test <= 4, "Prueba de hombros desconocida");
-    auto frames = torsoFrames(study.anatomy);
+    auto frames = headNeck ? headNeckFrames(study.anatomy) : torsoFrames(study.anatomy);
     const auto &mesh = study.meshes.first();
     const auto mat = mesh.transform.matrix();
     auto points = mesh.points;
@@ -132,7 +133,7 @@ Comparison compareTorso(const Scene &study, int test, const std::array<Reference
     Comparison result;
     J views;
     Mesh profile;
-    if (!refs[2].image.isNull() || !refs[3].image.isNull()) {
+    if (!headNeck && (!refs[2].image.isNull() || !refs[3].image.isNull())) {
         const auto subset = torsoProfileSubset(study);
         for (const auto &face : mesh.faces)
             if (std::none_of(face.begin(), face.end(), [&](int j) { return subset[j] < 0; }))
@@ -158,15 +159,17 @@ Comparison compareTorso(const Scene &study, int test, const std::array<Reference
         // Invert the viewport's reference transform, including per-view offsets.
         const double ratio = plate.height() / (frame.span * r.scale);
         auto model =
-            raster({{points, i >= 2 ? &profile : &mesh}}, plate.width(), plate.height(), [&](V p) {
+            raster({{points, !headNeck && i >= 2 ? &profile : &mesh}}, plate.width(), plate.height(), [&](V p) {
                 V local = frame.orientation.conjugated().rotatedVector(p - frame.center);
                 return QPointF(plate.width() * .5 + local.x() * ratio - r.x * plate.height(),
                                plate.height() * (.5 - r.y) - local.y() * ratio);
             });
         QImage map(plate.size(), QImage::Format_RGB32);
         Area area;
-        // Only score the visible neck to upper abdomen, inside the cut ends of the arms.
-        const int from = qRound(.34 * plate.height()), to = qRound(.82 * plate.height());
+        // The head crop includes the ears. Stop before the shoulder line so
+        // the wide torso cannot dominate the head and neck measurement.
+        const int from = headNeck ? 0 : qRound(.34 * plate.height());
+        const int to = qRound((headNeck ? .84 : .82) * plate.height());
         for (int y = 0; y < plate.height(); ++y) {
             auto line = reinterpret_cast<QRgb *>(map.scanLine(y));
             for (int x = 0; x < plate.width(); ++x) {
@@ -188,6 +191,14 @@ Comparison compareTorso(const Scene &study, int test, const std::array<Reference
     require(!views.empty(), "Abre una lámina del torso");
     result.report = {{"views", views}, {"pose", armTests[test]}, {"level", study.anatomy.detailLevel}};
     return result;
+}
+
+Comparison compareTorso(const Scene &study, int test, const std::array<Reference, 4> &refs) {
+    return compareUpperBody(study, test, refs, false);
+}
+
+Comparison compareHeadNeck(const Scene &study, const std::array<Reference, 4> &refs) {
+    return compareUpperBody(study, 0, refs, true);
 }
 
 static Comparison compareLimb(bool foot, const Scene &study, bool left, int test,

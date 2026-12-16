@@ -95,6 +95,13 @@ int main() {
                 auto mask = bodyMask(base, 0, key);
                 CHECK(*std::max_element(mask.begin(), mask.end()) > .8f);
             }
+            for (QString key : {"headNeck", "cranium", "jaw", "chin", "nape"}) {
+                auto mask = bodyMask(base, 0, key);
+                CHECK(!supportsDefinition(key));
+                for (int i = 0; i < mask.size(); ++i)
+                    if (base.points[i].y() < t.anatomy.height * .78f)
+                        CHECK(!mask[i]);
+            }
             for (QString zone : {"neck", "neckBase", "deltoids", "axillae", "clavicles", "trapezius",
                                  "pelvis", "glutes", "thighs", "knees", "calves", "hands", "feet",
                                  "wrists", "fingers", "thumbs", "ankles", "forefeet"}) {

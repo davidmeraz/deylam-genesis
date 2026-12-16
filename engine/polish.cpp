@@ -93,6 +93,16 @@ struct Landmark {
             return ease(70, 125, z) * ease(87, 49, y);
         case 26: // Upper trunk, neck and proximal arms. Fade below the jaw and before the elbows.
             return band(y, 1140, 1580, 42) * ease(355, 265, x);
+        case 27: // Fade at the collar, keeping the shoulders out of the brush.
+            return ease(1470, 1520, y) * ease(135, 70, x);
+        case 28: // Cranial vault and occiput.
+            return ease(1590 + 84 * front, 1655 + 74 * front, y);
+        case 29: // Mandible, from the chin up to the jaw angle.
+            return band(y - .43f * x, 1545, 1638, 28) * ease(0, 46, z);
+        case 30:
+            return band(y, 1544, 1620, 22) * ease(52, 19, x) * ease(46, 80, z);
+        case 31:
+            return band(y, 1480, 1624, 43) * ease(0, -34, z) * ease(103, 48, x);
         }
         return 0;
     }
