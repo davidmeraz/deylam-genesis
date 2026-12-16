@@ -173,6 +173,50 @@ int main() {
             set(0);
             CHECK(angular.anatomy.evaluated == anime.anatomy.evaluated);
         }
+        {
+            auto eyes = anime;
+            rejects(eyes, {{"command", "identity.set"}, {"values", J{{"eyeVolume", -1}}}});
+            rejects(eyes, {{"command", "identity.set"}, {"values", J{{"eyeVolume", 101}}}});
+            auto sclera = [](const Scene &s) -> const Mesh & {
+                auto it = std::ranges::find(s.meshes, "Face.Sclera", &Mesh::name);
+                CHECK(it != s.meshes.end());
+                return *it;
+            };
+            CHECK(eyes.anatomy.identity["eyeVolume"] == 0);
+            CHECK(eyeColors(eyes.anatomy, sclera(eyes), {1, 1, 1}).isEmpty());
+            execute(eyes, {{"command", "identity.set"}, {"values", J{{"eyeVolume", 100}}}});
+            CHECK(eyes.meshes.first().points == anime.meshes.first().points);
+            CHECK(has(eyes, "Face.LidShadow"));
+            // The middle column of each eye rises further than the corners.
+            const auto &flat = sclera(anime).points, &curved = sclera(eyes).points;
+            CHECK(flat.size() == curved.size() && !flat.empty());
+            for (int start : {0, int(flat.size() / 2)}) {
+                const int mid = start + flat.size() / 4;
+                CHECK((curved[mid] - flat[mid]).z() > .003f);
+                CHECK((curved[mid] - flat[mid]).z() > (curved[start] - flat[start]).z());
+            }
+            auto shade = eyeColors(eyes.anatomy, sclera(eyes), {1, 1, 1});
+            CHECK(shade.size() == curved.size() && shade[0].x() > shade[1].x());
+            execute(eyes, {{"command", "identity.set"}, {"values", J{{"eyeVolume", 0}}}});
+            CHECK(eyes.anatomy.evaluated == anime.anatomy.evaluated);
+            execute(eyes,
+                    {{"command", "identity.set"},
+                     {"values", J{{"eyeVolume", 78}, {"useSculptedHead", true}, {"angular", 100}}}});
+            save(eyes, elfPath, {});
+            auto loaded = load(elfPath);
+            CHECK(loaded.anatomy.identity["eyeVolume"] == 78 &&
+                  loaded.anatomy.evaluated == eyes.anatomy.evaluated);
+            for (int blink : {0, 55, 97, 100}) {
+                execute(loaded, {{"command", "identity.set"},
+                                 {"values", J{{"blink", blink}, {"gazeX", blink - 50}}}});
+                auto view = characterPreview(loaded);
+                validate(view);
+                CHECK(has(view, "Face.LidShadow") == (blink != 100));
+                CHECK(has(view, "Face.Sclera") == (blink != 100));
+                CHECK(has(view, "Face.UpperLid") && has(view, "Face.LowerLid"));
+                CHECK(view.meshes.first().points == bodyStudy(loaded).active().points);
+            }
+        }
         for (QString pose : {"angry", "happy", "surprised", "closed"}) {
             execute(anime, {{"command", "identity.expression"}, {"name", pose}});
             auto expression = characterPreview(anime);

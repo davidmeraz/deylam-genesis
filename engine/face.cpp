@@ -1,5 +1,7 @@
 #include "identity.h"
 #include "cranium.h"
+#include "strands.h"
+#include <type_traits>
 namespace deylam {
 namespace {
 float sq(float n) { return n * n; }
@@ -44,6 +46,11 @@ struct Surface {
         return z;
     }
 };
+// Both the eye mesh and its material follow these head-space coordinates.
+float irisHeight(const J &p) {
+    return 93 + 7 * (p["angular"].toInt() * .01f) + (p["gazeY"].toInt() * .01f) * 6;
+}
+float irisRadius(const J &p) { return 11.7f * (p["iris"].toInt() * .01f); }
 struct Portrait {
     J p;
     Cranium skull;
@@ -120,12 +127,17 @@ struct Portrait {
         return m;
     }
     // Sample a clipped ribbon in columns. A gap starts a fresh strip.
+    template <typename Relief = std::nullptr_t>
     void band(Mesh &m, float x0, float x1, float offset, auto bounds, int columns = 36, int rows = 1,
-              bool vertical = false) {
+              bool vertical = false, Relief surface = nullptr) {
         int prev = -1;
         bool lone = false;
         for (int i = 0; i <= columns; i++) {
-            float x = std::lerp(x0, x1, float(i) / columns);
+            float t = float(i) / columns;
+            // Sample the steep curves at the iris poles and eye corners more densely.
+            if constexpr (!std::is_same_v<Relief, std::nullptr_t>)
+                t = .5f - .5f * std::cos(3.14159265f * t);
+            float x = std::lerp(x0, x1, t);
             auto [lo, hi] = bounds(x);
             if (hi - lo < .025f) {
                 if (lone)
@@ -143,6 +155,8 @@ struct Portrait {
                                    ? (.85f - .47f * anime) * std::sin(3.14159265f * j / rows)
                                    : 0.f;
                 float px = side * (vertical ? y : x), py = vertical ? x : y;
+                if constexpr (!std::is_same_v<Relief, std::nullptr_t>)
+                    relief += surface(x, y);
                 V point(px, py, skin.depth(px, py) + offset * (1 - .42f * anime) + relief);
                 // A linked surface is already in the sculpt's final coordinates.
                 m.points << chin + (sculpted ? point : skull.project(point)) * scale;
@@ -184,22 +198,49 @@ struct Portrait {
             return Bounds{low, high};
         };
         float a = center - w, b = center + w;
+        // One cap in head coordinates for the sclera, iris and moving lids.
+        // Keep its centre fixed during blinks. The lower half compensates for
+        // the recession of the cheek so the iris stays upright in profile.
+        const float volume = get("eyeVolume");
+        const float mid = 92 + 7 * angular;
+        auto margin = [&](bool upper, float u) {
+            float size = upper ? 5.f + 2 * get("upperLid") + blink * 4 : 2.6f + get("lowerLid");
+            return arch(u) * (size + volume * (upper ? 4.f : 5.6f));
+        };
+        auto cap = [&](float x, float y) {
+            float u = (x - center) / w;
+            if (std::abs(u) >= 1)
+                return 0.f;
+            auto edge = lids(x);
+            float dy = y - mid;
+            float dome = 6.3f - .35f * dy - .021f * sq(dy);
+            float d = std::max(y - edge.high, edge.low - y);
+            float t = Cranium::smooth(d / std::max(.01f, margin(y > edge.high, u)));
+            return volume * (1 - t) * (1 - sq(u)) * std::max(0.f, dome);
+        };
+        auto eyeBand = [&](Mesh &m, float left, float right, float offset, auto bounds, int cols,
+                           int rows = 1) {
+            if (volume > 0)
+                band(m, left, right, offset, bounds, cols, std::max(3, rows), false, cap);
+            else
+                band(m, left, right, offset, bounds, cols, rows);
+        };
         // Both eyelids use the same aperture as the clipped iris. Their rolled
         // margins track the skin and meet at the lash line during a blink.
         for (bool upper : {true, false}) {
+            QColor crease = tone.darker(upper ? 112 : 105 - qRound(3 * anime));
             auto &lid = part(upper ? "UpperLid" : "LowerLid",
-                             tone.darker(upper ? 112 : 105 - qRound(3 * anime)));
-            band(
+                             blendInk(crease, tone.lighter(upper ? 104 : 108), volume));
+            eyeBand(
                 lid, a, b, .8f,
                 [&](float x) {
-                    float u = (x - center) / w, lift = arch(u);
+                    float u = (x - center) / w;
                     auto edge = lids(x);
-                    float size =
-                        lift * (upper ? 5.f + 2 * get("upperLid") + blink * 4 : 2.6f + get("lowerLid"));
+                    float size = margin(upper, u);
                     return upper ? Bounds{edge.high, edge.high + size}
                                  : Bounds{edge.low - size, edge.low};
                 },
-                48, 4);
+                48, volume > 0 ? 10 : 4);
         }
         auto &line = part("Liner", ink);
         if (angular > 0) {
@@ -245,42 +286,60 @@ struct Portrait {
                 10);
         }
         if (blink < .98f) {
-            band(part("Sclera", blendInk("#fffaff", "#f6eee6", angular)), a, b, .65f, lids, 48, 9);
-            float cx = center - 1.8f + side * get("gazeX") * 7, cy = 93 + 7 * angular + get("gazeY") * 6;
-            float r = 11.7f * get("iris");
+            eyeBand(part("Sclera", blendInk("#fffaff", "#f6eee6", angular)), a, b, .65f, lids, 48, 9);
+            if (volume > 0) {
+                auto white = parts["Sclera"].color;
+                auto shade = blendInk(white, QColor("#a88e89"), .53f * volume);
+                eyeBand(
+                    part("LidShadow", shade), a, b, .84f,
+                    [&](float x) {
+                        auto edge = lids(x);
+                        float width =
+                            std::min((edge.high - edge.low) * .32f, 2.4f * arch((x - center) / w));
+                        return Bounds{edge.high - width, edge.high};
+                    },
+                    48);
+            }
+            float cx = center - 1.8f + side * get("gazeX") * 7, cy = irisHeight(p);
+            float r = irisRadius(p);
             auto ellipse = [&](QString key, QColor color, float depth, float dx, float dy, float rx,
                                float ry) {
                 float x0 = cx + dx * r, y0 = cy + dy * r;
-                band(
+                eyeBand(
                     part(key, color), x0 - r * rx, x0 + r * rx, depth,
                     [&](float x) {
                         float rise = r * ry * arch((x - x0) / (rx * r));
+                        if (volume > 0 && (x <= a || x >= b))
+                            return Bounds{};
                         auto l = lids(x);
                         return Bounds{std::max(l.low, y0 - rise), std::min(l.high, y0 + rise)};
                     },
-                    32, 6);
+                    volume > 0 ? 44 : 32, volume > 0 ? 10 : 6);
             };
-            ellipse("Rim", iris.darker(320 + qRound(40 * anime)), 1.05, 0, 0, .93, 1.1);
-            ellipse("Iris", iris, 1.32, 0, -.03, .81, .97);
-            ellipse("Halo", iris.lighter(142 - qRound(13 * anime + 13 * angular)), 1.57, 0, -.4, .65,
-                    .52);
+            ellipse("Rim", iris.darker(320 + qRound(40 * anime)), 1.05, 0, 0, .93f,
+                    1.1f - .16f * volume);
+            ellipse("Iris", iris, 1.32, 0, -.03, .81f, .97f - .15f * volume);
+            ellipse("Halo", iris.lighter(142 - qRound(13 * anime + 13 * angular)), 1.57, 0,
+                    -.4f + .03f * volume, .65, .52f - .1f * volume);
             if (anime > .1f) {
                 // Lower crescent and paired accents share the iris clipping
                 // function so both upper and lower lids occlude them.
-                ellipse("Prism", iris.lighter(163 - qRound(39 * angular)), 1.69, 0, -.52, .43,
-                        .17 * anime);
+                ellipse("Prism", iris.lighter(163 - qRound(39 * angular)), 1.69, 0,
+                        -.52f + .02f * volume, .43, (.17 - .056 * volume) * anime);
             }
             ellipse("Shade", iris.darker(167 + qRound(44 * anime - 25 * angular)), 1.83, 0,
                     .3f + .14f * angular, .77, .66);
             ellipse("Pupil", iris.darker(395 + qRound(135 * anime)), 2.1, 0, .06,
-                    .36 - .04 * anime - .095 * angular, .6 - .055 * anime - .19 * angular);
-            ellipse("Light", "#ffffff", 2.36, -side * .39, .36, .2 + .033 * anime - .105 * angular,
-                    .19 + .03 * anime - .09 * angular);
+                    .36 - .04 * anime - .095 * angular + .055 * volume,
+                    .6 - .055 * anime - .19 * angular - .045 * volume);
+            ellipse("Light", "#ffffff", 2.36, -side * .39, .36,
+                    .2 + .033 * anime - .105 * angular + .02 * volume,
+                    .19 + .03 * anime - .09 * angular + .02 * volume);
             ellipse("Light", "#ffffff", 2.36, side * .48, -.34, .09 - .03 * angular,
                     .09 - .03 * angular);
             if (angular < .5f)
                 ellipse("Light", "#ffffff", 2.36, -side * .09, -.61, .07, .055);
-            band(
+            eyeBand(
                 line, a, b, 2.55f,
                 [&](float x) {
                     float u = (x - center) / w, y = lids(x).low;
@@ -289,7 +348,7 @@ struct Portrait {
                 },
                 48);
         }
-        band(
+        eyeBand(
             line, a, b, 2.62f,
             [&](float x) {
                 float u = (x - center) / w, y = lids(x).high;
@@ -303,17 +362,18 @@ struct Portrait {
         // Taper the outer corner against the same moving lid, including
         // partially closed eyes. Keep the wing inside the upper line at its root.
         if (angular > 0 && blink < .98f)
-            band(
+            eyeBand(
                 line, b - .18f * w, b, 2.65f,
                 [&](float x) {
                     float t = 1 + (x - b) / (.18f * w);
                     auto edge = lids(x);
-                    float point = angular * (edge.high - edge.low) * (.86f - .73f * t);
+                    float point =
+                        angular * (edge.high - edge.low) * (.86f - .73f * t) * (1 - .70f * volume);
                     return Bounds{edge.high - point, edge.high + .12f};
                 },
                 16, 3);
         float tip = base(1);
-        band(
+        eyeBand(
             line, b - 4 + 2 * angular, b + 5 + 2 * angular, 2.68f,
             [&](float x) {
                 float t = (x - b + 4 - 2 * angular) / 9;
@@ -323,10 +383,13 @@ struct Portrait {
                               std::lerp(high, tip + 4.5f - .53f * t, angular)};
             },
             18);
-        band(part("Crease", tone.darker(136)), a + 3, b - 3, .65f, [&](float x) {
-            float u = (x - center) / w, y = lids(x).high + 7 + 1.7f * get("upperLid") + 3 * blink;
-            return Bounds{y, y + (.7f + .24f * angular) * arch(u)};
-        });
+        eyeBand(
+            part("Crease", tone.darker(136)), a + 3, b - 3, .65f + 1.25f * volume,
+            [&](float x) {
+                float u = (x - center) / w, y = lids(x).high + 7 + 1.7f * get("upperLid") + 3 * blink;
+                return Bounds{y, y + (.7f + .24f * angular) * arch(u)};
+            },
+            36);
         // The brow sweeps up from the nasal root, then tapers at the temple.
         float inner = center - 19 - 10 * angular, outer = center + 23 + 3 * angular;
         auto brow = [&](float x) {
@@ -471,12 +534,51 @@ struct Portrait {
     }
 };
 } // namespace
+// Celestial gradients are evaluated in rest space, so they turn with the head.
+// The iris stays anchored to the gaze even when a blink clips its upper edge.
+QList<V> eyeColors(const Anatomy &a, const Mesh &m, V color) {
+    const float strength = a.identity.value("eyeVolume").toInt() * .01f;
+    if (!strength || !m.name.startsWith("Face."))
+        return {};
+    const bool upper = m.name == "Face.UpperLid", lower = m.name == "Face.LowerLid";
+    const bool white = m.name == "Face.Sclera" || m.name == "Face.LidShadow";
+    const bool iris = m.name == "Face.Iris" || m.name == "Face.Halo" || m.name == "Face.Shade" ||
+                      m.name == "Face.Prism" || m.name == "Face.Rim";
+    if (!upper && !lower && !white && !iris)
+        return {};
+    QList<V> colors;
+    colors.reserve(m.points.size());
+    if (iris) {
+        const float unit = headUnit(a);
+        const float cy = a.params["height"].toDouble() * .01f + unit * (irisHeight(a.identity) - 225);
+        const float radius = unit * irisRadius(a.identity);
+        for (V p : m.points) {
+            float t = std::clamp(.5f + .75f * (cy - p.y()) / radius, 0.f, 1.f);
+            colors << color * std::lerp(1.f, .52f + .60f * t, strength);
+        }
+    } else {
+        // Each column of a lid or the sclera runs from bottom to top.
+        for (int first = 0, end; first < m.points.size(); first = end) {
+            end = first + 1;
+            while (end < m.points.size() && m.points[end].x() == m.points[first].x())
+                ++end;
+            for (int j = first; j < end; ++j) {
+                float t = float(j - first) / std::max(1, end - first - 1);
+                float edge = upper ? 1 - t : t;
+                float shade = white ? .13f : upper ? .15f : .047f;
+                colors << color * (1 - strength * shade * edge * edge);
+            }
+        }
+    }
+    return colors;
+}
+
 // Preserve each layer's clearance above the skin when the sculpt changes
 // the cage at higher levels. The source document stays in cage coordinates.
 void conformPortrait(const Mesh &cage, Scene &preview) {
     auto &a = preview.anatomy;
     if (!a.identity.value("anime").toInt() && !a.identity.value("angular").toInt() &&
-        !a.identity.value("useSculptedHead").toBool())
+        !a.identity.value("eyeVolume").toInt() && !a.identity.value("useSculptedHead").toBool())
         return;
     float h = a.params["height"].toDouble() * .01f;
     float unit = h / a.params["heads"].toDouble() / 225;
