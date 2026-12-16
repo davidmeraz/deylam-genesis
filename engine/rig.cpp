@@ -4,6 +4,78 @@
 
 namespace deylam {
 bool motionReady(const Scene &s) { return nativeBody(s) && currentMaster(s); }
+namespace {
+// Measure each foot separately on the evaluated surface. The continuous
+// sole has no independent toe loops, so fingerMap cannot supply these pivots.
+void placeFeet(Rig &rig, const Mesh &body) {
+    const auto mat = body.transform.matrix();
+    for (int side : {1, -1}) {
+        const V ankle = rig[side > 0 ? FootL : FootR];
+        const float h = ankle.y();
+        QList<V> samples;
+        float inner = 2 * h, outer = 0, front = 0;
+        float back = 0, medial = 2 * h, lateral = 0;
+        for (auto v : body.points) {
+            V p = mat.map(v);
+            p[0] *= side;
+            // Centre the hindfoot beneath the Achilles tendon, independent
+            // of toe spread and the width of the forefoot.
+            if (p.x() > 0 && p.z() < -.20f * h && p.y() < .68f * h) {
+                back = std::min(back, p.z());
+                medial = std::min(medial, p.x());
+                lateral = std::max(lateral, p.x());
+            }
+            if (p.x() <= 0 || p.y() > .58f * h || p.z() < .76f * h)
+                continue;
+            samples << p;
+            inner = std::min(inner, p.x());
+            outer = std::max(outer, p.x());
+            front = std::max(front, p.z());
+        }
+        const float center = lateral > medial ? side * .5f * (medial + lateral) : ankle.x();
+        rig[side > 0 ? HeelL : HeelR] = V(center, .37f * h, back < -.25f * h ? .55f * back : -.31f * h);
+        if (outer - inner < .35f * h || front < h) {
+            inner = .78f * h;
+            outer = 1.8f * h;
+            front = 1.96f * h;
+            samples.clear();
+        }
+        const float width = outer - inner;
+        rig[side > 0 ? ForefootL : ForefootR] = V(side * (inner + .50f * width), .29f * h, .34f * front);
+        for (int i = 0; i < 5; i++) {
+            int d = i + (side > 0 ? 0 : 5);
+            // The lateral rays splay towards the little toe. Prefer the apex
+            // in the ray's own strip over a longer neighbouring digit.
+            float x = inner + width * std::array{.235f, .505f, .686f, .821f, .937f}[i];
+            V tip(x, (.18f - .016f * i) * h, front * (1 - .014f * i * i));
+            float best = 0;
+            for (auto p : samples) {
+                float dx = (p.x() - x) / width;
+                if (std::abs(dx) > .067f)
+                    continue;
+                float score =
+                    p.z() - width * dx * dx * 100 - .2f * std::abs(p.y() - (.16f - .014f * i) * h);
+                if (score > best) {
+                    best = score;
+                    tip = p;
+                }
+            }
+            tip[0] *= side;
+            rig.tips[10 + d] = tip;
+            float length = front * std::array{.315f, .298f, .272f, .245f, .217f}[i];
+            V root(side * (inner + width * std::array{.23f, .445f, .61f, .756f, .889f}[i]),
+                   (.215f - .017f * i) * h, tip.z() - length);
+            // Keep the hinge in the fleshy centre even if the foremost
+            // vertex of a low-resolution cap lies on its plantar surface.
+            V end(tip.x(), (.163f - .014f * i) * h, tip.z());
+            for (int k = 0; k < toeSegments(d); k++) {
+                float t = k == 0 ? 0.f : i == 0 ? .54f : k == 1 ? .43f : .72f;
+                rig[toeJoint(d, k)] = root + (end - root) * t;
+            }
+        }
+    }
+}
+} // namespace
 Rig skeleton(const Scene &s) {
     require(motionReady(s), "Motion requiere un cuerpo nativo activo");
     auto &a = s.anatomy;
@@ -54,7 +126,7 @@ Rig skeleton(const Scene &s) {
             counts[j]++;
         }
     }
-    for (int j = FirstFinger; j < JointCount; ++j)
+    for (int j = FirstFinger; j < ForefootL; ++j)
         if (counts[j])
             rig[j] /= counts[j];
     for (int digit : {0, 5}) {
@@ -62,6 +134,7 @@ Rig skeleton(const Scene &s) {
         auto wrist = rig[digit ? HandR : HandL];
         rig[base] = wrist + .41f * (rig[base + 1] - wrist);
     }
+    placeFeet(rig, body);
     return rig;
 }
 namespace {
@@ -72,6 +145,58 @@ float ramp(float a, float b, float x) {
 Skin blend(int a, int b, float t) {
     int w = qRound(255 * t);
     return {{quint8(a), quint8(b)}, {quint8(255 - w), quint8(w)}};
+}
+// Blend along each ray and between neighbouring rays. At a web this is
+// two pairs of joints, the maximum carried by both Vulkan and glTF.
+Skin toeSkin(const Rig &r, V p, int forefoot) {
+    int first = forefoot == ForefootL ? 0 : 5;
+    auto fraction = [&](int d) {
+        float z = r[toeJoint(d)].z();
+        return (p.z() - z) / (r.tips[10 + d].z() - z);
+    };
+    auto center = [&](int d) {
+        return std::lerp(std::abs(r[toeJoint(d)].x()), std::abs(r.tips[10 + d].x()),
+                         std::clamp(fraction(d), 0.f, 1.f));
+    };
+    auto chain = [&](int d) {
+        int base = toeJoint(d);
+        float t = fraction(d);
+        if (t < .20f)
+            return blend(forefoot, base, ramp(-.26f, .20f, t));
+        if (d % 5 == 0)
+            return blend(base, base + 1, ramp(.32f, .76f, t));
+        if (t < .57f)
+            return blend(base, base + 1, ramp(.26f, .57f, t));
+        return blend(base + 1, base + 2, ramp(.57f, .87f, t));
+    };
+    float x = std::abs(p.x());
+    for (int d = first; d < first + 4; d++) {
+        float a = center(d), b = center(d + 1);
+        if (x > b)
+            continue;
+        float along = std::min(fraction(d), fraction(d + 1));
+        float width = std::lerp(.49f, .17f, ramp(-.1f, .55f, along));
+        float mid = d == first ? .59f : .50f;
+        float mix = ramp(mid - width, mid + width, (x - a) / std::max(b - a, .0001f));
+        if (mix <= 0)
+            return chain(d);
+        if (mix >= 1)
+            return chain(d + 1);
+        auto u = chain(d), v = chain(d + 1);
+        int right = qRound(255 * mix), left = 255 - right;
+        int l = qRound(u.weights[0] * left / 255.f), rr = qRound(v.weights[0] * right / 255.f);
+        Skin skin{{u.joints[0], u.joints[1], v.joints[0], v.joints[1]},
+                  {quint8(l), quint8(left - l), quint8(rr), quint8(right - rr)}};
+        // Adjacent rays can share the forefoot or an intermediate joint.
+        for (int i = 0; i < 2; i++)
+            for (int j = 2; j < 4; j++)
+                if (skin.joints[i] == skin.joints[j]) {
+                    skin.weights[i] += skin.weights[j];
+                    skin.weights[j] = 0;
+                }
+        return skin;
+    }
+    return chain(first + 4);
 }
 } // namespace
 QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
@@ -155,7 +280,28 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
             }
             // Carry the instep with the foot and gradually release the Achilles tendon.
             float instep = ramp(0, 80, (p.z() - r[leg + 2].z()) / unit);
-            return blend(leg + 1, leg + 2, ramp(.81f, 1.10f, along(leg + 1, leg + 2) + .08f * instep));
+            int foot = leg + 2, fore = foot == FootL ? ForefootL : ForefootR;
+            auto skin = blend(leg + 1, foot, ramp(.81f, 1.10f, along(leg + 1, foot) + .08f * instep));
+            float reach = p.z() / r[fore].z();
+            if (reach < 1.12f || skin.weights[0]) {
+                // Only split the foot's share. The shin keeps its original
+                // influence and the arch separates heel and forefoot motion.
+                int joint = fore;
+                float influence = ramp(.48f, 1.12f, reach);
+                if (reach < .30f) {
+                    joint = foot == FootL ? HeelL : HeelR;
+                    influence = ramp(.18f * r[foot].y(), r[joint].z(), p.z()) *
+                                ramp(.95f, .44f, p.y() / r[foot].y());
+                }
+                if (influence <= 0)
+                    return skin;
+                int share = qRound(skin.weights[1] * influence);
+                skin.weights[1] -= share;
+                skin.joints[2] = quint8(joint);
+                skin.weights[2] = quint8(share);
+                return skin;
+            }
+            return toeSkin(r, p, fore);
         }
         if (y < r[Spine].y() + 70 * unit)
             return blend(Hips, Spine, ramp(-80, 70, (y - r[Spine].y()) / unit));

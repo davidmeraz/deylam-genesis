@@ -17,7 +17,7 @@ const QStringList edits{"anatomy.detail", "anatomy.sculpt",  "anatomy.create", "
                         "strands.create", "strands.layer",   "strands.set",    "atelier.create",
                         "atelier.set",    "celestial.apply", "celestial.set",  "celestial.material",
                         "motion.create",  "motion.key",      "motion.set",     "motion.seek",
-                        "motion.remove",  "motion.handPose"};
+                        "motion.remove",  "motion.handPose", "motion.footPose"};
 A tools(bool attached) {
     A list;
     auto add = [&](QString name, QString description, J properties = J{}, A required = A{}) {

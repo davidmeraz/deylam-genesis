@@ -125,6 +125,7 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     legTest->addItems({"Sin prueba de piernas", "Paso izquierdo", "Paso derecho",
                        "Elevar rodilla izquierda", "Elevar rodilla derecha", "Sentadilla",
                        "Elevar puntas", "Estirar pies"});
+    legTest->addItems(footGestureLabels.mid(1));
     legTest->setToolTip("Vista temporal. Sustituye la prueba de brazos y conserva el clip original.");
     actions->addWidget(legTest, 7, 0, 1, 2);
     connect(legTest, &QComboBox::currentIndexChanged, this, [this](int index) {

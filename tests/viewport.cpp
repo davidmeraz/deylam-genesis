@@ -440,12 +440,49 @@ int main(int argc, char **argv) {
                                                   qRound(-hand.y() * pane.rect.height() / 2)));
     if (v.selectedBone != HandR)
         return 67;
+    // In profile the midpoint of each arch is clear of the ankle and both
+    // existing branches. The link must appear only with the rig overlay.
+    const auto fullCamera = s.cam;
+    for (auto [heel, fore] : {std::pair{HeelL, ForefootL}, std::pair{HeelR, ForefootR}}) {
+        execute(s, {{"command", "celestial.frame"},
+                    {"region", heel == HeelL ? "footLeft" : "footRight"}});
+        s.cam.pitch = 0;
+        s.cam.yaw = heel == HeelL ? 65 : -65;
+        auto withRig = grab();
+        const auto footPane = v.panes().first();
+        auto midpoint = footPane.vp.map(
+            (pose.skin[heel].map(rig[heel]) + pose.skin[fore].map(rig[fore])) * .5f);
+        QPoint pixel(qRound((1 + midpoint.x()) * withRig.width() / 2),
+                     qRound((1 - midpoint.y()) * withRig.height() / 2));
+        QRect center(pixel - QPoint(3, 3), QSize(7, 7));
+        bones->click();
+        if (!withRig.rect().contains(center) || withRig.copy(center) == grab().copy(center))
+            return 176;
+        bones->click();
+    }
+    s.cam = fullCamera;
+    v.refresh();
     auto *gesture = playback.findChild<QPushButton *>("keyGesture");
     if (!gesture || !gesture->isEnabled())
         return 140;
     gesture->click();
     if (!s.motion.keys.contains(fingerJoint(5)) || s.motion.keys.contains(fingerJoint(0)))
         return 141;
+    auto *footKey = playback.findChild<QPushButton *>("keyFootGesture");
+    if (!footKey || !footKey->isEnabled())
+        return 171;
+    footKey->click();
+    if (!s.motion.keys.contains(toeJoint(9, 2)) || s.motion.keys.contains(toeJoint(0)) ||
+        !s.motion.keys.contains(fingerJoint(5)))
+        return 172;
+    auto *footGesture = playback.findChild<QComboBox *>("footGesture");
+    if (!footGesture || footGesture->findData("heelOut") < 0)
+        return 174;
+    footGesture->setCurrentIndex(footGesture->findData("heelOut"));
+    footKey->click();
+    if (!s.motion.keys.contains(HeelR) || s.motion.keys.contains(HeelL) ||
+        !s.motion.keys.contains(toeJoint(9, 2)))
+        return 175;
     QTest::keyClick(&v, Qt::Key_Escape);
     if (v.motionMode || s.meshes.at(0).points != originalBody)
         return 68;
@@ -499,6 +536,15 @@ int main(int argc, char **argv) {
         if (!legs || legs->count() != legTests.size())
             return 111;
         for (int i = 1; i < legs->count(); ++i) {
+            // From the front the toes hide the rear pad. Check both heel
+            // rotations against the same rear close-up in neutral pose.
+            if (legTests.at(i) == "heelIn") {
+                legs->setCurrentIndex(0);
+                execute(s, {{"command", "celestial.frame"}, {"region", "footLeft"}});
+                s.cam.yaw = 180;
+                s.cam.pitch = 0;
+                previous = visibleBody(grab());
+            }
             legs->setCurrentIndex(i);
             auto current = visibleBody(grab());
             if (current.isNull() || current == previous || v.legTest != i || test->currentIndex() ||
@@ -506,6 +552,7 @@ int main(int argc, char **argv) {
                 return 112;
             previous = current;
         }
+        s.cam = camera;
         legs->setCurrentIndex(0);
         if (visibleBody(grab()) != visibleBody(isolated) ||
             motionData(s.motion) != motionData(prior.motion) || changes.cursor != historySize)
@@ -728,6 +775,10 @@ int main(int argc, char **argv) {
         v.focusLimb(1);
         if (instep == grab() || v.panes().first().side != "sole")
             return 153;
+        footPose->setCurrentIndex(legTests.indexOf("toeCurl"));
+        if (footPose->count() != legTests.size() || feet.compare(false).report["pose"] != "toeCurl" ||
+            grab() == instep)
+            return 173;
         footPose->setCurrentIndex(6);
         if (v.legTest != 6 || feet.compare(false).report["pose"] != "ankleFlex")
             return 154;

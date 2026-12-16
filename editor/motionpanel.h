@@ -16,7 +16,7 @@ class MotionPanel : public QWidget {
     QElapsedTimer elapsed;
     int start = 0;
     QWidget *controls;
-    QPushButton *create, *playback, *remove, *savePose;
+    QPushButton *create, *playback, *remove, *savePose, *saveFoot;
     QComboBox *bone, *clips;
     QSlider *track;
     QCheckBox *physics, *bones;

@@ -127,7 +127,7 @@ struct Glb {
                 channel(i, "translation", stream(positions, "VEC3", 3));
         }
         for (int d = 0; d < int(rig.tips.size()); ++d) {
-            int distal = fingerJoint(d, 2);
+            int distal = tipParent(d);
             auto parent = nodes.at(distal).toObject();
             parent["children"] = A{nodes.size()};
             nodes[distal] = parent;

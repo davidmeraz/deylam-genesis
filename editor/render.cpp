@@ -190,7 +190,7 @@ struct Renderer : QVulkanWindowRenderer {
         };
         auto project = [&](int i) { return screen(pose.skin[i].map(rig[i])); };
         for (int d = 0; d < int(rig.tips.size()); ++d) {
-            int distal = fingerJoint(d, 2);
+            int distal = tipParent(d);
             auto tip = screen(pose.skin[distal].map(rig.tips[d]));
             QColor color = distal == w->selectedBone ? QColor("#ffcb59") : QColor("#66f4df");
             p.setPen(QPen(QColor("#291c43"), 4, Qt::SolidLine, Qt::RoundCap));
@@ -200,14 +200,19 @@ struct Renderer : QVulkanWindowRenderer {
             p.setBrush(color);
             p.drawEllipse(tip, 1.6, 1.6);
         }
-        for (int pass = 0; pass < 2; pass++)
-            for (int i = 1; i < JointCount; i++) {
-                bool active = i == w->selectedBone;
+        for (int pass = 0; pass < 2; pass++) {
+            auto link = [&](int from, int to, bool active) {
                 QColor color = active ? QColor("#ffcb59") : QColor("#66f4df");
                 p.setPen(
                     QPen(pass ? color : QColor("#291c43"), pass ? 2 : 5, Qt::SolidLine, Qt::RoundCap));
-                p.drawLine(project(parentJoint[i]), project(i));
-            }
+                p.drawLine(project(from), project(to));
+            };
+            for (int i = 1; i < JointCount; i++)
+                link(parentJoint[i], i, i == w->selectedBone);
+            // Close each plantar triangle without giving the forefoot a second parent.
+            for (auto [heel, fore] : {std::pair{HeelL, ForefootL}, std::pair{HeelR, ForefootR}})
+                link(heel, fore, w->selectedBone == heel || w->selectedBone == fore);
+        }
         p.setPen(QPen(QColor("#281e3b"), 1.5));
         for (int i = 0; i < JointCount; i++) {
             p.setBrush(i == w->selectedBone ? QColor("#ffcb59") : QColor("#e0ffff"));

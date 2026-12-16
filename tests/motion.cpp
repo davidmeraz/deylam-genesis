@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "anatomy.h"
 #include "master.h"
 #include "identity.h"
 #include <QFile>
@@ -32,14 +33,17 @@ static void checkExport(const Scene &s, QString file) {
     auto skin = doc["skins"].toArray().at(0).toObject();
     CHECK(skin["joints"].toArray().size() == JointCount);
     auto nodes = doc["nodes"].toArray();
-    for (int digit = 0; digit < 10; ++digit) {
-        int parent = fingerJoint(digit, 2);
+    for (int digit = 0; digit < 20; ++digit) {
+        int parent = tipParent(digit);
         int child = nodes[parent].toObject()["children"].toArray().first().toInt();
         CHECK(child == JointCount + digit);
         CHECK(nodes[child].toObject()["name"] == boneNames[parent] + ".Tip");
         CHECK(vec(nodes[child].toObject()["translation"]).length() > .005f);
     }
     const auto accessors = doc["accessors"].toArray();
+    auto prim = doc["meshes"].toArray().first().toObject()["primitives"].toArray().first().toObject();
+    int positions = prim["attributes"].toObject()["POSITION"].toInt();
+    CHECK(accessors[positions].toObject()["count"] == characterPreview(s).meshes.first().points.size());
     auto data = [&](int id) {
         auto a = accessors.at(id).toObject();
         CHECK(a["count"] == duration(s.motion) + 1);
@@ -95,7 +99,15 @@ static void checkFingers(const Scene &s, const Rig &rig) {
             if (!weights[i].weights[k])
                 continue;
             int j = weights[i].joints[k];
-            if (j >= FirstFinger && map[i].digit < 0) {
+            if (j >= HeelL) {
+                CHECK(j == (body.points[i].x() > 0 ? HeelL : HeelR));
+                CHECK(body.points[i].z() < .02f && body.points[i].y() < .10f);
+            } else if (j >= ForefootL) {
+                bool left = body.points[i].x() > 0;
+                CHECK(body.points[i].y() < .12f && body.points[i].z() > 0);
+                CHECK(j == (left ? ForefootL : ForefootR) ||
+                      (j >= FirstToe && (j < toeJoint(5)) == left));
+            } else if (j >= FirstFinger && map[i].digit < 0) {
                 int hand = body.points[i].x() > 0 ? 0 : 1;
                 CHECK(j == fingerJoint(hand * 5));
                 CHECK(body.points[i].distanceToPoint(rig[j]) < .11f);
@@ -134,6 +146,88 @@ static void checkFingers(const Scene &s, const Rig &rig) {
         for (int j : {fingerJoint(1, 2), fingerJoint(6, 2)})
             CHECK(trial.skin[j].map(rig[j]).distanceToPoint(rig[j]) > .003f);
         CHECK(trial.skin[ElbowL].isIdentity() && trial.skin[FootR].isIdentity());
+    }
+}
+static void checkToes(const Scene &s, const Rig &r) {
+    CHECK(ForefootL == 51 && JointCount == 83 && boneNames.size() == JointCount);
+    CHECK(boneNames[toeJoint(0)] == "Toe1.1.L" && boneNames[toeJoint(9, 2)] == "Toe5.3.R");
+    for (int d = 0; d < 10; d++) {
+        CHECK(parentJoint[toeJoint(d)] == (d < 5 ? ForefootL : ForefootR));
+        CHECK(r.tips[10 + d].z() > r[tipParent(10 + d)].z());
+        for (int k = 1; k < toeSegments(d); k++)
+            CHECK(parentJoint[toeJoint(d, k)] == toeJoint(d, k - 1));
+    }
+    auto scene = s;
+    execute(scene, {{"command", "motion.create"}, {"clip", "rest"}});
+    auto key = [&](QString bone) {
+        execute(scene,
+                {{"command", "motion.key"}, {"bone", bone}, {"frame", 9}, {"rotation", A{10, 0, 0}}});
+    };
+    key("Toe1.2.L");
+    auto one = sampleClip(r, scene.motion).at(9);
+    CHECK(one.skin[toeJoint(0, 1)].map(r.tips[10]).distanceToPoint(r.tips[10]) > .002f);
+    CHECK(one.skin[toeJoint(0)].isIdentity() && one.skin[toeJoint(1)].isIdentity());
+    CHECK(one.skin[toeJoint(5, 1)].isIdentity());
+    key("Foot.R");
+    J gesture{{"command", "motion.footPose"}, {"frame", 9}, {"side", "left"}, {"pose", "toeCurl"}};
+    execute(scene, gesture);
+    CHECK(scene.motion.keys.size() == 16 && scene.motion.keys[FootR][9].x() == 10);
+    auto pose = sampleClip(r, readMotion(motionData(scene.motion))).at(9);
+    auto preview = legTestPose(r, legTests.indexOf("toeCurl"));
+    CHECK(pose.skin[FootL].isIdentity() && pose.skin[ForefootL] == preview.skin[ForefootL]);
+    for (int i = FirstToe; i < toeJoint(5); i++)
+        CHECK(pose.skin[i] == preview.skin[i] && !pose.skin[i].isIdentity());
+    gesture["side"] = "both";
+    gesture["strength"] = 0;
+    execute(scene, gesture);
+    CHECK(scene.motion.keys.size() == 31 && scene.motion.keys[FootR][9].x() == 10);
+    CHECK(scene.motion.keys[toeJoint(9, 2)][9].isNull());
+    gesture["strength"] = 101;
+    reject(scene, gesture);
+    gesture["strength"] = 50;
+    gesture["pose"] = "pinch";
+    reject(scene, gesture);
+}
+static void checkHeels(const Scene &s, const Rig &rig) {
+    CHECK(HeelL == 81 && HeelR == 82 && boneNames.at(HeelL) == "Heel.L" &&
+          boneNames.at(HeelR) == "Heel.R");
+    const auto &mesh = s.meshes.first();
+    const auto weights = bindSkin(rig, mesh);
+    auto test = legTestPose(rig, legTests.indexOf("heelIn"));
+    CHECK(test.rotations[HeelL].z() * test.rotations[HeelR].z() < 0);
+    for (bool left : {false, true}) {
+        int foot = left ? FootL : FootR, heel = left ? HeelL : HeelR;
+        CHECK(parentJoint[heel] == foot && rig[heel].z() < 0 && rig[heel].y() < rig[foot].y());
+        auto scene = s;
+        execute(scene, {{"command", "motion.create"}, {"clip", "rest"}});
+        J key{{"command", "motion.footPose"},
+              {"frame", 7},
+              {"pose", "heelIn"},
+              {"side", left ? "left" : "right"}};
+        execute(scene, key);
+        CHECK(scene.motion.keys.size() == 1 && scene.motion.keys.contains(heel));
+        auto pose = sampleClip(rig, readMotion(motionData(scene.motion))).at(7);
+        CHECK(pose.skin[heel] == test.skin[heel] && pose.skin[foot].isIdentity());
+        CHECK(pose.skin[left ? HeelR : HeelL].isIdentity());
+        float displacement = 0;
+        for (int i = 0; i < mesh.points.size(); ++i) {
+            const auto &w = weights.at(i);
+            V point = mesh.points.at(i), moved;
+            for (int j = 0; j < 4; j++)
+                moved += pose.skin[w.joints[j]].map(point) * (w.weights[j] / 255.f);
+            float delta = moved.distanceToPoint(point);
+            if ((point.x() > 0) != left || point.z() > .02f || point.y() >= rig[foot].y())
+                CHECK(delta < 1e-6f);
+            else
+                displacement = std::max(displacement, delta);
+        }
+        CHECK(displacement > .001f);
+        key["pose"] = "toeSpread";
+        execute(scene, key);
+        CHECK(!scene.motion.keys[heel][7].isNull());
+        key["pose"] = "normal";
+        execute(scene, key);
+        CHECK(scene.motion.keys[heel][7].isNull());
     }
 }
 static void checkLegs(const Scene &s, const Rig &rig) {
@@ -184,6 +278,8 @@ int main() {
             auto rig = skeleton(s);
             checkShoulders(rig);
             checkLegs(s, rig);
+            checkToes(s, rig);
+            checkHeels(s, rig);
             checkFingers(s, rig);
             {
                 Scene animated = s;
@@ -213,7 +309,7 @@ int main() {
             for (int i = 0; i < JointCount; i++) {
                 CHECK(parentJoint[i] < i);
                 if (i > 0)
-                    CHECK(rig[i].distanceToPoint(rig[parentJoint[i]]) > .01);
+                    CHECK(rig[i].distanceToPoint(rig[parentJoint[i]]) > (i >= FirstToe ? .005 : .01));
             }
             for (const auto &mesh : std::as_const(s.meshes)) {
                 auto weights = bindSkin(rig, mesh);
@@ -276,6 +372,11 @@ int main() {
             CHECK(skeleton(t)[Head] != rig[Head] && t.motion.keys[Head].size() == 1);
             if (profile == "female") {
                 execute(t, {{"command", "motion.create"}, {"clip", "wave"}});
+                execute(t, {{"command", "anatomy.detail"}, {"level", 1}});
+                execute(t, {{"command", "motion.footPose"},
+                            {"side", "both"},
+                            {"pose", "toeLift"},
+                            {"frame", 10}});
                 checkExport(t, dir.filePath("wave.glb"));
             }
             execute(t, {{"command", "motion.clear"}});

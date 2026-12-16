@@ -26,9 +26,23 @@ enum Joint {
     HairTip,
     CoatTip,
     FirstFinger,
-    JointCount = FirstFinger + 30
+    ForefootL = FirstFinger + 30,
+    ForefootR,
+    FirstToe,
+    HeelL = FirstToe + 28,
+    HeelR,
+    JointCount
 };
 constexpr int fingerJoint(int digit, int segment = 0) { return FirstFinger + digit * 3 + segment; }
+// Per foot, the hallux has two phalanges and each lesser toe has three.
+constexpr int toeSegments(int digit) { return digit % 5 == 0 ? 2 : 3; }
+constexpr int toeJoint(int digit, int segment = 0) {
+    int local = digit % 5;
+    return FirstToe + (digit / 5) * 14 + (local ? local * 3 - 1 : 0) + segment;
+}
+constexpr int tipParent(int tip) {
+    return tip < 10 ? fingerJoint(tip, 2) : toeJoint(tip - 10, toeSegments(tip - 10) - 1);
+}
 inline const QStringList boneNames = [] {
     QStringList names{"Hips",       "Spine",      "Chest",     "Neck",   "Head",       "Clavicle.L",
                       "Clavicle.R", "UpperArm.L", "Forearm.L", "Hand.L", "UpperArm.R", "Forearm.R",
@@ -38,6 +52,11 @@ inline const QStringList boneNames = [] {
         for (QString name : {"Thumb", "Index", "Middle", "Ring", "Little"})
             for (int k = 1; k <= 3; ++k)
                 names << QString("%1.%2.%3").arg(name).arg(k).arg(side);
+    names << "Forefoot.L" << "Forefoot.R";
+    for (int d = 0; d < 10; ++d)
+        for (int k = 0; k < toeSegments(d); ++k)
+            names << QString("Toe%1.%2.%3").arg(d % 5 + 1).arg(k + 1).arg(d < 5 ? "L" : "R");
+    names << "Heel.L" << "Heel.R";
     return names;
 }();
 inline constexpr auto parentJoint = [] {
@@ -50,12 +69,21 @@ inline constexpr auto parentJoint = [] {
         parents[base + 1] = base;
         parents[base + 2] = base + 1;
     }
+    parents[ForefootL] = FootL;
+    parents[ForefootR] = FootR;
+    for (int d = 0; d < 10; ++d) {
+        parents[toeJoint(d)] = d < 5 ? ForefootL : ForefootR;
+        for (int k = 1; k < toeSegments(d); ++k)
+            parents[toeJoint(d, k)] = toeJoint(d, k - 1);
+    }
+    parents[HeelL] = FootL;
+    parents[HeelR] = FootR;
     return parents;
 }();
-// Fingertips follow the distal joints. Keep them out of the skin palette
+// Finger and toe tips follow the distal joints. Keep them out of the skin palette
 // and the keyframe indices of existing projects.
 struct Rig : std::array<V, JointCount> {
-    std::array<V, 10> tips;
+    std::array<V, 20> tips;
 };
 struct Skin {
     std::array<quint8, 4> joints{}, weights{};
@@ -72,8 +100,16 @@ inline constexpr int motionFps = 30;
 inline const QStringList armTests{"normal", "down",      "rest",        "horizontal", "raised", "spread",
                                   "grip",   "wristFlex", "wristExtend", "opposition", "pinch"};
 Pose armTestPose(const Rig &, int test);
-inline const QStringList legTests{"normal",    "strideLeft", "strideRight", "liftLeft",
-                                  "liftRight", "squat",      "ankleFlex",   "ankleExtend"};
+inline const QStringList footGestures{"normal",  "toeCurl", "toeLift", "toeSpread",
+                                      "toePush", "heelIn",  "heelOut"};
+inline const QStringList footGestureLabels{
+    "Reposo",           "Flexionar dedos",     "Elevar dedos",
+    "Separar dedos",    "Impulso del antepié", "Talón hacia dentro",
+    "Talón hacia fuera"};
+inline const QStringList legTests =
+    QStringList{"normal",    "strideLeft", "strideRight", "liftLeft",
+                "liftRight", "squat",      "ankleFlex",   "ankleExtend"} +
+    footGestures.mid(1);
 Pose legTestPose(const Rig &, int test);
 int duration(const Motion &);
 V keyAngles(const Motion &, int);

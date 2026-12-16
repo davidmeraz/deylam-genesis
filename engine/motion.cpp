@@ -229,6 +229,40 @@ Pose armTestPose(const Rig &rig, int test) {
         }
     return sampleClip(rig, m).first();
 }
+namespace {
+void keyFoot(Motion &m, bool left, const QString &pose, int frame, float strength) {
+    if (pose == "heelIn" || pose == "heelOut") {
+        float tilt = (pose == "heelIn" ? -8.f : 8.f) * (left ? 1.f : -1.f);
+        m.keys[left ? HeelL : HeelR][frame] = V(0, 0, tilt * strength);
+        return;
+    }
+    if (pose == "normal")
+        m.keys[left ? HeelL : HeelR][frame] = V();
+    float arch = 0;
+    if (pose == "toePush")
+        arch = -7;
+    if (pose == "toeCurl")
+        arch = 3;
+    if (pose == "toeLift")
+        arch = -3;
+    m.keys[left ? ForefootL : ForefootR][frame] = V(arch * strength, 0, 0);
+    for (int i = 0; i < 5; ++i) {
+        int d = i + (left ? 0 : 5);
+        float fan = 0;
+        std::array<float, 3> angles{};
+        if (pose == "toeCurl")
+            angles = i == 0 ? std::array{12.f, 20.f, 0.f} : std::array{14.f, 21.f, 12.f};
+        if (pose == "toeLift")
+            angles = {-23.f + 1.7f * i, -4.f, 0.f};
+        if (pose == "toePush")
+            angles = {-19.f + 2.f * i, 4.f, 2.f};
+        if (pose == "toeSpread")
+            fan = (left ? 1 : -1) * std::array{-7.f, -2.f, 1.f, 4.f, 8.f}[i];
+        for (int k = 0; k < toeSegments(d); k++)
+            m.keys[toeJoint(d, k)][frame] = strength * V(angles[k], k == 0 ? fan : 0, 0);
+    }
+}
+} // namespace
 Pose legTestPose(const Rig &rig, int test) {
     require(test > 0 && test < legTests.size(), "Prueba de piernas desconocida");
     Motion m;
@@ -238,6 +272,11 @@ Pose legTestPose(const Rig &rig, int test) {
         return sampleClip(rig, m).at(duration(m) * (test == 1 ? 1 : 3) / 4);
     }
     m.clip = "rest";
+    if (footGestures.contains(legTests.at(test))) {
+        for (bool left : {true, false})
+            keyFoot(m, left, legTests.at(test), 0, 1);
+        return sampleClip(rig, m).first();
+    }
     if (test >= 6) {
         for (int foot : {FootL, FootR})
             m.keys[foot][0] = V(test == 6 ? -20 : 30, 0, 0);
@@ -362,28 +401,37 @@ J motionCommand(Scene &s, const J &j) {
             m.frame = frameIndex(m, j["frame"]);
         else if (cmd == "motion.key")
             insertKey(m, j, true);
-        else if (cmd == "motion.handPose") {
+        else if (cmd == "motion.handPose" || cmd == "motion.footPose") {
             const auto side = j["side"].toString(), name = j["pose"].toString();
             int strength = j.value("strength").toInt(-1);
             if (!j.contains("strength"))
                 strength = 100;
             const int frame = frameIndex(m, j["frame"]);
-            require(side == "left" || side == "right" || side == "both", "Elige una mano o ambas");
-            require(QStringList{"normal", "spread", "grip", "opposition", "pinch"}.contains(name),
-                    "Gesto de mano desconocido");
-            require(strength >= 0 && strength <= 100, "Intensidad de mano fuera de 0–100");
-            auto rig = skeleton(s);
-            for (int first : {0, 5}) {
-                if ((first && side == "left") || (!first && side == "right"))
-                    continue;
-                const auto rotations = gesture(rig, first, name);
-                for (int k = 0; k < int(rotations.size()); ++k) {
-                    auto angles =
-                        QQuaternion::slerp(QQuaternion(), rotations[k], strength * .01f).toEulerAngles();
-                    int bone = fingerJoint(first) + k;
-                    insertKey(m,
-                              {{"bone", boneNames[bone]}, {"frame", frame}, {"rotation", arr(angles)}},
-                              true);
+            require(side == "left" || side == "right" || side == "both", "Elige un lado o ambos");
+            require(strength >= 0 && strength <= 100, "Intensidad fuera de 0–100");
+            if (cmd == "motion.footPose") {
+                require(footGestures.contains(name), "Gesto de pie desconocido");
+                if (side != "right")
+                    keyFoot(m, true, name, frame, strength * .01f);
+                if (side != "left")
+                    keyFoot(m, false, name, frame, strength * .01f);
+            } else {
+                require(QStringList{"normal", "spread", "grip", "opposition", "pinch"}.contains(name),
+                        "Gesto de mano desconocido");
+
+                auto rig = skeleton(s);
+                for (int first : {0, 5}) {
+                    if ((first && side == "left") || (!first && side == "right"))
+                        continue;
+                    const auto rotations = gesture(rig, first, name);
+                    for (int k = 0; k < int(rotations.size()); ++k) {
+                        auto angles = QQuaternion::slerp(QQuaternion(), rotations[k], strength * .01f)
+                                          .toEulerAngles();
+                        int bone = fingerJoint(first) + k;
+                        insertKey(
+                            m, {{"bone", boneNames[bone]}, {"frame", frame}, {"rotation", arr(angles)}},
+                            true);
+                    }
                 }
             }
         } else if (cmd == "motion.remove") {

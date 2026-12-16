@@ -7,8 +7,8 @@ Editor de geometría 3D para personajes anime. Permite estimar proporciones a pa
 Abre un cuerpo nativo y pulsa **Pies** junto a **Manos**. Elige el lado y usa **4 vistas** para ver el empeine, la planta y ambos perfiles. **F** centra la vista activa.
 
 - **Volumen** permite comparar un corte del pie con el otro pie reflejado o con el mismo pie en reposo. Desliza el plano desde el talón o pulsa **Talón**, **Arco**, **Antepié** o **Dedos**. La cuadrícula mide 10 mm. La línea turquesa corresponde al pie activo.
-- En **Pies · Corrección**, elige una de las ocho poses y pulsa **Revisar cruces**. **Corregir cruces** solo aplica un cambio si reduce el número de cruces de esa pose sin aumentar el de las demás. Usa **Ctrl+Z** para deshacer.
-- Para esculpir, elige el nivel y la zona, pulsa **B** y usa **Shift** para suavizar. Desactiva **Simetría X** para modificar un solo pie. Pulsa **B** para volver a las pruebas. Las zonas de los dedos son máscaras de escultura sobre la malla continua. El esqueleto conserva una articulación por pie en el tobillo.
+- En **Pies · Corrección**, elige una de las catorce poses y pulsa **Revisar cruces**. **Corregir cruces** solo aplica un cambio si reduce el número de cruces de esa pose sin aumentar el de las demás. Usa **Ctrl+Z** para deshacer.
+- Para esculpir, elige el nivel y la zona, pulsa **B** y usa **Shift** para suavizar. Desactiva **Simetría X** para modificar un solo pie. Pulsa **B** para volver a las pruebas. Las zonas de los dedos son máscaras de escultura sobre la malla continua.
 - Para **Comparar**, guarda una lámina en `referencia/Pies.png` junto al proyecto o pulsa **Abrir lámina…**. Dibuja el pie izquierdo en cuatro columnas separadas, sobre fondo uniforme o transparente. Coloca primero el empeine y la planta con los dedos hacia arriba, luego el perfil interno con los dedos hacia la derecha y el externo con los dedos hacia la izquierda. Incluye el tobillo hasta la misma altura en ambas vistas laterales. La guía se refleja al cambiar de lado. Ajusta la superposición antes de interpretar el porcentaje de coincidencia de silueta.
 
 También puedes usar una lámina de **cinco vistas en dos filas**. El editor busca `referencia/Pies referencia.png` si no encuentra `referencia/Pies.png`. Separa los dibujos con espacios de fondo uniforme o transparente.
@@ -20,11 +20,19 @@ También puedes usar una lámina de **cinco vistas en dos filas**. El editor bus
 
 En **Volumen → Desde los dedos**, activa **Superponer** para ver el frente. **Comparar** puntúa las otras cuatro siluetas. Los perfiles se alinean por la planta y se miden hasta el corte superior del tobillo. Pasa el cursor por un perfil para conocer también el porcentaje con toda la pierna dibujada.
 
+### Articular los pies
+
+En **Rig** activa **Mostrar esqueleto**. Cada tobillo conecta con dos ramas independientes, el talón y el antepié. Una línea en el visor une los centros de ambas ramas y se ilumina al seleccionar cualquiera de los dos nodos. Esta guía conserva la jerarquía de la animación y del GLB. Del antepié salen cinco cadenas con dos falanges en el dedo gordo y tres en cada dedo pequeño. La posición de las puntas se estima sobre la malla del nivel activo.
+
+En **Animación → Pies**, elige un pie o ambos y guarda un gesto en el fotograma actual. Puedes flexionar, elevar o separar los dedos, simular el impulso del antepié o volver al reposo. Para inclinar el talón sin modificar las claves de los dedos, usa **Talón hacia dentro** o **Talón hacia fuera**. La intensidad al 100 % gira el talón 8° sobre el eje Z. Al 0 % solo el talón vuelve a su ángulo neutro. **Reposo** restablece las dos ramas del pie sin girar el tobillo.
+
+Para animar una sola articulación usa **Claves**. Los talones son `Heel.L` y `Heel.R`. Por ejemplo, `Toe1.2.L` es la última falange del dedo gordo izquierdo. En una base con dedos unidos, un giro amplio puede estirar la piel entre ellos. Comprueba el resultado en **Pies → Revisar cruces** para las poses de prueba.
+
 ## Pulgares y gestos
 
 Abre **Manos** y selecciona **Oposición del pulgar** o **Pinza pulgar–índice**. Pulsa **Revisar cruces** en la pinza para estimar la separación entre las yemas en milímetros. Estas pruebas son temporales.
 
-En **Rig** puedes seguir la cadena del pulgar desde la base de la palma (CMC) hasta el nudillo (MCP), la articulación interfalángica (IP) y la yema. Los puntos de las yemas siguen a la última falange. Los 51 huesos conservan sus nombres e índices. Los clips anteriores se abren con los nuevos pivotes y pesos, por lo que puede cambiar el recorrido del pulgar.
+En **Rig** puedes seguir la cadena del pulgar desde la base de la palma (CMC) hasta el nudillo (MCP), la articulación interfalángica (IP) y la yema. Los puntos de las yemas siguen a la última falange. Los primeros 51 huesos conservan sus nombres e índices. Los clips anteriores se abren con los nuevos pivotes y pesos, por lo que puede cambiar el recorrido del pulgar.
 
 Para animar, elige un fotograma del clip en **Rig** o **Animación** y abre la pestaña **Manos** del panel. Selecciona una mano o ambas, el gesto y su intensidad. **Guardar gesto en este fotograma** reemplaza las claves de los cinco dedos de cada mano elegida en ese instante. Las claves de muñeca y de otros fotogramas se conservan. Usa **Ctrl+Z** para deshacer la operación completa.
 
@@ -165,7 +173,7 @@ Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y u
 2. Pulsa **Espacio** en el visor para reproducir o pausar. Arrastra la línea de tiempo para revisar un fotograma.
 3. Activa **Mostrar esqueleto** y haz clic en una articulación. También puedes seleccionarla en la lista de **Claves**. Introduce los giros locales X, Y y Z en grados y pulsa **Guardar clave**. Añade otra en un fotograma distinto para ver la interpolación en bucle.
 4. Ajusta el viento y la amortiguación del cabello y del faldón en **Física**. **Esc** vuelve a la geometría de trabajo y conserva el clip. Pulsa **M** para recuperarlo.
-5. Guarda el .dgen para seguir editando. **Exportar GLB animado** incluye las piezas visibles, 51 huesos y el ciclo completo con movimiento secundario a 30 fps. **Archivo → Exportar escena** conserva la geometría estática.
+5. Guarda el .dgen para seguir editando. **Exportar GLB animado** incluye las piezas visibles con el detalle activo, 83 huesos y el ciclo completo con movimiento secundario a 30 fps. **Archivo → Exportar escena** conserva la geometría estática.
 
 Hay un clip editable por proyecto. **Reemplazar** inicia otro clip y admite deshacer. Guarda copias independientes para conservar variantes. El esqueleto se adapta a las proporciones de los cuerpos nativos. Las mallas importadas siguen siendo estáticas. La marcha es en el sitio y los resortes de cabello y ropa no resuelven colisiones. Revisa cruces en poses extremas. El GLB utiliza materiales PBR aproximados y conserva el movimiento de los resortes en las pistas de animación.
 

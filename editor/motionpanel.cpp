@@ -83,6 +83,17 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
                               QStringList{"CMC · Base del pulgar", "MCP · Nudillo del pulgar",
                                           "IP · Última falange"}[i],
                               Qt::ToolTipRole);
+    for (int d = 0; d < 10; d++) {
+        for (int k = 0; k < toeSegments(d); k++)
+            bone->setItemData(toeJoint(d, k),
+                              QString("Pie %1 · dedo %2 · falange %3")
+                                  .arg(d < 5 ? "izquierdo" : "derecho")
+                                  .arg(d % 5 + 1)
+                                  .arg(k + 1),
+                              Qt::ToolTipRole);
+    }
+    bone->setItemData(HeelL, "Talón izquierdo · calcáneo", Qt::ToolTipRole);
+    bone->setItemData(HeelR, "Talón derecho · calcáneo", Qt::ToolTipRole);
     bone->setObjectName("joint");
     bone->setCurrentIndex(view.selectedBone);
     keybox->addWidget(bone);
@@ -120,45 +131,57 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         dispatch(
             {{"command", "motion.remove"}, {"bone", bone->currentText()}, {"frame", frame->value()}});
     });
-    auto *hands = new QWidget;
-    hands->setObjectName("motionTab");
-    tabs->addTab(hands, "Manos");
-    auto *gestures = new QFormLayout(hands);
-    gestures->setContentsMargins(4, 6, 4, 6);
-    auto *side = new QComboBox;
-    side->setObjectName("gestureSide");
-    side->addItem("Derecha", "right");
-    side->addItem("Izquierda", "left");
-    side->addItem("Ambas", "both");
-    gestures->addRow("Mano", side);
-    auto *gesture = new QComboBox;
-    gesture->setObjectName("gesture");
-    gesture->addItem("Pinza", "pinch");
-    gesture->addItem("Oposición", "opposition");
-    gesture->addItem("Agarre", "grip");
-    gesture->addItem("Abrir dedos", "spread");
-    gesture->addItem("Reposo", "normal");
-    gestures->addRow("Gesto", gesture);
-    auto *amount = new QSpinBox;
-    amount->setRange(0, 100);
-    amount->setSuffix(" %");
-    amount->setValue(100);
-    gestures->addRow("Intensidad", amount);
-    savePose = new QPushButton("Guardar gesto en este fotograma");
-    savePose->setObjectName("keyGesture");
-    gestures->addRow(savePose);
-    auto *help =
-        new QLabel("Reemplaza las claves de los cinco dedos en este fotograma. Conserva la muñeca.");
-    help->setWordWrap(true);
-    gestures->addRow(help);
-    connect(savePose, &QPushButton::clicked, this, [this, side, gesture, amount] {
-        play(false);
-        dispatch({{"command", "motion.handPose"},
-                  {"side", side->currentData().toString()},
-                  {"pose", gesture->currentData().toString()},
-                  {"strength", amount->value()},
-                  {"frame", frame->value()}});
-    });
+    auto gestureTab = [&](bool feet) {
+        auto *tab = new QWidget;
+        tab->setObjectName("motionTab");
+        tabs->addTab(tab, feet ? "Pies" : "Manos");
+        auto *form = new QFormLayout(tab);
+        form->setContentsMargins(4, 6, 4, 6);
+        auto *side = new QComboBox;
+        side->setObjectName(feet ? "footGestureSide" : "gestureSide");
+        side->addItem(feet ? "Derecho" : "Derecha", "right");
+        side->addItem(feet ? "Izquierdo" : "Izquierda", "left");
+        side->addItem(feet ? "Ambos" : "Ambas", "both");
+        form->addRow(feet ? "Pie" : "Mano", side);
+        auto *gesture = new QComboBox;
+        gesture->setObjectName(feet ? "footGesture" : "gesture");
+        if (feet) {
+            for (int i = 1; i < footGestures.size(); i++)
+                gesture->addItem(footGestureLabels.at(i), footGestures.at(i));
+        } else {
+            gesture->addItem("Pinza", "pinch");
+            gesture->addItem("Oposición", "opposition");
+            gesture->addItem("Agarre", "grip");
+            gesture->addItem("Abrir dedos", "spread");
+        }
+        gesture->addItem("Reposo", "normal");
+        form->addRow("Gesto", gesture);
+        auto *amount = new QSpinBox;
+        amount->setRange(0, 100);
+        amount->setSuffix(" %");
+        amount->setValue(100);
+        form->addRow("Intensidad", amount);
+        auto *save = new QPushButton("Guardar gesto en este fotograma");
+        save->setObjectName(feet ? "keyFootGesture" : "keyGesture");
+        form->addRow(save);
+        auto *help = new QLabel(
+            feet ? "El talón y los dedos se animan por separado. Reposo restablece ambos y conserva el "
+                   "tobillo."
+                 : "Reemplaza las claves de los cinco dedos en este fotograma. Conserva la muñeca.");
+        help->setWordWrap(true);
+        form->addRow(help);
+        connect(save, &QPushButton::clicked, this, [this, feet, side, gesture, amount] {
+            play(false);
+            dispatch({{"command", feet ? "motion.footPose" : "motion.handPose"},
+                      {"side", side->currentData().toString()},
+                      {"pose", gesture->currentData().toString()},
+                      {"strength", amount->value()},
+                      {"frame", frame->value()}});
+        });
+        return save;
+    };
+    savePose = gestureTab(false);
+    saveFoot = gestureTab(true);
     auto *spring = new QWidget;
     spring->setObjectName("motionTab");
     tabs->addTab(spring, "Física");
@@ -208,6 +231,7 @@ void MotionPanel::play(bool on) {
     playback->setText(timer.isActive() ? "Pausa" : "Reproducir");
     bone->parentWidget()->setEnabled(!timer.isActive());
     savePose->setEnabled(!timer.isActive());
+    saveFoot->setEnabled(!timer.isActive());
 }
 void MotionPanel::timeline() {
     const auto &m = view.scene.motion;

@@ -132,10 +132,11 @@ LimbPanel::LimbPanel(View &v, std::function<bool(J)> fn, bool feet)
     }
     pose = new QComboBox;
     pose->setObjectName(feet ? "footPose" : "handPose");
-    if (feet)
+    if (feet) {
         pose->addItems({"Reposo", "Paso izquierdo", "Paso derecho", "Elevar izquierda", "Elevar derecha",
                         "Sentadilla", "Flexión del tobillo", "Extensión del tobillo"});
-    else
+        pose->addItems(footGestureLabels.mid(1));
+    } else
         pose->addItems({"Reposo", "Dedos abiertos", "Agarre", "Flexión de muñeca", "Extensión de muñeca",
                         "Oposición del pulgar", "Pinza pulgar–índice"});
     layout->addWidget(pose);
