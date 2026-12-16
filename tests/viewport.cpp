@@ -749,7 +749,7 @@ int main(int argc, char **argv) {
             head.project(folder.filePath("test.dgen"));
             v.setWorkspace("headNeck");
             head.sync();
-            const auto &crop = v.headNeck.refs[0].image;
+            const auto crop = v.headNeck.refs[0].image;
             if (v.torso.active || v.workspace() != "headNeck" || v.armTest ||
                 v.sculptRegion != "headNeck" || crop.isNull() ||
                 crop.height() >= v.torso.refs[0].image.height() ||
@@ -834,6 +834,54 @@ int main(int argc, char **argv) {
             v.headNeck.overlay = true;
             if (skull == grab() || v.panes()[0].side != "side")
                 return 195;
+            // The jaw sheet is a visual guide with a separate registration, not a full skull mask.
+            QImage triptych(450, 125, QImage::Format_ARGB32);
+            triptych.fill(Qt::black);
+            for (int k = 0; k < 3; ++k)
+                for (int y = 10; y < 110; ++y)
+                    for (int x = 15; x < 130 - 10 * k; ++x)
+                        triptych.setPixelColor(k * 150 + x, y, QColor(220, 140 + k * 20, 120));
+            auto jawFile = folder.filePath("referencia/mandibula.png");
+            if (!triptych.save(jawFile))
+                return 239;
+            head.project(folder.filePath("test.dgen"));
+            head.sync();
+            auto *jawTab = headGuide->findChild<QPushButton *>("jawReference");
+            auto *toggle = headGuide->findChild<QCheckBox *>("plateOverlay");
+            if (!jawTab || !toggle || !jawTab->isChecked() || !v.jawReference || v.headNeck.angle != 2 ||
+                v.jawOverlay || v.jawRefs[2].image.width() != 105 || !v.jawRefs[1].image.isNull() ||
+                v.headNeck.refs[0].image != crop)
+                return 240;
+            for (int k = 0; k < 3; ++k) {
+                auto *button = headGuide->findChild<QPushButton *>("jawView" + QString::number(k));
+                if (!button)
+                    return 241;
+                button->click();
+                if (v.headNeck.angle != jawAngles[k] || !toggle->isEnabled() ||
+                    v.jawRefs[jawAngles[k]].image.width() != 115 - k * 10)
+                    return 242;
+            }
+            auto lowAngle = grab();
+            toggle->click();
+            if (!v.jawOverlay || v.headNeck.overlay ||
+                !v.panes().first().label.contains("Contrapicado") || lowAngle.isNull() ||
+                grab() == lowAngle)
+                return 243;
+            v.jawRefs[4].scale = 1.35;
+            if (head.compare(true).images["front"] != heads.images["front"] || v.jawReference ||
+                toggle->isEnabled())
+                return 244;
+            jawTab->click();
+            if (!v.jawReference || !toggle->isChecked() || v.jawRefs[4].scale != 1.35f)
+                return 245;
+            if (!QFile::remove(jawFile))
+                return 246;
+            head.project(folder.filePath("test.dgen"));
+            head.sync();
+            if (v.jawReference || !v.jawRefs[4].image.isNull() || v.jawOverlay)
+                return 247;
+            v.focusLimb(2);
+            v.headNeck.overlay = true;
             auto *part = head.findChild<QComboBox *>("headNeckZone");
             if (!part)
                 return 196;

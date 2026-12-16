@@ -176,8 +176,11 @@ class Studio : public QMainWindow {
                     const QString prefix = v->headNeck.active ? "headNeck" : "torso";
                     if (args.contains(prefix + "View"))
                         v->focusLimb(torsoViews.indexOf(args[prefix + "View"].toString()));
-                    if (args.contains(prefix + "Overlay"))
-                        v->limb().overlay = args[prefix + "Overlay"].toBool();
+                    if (args.contains(prefix + "Overlay")) {
+                        bool &overlay =
+                            v->headNeck.active && v->jawReference ? v->jawOverlay : v->limb().overlay;
+                        overlay = args[prefix + "Overlay"].toBool();
+                    }
                 } else if (v->limb().active) {
                     auto &part = v->limb();
                     QString prefix = part.feet ? "foot" : "hand";

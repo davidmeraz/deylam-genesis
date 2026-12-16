@@ -76,6 +76,8 @@ class View : public QVulkanWindow {
     void turn(int step);
     QList<QImage> turntable();
     bool includeHeadEars = true;
+    bool jawReference = false, jawOverlay = false;
+    JawPlates jawRefs;
     const Mesh *headEars() const;
     Scene body;
     Mesh previewCage;

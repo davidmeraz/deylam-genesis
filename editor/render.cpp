@@ -655,9 +655,12 @@ struct Renderer : QVulkanWindowRenderer {
                 r = {};
             if (w->limb().active) {
                 int n = w->limb().names().indexOf(pane.side);
-                r = (n >= 0 && n < int(w->limb().refs.size()) && w->limb().superimpose())
-                        ? w->limb().reference(n)
-                        : Reference{};
+                if (w->headNeck.active && w->jawReference)
+                    r = n >= 0 && w->jawOverlay ? w->jawRefs.at(n) : Reference{};
+                else
+                    r = (n >= 0 && n < int(w->limb().refs.size()) && w->limb().superimpose())
+                            ? w->limb().reference(n)
+                            : Reference{};
                 if (n >= 0) {
                     r.anchor = w->limb().frame(n).center;
                     r.height = w->limb().frame(n).span;

@@ -150,7 +150,7 @@ void View::updateBody() {
         previewCage = {};
         body = bodyStudy(scene);
         if (headNeck.active) {
-            headNeck.frames = headNeckFrames(body.anatomy);
+            headNeck.frames = headNeckFrames(body.anatomy, jawReference);
             return;
         }
         if (torso.active) {
@@ -317,6 +317,8 @@ QList<Pane> View::panes() const {
         if (limb().upperBody) {
             label = (headNeck.active ? "Cabeza y cuello   ·   " : "Torso   ·   ") +
                     (c.side == "orbit" ? QString("Libre") : torsoLabels[angle]);
+            if (headNeck.active && jawReference && c.side != "orbit" && angle == 4)
+                label = "Mandíbula   ·   Contrapicado";
         } else if (limb().active) {
             const QStringList labels = {"Dorso", "Palma", "Perfil del pulgar", "Perfil del meñique"};
             label = (foot.active   ? (foot.left ? QString("Pie izquierdo") : QString("Pie derecho"))

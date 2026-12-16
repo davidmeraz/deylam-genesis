@@ -226,18 +226,41 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     auto *guide = new QVBoxLayout(reference);
     auto *grid = new QGridLayout;
     guide->addLayout(grid);
-    auto *original = new QPushButton("Referencia");
+    auto *tabs = new QHBoxLayout;
+    grid->addLayout(tabs, 0, 0, 1, 2);
+    original = new QPushButton("Referencia");
     compareButton = new QPushButton("Comparar");
     compareButton->setObjectName(headMode ? "compareHeadNeck" : "compareTorso");
     auto *modes = new QButtonGroup(this);
     for (auto *b : {original, compareButton}) {
         b->setCheckable(true);
         modes->addButton(b);
-        grid->addWidget(b, 0, b == compareButton);
+        tabs->addWidget(b);
     }
     original->setChecked(true);
-    connect(compareButton, &QPushButton::toggled, this, [this] { schedule(); });
     if (headMode) {
+        jawButton = new QPushButton("Mandíbula");
+        jawButton->setObjectName("jawReference");
+        jawButton->setCheckable(true);
+        jawButton->setToolTip("Lámina de mandíbula · frente, perfil y contrapicado");
+        modes->addButton(jawButton);
+        tabs->addWidget(jawButton);
+        auto *row = new QHBoxLayout;
+        grid->addLayout(row, 1, 0, 1, 2);
+        auto *views = new QButtonGroup(this);
+        const QStringList labels{"Frente", "Perfil", "Contrapicado"};
+        for (int k = 0; k < labels.size(); ++k) {
+            auto *b = new QPushButton(labels[k]);
+            b->setCheckable(true);
+            b->setObjectName("jawView" + QString::number(k));
+            views->addButton(b);
+            row->addWidget(b);
+            jawViews << b;
+            connect(b, &QPushButton::clicked, this, [this, k] {
+                view.focusLimb(jawAngles[k]);
+                displayPlate();
+            });
+        }
         auto *ears = new QCheckBox("Incluir orejas del rostro");
         ears->setObjectName("headNeckEars");
         ears->setChecked(view.includeHeadEars);
@@ -255,12 +278,26 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
         b->setCheckable(true);
         angles << b;
         group->addButton(b);
-        grid->addWidget(b, 1 + i / 2, i % 2, 1, i == 4 ? 2 : 1);
+        grid->addWidget(b, 2 + i / 2, i % 2, 1, i == 4 ? 2 : 1);
         connect(b, &QPushButton::clicked, this, [this, i] {
             view.focusLimb(i);
             displayPlate();
         });
     }
+    connect(modes, &QButtonGroup::buttonToggled, this, [this](QAbstractButton *button, bool checked) {
+        if (!checked)
+            return;
+        if (headMode && view.jawReference != (button == jawButton)) {
+            view.jawReference = button == jawButton;
+            if (study.active) {
+                const int angle =
+                    showingJaw() && (study.angle == 1 || study.angle == 3) ? 2 : study.angle;
+                study.frames = headNeckFrames(view.body.anatomy, showingJaw());
+                view.focusLimb(angle);
+            }
+        }
+        schedule();
+    });
     summary = new QLabel;
     summary->setAlignment(Qt::AlignCenter);
     summary->setWordWrap(true);
@@ -278,15 +315,17 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     auto *options = new QHBoxLayout;
     guide->addLayout(options);
     overlay = new QCheckBox("Superponer");
+    overlay->setObjectName("plateOverlay");
     options->addWidget(overlay);
     connect(overlay, &QCheckBox::clicked, this, [this](bool on) {
-        study.overlay = on;
+        (showingJaw() ? view.jawOverlay : study.overlay) = on;
         if (on && study.camera.side == "orbit")
             view.focusLimb(study.angle);
         view.refresh(false);
     });
     for (bool profile : {false, true}) {
         auto *open = new QPushButton(profile ? "Perfiles…" : "Frente y espalda…");
+        openTorso << open;
         options->addWidget(open);
         connect(open, &QPushButton::clicked, this, [this, profile] {
             auto path = QFileDialog::getOpenFileName(
@@ -294,6 +333,16 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
                 "Imagen (*.png *.jpg *.jpeg)");
             if (!path.isEmpty())
                 loadSheet(path, profile);
+        });
+    }
+    if (headMode) {
+        openJaw = new QPushButton("Abrir lámina…");
+        options->addWidget(openJaw);
+        connect(openJaw, &QPushButton::clicked, this, [this] {
+            auto path = QFileDialog::getOpenFileName(this, "Mandíbula · frente, perfil y contrapicado",
+                                                     jawPath, "Imagen (*.png *.jpg *.jpeg)");
+            if (!path.isEmpty())
+                loadJaw(path);
         });
     }
     auto *adjust = new QFormLayout;
@@ -305,9 +354,9 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
         s->setRange(i == 0 ? 0 : i == 1 ? 500 : -400, i == 0 ? 100 : i == 1 ? 1600 : 400);
         adjust->addRow(name, s);
         connect(s, &QSlider::valueChanged, this, [this, i](int value) {
-            if (study.angle >= 4)
+            if (!showingJaw() && study.angle >= 4)
                 return;
-            auto &r = study.refs[study.angle];
+            auto &r = showingJaw() ? view.jawRefs[study.angle] : study.refs[study.angle];
             if (i == 0)
                 r.opacity = value * .01f;
             else {
@@ -320,9 +369,10 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     reset = new QPushButton("Restablecer alineación");
     guide->addWidget(reset);
     connect(reset, &QPushButton::clicked, this, [this] {
-        if (study.angle >= 4)
-            return;
-        study.refs[study.angle] = defaults[study.angle];
+        if (showingJaw())
+            view.jawRefs[study.angle] = jawAlignment[study.angle];
+        else if (study.angle < 4)
+            study.refs[study.angle] = defaults[study.angle];
         schedule();
         view.refresh(false);
     });
@@ -352,6 +402,12 @@ void TorsoPanel::project(QString file) {
     review->clear();
     source->setText("Sin lámina");
     paths = {};
+    if (headMode) {
+        jawPath.clear();
+        view.jawOverlay = false;
+        view.jawRefs = jawAlignment = {};
+        original->setChecked(true);
+    }
     if (file.isEmpty())
         return;
     auto dir = QFileInfo(file).dir();
@@ -363,6 +419,24 @@ void TorsoPanel::project(QString file) {
     }
     if (paths[0].isEmpty() && !paths[1].isEmpty())
         study.angle = 2;
+    auto jaw = dir.filePath("referencia/mandibula.png");
+    if (headMode && QFileInfo::exists(jaw))
+        loadJaw(jaw);
+}
+
+void TorsoPanel::loadJaw(QString path) {
+    try {
+        auto plates = jawPlates(readPlate(path));
+        view.jawRefs = jawAlignment = plates;
+        jawPath = path;
+        study.angle = 2;
+        jawButton->setChecked(true);
+        if (study.active)
+            view.focusLimb(study.angle);
+        schedule();
+    } catch (const std::exception &e) {
+        view.info(e.what());
+    }
 }
 
 void TorsoPanel::loadSheet(QString path, bool profiles) {
@@ -419,8 +493,20 @@ void TorsoPanel::schedule() {
 
 void TorsoPanel::displayPlate() {
     const int i = study.angle;
+    const bool jaw = showingJaw();
     const int plateId = i < 4 ? i : paths[0].isEmpty() ? 2 : 0;
-    const auto &r = study.refs[plateId];
+    const auto &r = jaw ? view.jawRefs[i] : study.refs[plateId];
+    for (auto *b : angles)
+        b->setVisible(!jaw);
+    for (auto *b : openTorso)
+        b->setVisible(!jaw);
+    if (headMode) {
+        openJaw->setVisible(jaw);
+        for (int k = 0; k < jawViews.size(); ++k) {
+            jawViews[k]->setVisible(jaw);
+            jawViews[k]->setChecked(jawAngles[k] == i);
+        }
+    }
     bool ready = !r.image.isNull();
     bool comparing = comparison.images.contains(torsoViews[plateId]) && compareButton->isChecked();
     compareButton->setEnabled(!paths[0].isEmpty() || !paths[1].isEmpty());
@@ -433,15 +519,19 @@ void TorsoPanel::displayPlate() {
                 'f', 1);
         angles[k]->setText(label);
     }
-    auto path = paths[plateId / 2];
+    auto path = jaw ? jawPath : paths[plateId / 2];
     source->setToolTip(path);
     source->setText(ready ? QFileInfo(path).fileName().left(35) : "Sin lámina");
     plate->image = comparing ? comparison.images.value(torsoViews[plateId]) : r.image;
     plate->notice = plateId >= 2 ? "Abre Perfiles… con las dos figuras de perfil mirando hacia fuera."
                                  : "Abre Frente y espalda… con las dos figuras en pose T.";
+    if (jaw)
+        plate->notice = jawPath.isEmpty() ? "Abre una lámina con frente, perfil y contrapicado."
+                                          : "Elige Frente, Perfil o Contrapicado.";
     plate->update();
     legend->setVisible(comparing);
-    summary->setText(i == 4 ? "Tres cuartos · sin superposición"
+    summary->setText(jaw ? (i == 4 ? "Mandíbula · contrapicado aproximado" : "Mandíbula · guía visual")
+                     : i == 4 ? "Tres cuartos · sin superposición"
                      : headMode
                          ? (comparing ? (comparison.report["ears"].toBool() ? "Base con orejas · IoU"
                                                                             : "Base sin orejas · IoU")
@@ -467,13 +557,14 @@ void TorsoPanel::displayPlate() {
         if (!local.empty())
             summary->setText("IoU de silueta\n" + local.join("   ·   "));
     }
-    overlay->setEnabled(ready && i < 4);
-    overlay->setChecked(ready && i < 4 && study.overlay);
-    reset->setEnabled(ready && i < 4);
+    const bool align = ready && (jaw || i < 4);
+    overlay->setEnabled(align);
+    overlay->setChecked(align && (jaw ? view.jawOverlay : study.overlay));
+    reset->setEnabled(align);
     const float values[] = {r.opacity * 100, r.scale * 1000, r.x * 1000, r.y * 1000};
     for (int j = 0; j < 4; ++j) {
         QSignalBlocker block(sliders[j]);
-        sliders[j]->setEnabled(ready && i < 4);
+        sliders[j]->setEnabled(align);
         sliders[j]->setValue(qRound(values[j]));
     }
 }

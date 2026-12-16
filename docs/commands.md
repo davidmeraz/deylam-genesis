@@ -119,7 +119,11 @@ En frente y perfiles, cada vista puede incluir `jawIoU` y `jawRect`. Los perfile
 
 **Incluir orejas del rostro** está activado al abrir el editor. El visor y la comparación usan la misma pieza visible `Face.Ears` con la base neutra, sin cabello ni ojos. El campo `ears` del informe indica si la medición incluye esa pieza. Desactiva la casilla para comparar solo la base. Mientras esculpes, las orejas se ocultan y se excluyen de la medición para que el pincel actúe sobre el cuerpo. Vuelve con B para ver el conjunto. La selección de la casilla pertenece a la sesión del editor.
 
-En MCP conectado, usa `genesis_view` con `{"workspace":"headNeck","headNeckView":"side","headNeckOverlay":true}`. Las vistas son `front`, `back`, `side`, `sideRight` y `oblique`. La última es para inspección libre. Usa `genesis_compare` con `{"headNeck":true,"show":true}` para obtener el informe y los mapas. La opción anterior `head` sigue usando la lámina craneal de IA multivista.
+En MCP conectado, usa `genesis_view` con `{"workspace":"headNeck","headNeckView":"side","headNeckOverlay":true}`. Las vistas son `front`, `back`, `side`, `sideRight` y `oblique`. En la pestaña **Mandíbula**, `front`, `side` y `oblique` corresponden al frente, perfil y contrapicado. Las otras dos vistas carecen de dibujo mandibular. En **Referencia** y **Comparar**, `oblique` muestra tres cuartos.
+
+La pestaña **Mandíbula** se activa al detectar `referencia/mandibula.png` en el directorio del DGEN. Genesis separa los tres dibujos por los espacios verticales de la lámina y abre el perfil. Usa un fondo uniforme o transparente. Los ajustes de superposición son temporales e independientes de los recortes de torso. El ángulo de la cámara inferior es una aproximación.
+
+Usa `genesis_compare` con `{"headNeck":true,"show":true}` para obtener el informe y los mapas de las láminas del torso. Los dibujos parciales de la mandíbula se reservan para la inspección visual. La opción anterior `head` sigue usando la lámina craneal de IA multivista.
 
 ### Taller de pies
 

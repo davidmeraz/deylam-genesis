@@ -138,6 +138,10 @@ Abre **Torso** junto a **Cuerpo**. Genesis busca dos láminas opcionales en la c
 
 Abre **Cabeza y cuello** entre **Torso** y **Manos**. Genesis recorta automáticamente las dos láminas del torso desde la coronilla hasta las clavículas. Conserva los originales y la alineación de Torso. Si tienes solo una lámina, puedes usar las dos vistas que contiene.
 
+Si existe `referencia/mandibula.png` junto al proyecto, **Mandíbula** se abre en **Perfil**. La lámina debe contener tres dibujos de izquierda a derecha con fondo uniforme o transparente y espacio entre ellos. **Frente**, **Perfil** y **Contrapicado** cambian a la vez el recorte y la cámara. También puedes elegir otra imagen con **Abrir lámina…**.
+
+Usa **Superponer** para ajustar la opacidad, escala y posición de cada vista. El contrapicado es aproximado. **Restablecer alineación** afecta solo a la vista elegida. Estos ajustes duran hasta que vuelvas a abrir el proyecto. **Referencia** y **Comparar** conservan las láminas completas para medir la silueta de la cabeza y el cuello.
+
 1. Elige **Frente**, **Espalda** o uno de los dos perfiles. Usa **Superponer** para ajustar la guía o **Comparar** para ver la diferencia de siluetas, incluidas las orejas. La parte oscura de los hombros queda fuera de la puntuación. **Tres cuartos** permite inspeccionar el volumen sin superposición.
 2. Elige el nivel de detalle y una zona. Pulsa **B** para esculpir la base en reposo y mantén **Shift** para suavizar. Pulsa **B** de nuevo para cambiar de zona. **Acercar cuello** centra la unión con el torso y **Encuadrar** recupera el recorte completo.
 3. La escultura se comparte con el cuerpo. El modo **Rostro** conserva los controles de identidad y los rasgos faciales.

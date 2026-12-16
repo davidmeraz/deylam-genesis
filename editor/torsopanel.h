@@ -21,7 +21,12 @@ class TorsoPanel : public QWidget {
     QSpinBox *definition;
     QCheckBox *heat, *curvature, *overlay;
     QLabel *source, *review, *legend, *summary;
-    QPushButton *compareButton, *reset;
+    QPushButton *original, *compareButton, *reset, *jawButton = nullptr, *openJaw = nullptr;
+    QList<QPushButton *> jawViews, openTorso;
+    JawPlates jawAlignment;
+    QString jawPath;
+    void loadJaw(QString path);
+    bool showingJaw() const { return headMode && view.jawReference; }
     QList<QPushButton *> angles;
     QList<QSlider *> sliders;
     TorsoPlate *plate;
