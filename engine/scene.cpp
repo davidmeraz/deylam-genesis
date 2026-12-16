@@ -272,10 +272,10 @@ J execute(Scene &s, J j) {
     }
     if (cmd == "camera.set") {
         QString side = j["view"].toString();
-        require(QStringList{"front", "back", "side", "top", "orbit"}.contains(side), "Vista inválida");
+        require(QStringList{"front", "back", "side", "sideRight", "top", "orbit"}.contains(side), "Vista inválida");
         s.cam.side = side;
         s.cam.ortho = side != "orbit";
-        s.cam.yaw = side == "back" ? 180 : side == "side" ? 90 : side == "orbit" ? 25 : 0;
+        s.cam.yaw = side == "back" ? 180 : side == "side" ? 90 : side == "sideRight" ? -90 : side == "orbit" ? 25 : 0;
         s.cam.pitch = side == "top" ? 90 : side == "orbit" ? 13 : 0;
         return {};
     }

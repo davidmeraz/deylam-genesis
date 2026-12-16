@@ -49,6 +49,34 @@ int main() {
         CHECK(s.cam.ortho && s.cam.span < .35 && s.active().points != original);
         CHECK(s.anatomy.rest[0] == original && s.active().points[0] == original[0]);
         validate(s);
+        {
+            Scene study = s;
+            J cmd{{"command", "identity.references"}};
+            QImage plate(24, 28, QImage::Format_ARGB32);
+            int i = 0;
+            for (QString key : {"front", "side", "sideRight"}) {
+                plate.fill(QColor(++i * 52, 32, 64));
+                auto path = dir.filePath(key + ".png");
+                CHECK(plate.save(path));
+                cmd[key] = path;
+            }
+            study.refs["head_front"].image = plate;
+            auto bad = cmd;
+            bad["sideRight"] = dir.filePath("missing.png");
+            rejects(study, bad);
+            CHECK(study.refs.size() == 1);
+            execute(study, cmd);
+            CHECK(study.refs.size() == 4 && study.refs["head_front"].image == plate);
+            save(study, file, {});
+            auto loaded = load(file);
+            for (QString key : {"front", "side", "sideRight"}) {
+                CHECK(loaded.refs.value("face_" + key).image == QImage(cmd[key].toString()));
+                execute(loaded, {{"command", "identity.frame"}, {"view", key}});
+                CHECK(loaded.cam.side == key && loaded.cam.ortho && !loaded.quad);
+                CHECK(loaded.cam.yaw == (key == "front" ? 0 : key == "side" ? 90 : -90));
+            }
+            CHECK(loaded.anatomy.evaluated == s.anatomy.evaluated);
+        }
         rejects(s, {{"command", "identity.create"}});
         for (J invalid :
              {J{{"width", 116}}, J{{"irisColor", "#efg000"}}, J{{"bad", true}}, J{{"open", 2.4}}})

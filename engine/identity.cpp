@@ -1,5 +1,6 @@
 #include "identity.h"
 #include "strands.h"
+#include "intelligence.h"
 namespace deylam {
 bool nativeBody(const Scene &s) {
     auto &a = s.anatomy;
@@ -35,8 +36,10 @@ void checkIdentity(const J &p) {
     require(!linked || p["useSculptedHead"].isBool(), "useSculptedHead debe ser booleano");
     require(p.size() == std::size(traits) + 3 + linked, "Rasgo desconocido");
 }
-static void portrait(Scene &s) {
-    execute(s, {{"command", "camera.set"}, {"view", "front"}});
+static const QStringList portraitViews{"front", "side", "sideRight"};
+static void portrait(Scene &s, const QString &side = "front") {
+    require(portraitViews.contains(side), "Elige frente o uno de los dos perfiles");
+    execute(s, {{"command", "camera.set"}, {"view", side}});
     auto &p = s.anatomy.params;
     float height = p["height"].toDouble() * .01, head = height / p["heads"].toDouble();
     s.cam.target = {0, height - .55f * head, .02f};
@@ -73,8 +76,22 @@ J identityCommand(Scene &s, const J &j) {
         require(nativeBody(s) && currentMaster(s),
                 "Usa una base nativa de Anatomy sin ediciones manuales");
         auto &a = s.anatomy;
-        if (cmd == "identity.frame")
-            portrait(s);
+        if (cmd == "identity.references") {
+            require(!a.identity.isEmpty(), "Crea el rostro primero");
+            // Keep the portrait close-ups independent of the full-body fitting plates.
+            auto refs = s.refs;
+            const float height = a.params["height"].toDouble() * .01f;
+            const float head = height / a.params["heads"].toDouble();
+            for (const auto &side : portraitViews) {
+                Reference r;
+                r.image = readPlate(j[side].toString());
+                r.anchor = {0, height - .69f * head, 0};
+                r.height = 1.53f * head;
+                refs["face_" + side] = r;
+            }
+            s.refs = std::move(refs);
+        } else if (cmd == "identity.frame")
+            portrait(s, j.value("view").toString("front"));
         else {
             require(create == a.identity.isEmpty(),
                     create ? "Ya hay un rostro" : "Crea el rostro primero");
