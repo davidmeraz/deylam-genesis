@@ -208,6 +208,9 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                       m.name == "Wear.Brass" || m.name == "Wear.Bracers" ||
                       m.name.startsWith("Wear.Shoulder");
     const float unit = (r[Chest].y() - r[Spine].y()) / 200;
+    // Share flexion across the sternum and collar. A short ramp can fold
+    // the front of the throat when the chin moves towards the chest.
+    auto neckWeight = [&](float y) { return ramp(-65, 0, (y - r[Neck].y()) / unit); };
     auto mat = m.transform.matrix();
     auto sample = [&](V p) {
         float y = p.y();
@@ -239,7 +242,7 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 if (t < .6f) {
                     int clavicle = arm == ArmL ? ClavicleL : ClavicleR;
                     int a = qRound(255 * shoulder), c = qRound((255 - a) * collar);
-                    int n = qRound((255 - a - c) * ramp(-24, 0, (y - r[Neck].y()) / unit));
+                    int n = qRound((255 - a - c) * neckWeight(y));
                     return Skin{{Chest, quint8(clavicle), quint8(arm), Neck},
                                 {quint8(255 - a - c - n), quint8(c), quint8(a), quint8(n)}};
                 }
@@ -308,7 +311,7 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
         if (y < r[Chest].y() + 120 * unit)
             return blend(Spine, Chest, ramp(-120, 120, (y - r[Chest].y()) / unit));
         if (y < r[Neck].y())
-            return blend(Chest, Neck, ramp(-24, 0, (y - r[Neck].y()) / unit));
+            return blend(Chest, Neck, neckWeight(y));
         return blend(Neck, Head, ramp(r[Neck].y(), r[Head].y(), y));
     };
     // Continue the first thumb joint into the thenar pad, fading to the

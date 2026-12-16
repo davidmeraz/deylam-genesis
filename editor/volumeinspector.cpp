@@ -152,6 +152,15 @@ void TorsoPanel::volumeInspector() {
                     .arg(result["fusionMl"].toDouble(), 0, 'f', 2)
                     .arg(result["driftMl"].toDouble(), 0, 'f', 4)
                     .arg(ok ? "Simulación lista" : result["reason"].toString()));
+            auto poses = after["neckPoses"].toArray();
+            if (!poses.empty()) {
+                int clean = 0;
+                for (auto pose : poses)
+                    clean += pose.toObject()["atRisk"] == 0;
+                status->setText(
+                    status->text() +
+                    QString("\nCuello · %1 de %2 poses sin alertas").arg(clean).arg(poses.size()));
+            }
             toggle->setEnabled(true);
             apply->setEnabled(ok);
             redraw();

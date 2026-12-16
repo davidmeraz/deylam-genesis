@@ -788,6 +788,45 @@ void fairVolume(Mesh &m, const Surface &surface, const QList<float> &mask, int p
     }
     updateSurfaceNormals(m);
 }
+// Evaluate the same weighted joints used for display and animation export.
+// Flag excessive local compression and normal reversal, not self-intersections.
+A neckFlexion(const Scene &study, const QList<float> &mask) {
+    const Mesh &m = study.meshes.first();
+    const auto rig = skeleton(study);
+    const auto weights = bindSkin(rig, m);
+    QList<std::array<int, 3>> triangles;
+    for (const auto &f : m.faces)
+        for (int j = 2; j < f.size(); ++j)
+            if (mask[f[0]] || mask[f[j - 1]] || mask[f[j]])
+                triangles.append({f[0], f[j - 1], f[j]});
+    A report;
+    for (auto angle :
+         {V(18, 0, 0), V(-18, 0, 0), V(0, 28, 0), V(0, -28, 0), V(0, 0, 16), V(0, 0, -16)}) {
+        Motion clip;
+        clip.clip = "rest";
+        clip.physics = false;
+        clip.keys[Neck][0] = angle;
+        auto pose = sampleClip(rig, clip).first();
+        auto deform = [&](int i) {
+            V p;
+            const auto &skin = weights[i];
+            for (int k = 0; k < 4; ++k)
+                if (skin.weights[k])
+                    p += pose.skin[skin.joints[k]].map(m.points[i]) * (skin.weights[k] / 255.f);
+            return p;
+        };
+        int faults = 0;
+        for (auto [a, b, c] : triangles) {
+            V n = V::crossProduct(m.points[b] - m.points[a], m.points[c] - m.points[a]);
+            V origin = deform(a);
+            V bent = V::crossProduct(deform(b) - origin, deform(c) - origin);
+            if (V::dotProduct(n, bent) <= 0 || bent.lengthSquared() < .0625f * n.lengthSquared())
+                ++faults;
+        }
+        report.append(J{{"rotation", arr(angle)}, {"atRisk", faults}});
+    }
+    return report;
+}
 } // namespace
 
 J volumeBody(Scene &s, const J &j, Scene *candidate) {
@@ -836,6 +875,15 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
         reason = "No se pudo conservar el volumen";
     else if (after.rms > before.rms * 1.05 + 1.e-5)
         reason = "Aumenta la irregularidad local";
+    if (region == "neckBase" || region == "neck") {
+        const auto checkMask = bodyMask(base, level, region);
+        auto prior = neckFlexion(study, checkMask), proposed = neckFlexion(result, checkMask);
+        before.data["neckPoses"] = prior;
+        after.data["neckPoses"] = proposed;
+        for (int k = 0; k < proposed.size(); ++k)
+            if (proposed.at(k).toObject()["atRisk"].toInt() > prior.at(k).toObject()["atRisk"].toInt())
+                reason = "Aumentan los pliegues al mover el cuello";
+    }
     bool applied = reason.isEmpty() && !j.value("preview").toBool(true);
     if (candidate)
         *candidate = std::move(result);

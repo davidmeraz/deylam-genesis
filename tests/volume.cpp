@@ -25,6 +25,10 @@ int main() {
             auto r = volumeBody(s, args, &candidate);
             CHECK(!r["applied"].toBool() && bodyStudy(s).active().points == old.active().points);
             CHECK(r["before"].toObject()["angles"].toArray().size() == 8);
+            auto poses = r["after"].toObject()["neckPoses"].toArray();
+            CHECK(poses.size() == 6);
+            for (auto pose : poses)
+                CHECK(pose.toObject()["atRisk"] == 0);
             CHECK(std::abs(r["driftMl"].toDouble()) < .05 &&
                   candidate.active().faces == old.active().faces);
             auto mask = bodyMask(old.active(), 0, "neckBase");
