@@ -1,26 +1,9 @@
 #include "torsopanel.h"
+#include "referenceplate.h"
 #include "polish.h"
 #include <QtWidgets>
 
 namespace deylam {
-class TorsoPlate : public QWidget {
-  public:
-    QImage image;
-    QString notice;
-    void paintEvent(QPaintEvent *) override {
-        QPainter p(this);
-        p.fillRect(rect(), QColor("#1b1c25"));
-        if (image.isNull()) {
-            p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap, notice);
-            return;
-        }
-        QRect target({}, image.size().scaled(size() - QSize(12, 12), Qt::KeepAspectRatio));
-        target.moveCenter(rect().center());
-        p.setRenderHint(QPainter::SmoothPixmapTransform);
-        p.drawImage(target, image);
-    }
-};
-
 TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     : view(v), study(head ? v.headNeck : v.torso), dispatch(std::move(fn)), headMode(head),
       zones(head ? headNeckZones : torsoZones) {
@@ -302,7 +285,7 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     summary->setAlignment(Qt::AlignCenter);
     summary->setWordWrap(true);
     guide->addWidget(summary);
-    plate = new TorsoPlate;
+    plate = new ReferencePlate;
     plate->setMinimumSize(200, 155);
     guide->addWidget(plate, 1);
     legend = new QLabel("<span style='color:#2cd5c1'>■ Solo modelo</span> &nbsp; "

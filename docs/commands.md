@@ -17,7 +17,7 @@ La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un 
 | mesh.transform | Igual que move_vertices con rotation en grados y scale XYZ opcionales alrededor del centro de selección |
 | mesh.validate | Devuelve aislados, degenerados, aristas con más de dos caras y bordes abiertos por pieza |
 | object.set | object y una o más propiedades entre position, rotation, scale y visible |
-| camera.set | view entre front, side, back, top y orbit |
+| camera.set | view entre front, side (perfil izquierdo), sideRight (perfil derecho), back, top y orbit |
 | view.set | quad, grid, guides opcionales y style entre solid, wire y edges |
 | reference.load | path de imagen y view ortográfica |
 | view.capture | path PNG del visor |
@@ -283,11 +283,20 @@ El ejemplo [identity.json](../examples/identity.json) parte de una escena vacía
 |---|---|
 | identity.create | En una escena vacía requiere profile male o female. Añade un rostro y lo encuadra |
 | identity.mode | enabled activa o desactiva el panel del visor |
-| identity.frame | Activa una sola vista frontal sólida del rostro. Usa camera.set con view orbit para girar o camera.frame para ver la figura completa |
+| identity.references | Imágenes de primer plano para front, side y sideRight. Se guardan juntas en el proyecto. |
+| identity.frame | Vista opcional en `view` con front, side o sideRight. Encuadra el rostro en vista ortográfica, frontal por defecto. Usa camera.set con view orbit para girar o camera.frame para ver la figura completa |
 | identity.set | values acepta uno o varios de los campos siguientes |
 | identity.expression | name admite neutral, happy, angry, sad, surprised o closed. intensity entre 0 y 1, por defecto 1. Sustituye blink, brow, smile y open |
 | identity.reset | Restablece los rasgos y colores del perfil. Conserva las medidas de Anatomy |
 | identity.stats | Devuelve values y current. Si el vínculo está inactivo, los cambios de parámetros quedan bloqueados |
+
+En **Rostro**, selecciona una miniatura para encuadrar la cara de frente, de perfil izquierdo o de perfil derecho. **Superponer** muestra la referencia en la vista ortográfica. El control de opacidad solo afecta al visor. Vuelve a pulsar **Rostro** para regresar desde **Comparar cráneo**. Las tres imágenes se guardan en el archivo DGEN sin sustituir las referencias de cuerpo ni las del ajuste de cráneo.
+
+```json
+{"command":"identity.references","front":"Frente.png","side":"Perfil izquierdo.png","sideRight":"Perfil derecho.png"}
+```
+
+En MCP conectado, usa `genesis_view` con `{"workspace":"face","view":"sideRight","faceOverlay":true}` para ver el perfil derecho superpuesto.
 
 Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 100 como referencia.
 

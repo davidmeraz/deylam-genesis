@@ -89,6 +89,11 @@ class View : public QVulkanWindow {
     void updateBody();
     void setAnatomy(bool);
     bool comparePlates = false, hideHair = false;
+    bool faceOverlay = false;
+    int faceOpacity = 38;
+    bool faceReferences() const {
+        return identityMode && !expressionMode && scene.refs.contains("face_front");
+    }
     bool motionMode = false, showBones = false;
     int selectedBone = 4;
     void setMotion(bool);

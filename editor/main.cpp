@@ -56,12 +56,23 @@ class Studio : public QMainWindow {
     LimbPanel *hands, *feet;
     TorsoPanel *torso, *headNeck;
     QStackedWidget *guides = new QStackedWidget;
-    bool restoreComparison = false;
+    bool restoreComparison = false, faceComparison = false;
+    FaceReferences *faceRefs;
+    void showComparison() {
+        if (v->faceReferences()) {
+            faceComparison = true;
+            guides->setCurrentWidget(comparison);
+            comparisonDock->setWindowTitle("Comparación");
+        }
+        comparisonDock->show();
+        comparisonDock->raise();
+    }
     QAction *anatomyMode;
     QMap<QString, QAction *> spaces;
     void workspace(QString name) {
+        faceComparison = false;
         v->setWorkspace(name);
-        if (v->limb().active && !automation) {
+        if ((v->limb().active || v->faceReferences()) && !automation) {
             comparisonDock->show();
             comparisonDock->raise();
         }
@@ -144,8 +155,7 @@ class Studio : public QMainWindow {
         };
         hooks.commit = [this](const Scene &next, QString name, J args) {
             if (name == "genesis_compare") {
-                comparisonDock->show();
-                comparisonDock->raise();
+                showComparison();
                 comparison->configure(args.value("outfit").toBool(), args.value("motion").toBool(true),
                                       args.value("head").toBool(), args.value("body").toBool());
                 return;
@@ -162,6 +172,8 @@ class Studio : public QMainWindow {
                     v->curvatureMap = false;
                     v->reliefMap = args["reliefMap"].toBool();
                 }
+                if (args.contains("faceOverlay"))
+                    v->faceOverlay = args["faceOverlay"].toBool();
                 if (args.contains("hideHair"))
                     v->hideHair = args["hideHair"].toBool();
                 if (args.contains("bodyPose")) {
@@ -355,7 +367,19 @@ class Studio : public QMainWindow {
         motionMode->setChecked(v->motionMode);
         motion->sync();
         intelligence->sync();
-        if (v->limb().active) {
+        if (!v->faceReferences())
+            faceComparison = false;
+        if (v->faceReferences() && !faceComparison) {
+            if (guides->currentWidget() != faceRefs) {
+                if (guides->currentWidget() == comparison)
+                    restoreComparison = !comparisonDock->isHidden();
+                guides->setCurrentWidget(faceRefs);
+                comparisonDock->setWindowTitle("Rostro · Referencias");
+                if (!automation)
+                    comparisonDock->show();
+            }
+            faceRefs->sync();
+        } else if (v->limb().active) {
             auto *panel = v->foot.active ? feet : hands;
             auto *upper = v->headNeck.active ? headNeck : torso;
             auto *reference = v->limb().upperBody ? upper->reference : panel->reference;
@@ -531,7 +555,8 @@ class Studio : public QMainWindow {
         v->sculptRegion = "all";
         v->curvatureMap = v->reliefMap = false;
         v->armTest = v->legTest = 0;
-        v->hideHair = v->bodyPose = v->bodyOverlay = false;
+        v->hideHair = v->bodyPose = v->bodyOverlay = v->faceOverlay = false;
+        v->faceOpacity = 38;
         history = {};
         path = file;
         dirty = false;
@@ -584,8 +609,7 @@ class Studio : public QMainWindow {
         if (c == "intelligence.compare") {
             if (automation || j.contains("outfit") || j.contains("motion"))
                 return execute(s, j);
-            comparisonDock->show();
-            comparisonDock->raise();
+            showComparison();
             comparison->configure(false, true, j["head"].toBool(), j["body"].toBool());
             auto report = comparison->refresh();
             require(!report.empty(), "Revisa las tres referencias en Comparación");
@@ -1420,6 +1444,8 @@ class Studio : public QMainWindow {
         auto *d = studyDock = dock("Estudio", tabs, Qt::BottomDockWidgetArea);
         comparison = new ComparisonPanel(*v, [this](J j) { return run(j); });
         guides->addWidget(comparison);
+        faceRefs = new FaceReferences(*v, [this](J j) { return dispatch(j); });
+        guides->addWidget(faceRefs);
         guides->addWidget(hands->reference);
         guides->addWidget(feet->reference);
         guides->addWidget(torso->reference);

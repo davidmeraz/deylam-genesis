@@ -1,7 +1,72 @@
 #include "identitypanel.h"
+#include "referenceplate.h"
 #include "identity.h"
 #include <QtWidgets>
 namespace deylam {
+FaceReferences::FaceReferences(View &v, std::function<bool(J)> dispatch) : view(v) {
+    setObjectName("handGuide");
+    auto *layout = new QVBoxLayout(this);
+    auto *views = new QHBoxLayout;
+    layout->addLayout(views);
+    for (QString key : {"front", "side", "sideRight"}) {
+        auto *button = new QPushButton(key == "front" ? "Frente" : key == "side" ? "Perfil izq." : "Perfil der.");
+        button->setObjectName("face_" + key);
+        button->setCheckable(true);
+        button->setIconSize({32, 36});
+        button->setMinimumHeight(48);
+        buttons.insert(key, button);
+        views->addWidget(button, 1);
+        connect(button, &QPushButton::clicked, this, [this, dispatch, key] {
+            dispatch({{"command", "identity.frame"}, {"view", key}});
+            sync();
+        });
+    }
+    plate = new ReferencePlate;
+    plate->setMinimumSize(280, 150);
+    layout->addWidget(plate, 1);
+    auto *row = new QHBoxLayout;
+    overlay = new QCheckBox("Superponer");
+    overlay->setObjectName("faceOverlay");
+    row->addWidget(overlay);
+    row->addWidget(new QLabel("Opacidad"));
+    opacity = new QSlider(Qt::Horizontal);
+    opacity->setRange(0, 100);
+    opacity->setValue(view.faceOpacity);
+    row->addWidget(opacity, 1);
+    layout->addLayout(row);
+    connect(overlay, &QCheckBox::clicked, this, [this](bool on) {
+        view.faceOverlay = on;
+        view.refresh(false);
+        sync();
+    });
+    connect(opacity, &QSlider::valueChanged, this, [this](int n) {
+        view.faceOpacity = n;
+        view.refresh(false);
+    });
+}
+
+void FaceReferences::sync() {
+    const auto &s = view.scene;
+    if (buttons.contains(s.cam.side))
+        selected = s.cam.side;
+    for (auto it = buttons.cbegin(); it != buttons.cend(); ++it) {
+        auto image = s.refs.value("face_" + it.key()).image;
+        it.value()->setEnabled(!image.isNull());
+        it.value()->setChecked(selected == it.key());
+        if (icons.value(it.key()) != image.cacheKey()) {
+            it.value()->setIcon(QPixmap::fromImage(image));
+            icons[it.key()] = image.cacheKey();
+        }
+        if (it.key() == selected) {
+            plate->image = image;
+            plate->update();
+        }
+    }
+    overlay->setChecked(view.faceOverlay);
+    opacity->setEnabled(view.faceOverlay);
+    opacity->setValue(view.faceOpacity);
+}
+
 IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     auto *layout = new QVBoxLayout(this);
     setObjectName("identityPanel");

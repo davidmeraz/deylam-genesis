@@ -240,6 +240,35 @@ int main(int argc, char **argv) {
         !face.findChild<QSlider *>("skullWidth") || !face.findChild<QSlider *>("earLength") ||
         !face.findChild<QSlider *>("earRim") || !face.findChild<QSlider *>("eyeVolume"))
         return 32;
+    {
+        auto refs = s.refs;
+        FaceReferences plates(v, [&](J command) {
+            execute(s, command);
+            return true;
+        });
+        for (QString key : {"front", "side", "sideRight"}) {
+            auto &image = s.refs["face_" + key].image;
+            image = QImage(12, 16, QImage::Format_ARGB32);
+            image.fill(Qt::cyan);
+        }
+        plates.sync();
+        auto *overlay = plates.findChild<QCheckBox *>("faceOverlay");
+        if (!v.faceReferences() || !overlay)
+            return 32;
+        for (QString key : {"sideRight", "side", "front"}) {
+            auto *button = plates.findChild<QPushButton *>("face_" + key);
+            if (!button || button->icon().isNull())
+                return 32;
+            button->click();
+            if (!button->isChecked() || v.panes().first().side != key)
+                return 32;
+        }
+        overlay->click();
+        if (!v.faceOverlay)
+            return 32;
+        overlay->click();
+        s.refs = refs;
+    }
     auto *link = face.findChild<QCheckBox *>("useSculptedHead");
     if (!link || link->isChecked())
         return 32;

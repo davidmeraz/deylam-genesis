@@ -634,7 +634,7 @@ struct Renderer : QVulkanWindowRenderer {
                !w->topologyMode && !w->scene.edit && w->scene.style != "wire";
     }
     bool clean() const {
-        return !w->bodyMode && !w->comparePlates && celestial() && w->scene.celestial.value("clean").toBool() &&
+        return !w->bodyMode && !w->comparePlates && !(w->faceReferences() && w->faceOverlay) && celestial() && w->scene.celestial.value("clean").toBool() &&
                !w->strandsMode && w->tool.isEmpty();
     }
     void paint() {
@@ -655,7 +655,11 @@ struct Renderer : QVulkanWindowRenderer {
             auto r = s.refs.value(pane.side);
             if ((w->strandsMode || w->identityMode) && !w->comparePlates)
                 r = {};
-            if (w->limb().active) {
+            if (w->faceReferences() && (w->faceOverlay || !w->comparePlates)) {
+                r = w->faceOverlay && (s.cam.ortho || s.quad) ? s.refs.value("face_" + pane.side)
+                                                             : Reference{};
+                r.opacity = w->faceOpacity * .01f;
+            } else if (w->limb().active) {
                 int n = w->limb().names().indexOf(pane.side);
                 if (w->headNeck.active && w->jawReference)
                     r = n >= 0 && w->jawOverlay ? w->jawRefs.at(n) : Reference{};

@@ -191,12 +191,13 @@ A tools(bool attached) {
              {"bodyPose",
               J{{"type", "boolean"},
                 {"description", "Mostrar la pose del clip en Cuerpo. Escultura usa reposo"}}},
+             {"faceOverlay", J{{"type", "boolean"}}},
              {"hideHair", J{{"type", "boolean"}, {"description", "Ocultar el pelo solo en el visor"}}},
              {"region",
               J{{"type", "string"},
                 {"enum", A{"current", "full", "portrait", "face", "shoulders", "neckBase", "pelvis",
                            "legs", "handLeft", "handRight", "footLeft", "footRight"}}}},
-             {"view", J{{"type", "string"}, {"enum", A{"front", "side", "back", "top", "orbit"}}}}});
+             {"view", J{{"type", "string"}, {"enum", A{"front", "side", "sideRight", "back", "top", "orbit"}}}}});
     }
     return list;
 }
@@ -250,6 +251,8 @@ class Session {
             require(!arms || !legs, "Elige una sola prueba de pose");
             auto current = editor.status ? editor.status()["workspace"].toString() : QString{};
             auto space = args.value("workspace").toString(current);
+            if (space != "face")
+                require(!args.contains("faceOverlay"), "Abre Rostro para superponer sus referencias");
             if (space != "headNeck")
                 require(!args.contains("headNeckView") && !args.contains("headNeckOverlay"),
                         "Abre Cabeza y cuello para elegir su referencia");

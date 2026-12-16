@@ -310,6 +310,7 @@ QList<Pane> View::panes() const {
         vp.lookAt(c.target + dir * (h * 1.5858f), c.target, up);
         static QMap<QString, QString> names = {{"front", "Frontal"},
                                                {"side", "Lateral"},
+                                              {"sideRight", "Perfil derecho"},
                                                {"back", "Trasera"},
                                                {"top", "Superior"},
                                                {"orbit", "Libre"}};
@@ -772,7 +773,7 @@ void View::keyPressEvent(QKeyEvent *e) {
         if (k == Qt::Key_1)
             side = e->modifiers() & Qt::ControlModifier ? "back" : "front";
         if (k == Qt::Key_3)
-            side = "side";
+            side = !limb().active && (e->modifiers() & Qt::ControlModifier) ? "sideRight" : "side";
         if (k == Qt::Key_7)
             side = "top";
         if (limb().active) {
@@ -783,8 +784,11 @@ void View::keyPressEvent(QKeyEvent *e) {
             changed();
             return;
         }
-        if (!side.isEmpty())
+        if (!side.isEmpty()) {
             execute(scene, {{"command", "camera.set"}, {"view", side}});
+            if (faceReferences())
+                changed();
+        }
         if (k == Qt::Key_5)
             scene.cam.ortho = !scene.cam.ortho;
         if (k == Qt::Key_Period || k == Qt::Key_Comma)

@@ -8,6 +8,20 @@ class QSpinBox;
 class QLabel;
 class QPushButton;
 namespace deylam {
+class ReferencePlate;
+class FaceReferences : public QWidget {
+    View &view;
+    ReferencePlate *plate;
+    QMap<QString, QPushButton *> buttons;
+    QMap<QString, qint64> icons;
+    QCheckBox *overlay;
+    QSlider *opacity;
+    QString selected = "front";
+
+  public:
+    FaceReferences(View &, std::function<bool(J)>);
+    void sync();
+};
 class IdentityPanel : public QWidget {
     View &view;
     std::function<bool(J)> dispatch;

@@ -10,7 +10,7 @@ class QSlider;
 class QSpinBox;
 
 namespace deylam {
-class TorsoPlate;
+class ReferencePlate;
 class TorsoPanel : public QWidget {
     View &view;
     View::LimbStudy &study;
@@ -29,7 +29,7 @@ class TorsoPanel : public QWidget {
     bool showingJaw() const { return headMode && view.jawReference; }
     QList<QPushButton *> angles;
     QList<QSlider *> sliders;
-    TorsoPlate *plate;
+    ReferencePlate *plate;
     std::array<Reference, 4> defaults;
     QTimer delay;
     Comparison comparison;
