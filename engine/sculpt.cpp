@@ -1,4 +1,5 @@
 #include "sculpt.h"
+#include "field.h"
 #include "topology.h"
 
 namespace deylam {
@@ -97,6 +98,14 @@ int Sculpt::apply(Mesh &m, const Dab &d) const {
             case Brush::Draw:
                 delta = inverse.mapVector(normal * (d.radius * .12f * sign));
                 break;
+            case Brush::Volume: {
+                // Blend a buried sphere into the local surface, projecting
+                // along the brush axis to avoid spreading opposing slopes.
+                V q = mat.mapVector(points[i] - center) + normal * (sign * .86f * d.radius);
+                float sdf = smoothUnion(0, q.length() - d.radius, .28f * d.radius);
+                delta = inverse.mapVector(normal * (-sign * std::max(sdf, -.2f * d.radius)));
+                break;
+            }
             case Brush::Inflate:
                 delta = inverse.mapVector(ns[i] * (d.radius * .12f * sign));
                 break;
@@ -145,7 +154,7 @@ int Sculpt::apply(Mesh &m, const Dab &d) const {
     return changed;
 }
 J sculptCommand(Mesh &m, J j, bool sym, QList<float> weights) {
-    static const QStringList names{"draw", "inflate", "smooth", "flatten", "pinch", "grab"};
+    static const QStringList names{"draw", "inflate", "smooth", "flatten", "pinch", "grab", "volume"};
     int brush = names.indexOf(j["brush"].toString());
     require(brush >= 0, "Pincel desconocido");
     Dab d;

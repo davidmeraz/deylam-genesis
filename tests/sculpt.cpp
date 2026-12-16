@@ -15,8 +15,8 @@ int main() {
         d.center = original.points[front];
         d.radius = .12;
         d.strength = .6;
-        for (auto kind :
-             {Brush::Draw, Brush::Inflate, Brush::Flatten, Brush::Pinch, Brush::Grab, Brush::Smooth}) {
+        for (auto kind : {Brush::Draw, Brush::Inflate, Brush::Flatten, Brush::Pinch, Brush::Grab,
+                          Brush::Smooth, Brush::Volume}) {
             Mesh m = original;
             d.brush = kind;
             d.offset = {.02, 0, 0};
@@ -24,13 +24,18 @@ int main() {
             CHECK(m.points != original.points && m.faces == original.faces);
             CHECK(m.points[front + 80] == original.points[front + 80]);
             CHECK(m.normals != original.normals);
-            if (kind == Brush::Draw || kind == Brush::Inflate)
+            if (kind == Brush::Volume || kind == Brush::Draw || kind == Brush::Inflate)
                 CHECK(m.points[front].z() > .5);
             if (kind == Brush::Grab)
                 CHECK(m.points[front].x() > .01);
             if (kind == Brush::Flatten || kind == Brush::Smooth)
                 CHECK(m.points[front].z() < .5);
         }
+        Mesh cut = original;
+        sculptCommand(
+            cut, {{"brush", "volume"}, {"center", arr(d.center)}, {"radius", .12}, {"invert", true}},
+            false);
+        CHECK(cut.points[front].z() < .5 && cut.faces == original.faces);
         d.brush = Brush::Inflate;
         d.invert = true;
         d.mirror = true;

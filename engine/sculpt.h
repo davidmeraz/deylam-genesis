@@ -1,7 +1,7 @@
 #pragma once
 #include "scene.h"
 namespace deylam {
-enum class Brush { Draw, Inflate, Smooth, Flatten, Pinch, Grab };
+enum class Brush { Draw, Inflate, Smooth, Flatten, Pinch, Grab, Volume };
 struct Dab {
     Brush brush = Brush::Draw;
     V center, offset;
