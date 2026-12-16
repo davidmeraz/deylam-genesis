@@ -40,6 +40,11 @@ int main(int argc, char **argv) {
     View v;
     auto hideOnExit = qScopeGuard([&] { v.hide(); });
     v.setVulkanInstance(&inst);
+    // Keep the compositor from tiling the test between scripted clicks.
+    // QTest delivers input directly, so desktop input must not alter the camera.
+    v.QWindow::setFlags(Qt::Tool | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput);
+    v.setMinimumSize({720, 640});
+    v.setMaximumSize({720, 640});
     v.resize(720, 640);
     auto &s = v.scene;
     s.append(primitive("cube"));
