@@ -123,6 +123,16 @@ int main(int argc, char **argv) {
                 check["structuredContent"].toObject()["before"].toObject()["angles"].toArray().size() ==
                 8);
             CHECK(request("section", {{"heightMm", 1320}})["isError"] == false);
+            CHECK(request("section", {{"offsetMm", 0}})["structuredContent"].toObject()["plane"] ==
+                  "sagittal");
+            CHECK(request("section", {{"heightMm", 1400}, {"offsetMm", 0}})["isError"] == true);
+            CHECK(request("section", {{"offsetMm", 36}})["isError"] == true);
+            auto separated = request("volume", {{"region", "jaw"}, {"separate", true}, {"throat", 65}});
+            CHECK(separated["structuredContent"]
+                      .toObject()["after"]
+                      .toObject()["submentalDepthMm"]
+                      .isDouble() &&
+                  commits == 1);
             auto volume = request("volume", {{"review", true}});
             CHECK(volume["content"].toArray().size() == 9 && commits == 1);
             CHECK(request("volume", {{"iterations", 12}})["isError"] == true);

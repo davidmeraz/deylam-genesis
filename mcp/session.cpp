@@ -113,14 +113,19 @@ A tools(bool attached) {
     volume.remove("protect");
     volume["strength"] = J{{"type", "integer"}, {"minimum", 1}, {"maximum", 100}};
     volume["fuse"] = J{{"type", "boolean"}};
-    for (auto key : {"jawEdge", "jawAngle", "chinTaper", "underChin"})
+    volume["separate"] = J{{"type", "boolean"}};
+    for (auto key :
+         {"jawEdge", "jawAngle", "chinTaper", "underChin", "border", "recess", "throat", "muscle"})
         volume[key] = J{{"type", "integer"}, {"minimum", 0}, {"maximum", 100}};
     add("genesis_volume",
         "Simula un suavizado con conservación de volumen. En neckBase fusiona la garganta por defecto. "
-        "En jaw usa fuse=true para guiar el borde, el ángulo, el mentón y la transición al cuello.",
+        "En jaw usa fuse=true para definir el contorno o separate=true para separar mandíbula y cuello.",
         volume);
-    add("genesis_section", "Corte transversal del cuerpo en reposo en milímetros.",
-        {{"heightMm", J{{"type", "number"}}}}, {"heightMm"});
+    add("genesis_section",
+        "Usa heightMm para un corte horizontal u offsetMm para un corte sagital de mandíbula en "
+        "milímetros.",
+        {{"heightMm", J{{"type", "number"}}},
+         {"offsetMm", J{{"type", "number"}, {"minimum", -35}, {"maximum", 35}}}});
     add("genesis_edit",
         "Aplica en orden de 1 a 16 comandos de Genesis. Se descartan todos los cambios si uno falla.",
         {{"commands",

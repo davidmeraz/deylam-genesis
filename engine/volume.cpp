@@ -20,7 +20,7 @@ QList<float> curvature(const Mesh &m) {
     return bend;
 }
 
-QList<QLineF> sectionXZ(const Mesh &m, float y) {
+static QList<QLineF> section(const Mesh &m, int axis, float position) {
     QList<QLineF> lines;
     for (const auto &face : m.faces) {
         for (int k = 2; k < face.size(); ++k) {
@@ -30,10 +30,10 @@ QList<QLineF> sectionXZ(const Mesh &m, float y) {
             for (int j = 0; j < 3; ++j) {
                 V a = p[j], b = p[(j + 1) % 3];
                 // Half-open edges count a shared vertex once.
-                if ((a.y() < y) == (b.y() < y))
+                if ((a[axis] < position) == (b[axis] < position))
                     continue;
-                auto q = a + (b - a) * ((y - a.y()) / (b.y() - a.y()));
-                hits[n++] = {q.x(), q.z()};
+                auto q = a + (b - a) * ((position - a[axis]) / (b[axis] - a[axis]));
+                hits[n++] = axis == 1 ? QPointF(q.x(), q.z()) : QPointF(q.z(), q.y());
             }
             if (n == 2 && hits[0] != hits[1])
                 lines.append(QLineF(hits[0], hits[1]));
@@ -42,8 +42,55 @@ QList<QLineF> sectionXZ(const Mesh &m, float y) {
     return lines;
 }
 
+QList<QLineF> sectionXZ(const Mesh &m, float y) { return section(m, 1, y); }
+
+// Sagittal coordinates are (forward, up) in the same space as the mesh.
+// Limit the section to the lower face and upper neck, excluding chest and arms.
+JawSection jawSection(const Mesh &m, const Anatomy &a, double offsetMm) {
+    const float unit = a.params["height"].toDouble() * .01 / a.params["heads"].toDouble() / 225;
+    const V chin = bodyLandmark(a, {0, 1800, 0}) - V(0, 225 * unit, 0);
+    const float x = chin.x() + offsetMm * .001;
+    JawSection cut;
+    // Sample slightly above the nominal lower pole. At the pole a small
+    // elevation of the chin can make the ray hit the neck instead.
+    cut.chinY = chin.y() + 8 * unit;
+    cut.throatY = chin.y() - 18 * unit;
+    auto lines = section(m, 0, x);
+    for (auto l : lines) {
+        if (std::min(l.y1(), l.y2()) < chin.y() - 70 * unit ||
+            std::max(l.y1(), l.y2()) > chin.y() + 75 * unit)
+            continue;
+        cut.lines << l;
+        for (auto sample : {std::pair{cut.chinY, &cut.chinZ}, std::pair{cut.throatY, &cut.throatZ}}) {
+            auto [y, z] = sample;
+            if ((l.y1() < y) == (l.y2() < y))
+                continue;
+            double hit = l.pointAt((y - l.y1()) / l.dy()).x();
+            if (!*z || hit > **z)
+                *z = hit;
+        }
+    }
+    return cut;
+}
+
 J sectionReport(const Scene &s, const J &j) {
     auto st = bodyStudy(s);
+    if (j.contains("offsetMm")) {
+        double offset = j["offsetMm"].toDouble(100);
+        require(!j.contains("heightMm") && std::abs(offset) <= 35,
+                "Usa solo un desplazamiento sagital de −35 a 35 mm");
+        auto cut = jawSection(st.active(), st.anatomy, offset);
+        require(!cut.lines.empty(), "El plano no cruza la mandíbula");
+        A segments;
+        for (auto line : cut.lines)
+            segments.append(A{line.x1() * 1000, line.y1() * 1000, line.x2() * 1000, line.y2() * 1000});
+        return {{"plane", "sagittal"},
+                {"offsetMm", offset},
+                {"segmentsMm", segments},
+                {"chinHeightMm", cut.chinY * 1000},
+                {"throatHeightMm", cut.throatY * 1000},
+                {"submentalDepthMm", cut.depthMm()}};
+    }
     double height = j["heightMm"].toDouble(-1);
     require(height > 0 && height < s.anatomy.params["height"].toDouble() * 10,
             "Altura de corte inválida");

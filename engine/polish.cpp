@@ -805,6 +805,72 @@ void shapeJaw(Mesh &m, const Anatomy &a, QList<float> &mask, float strength, con
     updateSurfaceNormals(m);
 }
 
+// Signed distance to a tube swept along a cubic Bezier in head coordinates.
+// Project onto segments rather than isolated samples to keep the ridge continuous.
+struct Sweep {
+    std::array<V, 25> points;
+    Sweep(V a, V b, V c, V d) {
+        for (int k = 0; k < int(points.size()); ++k) {
+            float t = float(k) / (points.size() - 1), u = 1 - t;
+            points[k] = a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t);
+        }
+    }
+    float distance(V p, float radius) const {
+        float best = 1.e9f;
+        for (int k = 1; k < int(points.size()); ++k) {
+            auto e = points[k] - points[k - 1], v = p - points[k - 1];
+            float t = std::clamp(V::dotProduct(v, e) / e.lengthSquared(), 0.f, 1.f);
+            best = std::min(best, (v - t * e).lengthSquared());
+        }
+        return std::sqrt(best) - radius;
+    }
+};
+
+void separateJaw(Mesh &m, const Anatomy &a, QList<float> &mask, float strength, const J &j) {
+    auto control = [&](QString key) {
+        int n = j.contains(key) ? j[key].toInt(-1) : 100;
+        require(n >= 0 && n <= 100, "Control cervical fuera de 0–100");
+        return n * .01f;
+    };
+    float border = control("border"), recess = control("recess"), throat = control("throat"),
+          muscle = control("muscle");
+    const float unit = a.params["height"].toDouble() * .01 / a.params["heads"].toDouble() / 225;
+    const V chin = bodyLandmark(a, {0, 1800, 0}) - V(0, 225 * unit, 0);
+    const Sweep ridge({12, -3, 91}, {34, 8, 69}, {54, 20, 31}, {48, 46, 20});
+    const Sweep groove({17, -7, 73}, {36, -5, 50}, {49, 10, 23}, {45, 32, 11});
+    const Sweep band({44, 28, 1}, {51, -1, 10}, {40, -28, 43}, {18, -66, 56});
+    auto bell = [](float v) { return std::exp(-v * v); };
+    for (int i = 0; i < mask.size(); ++i) {
+        if (!mask[i])
+            continue;
+        V v = (m.points[i] - chin) / unit;
+        float x = std::abs(v.x()), y = v.y(), z = v.z();
+        // Leave the anterior face, chin pad, nape and shoulder line untouched.
+        mask[i] *=
+            ease(-62, -29, y) * ease(55, 34, y) * ease(-22, 8, z) * ease(91, 62, z) * ease(71, 52, x);
+        if (!mask[i])
+            continue;
+        V p(x, y, z);
+        float edge = border * ease(5, 34, x) * ease(6, 32, z) * ease(22, -14, ridge.distance(p, 16));
+        float hollow = recess * ease(4, 32, x) * ease(17, -13, groove.distance(p, 16));
+        float tendon = muscle * ease(12, 38, x) * ease(30, -3, y) * ease(17, -13, band.distance(p, 15));
+        float back = throat * bell((y + 12) / 26) * ease(15, 54, z);
+        float lift = recess * bell((z - 60) / 21) * bell((y + 2) / 20) * ease(44, 13, x);
+        // Blend the plane under the ridge into the hollow. Avoid a second
+        // narrow ridge from the paired sternocleidomastoid muscles.
+        // The lower surface turns inwards along the ascending jaw. Blend
+        // the two planes rather than pinching a thin line into the skin.
+        float lower = ease(10, -10, y - (36 - .47f * z));
+        float dx = (1.65f - 3.1f * lower) * edge - (2.f + 3.4f * lower) * hollow + .75f * tendon -
+                   .9f * back * ease(8, 36, x);
+        dx *= ease(5, 34, z) * ease(49, 22, y);
+        float dy = -1.15f * edge + .75f * hollow + .95f * lift;
+        float dz = -2.2f * back - (1.45f + 1.35f * lower) * hollow + .55f * tendon;
+        m.points[i] += V(v.x() < 0 ? -dx : dx, dy, dz) * (unit * strength * mask[i]);
+    }
+    updateSurfaceNormals(m);
+}
+
 // Bilateral weights depend on edge length and normal similarity. Keep
 // them fixed across the two Taubin passes to avoid sharpening new noise.
 void fairVolume(Mesh &m, const Surface &surface, const QList<float> &mask, int passes, float amount) {
@@ -887,18 +953,24 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
     bool fuse = j.value("fuse").toBool(region == "neckBase");
     require(strength >= 1 && strength <= 100 && passes >= 1 && passes <= 8,
             "Ajustes de volumen inválidos");
-    for (auto key : {"preview", "fuse"})
+    for (auto key : {"preview", "fuse", "separate"})
         require(!j.contains(key) || j[key].isBool(), "Se esperaba un booleano");
     const bool jaw = region == "jaw" && fuse;
+    const bool separate = j.value("separate").toBool();
+    require(!separate || (region == "jaw" && !fuse), "La separación requiere mandíbula sin fusión");
+    for (auto key : {"border", "recess", "throat", "muscle"})
+        require(separate || !j.contains(key), "Activa la separación mandibular");
     require(!fuse || region == "neckBase" || jaw, "La guía requiere base del cuello o mandíbula");
     for (auto key : {"jawEdge", "jawAngle", "chinTaper", "underChin"})
         require(jaw || !j.contains(key), "Activa la guía de mandíbula para usar estos controles");
     auto study = bodyStudy(s);
     const auto &base = study.active();
-    auto mask = bodyMask(base, level, region);
+    auto mask = bodyMask(base, level, separate ? "headNeck" : region);
     Surface surface(base);
     Mesh m = base;
-    if (jaw)
+    if (separate)
+        separateJaw(m, study.anatomy, mask, strength * .01f, j);
+    else if (jaw)
         shapeJaw(m, study.anatomy, mask, strength * .01f, j);
     else if (fuse)
         blendThroat(m, level, mask, strength * .01f, s.anatomy.params["height"].toDouble() / 180000.);
@@ -908,7 +980,7 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
     // On an exceptionally smooth base the guide may introduce more local
     // curvature than the cage can resolve. Dampen only the normal residual,
     // stopping as soon as it fits the original surface's roughness budget.
-    if (jaw) {
+    if (jaw || separate) {
         for (int pass = 0; pass < 8 * (level + 1); ++pass) {
             QList<float> residual;
             if (Review(m, surface, mask, &residual).rms <= before.rms * 1.04)
@@ -945,8 +1017,12 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
         reason = "No se pudo conservar el volumen";
     else if (after.rms > before.rms * 1.05 + 1.e-5)
         reason = "Aumenta la irregularidad local";
-    if (region == "neckBase" || region == "neck" || jaw) {
-        const auto checkMask = bodyMask(base, level, region);
+    if (region == "neckBase" || region == "neck" || jaw || separate) {
+        if (separate) {
+            before.data["submentalDepthMm"] = jawSection(base, study.anatomy).depthMm();
+            after.data["submentalDepthMm"] = jawSection(result.active(), study.anatomy).depthMm();
+        }
+        const auto checkMask = separate ? mask : bodyMask(base, level, region);
         auto prior = neckFlexion(study, checkMask), proposed = neckFlexion(result, checkMask);
         before.data["neckPoses"] = prior;
         after.data["neckPoses"] = proposed;
