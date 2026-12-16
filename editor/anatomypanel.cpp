@@ -196,7 +196,7 @@ AnatomyPanel::AnatomyPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
                       "Dedos de la mano",
                       "Pulgares",
                       "Tobillos",
-                      "Antepiés"});
+                      "Antepiés", "Torso superior"});
     region->setToolTip("Esta zona también limita los pinceles al pulsar B.");
     panel->addWidget(region, 1, 0, 1, 2);
     heat = new QCheckBox("Relieve · naranja + / azul −");

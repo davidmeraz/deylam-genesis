@@ -1,6 +1,7 @@
 #include "intelligence.h"
 #include "handcomparison.h"
 #include "feet.h"
+#include "torso.h"
 #include "motion.h"
 #include "anatomy.h"
 #include <QPainter>
@@ -108,6 +109,65 @@ void compareTop(Comparison &result, const QImage &image, const QList<Projected> 
     result.report["views"] = views;
 }
 } // namespace
+Comparison compareTorso(const Scene &study, int test, const std::array<Reference, 4> &refs) {
+    require(motionReady(study) && study.meshes.size() == 1, "Abre Torso con un cuerpo nativo");
+    require(test >= 0 && test <= 4, "Prueba de hombros desconocida");
+    auto frames = torsoFrames(study.anatomy);
+    const auto &mesh = study.meshes.first();
+    const auto mat = mesh.transform.matrix();
+    auto points = mesh.points;
+    for (auto &p : points)
+        p = mat.map(p);
+    if (test) {
+        auto rig = skeleton(study);
+        auto pose = armTestPose(rig, test);
+        auto weights = bindSkin(rig, mesh);
+        for (int i = 0; i < points.size(); ++i) {
+            V p;
+            for (int k = 0; k < 4; ++k)
+                p += pose.skin[weights[i].joints[k]].map(points[i]) * (weights[i].weights[k] / 255.f);
+            points[i] = p;
+        }
+    }
+    Comparison result;
+    J views;
+    for (int i = 0; i < 2; ++i) {
+        const auto &r = refs[i];
+        require(!r.image.isNull() && r.scale > 0, "Abre la lámina de torso");
+        auto plate = r.image.scaledToHeight(640, Qt::SmoothTransformation);
+        const auto &frame = frames[i];
+        // Invert the viewport's reference transform, including per-view offsets.
+        const double ratio = plate.height() / (frame.span * r.scale);
+        auto model = raster({{points, &mesh}}, plate.width(), plate.height(), [&](V p) {
+            V local = frame.orientation.conjugated().rotatedVector(p - frame.center);
+            return QPointF(plate.width()*.5 + local.x()*ratio - r.x*plate.height(),
+                           plate.height()*(.5 - r.y) - local.y()*ratio);
+        });
+        QImage map(plate.size(), QImage::Format_RGB32);
+        Area area;
+        // Only score the visible neck to upper abdomen, inside the cut ends of the arms.
+        const int from = qRound(.34 * plate.height()), to = qRound(.82 * plate.height());
+        for (int y = 0; y < plate.height(); ++y) {
+            auto line = reinterpret_cast<QRgb *>(map.scanLine(y));
+            for (int x = 0; x < plate.width(); ++x) {
+                bool drawn = qAlpha(plate.pixel(x, y)) > 100;
+                if (y < from || y >= to) {
+                    line[x] = drawn ? QColor::fromRgba(plate.pixel(x, y)).darker(240).rgb() : qRgb(27,29,40);
+                    continue;
+                }
+                bool filled = qRed(model.pixel(x, y)) != 0;
+                area.total += filled || drawn;
+                area.intersection += filled && drawn;
+                line[x] = overlay(filled, drawn, plate, x, y);
+            }
+        }
+        views[torsoViews[i]] = J{{"iou", area.percent()}};
+        result.images[torsoViews[i]] = map;
+    }
+    result.report = {{"views", views}, {"pose", armTests[test]}, {"level", study.anatomy.detailLevel}};
+    return result;
+}
+
 static Comparison compareLimb(bool foot, const Scene &study, bool left, int test,
                               const std::array<Reference, 4> &refs) {
     require(motionReady(study) && study.meshes.size() == 1, "Abre una extremidad de un cuerpo nativo");

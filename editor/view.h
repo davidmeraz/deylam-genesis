@@ -5,6 +5,7 @@
 #include "sculpt.h"
 #include "handvolume.h"
 #include "feet.h"
+#include "torso.h"
 #include <memory>
 namespace deylam {
 struct Pane {
@@ -23,7 +24,7 @@ class View : public QVulkanWindow {
     bool anatomyMode = false, measurements = true;
     bool bodyMode = false, expressionMode = false, bodyPose = false, bodyOverlay = false;
     struct LimbStudy {
-        bool feet = false;
+        bool feet = false, upperBody = false;
         bool active = false, left = false, overlay = false, quad = false;
         int angle = 0;
         Camera camera;
@@ -36,6 +37,7 @@ class View : public QVulkanWindow {
         std::array<std::array<Reference, 4>, 2> photos;
         float distance() const { return geometry.length * percent / 100; }
         const QStringList &names() const {
+            if (upperBody) return torsoViews;
             if (feet)
                 return volume ? footVolumeViews : footViews;
             return volume ? volumeViews : handViews;
@@ -46,9 +48,9 @@ class View : public QVulkanWindow {
         QList<V> markers;
         QString previousMask;
         bool previousPose = false, previousRelief = false;
-    } hand, foot{true};
-    LimbStudy &limb() { return foot.active ? foot : hand; }
-    const LimbStudy &limb() const { return foot.active ? foot : hand; }
+    } hand, foot{true}, torso{false, true};
+    LimbStudy &limb() { return torso.active ? torso : foot.active ? foot : hand; }
+    const LimbStudy &limb() const { return torso.active ? torso : foot.active ? foot : hand; }
     QList<float> sculptMask(const Mesh &mesh, bool mirror) const;
     void focusLimb(int angle);
     void setLimbVolume(bool enabled, int angle);

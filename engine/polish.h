@@ -5,7 +5,7 @@ inline const QStringList bodyRegions{
     "all",       "neck",      "shoulders", "chest",  "back",    "abdomen",  "pelvis",
     "arms",      "legs",      "hands",     "feet",   "head",    "deltoids", "axillae",
     "clavicles", "trapezius", "neckBase",  "glutes", "thighs",  "knees",    "calves",
-    "wrists",    "fingers",   "thumbs",    "ankles", "forefeet"};
+    "wrists",    "fingers",   "thumbs",    "ankles", "forefeet", "torso"};
 inline bool supportsDefinition(const QString &region) {
     return bodyRegions.contains(region) && region != "head";
 }

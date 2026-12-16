@@ -16,6 +16,7 @@
 #include "view.h"
 #include "anatomypanel.h"
 #include "handpanel.h"
+#include "torsopanel.h"
 #include <QSlider>
 #include <QLabel>
 #include <QApplication>
@@ -615,6 +616,61 @@ int main(int argc, char **argv) {
         if (!v.anatomyMode || !v.bodyMode || s.anatomy.rest != prior.anatomy.rest)
             return 91;
         auto savedCamera = s.cam;
+        {
+            QTemporaryDir folder;
+            QImage sheet(380, 240, QImage::Format_ARGB32);
+            sheet.fill(Qt::black);
+            for (int y = 10; y < 230; ++y)
+                for (int x = 0; x < 380; ++x)
+                    if (std::abs(x % 190 - 95) < (y < 80 ? 28 : y < 100 ? 15 : y < 132 ? 80 : 43))
+                        sheet.setPixelColor(x, y, x < 190 ? QColor("#ffcead") : QColor("#f7ba97"));
+            if (!QDir(folder.path()).mkdir("referencia") ||
+                !sheet.save(folder.filePath("referencia/Anatomia del torso.png")))
+                return 177;
+            TorsoPanel torso(v, [](J) { return false; });
+            std::unique_ptr<QWidget> guide(torso.reference);
+            torso.project(folder.filePath("test.dgen"));
+            v.setWorkspace("torso");
+            torso.sync();
+            if (v.workspace() != "torso" || v.sculptRegion != "torso" || v.armTest != 3 ||
+                v.panes().first().side != "front" || v.torso.refs[0].image == v.torso.refs[1].image)
+                return 178;
+            auto front = grab();
+            v.torso.overlay = true;
+            if (front.isNull() || grab() == front)
+                return 179;
+            auto result = torso.compare(true);
+            if (result.images.size() != 2 || result.report["pose"] != "horizontal" ||
+                result.report["views"].toObject()["front"].toObject()["iou"].toDouble() <= 0)
+                return 180;
+            v.torso.refs[0].x += .16;
+            auto moved = torso.compare(false);
+            if (moved.images["front"] == result.images["front"] ||
+                moved.images["back"] != result.images["back"])
+                return 181;
+            v.torso.quad = true;
+            if (v.panes().size() != 4 || v.panes()[1].side != "back" || v.panes()[3].side != "oblique")
+                return 182;
+            v.focusLimb(1);
+            auto *zone = torso.findChild<QComboBox *>("torsoZone");
+            auto *pose = torso.findChild<QComboBox *>("torsoPose");
+            if (!zone || !pose)
+                return 183;
+            zone->setCurrentIndex(torsoZones.indexOf("neckBase"));
+            pose->setCurrentIndex(4);
+            if (v.sculptRegion != "neckBase" || v.armTest != 4)
+                return 184;
+            v.setSculpt(true);
+            if (v.armTest || v.workspace() != "torso" || !v.sculptMode || v.sculptRegion != "neckBase")
+                return 185;
+            v.setSculpt(false);
+            v.setWorkspace("body");
+            if (v.torso.active || v.sculptRegion != "all" || v.armTest ||
+                s.cam.target != savedCamera.target || s.anatomy.rest != prior.anatomy.rest ||
+                changes.cursor != historySize)
+                return 186;
+            std::cout << "OK Torso workspace, paired plates, independent registration and rest sculpt\n";
+        }
         v.setWorkspace("hands");
         LimbPanel hands(v, [&](J command) {
             auto result = execute(s, command);

@@ -72,6 +72,12 @@ int main(int argc, char **argv) {
                     result.images[name] = editor.capture();
                 return result;
             };
+            editor.compareTorso = [&](bool) {
+                Comparison result;
+                for (auto name : {"front", "back"})
+                    result.images[name] = editor.capture();
+                return result;
+            };
             editor.compareFeet = [&](bool) {
                 Comparison result;
                 result.report = {{"side", "left"}};
@@ -97,6 +103,8 @@ int main(int argc, char **argv) {
             CHECK(request("edit", {{"commands", A{J{{"command", "anatomy.create"},
                                                     {"profile", "male"}}}}})["isError"] == false);
             CHECK(commits == 1 && !document.meshes.empty());
+            CHECK(request("compare", {{"torso", true}})["content"].toArray().size() == 3);
+            CHECK(request("compare", {{"torso", true}, {"hands", true}})["isError"] == true);
             auto feet = request("compare", {{"feet", true}});
             CHECK(feet["content"].toArray().size() == 5 &&
                   feet["structuredContent"].toObject()["side"] == "left");
@@ -204,6 +212,11 @@ int main(int argc, char **argv) {
                   true);
             CHECK(request("view", {{"workspace", "feet"}, {"armTest", "grip"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "hands"}, {"footView", "sole"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "torso"}, {"torsoView", "back"},
+                                   {"torsoOverlay", true}, {"armTest", "horizontal"}})["isError"] == false);
+            CHECK(request("view", {{"workspace", "torso"}, {"armTest", "grip"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "feet"}, {"torsoView", "side"}})["isError"] == true);
+            CHECK(request("diagnose", {{"region", "torso"}})["isError"] == false);
             CHECK(request("diagnose", {{"region", "fingers"}})["isError"] == false);
             CHECK(request("polish",
                           {{"region", "forefeet"}, {"definition", 25}, {"preview", true}})["isError"] ==

@@ -70,7 +70,8 @@ Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin
 | name o workspace | Panel y vista |
 |---|---|
 | body | Cuerpo nativo aislado en gris y controles de anatomía |
-| feet | Pie activo, cuatro siluetas y cuatro cámaras de volumen, escultura local y pruebas de tobillo |
+| torso | Cuello, hombros y tórax con dos referencias, cuatro cámaras y pulido regional |
+| feet | Pie activo, cuatro siluetas y cuatro cámaras de volumen, escultura local y pruebas de tobillo, antepié y dedos |
 | hands | Mano derecha o izquierda, referencias locales, pruebas de pose y pinceles por dedo |
 | face | Identidad con pestaña Rostro y cabello oculto |
 | hair | Cabello y guías |
@@ -96,6 +97,14 @@ Ejemplo de consola para una escena vacía. El destino del GLB debe ser una ruta 
 `anatomy.sculpt` usa los parámetros de `sculpt.dab` sobre la superficie corporal neutra en reposo. Requiere una base nativa vinculada con transformación identidad. Ignora la pieza seleccionada. Si la deformación invierte triángulos o los distorsiona demasiado, se descarta el trazo. Reduce la intensidad en ese caso. Los pinceles del espacio Cuerpo siguen este mismo flujo. La escultura directa con `sculpt.dab` sigue editando una malla individual.
 
 Con `bodyOnly` se exporta una única malla estática en reposo. En consola se admiten OBJ y GLB. Este selector es incompatible con `activeOnly` y `wardrobeOnly`. La exportación general y el guardado del proyecto siguen incluyendo el resto de las piezas.
+
+### Taller del torso
+
+Con una base nativa, abre `{"command":"workspace.set","name":"torso"}`. Genesis lee `referencia/Anatomia del torso.png` junto al archivo del proyecto. La lámina debe contener dos figuras separadas, de frente y de espalda con los brazos horizontales. La cámara se registra con la coronilla y los extremos de los brazos. La escala y los desplazamientos de cada referencia son locales a la sesión.
+
+`{"command":"torso.compare","show":true}` devuelve `views.front.iou` y `views.back.iou` en porcentaje para la pose y el nivel de detalle activos. La comparación mide la intersección sobre unión de las siluetas dentro del ancho de cada recorte, entre el 34 % y el 82 % de su altura. El resultado depende de la pose y la alineación. La puntuación solo refleja contornos proyectados.
+
+En MCP conectado, usa `genesis_view` con `{"workspace":"torso","torsoView":"front","torsoOverlay":true,"armTest":"horizontal"}`. Las vistas son `front`, `back`, `side` y `oblique`. Solo las dos primeras admiten superposición. Las pruebas disponibles son `normal`, `down`, `rest`, `horizontal` y `raised`. Usa `genesis_compare` con `{"torso":true,"show":true}` para obtener el informe y los dos mapas PNG. El pincel vuelve a reposo al entrar en escultura.
 
 ### Taller de pies
 
@@ -143,7 +152,7 @@ En la consola del editor, cada comando de revisión de cruces requiere `side` y 
 
 ### Pulido anatómico
 
-Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas para `region` son `all` (predeterminada), `neck`, `shoulders`, `chest`, `back`, `abdomen`, `pelvis`, `arms`, `legs`, `hands`, `feet`, `head`, `deltoids`, `axillae`, `clavicles`, `trapezius`, `neckBase`, `glutes`, `thighs`, `knees`, `calves`, `wrists`, `fingers`, `thumbs`, `ankles` y `forefeet`. Las máscaras se calculan sobre la topología de referencia y se atenúan en los bordes. `anatomy.sculpt` acepta la misma opción.
+Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas para `region` son `all` (predeterminada), `torso`, `neck`, `shoulders`, `chest`, `back`, `abdomen`, `pelvis`, `arms`, `legs`, `hands`, `feet`, `head`, `deltoids`, `axillae`, `clavicles`, `trapezius`, `neckBase`, `glutes`, `thighs`, `knees`, `calves`, `wrists`, `fingers`, `thumbs`, `ankles` y `forefeet`. Las máscaras se calculan sobre la topología de referencia y se atenúan en los bordes. `anatomy.sculpt` acepta la misma opción.
 
 | Operación | Parámetros y resultado |
 |---|---|

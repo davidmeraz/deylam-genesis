@@ -11,7 +11,7 @@ struct EditorHooks {
     std::function<QImage()> capture;
     std::function<QList<QImage>(const Scene *)> turntable;
     std::function<J()> status;
-    std::function<Comparison(bool)> compareHands, compareFeet;
+    std::function<Comparison(bool)> compareHands, compareFeet, compareTorso;
 };
 McpHandler mcpSession(QString root, PreviewStep publish = {}, McpHandler forward = {});
 McpHandler editorSession(QString root, EditorHooks hooks);

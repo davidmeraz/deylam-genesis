@@ -6,6 +6,7 @@
 #include "motion.h"
 #include "handvolume.h"
 #include "feet.h"
+#include "torso.h"
 #include <QBuffer>
 #include <QDir>
 #include <QJsonDocument>
@@ -47,6 +48,8 @@ A tools(bool attached) {
                         {"outfit", J{{"type", "boolean"}}},
                         {"motion", J{{"type", "boolean"}}}};
     if (attached) {
+        comparisonOptions["torso"] =
+            J{{"type", "boolean"}, {"description", "Silueta del torso de frente y espalda en la pose activa."}};
         comparisonOptions["feet"] =
             J{{"type", "boolean"},
               {"description", "Pie activo. PNG de empeine, planta, perfil interno y externo."}};
@@ -125,8 +128,10 @@ A tools(bool attached) {
         add("genesis_view", "Encuadra la escena en el editor sin modificar la geometría.",
             {{"reliefMap", J{{"type", "boolean"}}},
              {"workspace", J{{"type", "string"},
-                             {"enum", A{"body", "hands", "feet", "face", "hair", "expression", "outfit",
+                             {"enum", A{"body", "torso", "hands", "feet", "face", "hair", "expression", "outfit",
                                         "material", "rig", "animation", "preview"}}}},
+             {"torsoView", J{{"type", "string"}, {"enum", A::fromStringList(torsoViews)}}},
+             {"torsoOverlay", J{{"type", "boolean"}}},
              {"footSide", J{{"type", "string"}, {"enum", A{"left", "right"}}}},
              {"footView",
               J{{"type", "string"}, {"enum", A::fromStringList(footViews + footVolumeViews)}}},
@@ -210,6 +215,9 @@ class Session {
             require(!arms || !legs, "Elige una sola prueba de pose");
             auto current = editor.status ? editor.status()["workspace"].toString() : QString{};
             auto space = args.value("workspace").toString(current);
+            if (space != "torso")
+                require(!args.contains("torsoView") && !args.contains("torsoOverlay"),
+                        "Abre Torso para elegir la referencia del torso");
             if (space != "feet")
                 require(!args.contains("footSide") && !args.contains("footView") &&
                             !args.contains("footSlice") && !args.contains("footOverlay"),
@@ -235,6 +243,13 @@ class Session {
                     require(!args.contains("footSlice") || !args.contains("footView") ||
                                 footVolumeViews.contains(args["footView"].toString()),
                             "El corte requiere una vista de volumen");
+                } else if (space == "torso") {
+                    require(motionReady(scene) && !args.contains("legTest") &&
+                            !args.contains("bodyPose") && !args.contains("view") &&
+                            args.value("region").toString("current") == "current" &&
+                            armTests.mid(0,5).contains(args.value("armTest").toString("normal")) &&
+                            torsoViews.contains(args.value("torsoView").toString("front")),
+                            "En Torso usa torsoView y una prueba de hombros");
                 } else if (arms || legs)
                     require(space == "body" && motionReady(scene),
                             "Abre Cuerpo con una base nativa para probar una pose");
@@ -424,17 +439,18 @@ class Session {
                         }
                     } else if (name == "genesis_capture")
                         appendImage(editor.capture());
-                    else if (args["hands"].toBool() || args["feet"].toBool()) {
+                    else if (args["hands"].toBool() || args["feet"].toBool() || args["torso"].toBool()) {
+                        const bool torso = args["torso"].toBool();
                         const bool foot = args["feet"].toBool();
-                        require(!foot || !args["hands"].toBool(), "Elige Manos o Pies");
-                        auto &compare = foot ? editor.compareFeet : editor.compareHands;
+                        require(foot + torso + args["hands"].toBool() == 1, "Elige Torso, Manos o Pies");
+                        auto &compare = torso ? editor.compareTorso : foot ? editor.compareFeet : editor.compareHands;
                         require(bool(compare), "La comparación requiere el editor conectado");
                         require(!args["body"].toBool() && !args["head"].toBool() &&
                                     !args["outfit"].toBool() && !args.contains("motion"),
                                 "La comparación usa la pose activa del visor");
                         auto comparison = compare(args["show"].toBool());
                         report(comparison.report);
-                        for (const auto &name : (foot ? footViews : handViews))
+                        for (const auto &name : (torso ? torsoViews : foot ? footViews : handViews))
                             if (comparison.images.contains(name))
                                 appendImage(comparison.images.value(name));
                     } else {

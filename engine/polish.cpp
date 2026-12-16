@@ -91,6 +91,8 @@ struct Landmark {
             return band(y, 41, 168, 45) * ease(91, 28, z);
         case 25:
             return ease(70, 125, z) * ease(87, 49, y);
+        case 26: // Upper trunk, neck and proximal arms. Fade below the jaw and before the elbows.
+            return band(y, 1140, 1580, 42) * ease(355, 265, x);
         }
         return 0;
     }
