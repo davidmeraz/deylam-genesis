@@ -37,6 +37,8 @@ QString stepName(QString cmd) {
                                                {"genesis_fit", "Ajuste multivista"},
                                                {"anatomy.create", "Cuerpo base"},
                                                {"anatomy.sculpt", "Escultura corporal"},
+                                               {"anatomy.volume", "Anatomía volumétrica"},
+                                               {"genesis_volume", "Anatomía volumétrica"},
                                                {"anatomy.polish", "Pulido anatómico"},
                                                {"genesis_polish", "Pulido anatómico"},
                                                {"anatomy.detail", "Nivel de detalle"},

@@ -1,5 +1,6 @@
 #include "session.h"
 #include "polish.h"
+#include "volume.h"
 #include <QPainter>
 #include "anatomy.h"
 #include "intelligence.h"
@@ -107,6 +108,16 @@ A tools(bool attached) {
         "Simula el pulido por defecto. Usa preview=false para aplicar y protect=true para rechazar "
         "retrocesos.",
         polish);
+    auto volume = polish;
+    volume.remove("definition");
+    volume.remove("protect");
+    volume["strength"] = J{{"type", "integer"}, {"minimum", 1}, {"maximum", 100}};
+    volume["fuse"] = J{{"type", "boolean"}};
+    add("genesis_volume",
+        "Simula un suavizado con conservación de volumen. En neckBase fusiona la garganta por defecto.",
+        volume);
+    add("genesis_section", "Corte transversal del cuerpo en reposo en milímetros.",
+        {{"heightMm", J{{"type", "number"}}}}, {"heightMm"});
     add("genesis_edit",
         "Aplica en orden de 1 a 16 comandos de Genesis. Se descartan todos los cambios si uno falla.",
         {{"commands",
@@ -209,6 +220,8 @@ class Session {
                 info["editor"] = editor.status();
             return info;
         }
+        if (name == "genesis_section")
+            return sectionReport(scene, args);
         if (name == "genesis_diagnose") {
             args["command"] = "anatomy.diagnose";
             return execute(scene, args);
@@ -398,7 +411,7 @@ class Session {
                 if (editor.read)
                     scene = editor.read(name);
                 if (name == "genesis_turntable" || name == "genesis_capture" ||
-                    name == "genesis_compare" || name == "genesis_polish") {
+                    name == "genesis_compare" || name == "genesis_polish" || name == "genesis_volume") {
                     A content;
                     auto appendImage = [&](const QImage &img) {
                         QByteArray bytes;
@@ -419,13 +432,15 @@ class Session {
                         require(bool(editor.turntable), "Giro no disponible");
                         for (const auto &frame : editor.turntable(nullptr))
                             appendImage(frame);
-                    } else if (name == "genesis_polish") {
-                        args["command"] = "anatomy.polish";
+                    } else if (name == "genesis_polish" || name == "genesis_volume") {
+                        bool volume = name == "genesis_volume";
+                        args["command"] = volume ? "anatomy.volume" : "anatomy.polish";
                         if (!args.contains("preview"))
                             args["preview"] = true;
                         bool review = args["review"].toBool();
                         Scene candidate;
-                        auto data = polishBody(scene, args, review ? &candidate : nullptr);
+                        auto data = (volume ? volumeBody : polishBody)(scene, args,
+                                                                       review ? &candidate : nullptr);
                         report(data);
                         if (review) {
                             require(bool(editor.turntable), "Giro no disponible");

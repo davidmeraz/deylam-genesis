@@ -122,6 +122,10 @@ int main(int argc, char **argv) {
             CHECK(
                 check["structuredContent"].toObject()["before"].toObject()["angles"].toArray().size() ==
                 8);
+            CHECK(request("section", {{"heightMm", 1320}})["isError"] == false);
+            auto volume = request("volume", {{"review", true}});
+            CHECK(volume["content"].toArray().size() == 9 && commits == 1);
+            CHECK(request("volume", {{"iterations", 12}})["isError"] == true);
             auto proposal =
                 request("polish", {{"review", true}, {"region", "chest"}, {"definition", -4}});
             CHECK(proposal["content"].toArray().size() == 9 && commits == 1);
@@ -266,7 +270,7 @@ int main(int argc, char **argv) {
         CHECK(hello["result"].toObject()["serverInfo"].toObject()["version"] == GENESIS_VERSION);
         child.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
         CHECK(rpc("ping").contains("result"));
-        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 13);
+        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 15);
         auto call = [&](QString name, J args = J{}, bool fail = false) {
             auto r = rpc("tools/call", {{"name", "genesis_" + name}, {"arguments", args}})["result"]
                          .toObject();
