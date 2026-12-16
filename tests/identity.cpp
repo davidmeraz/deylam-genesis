@@ -85,11 +85,11 @@ int main() {
         rejects(s, {{"command", "identity.expression"}, {"name", "unknown"}});
         CHECK(has(s, "Face.UpperLid") && has(s, "Face.LowerLid"));
         for (QString key : {"jawAngle", "cheeks", "chinWidth", "chinLength", "chinDepth", "upperLid",
-                            "lowerLid", "lash", "eyeTaper"}) {
+                            "lowerLid", "lash", "eyeTaper", "eyeProfile"}) {
             Scene changed = s;
             execute(changed, {{"command", "identity.set"}, {"values", J{{key, 80}}}});
             CHECK(changed.anatomy.evaluated != s.anatomy.evaluated);
-            bool surface = key.endsWith("Lid") || key == "lash" || key == "eyeTaper";
+            bool surface = key.endsWith("Lid") || key == "lash" || key.startsWith("eye");
             CHECK((changed.meshes.first().points == s.meshes.first().points) == surface);
             rejects(changed, {{"command", "identity.set"}, {"values", J{{key, 161}}}});
         }
@@ -253,9 +253,18 @@ int main() {
                 CHECK(eyes.meshes.first().points == before.first());
                 validate(eyes);
             }
+            CHECK(eyes.anatomy.identity["eyeProfile"] == 0);
+            const auto fine = eyes.anatomy.evaluated;
+            for (int value : {50, 0, 100}) {
+                execute(eyes, {{"command", "identity.set"}, {"values", J{{"eyeProfile", value}}}});
+                CHECK((eyes.anatomy.evaluated == fine) == (value == 0));
+                CHECK(eyes.meshes.first().points == before.first());
+                validate(eyes);
+            }
             save(eyes, elfPath, {});
             auto loaded = load(elfPath);
             CHECK(loaded.anatomy.identity["eyeTaper"] == 100 &&
+                  loaded.anatomy.identity["eyeProfile"] == 100 &&
                   loaded.anatomy.identity["eyeVolume"] == 78 &&
                   loaded.anatomy.evaluated == eyes.anatomy.evaluated);
             for (int blink : {0, 55, 97, 100}) {
