@@ -229,6 +229,8 @@ J strandsCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
     const auto &old = s.anatomy.hair;
     int n = old.locks.size();
+    if (cmd == "strands.compare")
+        return compareHair(s);
     if (cmd == "strands.stats") {
         J result{{"style", old.style},
                  {"count", n},
@@ -251,6 +253,8 @@ J strandsCommand(Scene &s, const J &j) {
         return result;
     }
     if (cmd == "strands.references") {
+        for (QString side : {"front", "side", "back", "top"})
+            next.refs.remove("mask_hair_" + side);
         const auto sheet = readPlate(j["path"].toString());
         const int split = j.contains("splitY") ? number(j, "splitY", 10, 90) : 50;
         const int x = sheet.width() / 2, y = qRound(sheet.height() * split / 100.);

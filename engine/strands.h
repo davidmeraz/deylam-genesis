@@ -16,6 +16,7 @@ Mesh hairCap(const Anatomy &);
 void rebuildHair(Scene &, int previousCount);
 J fitRoots(Scene &, const J &);
 void refitRoots(Scene &);
+QImage hairMask(const Scene &, QString side);
 J compareHair(const Scene &, QMap<QString, QImage> *images = nullptr);
 J strandsCommand(Scene &, const J &);
 } // namespace deylam
