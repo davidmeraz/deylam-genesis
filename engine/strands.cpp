@@ -1,5 +1,6 @@
 #include "strands.h"
 #include "identity.h"
+#include "intelligence.h"
 namespace deylam {
 int firstLock(const Scene &s) { return s.meshes.size() - s.anatomy.hair.locks.size(); }
 int selectedLock(const Scene &s) {
@@ -179,8 +180,35 @@ J strandsCommand(Scene &s, const J &j) {
     if (cmd == "strands.create" && next.meshes.empty())
         identityCommand(next, {{"command", "identity.create"}, {"profile", j["profile"]}});
     require(nativeBody(next) && currentMaster(next), "Usa un cuerpo nativo sin cambios manuales");
+    if (cmd == "strands.references") {
+        const auto sheet = readPlate(j["path"].toString());
+        const int split = j.contains("splitY") ? number(j, "splitY", 10, 90) : 50;
+        const int x = sheet.width() / 2, y = qRound(sheet.height() * split / 100.);
+        require(x > 0 && y > 0 && y < sheet.height(), "La lámina debe contener cuatro vistas");
+        const float unit = headUnit(s.anatomy);
+        const float crown = s.anatomy.params["height"].toDouble() * .01f;
+        auto add = [&](QString key, QRect area) {
+            Reference r;
+            r.image = sheet.copy(area);
+            require(!r.image.isNull(), "No se pudo extraer la vista de cabello");
+            r.height = 350 * unit * area.height() / area.width();
+            r.anchor = {0, crown - 110 * unit, 0};
+            next.refs["hair_" + key] = r;
+        };
+        add("front", {0, 0, x, y});
+        add("side", {x, 0, sheet.width() - x, y});
+        add("back", {0, y, x, sheet.height() - y});
+        add("top", {x, y, sheet.width() - x, sheet.height() - y});
+        s.refs = std::move(next.refs);
+        return {};
+    }
     if (cmd == "strands.frame") {
-        frame(s);
+        frame(next);
+        if (j.contains("view"))
+            execute(next, {{"command", "camera.set"}, {"view", j["view"]}});
+        s.cam = next.cam;
+        s.style = next.style;
+        s.quad = next.quad;
         return {};
     }
     Hair &h = next.anatomy.hair;

@@ -43,6 +43,35 @@ int main() {
         execute(s, {{"command", "strands.create"}, {"style", "bob"}});
         CHECK(firstLock(s) == 2 && selectedLock(s) == 0);
         validate(s);
+        {
+            QTemporaryDir refs;
+            QImage sheet(101, 121, QImage::Format_RGB32);
+            for (int y = 0; y < sheet.height(); ++y)
+                for (int x = 0; x < sheet.width(); ++x)
+                    sheet.setPixel(x, y, qRgb(x, y, 0));
+            QString path = refs.filePath("hair.png");
+            CHECK(sheet.save(path));
+            Scene study = s;
+            study.refs["face_front"].image = sheet;
+            J loadSheet{{"command", "strands.references"}, {"path", path}, {"splitY", 45}};
+            execute(study, loadSheet);
+            CHECK(study.anatomy.hair == s.anatomy.hair && study.anatomy.evaluated == s.anatomy.evaluated);
+            CHECK(study.refs.size() == 5 && study.refs["face_front"].image == sheet);
+            loadSheet["splitY"] = 0;
+            rejects(study, loadSheet);
+            auto project = refs.filePath("study.dgen");
+            save(study, project, {});
+            auto loaded = load(project);
+            int i = 0;
+            for (QString k : {"front", "side", "back", "top"}) {
+                execute(loaded, {{"command", "strands.frame"}, {"view", k}});
+                CHECK(loaded.cam.ortho && loaded.cam.side == k);
+                int x = i % 2 ? 50 : 0, y = i >= 2 ? 54 : 0;
+                auto image = loaded.refs.value("hair_" + k).image;
+                CHECK(image.convertToFormat(sheet.format()) == sheet.copy(x, y, x ? 51 : 50, y ? 67 : 54));
+                ++i;
+            }
+        }
         auto prior = s.active().points;
         execute(s, {{"command", "identity.create"}});
         CHECK(firstLock(s) > 2 && prior == s.active().points);
