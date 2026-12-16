@@ -605,7 +605,7 @@ void applyEdits(Scene &scene, const A &cmds, const PreviewStep &publish) {
     Scene next = scene;
     QList<Scene> steps;
     for (auto entry : cmds) {
-        auto j = entry.toObject();
+        const auto j = entry.toObject();
         require(edits.contains(j["command"].toString()), "Comando no admitido");
         require(!j["preview"].toBool() || !j["command"].toString().startsWith("strands."),
                 "Usa genesis_hair_roots para simular sin editar");

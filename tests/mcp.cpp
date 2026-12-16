@@ -29,6 +29,10 @@ int main(int argc, char **argv) {
             applyEdits(state, {body, height(165)}, publish);
             CHECK(steps.size() == 2 && steps.first().anatomy.params["height"] != 165);
             CHECK(steps.last().anatomy.params["height"] == 165 && state.anatomy.params["height"] == 165);
+            applyEdits(state, {J{{"command", "strands.create"}, {"style", "short"}},
+                               J{{"command", "strands.anchor"}, {"index", 0}}}, {});
+            CHECK(state.anatomy.hair.locks.first().anchored);
+            CHECK(!state.anatomy.hair.locks.last().anchored);
         }
         {
             QFile example(EXPRESSION_SEQUENCE);
