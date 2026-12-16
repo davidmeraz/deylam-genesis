@@ -289,6 +289,7 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 |---|---|---|
 | useSculptedHead | true / false | Vincula la forma de Rostro a la malla de Cabeza y cuello. Inicialmente desactivado. |
 | anime | 0–100 | Estiliza los planos del rostro, afina párpados y labios, suaviza las sombras de la piel con Celestial y añade luz al iris. El valor inicial es 0. |
+| angular | 0–100 | Rasgos angulares. Eleva los ojos, aplana el párpado inferior, afina la pupila, endereza las cejas y define el puente nasal y el labio. En 0 conserva el estilo anterior. |
 | jaw | 80–115 | Anchura de la mandíbula |
 | skullWidth, skullDepth | −100–100 | Anchura y profundidad craneal |
 | forehead, occiput | −100–100 | Proyección de la frente y del occipital |
@@ -328,6 +329,12 @@ Para probar el estilo del elfo en una identidad existente, usa el control **Rost
 ```
 
 Con `anime` activo, los trazos faciales se ajustan a la superficie de los niveles de detalle 1 y 2 al evaluar el personaje. La base neutra de Cuerpo se conserva. Para volver al estilo anterior pon `anime` en 0. El resto de controles mantiene sus valores. Los archivos con este rasgo requieren una compilación que lo reconozca.
+
+El control **Rostro → Rasgos angulares** ajusta los trazos sobre la piel. La apertura, la mirada, el parpadeo y las expresiones siguen disponibles. Para usar un estilo de elfo de ojos oliva sobre la cabeza esculpida, combina los siguientes parámetros.
+
+```json
+{"command":"identity.set","values":{"useSculptedHead":true,"angular":100,"anime":100,"spacing":108,"tilt":62,"width":98,"opening":78,"upperLid":-52,"lowerLid":-15,"lash":84,"iris":84,"gazeY":-17,"inkColor":"#352222","irisColor":"#abad79","skinColor":"#f2c6ac","smile":-26,"mouth":94}}
+```
 
 Para probar los controles en un rostro existente usa `{"command":"identity.set","values":{"jawAngle":-20,"cheeks":15,"chinWidth":-42,"chinLength":40,"chinDepth":7,"upperLid":-25,"lowerLid":-22,"lash":115}}`. Los proyectos anteriores reciben valores neutros para los nuevos controles. [expressions.json](../examples/expressions.json) permite probar el ciclo de expresiones con `--replay`.
 
