@@ -68,7 +68,7 @@ class View : public QVulkanWindow {
     int trackedBone = -1;
     V restTarget, lastTarget;
     QString sculptRegion = "all";
-    bool reliefMap = false;
+    bool reliefMap = false, curvatureMap = false;
     void turn(int step);
     QList<QImage> turntable();
     bool includeHeadEars = true;

@@ -82,15 +82,31 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
         view.sculptRegion = zones.at(i);
         definition->setEnabled(supportsDefinition(view.sculptRegion));
         review->clear();
-        if (view.reliefMap)
+        if (view.reliefMap || view.curvatureMap)
             view.refresh();
     });
     heat = new QCheckBox("Mapa de relieve");
     layout->addWidget(heat);
     connect(heat, &QCheckBox::clicked, this, [this](bool on) {
+        view.curvatureMap = false;
+        curvature->setChecked(false);
         view.reliefMap = on;
         view.refresh();
     });
+    curvature = new QCheckBox("Mapa de curvatura");
+    curvature->setObjectName("curvatureMap");
+    curvature->setToolTip("Naranja para salientes y azul para depresiones");
+    layout->addWidget(curvature);
+    connect(curvature, &QCheckBox::clicked, this, [this](bool on) {
+        view.reliefMap = false;
+        heat->setChecked(false);
+        view.curvatureMap = on;
+        view.refresh();
+    });
+    auto *volume = new QPushButton("Anatomía volumétrica…");
+    volume->setObjectName("volumeInspector");
+    layout->addWidget(volume);
+    connect(volume, &QPushButton::clicked, this, &TorsoPanel::volumeInspector);
     auto *sculpt = new QPushButton("Esculpir en reposo   ·   B");
     layout->addWidget(sculpt);
     connect(sculpt, &QPushButton::clicked, this, [this] {
@@ -326,6 +342,7 @@ void TorsoPanel::sync() {
     zone->setCurrentIndex(zones.indexOf(view.sculptRegion));
     definition->setEnabled(supportsDefinition(view.sculptRegion));
     heat->setChecked(view.reliefMap);
+    curvature->setChecked(view.curvatureMap);
     schedule();
 }
 

@@ -19,7 +19,7 @@ class TorsoPanel : public QWidget {
     const QStringList &zones;
     QComboBox *pose = nullptr, *level, *zone;
     QSpinBox *definition;
-    QCheckBox *heat, *overlay;
+    QCheckBox *heat, *curvature, *overlay;
     QLabel *source, *review, *legend, *summary;
     QPushButton *compareButton, *reset;
     QList<QPushButton *> angles;
@@ -31,6 +31,7 @@ class TorsoPanel : public QWidget {
     std::array<QString, 2> paths;
     void loadSheet(QString, bool profiles);
     void schedule();
+    void volumeInspector();
     void displayPlate();
 
   public:

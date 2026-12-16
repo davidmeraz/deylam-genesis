@@ -1,3 +1,5 @@
+#include <QDialog>
+#include <QTimer>
 #include "live.h"
 #include "identity.h"
 #include "intelligencepanel.h"
@@ -688,6 +690,35 @@ int main(int argc, char **argv) {
             if (!zone || !pose)
                 return 183;
             zone->setCurrentIndex(torsoZones.indexOf("neckBase"));
+            auto *heat = torso.findChild<QCheckBox *>("curvatureMap");
+            auto *inspect = torso.findChild<QPushButton *>("volumeInspector");
+            if (!heat || !inspect)
+                return 211;
+            auto neutral = grab();
+            heat->click();
+            if (!v.curvatureMap || grab() == neutral)
+                return 212;
+            heat->click();
+            auto initial = v.body.active().points;
+            bool compared = false;
+            QTimer::singleShot(0, &torso, [&] {
+                auto *modal = QApplication::activeModalWidget();
+                if (!modal)
+                    return;
+                auto *run = modal->findChild<QPushButton *>("simulateVolume");
+                auto *toggle = modal->findChild<QPushButton *>("toggleVolume");
+                if (run && toggle) {
+                    run->click();
+                    bool preview = v.body.active().points != initial;
+                    toggle->click();
+                    compared = preview && v.body.active().points == initial;
+                    toggle->click();
+                }
+                modal->close();
+            });
+            inspect->click();
+            if (!compared || v.body.active().points != initial)
+                return 213;
             pose->setCurrentIndex(4);
             if (v.sculptRegion != "neckBase" || v.armTest != 4)
                 return 184;

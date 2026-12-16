@@ -1,3 +1,4 @@
+#include "volume.h"
 #include "motion.h"
 #include "intelligence.h"
 #include "celestial.h"
@@ -406,11 +407,11 @@ struct Renderer : QVulkanWindowRenderer {
             const float unit = hair ? headUnit(s.anatomy) : 1;
             const float top = hair ? s.anatomy.params["height"].toDouble() * .01f : 0;
             QList<float> relief;
-            if (w->bodyMode && w->reliefMap && !earStudy) {
-                relief = surfaceRelief(m);
+            if (w->bodyMode && (w->reliefMap || w->curvatureMap) && !earStudy) {
+                relief = w->curvatureMap ? curvature(m) : surfaceRelief(m);
                 auto mask = w->sculptMask(m, false);
                 for (int j = 0; j < relief.size(); ++j)
-                    relief[j] *= mask[j] * 1000;
+                    relief[j] *= mask[j] * (w->curvatureMap ? .032f : 1000.f);
             }
             const uint32_t base = vertices.size();
             auto weights = clip.empty() ? QList<Skin>{} : bindSkin(rig, m);

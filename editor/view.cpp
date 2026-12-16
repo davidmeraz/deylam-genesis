@@ -92,6 +92,7 @@ void View::leaveLimb() {
     study.markers.clear();
     sculptRegion = study.previousMask;
     reliefMap = study.previousRelief;
+    curvatureMap = false;
     bodyPose = study.previousPose;
     armTest = legTest = 0;
 }

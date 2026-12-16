@@ -158,8 +158,10 @@ class Studio : public QMainWindow {
             if (name == "genesis_view") {
                 if (args.contains("workspace"))
                     workspace(args["workspace"].toString());
-                if (args.contains("reliefMap"))
+                if (args.contains("reliefMap")) {
+                    v->curvatureMap = false;
                     v->reliefMap = args["reliefMap"].toBool();
+                }
                 if (args.contains("hideHair"))
                     v->hideHair = args["hideHair"].toBool();
                 if (args.contains("bodyPose")) {
@@ -524,7 +526,7 @@ class Studio : public QMainWindow {
         v->showBones = false;
         v->trackedBone = -1;
         v->sculptRegion = "all";
-        v->reliefMap = false;
+        v->curvatureMap = v->reliefMap = false;
         v->armTest = v->legTest = 0;
         v->hideHair = v->bodyPose = v->bodyOverlay = false;
         history = {};
@@ -729,6 +731,16 @@ class Studio : public QMainWindow {
                 result["side"] == (v->limb().left ? "left" : "right") &&
                 result["pose"] == (foot ? legTests.at(v->legTest) : armTests.at(v->armTest)))
                 (foot ? feet : hands)->report(result, c.endsWith("Repair"));
+            return result;
+        }
+        if (c == "anatomy.section")
+            return result;
+        if (c == "anatomy.volume") {
+            if (result["applied"].toBool()) {
+                auto old = s;
+                s = std::move(next);
+                record(old, "Anatomía volumétrica");
+            }
             return result;
         }
         if (c == "anatomy.diagnose" || c == "anatomy.polish") {
