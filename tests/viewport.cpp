@@ -357,6 +357,27 @@ int main(int argc, char **argv) {
     if (!width || width->value() != 35)
         return 39;
     auto initialHair = s.anatomy.hair;
+    {
+        auto *fit = strands.findChild<QPushButton *>("hairIntegration");
+        if (!fit || !strands.findChild<QCheckBox *>("protectGuide") ||
+            !strands.findChild<QPushButton *>("hairCompare"))
+            return 39;
+        bool simulated = false;
+        QTimer::singleShot(0, &strands, [&] {
+            auto *modal = QApplication::activeModalWidget();
+            if (!modal)
+                return;
+            for (auto *b : modal->findChildren<QPushButton *>())
+                if (b->text() == "Simular") {
+                    b->click();
+                    simulated = !v.rootColors.empty() && initialHair != s.anatomy.hair;
+                }
+            modal->close();
+        });
+        fit->click();
+        if (!simulated || !v.rootColors.empty() || initialHair != s.anatomy.hair || changes.cursor != cursor)
+            return 39;
+    }
     auto *solo = strands.findChild<QCheckBox *>("hairOnly");
     if (!solo || solo->isChecked())
         return 39;

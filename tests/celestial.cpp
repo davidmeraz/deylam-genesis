@@ -41,10 +41,10 @@ int main() {
             reject(s, {{"command", "celestial.set"}, {"values", bad}});
         execute(s, {{"command", "celestial.set"}, {"values", J{{"azimuth", -95}, {"ink", "#112233"}}}});
         CHECK(lighting(s)["lineMode"] == "auto" && lighting(s)["jawShadow"] == 0 &&
-              lighting(s)["hairShadow"] == 0 && lighting(s)["hairInk"] == 0);
+              lighting(s)["rootShadow"] == 0 && lighting(s)["hairShadow"] == 0 && lighting(s)["hairInk"] == 0);
         for (auto bad :
              {J{{"lineMode", "invalid"}}, J{{"lineWidth", 41}}, J{{"lineJaw", -1}}, J{{"hairInk", 101}},
-              J{{"hairInk", -1}}, J{{"hairShadow", 101}}, J{{"hairShadow", -1}}, J{{"jawShadow", 101}},
+              J{{"hairInk", -1}}, J{{"rootShadow", 101}}, J{{"hairShadow", 101}}, J{{"hairShadow", -1}}, J{{"jawShadow", 101}},
               J{{"lineColor", "bad"}}, J{{"lineStrokes", A{A{A{1, 2, 3}}}}},
               J{{"lineStrokes", A{A{A{1, 2, 3}, A{2, 3, "bad"}}}}}})
             reject(s, {{"command", "celestial.set"}, {"values", bad}});

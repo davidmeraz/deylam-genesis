@@ -44,6 +44,46 @@ int main() {
         CHECK(firstLock(s) == 2 && selectedLock(s) == 0);
         validate(s);
         {
+            Scene trial = s;
+            rejects(trial, {{"command", "strands.fit"}, {"adhesion", 101}});
+            rejects(trial, {{"command", "strands.hairline"}, {"lowerMm", -26}});
+            rejects(trial, {{"command", "strands.anchor"}, {"index", 999}});
+            rejects(trial, {{"command", "strands.set"}, {"values", J{{"frontVolume", 126}}}});
+            execute(trial, {{"command", "strands.set"}, {"values", J{{"frontVolume", 93}}}});
+            execute(trial,
+                    {{"command", "strands.edit"}, {"index", 0}, {"values", J{{"protected", true}}}});
+            auto original = trial.anatomy.hair;
+            auto hidden = firstLock(trial) + 1;
+            trial.meshes[hidden].visible = false;
+            J fit{{"command", "strands.fit"},
+                  {"lowerMm", 4},
+                  {"peakMm", 3},
+                  {"coverage", 22},
+                  {"preview", true}};
+            auto pending = execute(trial, fit);
+            CHECK(trial.anatomy.hair == original && pending["changed"].toInt() > 0);
+            fit["preview"] = false;
+            CHECK(execute(trial, fit) == pending);
+            auto result = execute(trial, {{"command", "strands.diagnose"}});
+            CHECK(result["issues"] == 0 &&
+                  result["roots"].toArray().size() == original.locks.size() - 1);
+            CHECK(result["roots"].toArray().first().toObject()["state"] == "protected");
+            auto &locks = trial.anatomy.hair.locks;
+            CHECK(locks.at(0) == original.locks[0] && locks.at(1) == original.locks[1]);
+            CHECK(!trial.meshes.at(hidden).visible &&
+                  trial.meshes.first().points == s.meshes.first().points);
+            for (int i = 2; i < locks.size(); i++)
+                CHECK(locks.at(i).anchored &&
+                      locks.at(i).points.last() == original.locks[i].points.last());
+            validate(trial);
+            QTemporaryDir temp;
+            auto path = temp.filePath("fit.dgen");
+            save(trial, path, {});
+            CHECK(load(path).anatomy.hair == trial.anatomy.hair);
+            execute(trial, {{"command", "anatomy.set"}, {"values", J{{"height", 190}}}});
+            CHECK(execute(trial, {{"command", "strands.diagnose"}})["issues"] == 0);
+        }
+        {
             QTemporaryDir refs;
             QImage sheet(101, 121, QImage::Format_RGB32);
             for (int y = 0; y < sheet.height(); ++y)
@@ -58,6 +98,21 @@ int main() {
             CHECK(study.anatomy.hair == s.anatomy.hair &&
                   study.anatomy.evaluated == s.anatomy.evaluated);
             CHECK(study.refs.size() == 5 && study.refs["face_front"].image == sheet);
+            QMap<QString, QImage> maps;
+            auto comparison = compareHair(study, &maps);
+            CHECK(comparison.size() == 4 && maps.size() == 4 &&
+                  comparison["front"].toObject()["manual"] == false);
+            auto &mask = study.refs["mask_hair_front"].image;
+            mask = maps["front"];
+            mask.fill(Qt::white);
+            auto manual = execute(study, {{"command", "strands.compare"}})["front"].toObject();
+            CHECK(manual["manual"] == true && manual["maskPixels"] == mask.width() * mask.height());
+            CHECK(manual["iou"].toDouble() > 0 && manual["iou"].toDouble() < 100);
+            auto saved = refs.filePath("mask.dgen");
+            save(study, saved, {});
+            CHECK(compareHair(load(saved))["front"].toObject() == manual);
+            execute(study, loadSheet);
+            CHECK(!study.refs.contains("mask_hair_front"));
             loadSheet["splitY"] = 0;
             rejects(study, loadSheet);
             J align{{"command", "strands.align"}, {"view", "top"}, {"scale", 107}, {"x", -4}, {"y", 3}};
