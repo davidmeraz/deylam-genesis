@@ -536,6 +536,19 @@ int main(int argc, char **argv) {
     auto lit = grab();
     if (lit.isNull() || lit == solid || !s.celestial["enabled"].toBool())
         return 56;
+    auto *hairShadow = lightingPanel.findChild<QSlider *>("hairShadow");
+    if (!hairShadow || hairShadow->value() != 0)
+        return 56;
+    hairShadow->setValue(90);
+    if (grab() == lit)
+        return 56;
+    v.hideHair = true;
+    auto bare = grab();
+    changes.step(s, -1);
+    lightingPanel.sync();
+    if (hairShadow->value() != 0 || grab() != bare)
+        return 56;
+    v.hideHair = false;
     step = changes.cursor;
     inkWidth->setSliderDown(true);
     inkWidth->setValue(20);
