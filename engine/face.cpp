@@ -272,9 +272,34 @@ struct Portrait {
             },
             16);
     }
+    // A broad, low helix with a rounded lobe. Follow a closed spline around the
+    // concha so the outer rim and the inner folds share the same landmarks.
+    static V sweptEar(int i, float radius, float depth) {
+        static constexpr float contour[][2] = {{99, 85},      {114, 94},    {123, 101},   {119, 103.6f},
+                                               {101, 103.6f}, {85, 103.6f}, {75, 103.5f}, {69, 99},
+                                               {67, 91},      {65, 81},     {59, 69},     {58, 59.5f},
+                                               {67, 59.5f},   {75, 68},     {85, 76},     {92, 81}};
+        auto knot = [](int n) {
+            const auto &p = contour[(n + 16) % 16];
+            return V(p[0], p[1], 0);
+        };
+        float t = i * (16.f / 40);
+        int k = int(t);
+        t -= k;
+        V a = knot(k - 1), b = knot(k), c = knot(k + 1), d = knot(k + 2);
+        V edge = b + .5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+        V center(80, 86, 0);
+        V p = center + radius * (edge - center);
+        // Keep the attachment smooth where the folds enter the temple.
+        float fold = Cranium::smooth((p.x() - 74) / 10);
+        float root = (1 - Cranium::smooth((p.x() - 74) / 33)) * (p.y() - 82);
+        p.setZ(18 - .84f * (p.x() - 72) - .12f * root + depth * (.24f + 1.04f * fold));
+        return p;
+    }
     void ear() {
         auto &m = part("Ears", tone);
         float tip = get("ears");
+        float rim = get("earRim") * tip;
         int start = m.points.size();
         // Cross sections from the back of the pinna over the rim into the concha.
         int row = 0;
@@ -293,7 +318,11 @@ struct Portrait {
                 float x = 88 + 13 * u + 6 * v + 53 * point;
                 float y = 80 + 25 * v + 4 * u + 17 * point;
                 float z = 3 + depth - (x - 87) * .51f;
-                m.points << chin + scale * skull.project(V(x * side, y, z), true);
+                V pointOnEar(x, y, z);
+                if (rim > 0)
+                    pointOnEar += rim * (sweptEar(i, radius, depth) - pointOnEar);
+                pointOnEar.setX(side * pointOnEar.x());
+                m.points << chin + scale * skull.project(pointOnEar, true);
             }
             if (row) {
                 for (int i = 0; i < 40; i++) {

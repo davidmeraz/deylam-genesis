@@ -75,6 +75,22 @@ int main() {
             validate(changed);
             rejects(changed, {{"command", "identity.set"}, {"values", J{{t.key, 101}}}});
         }
+        Scene elf = s;
+        execute(elf, {{"command", "identity.set"}, {"values", J{{"ears", 100}}}});
+        auto pointed = elf.anatomy.evaluated;
+        for (int extent : {25, 50, 75, 100}) {
+            execute(elf, {{"command", "identity.set"}, {"values", J{{"earRim", extent}}}});
+            validate(elf);
+            for (int i = 0; i < elf.meshes.size(); ++i)
+                CHECK((elf.meshes[i].points != pointed[i]) == (elf.meshes[i].name == "Face.Ears"));
+        }
+        auto elfPath = dir.filePath("elf.dgen");
+        save(elf, elfPath, {});
+        auto restored = load(elfPath);
+        CHECK(restored.anatomy.identity["earRim"] == 100 &&
+              restored.anatomy.evaluated == elf.anatomy.evaluated);
+        execute(elf, {{"command", "identity.set"}, {"values", J{{"earRim", 0}}}});
+        CHECK(elf.anatomy.evaluated == pointed);
         Scene styled = s;
         execute(styled, {{"command", "strands.create"}, {"style", "short"}});
         auto locks = hairData(styled.anatomy.hair);

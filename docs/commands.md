@@ -290,6 +290,7 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 | jawTaper, lowerFace | −100–100 | Contorno mandibular y proyección de la mitad inferior del rostro |
 | earBase, earHeight | −100–100 | Posición de la base y altura de las orejas |
 | earLength, earSweep | −100–100 | Longitud y desplazamiento hacia atrás de la punta |
+| earRim | 0–100 | Hélix extendido. Suaviza la inclinación del borde superior y ensancha la base en proporción a la punta élfica (`ears`). El valor 0 conserva el contorno anterior. |
 | jawAngle | −100–100 | Elevación y anchura del ángulo mandibular |
 | cheeks | −100–100 | Volumen lateral y proyección de los pómulos |
 | chinWidth, chinLength, chinDepth | −100–100 | Ancho, largo y proyección del mentón |

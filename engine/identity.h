@@ -39,6 +39,7 @@ inline constexpr Trait traits[] = {{"jaw", "Mandíbula", 80, 115, 96},
                                    {"lowerFace", "Perfil inferior", -100, 100, 0},
                                    {"earHeight", "Altura orejas", -100, 100, 0},
                                    {"earLength", "Longitud", -100, 100, 0},
+                                   {"earRim", "Hélix extendido", 0, 100, 0},
                                    {"earSweep", "Retroceso", -100, 100, 0}};
 inline bool cranialTrait(QStringView key) {
     return key == u"nosePlane" || key == u"jawRise" || key == u"forehead" || key == u"earBase" ||
@@ -47,7 +48,7 @@ inline bool cranialTrait(QStringView key) {
 }
 inline bool refinementTrait(QStringView key) {
     return key == u"jawAngle" || key == u"cheeks" || key.startsWith(u"chin") || key.endsWith(u"Lid") ||
-           key == u"lash";
+           key == u"lash" || key == u"earRim";
 }
 bool nativeBody(const Scene &);
 void checkIdentity(const J &);
