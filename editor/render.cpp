@@ -166,6 +166,7 @@ struct Renderer : QVulkanWindowRenderer {
     QImage overlay;
     Rig rig;
     QList<Pose> clip;
+    Pose displayedPose;
     QString lineMode() const {
         if (w->headNeck.active && w->jawMap)
             return "solid";
@@ -232,9 +233,10 @@ struct Renderer : QVulkanWindowRenderer {
     void uploadPose(Frame &f) {
         std::array<float, 16 * JointCount> data{};
         if (!clip.empty()) {
-            auto &pose = clip.at(clip.size() == 1 ? 0 : w->scene.motion.frame);
+            displayedPose = playbackPose(rig, clip, clip.size() == 1 ? 0 : w->scene.motion.frame,
+                                         w->motionMode ? w->motionFraction : 0);
             for (int i = 0; i < JointCount; i++)
-                memcpy(data.data() + 16 * i, pose.skin[i].constData(), 64);
+                memcpy(data.data() + 16 * i, displayedPose.skin[i].constData(), 64);
         }
         bool init = !f.palette.handle;
         f.palette.upload(w, data.data(), sizeof(data));
@@ -252,7 +254,7 @@ struct Renderer : QVulkanWindowRenderer {
     void joints(QPainter &p, const Pane &pane) {
         if (clip.empty() || !w->showBones || w->bodyMode)
             return;
-        auto &pose = clip.at(w->scene.motion.frame);
+        const auto &pose = displayedPose;
         auto screen = [&](V point) {
             auto a = pane.vp.map(point);
             return QPointF(pane.rect.center().x() + a.x() * pane.rect.width() / 2,

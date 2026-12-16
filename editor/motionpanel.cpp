@@ -1,5 +1,6 @@
 #include "motionpanel.h"
 #include "motion.h"
+#include "motiontrack.h"
 #include <QtWidgets>
 namespace deylam {
 MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
@@ -27,17 +28,66 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     box->addWidget(controls);
     auto *layout = new QVBoxLayout(controls);
     layout->setContentsMargins(0, 0, 0, 0);
+    sheet = new QWidget(controls);
+    auto *strip = new QVBoxLayout(sheet);
+    strip->setContentsMargins(5, 4, 5, 4);
+    strip->setSpacing(4);
     auto *transport = new QHBoxLayout;
-    layout->addLayout(transport);
+    strip->addLayout(transport);
     playback = new QPushButton("Reproducir");
     playback->setObjectName("play");
+    playback->setToolTip("Espacio en el visor");
     frame = new QSpinBox;
     frame->setObjectName("frame");
-    transport->addWidget(playback, 1);
+    frame->setKeyboardTracking(false);
+    previous = new QPushButton("‹ Anterior");
+    previous->setObjectName("previousKey");
+    next = new QPushButton("Siguiente ›");
+    next->setObjectName("nextKey");
+    speed = new QComboBox;
+    speed->setObjectName("playSpeed");
+    for (double rate : {.25, .5, 1., 1.5, 2.})
+        speed->addItem(QString::number(rate) + "×", rate);
+    speed->setCurrentIndex(2);
+    speed->setToolTip("Velocidad del visor. La exportación mantiene el tiempo del clip.");
+    loop = new QCheckBox("Bucle");
+    loop->setObjectName("playLoop");
+    loop->setChecked(true);
+    allKeys = new QCheckBox("Todos los huesos");
+    allKeys->setObjectName("allKeys");
+    allKeys->setChecked(true);
+    allKeys->setToolTip(
+        "Navegar, copiar y mover todas las claves del fotograma o solo las del hueso seleccionado");
+    transport->addWidget(playback);
     transport->addWidget(frame);
-    track = new QSlider(Qt::Horizontal);
-    track->setObjectName("timeline");
-    layout->addWidget(track);
+    transport->addWidget(speed);
+    transport->addWidget(loop);
+    transport->addSpacing(12);
+    transport->addWidget(previous);
+    transport->addWidget(next);
+    transport->addWidget(allKeys);
+    transport->addStretch();
+    track = new MotionTrack;
+    strip->addWidget(track, 1);
+    track->pause = [this] { play(false); };
+    track->transfer = [this](int from, int to, bool all, bool copy) {
+        J op{{"command", "motion.transfer"}, {"from", from}, {"to", to}, {"copy", copy}};
+        if (!all)
+            op["bone"] = bone->currentText();
+        if (dispatch(op))
+            target->setValue(from);
+    };
+    connect(previous, &QPushButton::clicked, this,
+            [this] { track->setValue(track->adjacent(allKeys->isChecked(), false)); });
+    connect(next, &QPushButton::clicked, this,
+            [this] { track->setValue(track->adjacent(allKeys->isChecked(), true)); });
+    connect(allKeys, &QCheckBox::toggled, this, [this] { updateActions(); });
+    connect(speed, &QComboBox::currentIndexChanged, this, [this] {
+        if (timer.isActive()) {
+            start = view.scene.motion.frame + view.motionFraction;
+            elapsed.restart();
+        }
+    });
     view.togglePlay = [this] { play(!timer.isActive()); };
     connect(playback, &QPushButton::clicked, this, [this] { view.togglePlay(); });
     timer.setTimerType(Qt::PreciseTimer);
@@ -47,11 +97,22 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
             play(false);
             return;
         }
-        int index = (start + elapsed.elapsed() * motionFps / 1000) % duration(m);
-        if (index == m.frame)
-            return;
-        m.frame = index;
-        timeline();
+        const double pos =
+            start + elapsed.nsecsElapsed() * 1e-9 * motionFps * speed->currentData().toDouble();
+        const int count = duration(m);
+        if (!loop->isChecked() && pos >= count - 1) {
+            m.frame = count - 1;
+            play(false);
+            timeline();
+        } else {
+            const double cursor = std::fmod(pos, count);
+            const int index = int(cursor);
+            view.motionFraction = float(cursor - index);
+            if (index != m.frame) {
+                m.frame = index;
+                timeline();
+            }
+        }
         view.updatePose();
     });
     auto seek = [this](int value) {
@@ -60,6 +121,30 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     };
     connect(track, &QSlider::valueChanged, this, seek);
     connect(frame, &QSpinBox::valueChanged, this, seek);
+    auto *timing = new QFormLayout;
+    layout->addLayout(timing);
+    curve = new QComboBox;
+    curve->setObjectName("motionCurve");
+    curve->addItem("Suave", "smooth");
+    curve->addItem("Fluida", "flow");
+    curve->addItem("Lineal", "linear");
+    curve->setToolTip(
+        "Suave frena en cada clave. Fluida enlaza giros. Lineal mantiene la velocidad entre claves.");
+    timing->addRow("Curva", curve);
+    connect(curve, &QComboBox::activated, this, [this] {
+        if (!dispatch({{"command", "motion.set"},
+                       {"values", J{{"interpolation", curve->currentData().toString()}}}}))
+            sync();
+    });
+    length = new QSpinBox;
+    length->setObjectName("clipFrames");
+    length->setRange(12, 600);
+    length->setKeyboardTracking(false);
+    timing->addRow("Fotogramas", length);
+    connect(length, &QSpinBox::valueChanged, this, [this](int count) {
+        if (!dispatch({{"command", "motion.set"}, {"values", J{{"frames", count}}}}))
+            sync();
+    });
     bones = new QCheckBox("Mostrar esqueleto");
     bones->setObjectName("bones");
     bones->setToolTip("Haz clic sobre una articulación para editarla");
@@ -100,6 +185,7 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     connect(bone, &QComboBox::activated, this, [this](int index) {
         play(false);
         view.selectedBone = index;
+        track->setKeys(view.scene.motion, index);
         timeline();
         view.refresh(false);
     });
@@ -121,6 +207,25 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     keys = new QLabel;
     keys->setWordWrap(true);
     keybox->addWidget(keys);
+    auto *destination = new QHBoxLayout;
+    keybox->addLayout(destination);
+    destination->addWidget(new QLabel("Destino"));
+    target = new QSpinBox;
+    target->setObjectName("targetFrame");
+    target->setValue(15);
+    destination->addWidget(target, 1);
+    auto *transfer = new QHBoxLayout;
+    keybox->addLayout(transfer);
+    for (bool copy : {false, true}) {
+        auto *button = new QPushButton(copy ? "Copiar" : "Mover");
+        button->setObjectName(copy ? "copyKey" : "moveKey");
+        (copy ? copyKey : moveKey) = button;
+        transfer->addWidget(button);
+        connect(button, &QPushButton::clicked, this, [this, copy] {
+            track->transfer(frame->value(), target->value(), allKeys->isChecked(), copy);
+        });
+    }
+    connect(target, &QSpinBox::valueChanged, this, [this] { updateActions(); });
     connect(add, &QPushButton::clicked, this, [this] {
         dispatch({{"command", "motion.key"},
                   {"bone", bone->currentText()},
@@ -224,9 +329,18 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
 void MotionPanel::play(bool on) {
     timer.stop();
     if (on && view.motionMode && duration(view.scene.motion) && motionReady(view.scene)) {
-        start = view.scene.motion.frame;
+        auto &m = view.scene.motion;
+        if (!loop->isChecked() && m.frame == duration(m) - 1) {
+            m.frame = 0;
+            timeline();
+            view.updatePose();
+        }
+        start = m.frame;
         elapsed.restart();
-        timer.start(1000 / motionFps);
+        timer.start(8);
+    } else if (view.motionFraction != 0) {
+        view.motionFraction = 0;
+        view.updatePose();
     }
     playback->setText(timer.isActive() ? "Pausa" : "Reproducir");
     bone->parentWidget()->setEnabled(!timer.isActive());
@@ -247,10 +361,32 @@ void MotionPanel::timeline() {
     for (int i = 0; i < 3; i++)
         angle[i]->setValue(qRound(r[i]));
     remove->setEnabled(values.contains(m.frame));
-    QStringList labels;
-    for (int f : values.keys())
-        labels << QString::number(f);
-    keys->setText(labels.empty() ? "Sin claves en este hueso" : "Claves · " + labels.join(", "));
+    updateActions();
+}
+void MotionPanel::updateActions() {
+    const bool all = allKeys->isChecked();
+    const auto &m = view.scene.motion;
+    const int prev = track->adjacent(all, false), following = track->adjacent(all, true);
+    previous->setEnabled(prev >= 0 && prev != m.frame);
+    next->setEnabled(following >= 0 && following != m.frame);
+    int count = 0;
+    bool conflict = false;
+    for (auto it = m.keys.cbegin(); it != m.keys.cend(); ++it) {
+        if ((all || it.key() == view.selectedBone) && it->contains(m.frame)) {
+            ++count;
+            conflict |= it->contains(target->value());
+        }
+    }
+    QString scope = all ? "Todos" : bone->currentText();
+    keys->setText(scope + (count
+                               ? count == 1 ? QString(" · 1 clave") : QString(" · %1 claves").arg(count)
+                               : " · Sin clave aquí"));
+    for (auto *button : {copyKey, moveKey}) {
+        button->setEnabled(count && !conflict);
+        button->setToolTip(!count     ? "Elige un fotograma con claves"
+                           : conflict ? "Hay claves en el destino. Elige otro fotograma."
+                                      : scope);
+    }
 }
 void MotionPanel::sync() {
     play(false);
@@ -268,6 +404,12 @@ void MotionPanel::sync() {
             ? QString("%1 · %2 huesos · %3 fps").arg(clips->currentText()).arg(JointCount).arg(motionFps)
             : "Elige una animación para el cuerpo.");
     controls->setVisible(active);
+    sheet->setEnabled(active);
+    track->setKeys(m, view.selectedBone);
+    curve->setCurrentIndex(curve->findData(m.interpolation));
+    QSignalBlocker blockLength(length);
+    length->setValue(duration(m));
+    target->setRange(0, std::max(0, duration(m) - 1));
     bone->setCurrentIndex(view.selectedBone);
     bones->setChecked(view.showBones);
     physics->setChecked(m.physics);

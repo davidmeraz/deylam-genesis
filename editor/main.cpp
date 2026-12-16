@@ -376,6 +376,13 @@ class Studio : public QMainWindow {
             setCorner(Qt::BottomRightCorner, area);
         motionMode->setChecked(v->motionMode);
         motion->sync();
+        const int sheet = tabs->indexOf(motion->sheet);
+        const bool showSheet = v->motionMode && duration(s.motion) && motionReady(s);
+        if (sheet >= 0 && tabs->isTabVisible(sheet) != showSheet) {
+            tabs->setTabVisible(sheet, showSheet);
+            if (showSheet)
+                tabs->setCurrentIndex(sheet);
+        }
         intelligence->sync();
         if (!v->faceReferences() && !v->hairReferences())
             portraitComparison = false;
@@ -1470,6 +1477,7 @@ class Studio : public QMainWindow {
         tabs->addTab(timeline, "Historial");
         intelligence = new IntelligencePanel(*v, [this](J j) { return dispatch(j, true); });
         tabs->addTab(intelligence, "IA multivista");
+        tabs->setTabVisible(tabs->addTab(motion->sheet, "Línea de tiempo"), false);
         connect(tabs, &QTabWidget::currentChanged, this, [this] {
             v->comparePlates = tabs->currentWidget() == intelligence;
             v->refresh(false);

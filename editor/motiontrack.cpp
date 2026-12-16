@@ -1,0 +1,147 @@
+#include "motiontrack.h"
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QStyle>
+#include <QToolTip>
+
+namespace deylam {
+namespace {
+constexpr int margin = 120, right = 22, ruler = 24;
+}
+MotionTrack::MotionTrack() : QSlider(Qt::Horizontal) {
+    setMinimumSize(310, 82);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    setObjectName("timeline");
+    setAccessibleName("Línea de tiempo de animación");
+    setToolTip("Arrastra el cursor para revisar la pose. Arrastra un rombo para moverlo o usa Ctrl para "
+               "copiarlo.");
+}
+int MotionTrack::xAt(int f) const {
+    return margin + QStyle::sliderPositionFromValue(0, maximum(), f, width() - margin - right);
+}
+int MotionTrack::frameAt(int x) const {
+    return QStyle::sliderValueFromPosition(0, maximum(), x - margin, width() - margin - right);
+}
+void MotionTrack::setKeys(const Motion &m, int bone) {
+    poses.clear();
+    for (const auto &track : m.keys)
+        for (auto it = track.begin(); it != track.end(); ++it)
+            ++poses[it.key()];
+    joint = m.keys.value(bone);
+    label = boneNames.at(bone);
+    source = -1;
+    update();
+}
+int MotionTrack::adjacent(bool all, bool forward) const {
+    auto find = [&](const auto &keys) {
+        if (keys.empty())
+            return -1;
+        if (forward) {
+            auto it = keys.upperBound(value());
+            return it == keys.end() ? keys.firstKey() : it.key();
+        }
+        auto it = keys.lowerBound(value());
+        return it == keys.begin() ? keys.lastKey() : std::prev(it).key();
+    };
+    return all ? find(poses) : find(joint);
+}
+void MotionTrack::paintEvent(QPaintEvent *) {
+    QPainter p(this);
+    const int row = (height() - ruler) / 2;
+    p.fillRect(rect(), QColor("#1b1b26"));
+    p.fillRect(0, ruler, width(), row, QColor("#272735"));
+    p.fillRect(0, ruler + row, width(), row, QColor("#21212f"));
+    p.setPen(QColor("#bdbbce"));
+    p.drawText(9, ruler, margin - 20, row, Qt::AlignVCenter, "Todas las claves");
+    p.setPen(QColor("#6ae8d7"));
+    p.drawText(9, ruler + row, margin - 20, row, Qt::AlignVCenter,
+               fontMetrics().elidedText(label, Qt::ElideRight, margin - 20));
+    const int space = width() - margin - right;
+    const int step = std::max(1, qCeil(maximum() * 42.0 / space / 5)) * 5;
+    for (int f = 0; f <= maximum(); f += step) {
+        int x = xAt(f);
+        p.setPen(QColor("#424255"));
+        p.drawLine(x, ruler - 4, x, height());
+        p.setPen(QColor("#bdbbce"));
+        if (qAbs(x - xAt(value())) > 32)
+            p.drawText(x - 18, 0, 36, ruler - 4, Qt::AlignCenter, QString::number(f));
+    }
+    p.setRenderHint(QPainter::Antialiasing);
+    auto diamond = [&](int f, bool all, QColor color) {
+        int x = xAt(f), y = ruler + row / 2 + (all ? 0 : row);
+        p.setPen(QPen(QColor("#171722"), 1));
+        p.setBrush(color);
+        p.drawPolygon(QPolygon{{x, y - 6}, {x + 6, y}, {x, y + 6}, {x - 6, y}});
+    };
+    const QColor gold("#ffc474");
+    for (auto it = poses.cbegin(); it != poses.cend(); ++it) {
+        diamond(it.key(), true, it.key() == value() ? gold : QColor("#bca1ff"));
+        if (joint.contains(it.key()))
+            diamond(it.key(), false, it.key() == value() ? gold : QColor("#58dace"));
+    }
+    if (source >= 0 && source != destination)
+        diamond(destination, whole, gold);
+    int x = xAt(value());
+    p.setPen(QPen(gold, 1.5));
+    p.drawLine(x, ruler - 4, x, height());
+    p.setBrush(gold);
+    p.drawRoundedRect(x - 15, 2, 30, ruler - 6, 4, 4);
+    p.setPen(QColor("#191925"));
+    p.drawText(x - 15, 2, 30, ruler - 6, Qt::AlignCenter, QString::number(value()));
+}
+void MotionTrack::mousePressEvent(QMouseEvent *e) {
+    if (e->button() != Qt::LeftButton || e->pos().x() < margin - 8)
+        return;
+    pause();
+    setSliderDown(true);
+    press = e->pos();
+    source = -1;
+    int f = frameAt(press.x());
+    int row = (height() - ruler) / 2;
+    whole = press.y() < ruler + row;
+    if (qAbs(press.y() - (ruler + row / 2 + (whole ? 0 : row))) <= 9) {
+        // Snap only on marker hits, leaving the ruler free for exact scrubbing.
+        int distance = 8;
+        for (auto it = poses.cbegin(); it != poses.cend(); ++it) {
+            int delta = qAbs(xAt(it.key()) - press.x());
+            if ((whole || joint.contains(it.key())) && delta < distance) {
+                distance = delta;
+                f = source = destination = it.key();
+            }
+        }
+    }
+    setValue(f);
+}
+void MotionTrack::mouseMoveEvent(QMouseEvent *e) {
+    if (!isSliderDown())
+        return;
+    int f = frameAt(e->pos().x());
+    if (source < 0)
+        setValue(f);
+    else if (qAbs(e->pos().x() - press.x()) >= 4 || destination != source) {
+        destination = f;
+        QToolTip::showText(e->globalPosition().toPoint(), QString("%1 → %2").arg(source).arg(f), this);
+        update();
+    }
+}
+void MotionTrack::mouseReleaseEvent(QMouseEvent *e) {
+    if (e->button() != Qt::LeftButton || !isSliderDown())
+        return;
+    setSliderDown(false);
+    QToolTip::hideText();
+    int from = std::exchange(source, -1);
+    if (from >= 0 && from != destination && rect().contains(e->pos()))
+        transfer(from, destination, whole, e->modifiers().testFlag(Qt::ControlModifier));
+    update();
+}
+void MotionTrack::keyPressEvent(QKeyEvent *e) {
+    if (e->key() == Qt::Key_Escape && isSliderDown()) {
+        source = -1;
+        setSliderDown(false);
+        QToolTip::hideText();
+        update();
+    } else
+        QSlider::keyPressEvent(e);
+}
+} // namespace deylam

@@ -721,6 +721,10 @@ int main(int argc, char **argv) {
     auto originalBody = s.meshes.at(0).points;
     MotionPanel playback(v, [&](J cmd) {
         execute(s, cmd);
+        if (cmd["command"] == "motion.seek")
+            playback.timeline();
+        else
+            playback.sync();
         v.updatePose();
         return true;
     });
@@ -738,6 +742,19 @@ int main(int argc, char **argv) {
     track->setValue(0);
     if (s.motion.frame || v.grab() != startPose)
         return 65;
+    auto *speed = playback.findChild<QComboBox *>("playSpeed");
+    auto *loop = playback.findChild<QCheckBox *>("playLoop");
+    if (!speed || !loop || !loop->isChecked() || v.motionFraction != 0)
+        return 180;
+    speed->setCurrentIndex(speed->findData(2.));
+    loop->click();
+    track->setValue(track->maximum() - 1);
+    playback.play(true);
+    QTest::qWait(110);
+    if (s.motion.frame != track->maximum() || v.motionFraction || v.geom != geometry)
+        return 181;
+    loop->click();
+    track->setValue(0);
     bones->click();
     if (!v.showBones || v.grab() == startPose)
         return 66;
@@ -793,6 +810,36 @@ int main(int argc, char **argv) {
     if (!s.motion.keys.contains(HeelR) || s.motion.keys.contains(HeelL) ||
         !s.motion.keys.contains(toeJoint(9, 2)))
         return 175;
+    auto *copyKey = playback.findChild<QPushButton *>("copyKey");
+    auto *nextKey = playback.findChild<QPushButton *>("nextKey");
+    auto *target = playback.findChild<QSpinBox *>("targetFrame");
+    auto *allKeys = playback.findChild<QCheckBox *>("allKeys");
+    if (!copyKey || !nextKey || !target || !allKeys || !copyKey->isEnabled())
+        return 182;
+    target->setValue(25);
+    copyKey->click();
+    if (s.motion.frame != 25 || !s.motion.keys[HeelR].contains(25) || copyKey->isEnabled())
+        return 183;
+    nextKey->click();
+    if (s.motion.frame != 0)
+        return 184;
+    allKeys->click();
+    if (copyKey->isEnabled() || nextKey->isEnabled())
+        return 185;
+    // Drag a summary marker to retime all keyed joints, then Ctrl-drag to copy.
+    track->resize(852, 84);
+    auto drag = [&](int from, int to, Qt::KeyboardModifiers modifiers) {
+        QPoint start(120 + 10 * from, 39), end(120 + 10 * to, 39);
+        QTest::mousePress(track, Qt::LeftButton, modifiers, start);
+        QTest::mouseMove(track, end);
+        QTest::mouseRelease(track, Qt::LeftButton, modifiers, end);
+    };
+    drag(25, 32, {});
+    if (s.motion.frame != 32 || s.motion.keys[HeelR].contains(25) || !s.motion.keys[HeelR].contains(32))
+        return 186;
+    drag(32, 42, Qt::ControlModifier);
+    if (s.motion.frame != 42 || !s.motion.keys[HeelR].contains(32) || !s.motion.keys[HeelR].contains(42))
+        return 187;
     QTest::keyClick(&v, Qt::Key_Escape);
     if (v.motionMode || s.meshes.at(0).points != originalBody)
         return 68;

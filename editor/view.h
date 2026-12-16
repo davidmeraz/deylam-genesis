@@ -95,6 +95,7 @@ class View : public QVulkanWindow {
         return identityMode && !expressionMode && scene.refs.contains("face_front");
     }
     bool motionMode = false, showBones = false;
+    float motionFraction = 0;
     int selectedBone = 4;
     void setMotion(bool);
     std::function<void()> togglePlay;
