@@ -4,6 +4,13 @@ namespace deylam {
 namespace {
 float sq(float n) { return n * n; }
 float arch(float t) { return std::sqrt(std::max(0.f, 1 - sq(t))); }
+QColor blendInk(QColor from, QColor to, float amount) {
+    if (amount == 0)
+        return from;
+    return QColor::fromRgbF(std::lerp(from.redF(), to.redF(), amount),
+                            std::lerp(from.greenF(), to.greenF(), amount),
+                            std::lerp(from.blueF(), to.blueF(), amount));
+}
 struct Bounds {
     float low, high;
 };
@@ -46,12 +53,12 @@ struct Portrait {
     QMap<QString, Mesh> parts;
     QColor ink, iris, tone;
     int side = 1;
-    float anime;
+    float anime, angular;
     bool sculpted = p.value("useSculptedHead").toBool();
     float get(const char *key) const { return p[key].toInt() * .01f; }
     explicit Portrait(const Anatomy &a)
         : p(a.identity), skull(p), ink(p["inkColor"].toString()), iris(p["irisColor"].toString()),
-          tone(p["skinColor"].toString()), anime(get("anime")) {
+          tone(p["skinColor"].toString()), anime(get("anime")), angular(get("angular")) {
         float h = a.params["height"].toDouble() * .01;
         scale = h / a.params["heads"].toDouble() / 225;
         chin = V(0, h - 225 * scale, 0);
@@ -113,7 +120,8 @@ struct Portrait {
         return m;
     }
     // Sample a clipped ribbon in columns. A gap starts a fresh strip.
-    void band(Mesh &m, float x0, float x1, float offset, auto bounds, int columns = 36, int rows = 1) {
+    void band(Mesh &m, float x0, float x1, float offset, auto bounds, int columns = 36, int rows = 1,
+              bool vertical = false) {
         int prev = -1;
         bool lone = false;
         for (int i = 0; i <= columns; i++) {
@@ -134,12 +142,13 @@ struct Portrait {
                 float relief = m.name.endsWith("Lid")
                                    ? (.85f - .47f * anime) * std::sin(3.14159265f * j / rows)
                                    : 0.f;
-                V point(side * x, y, skin.depth(side * x, y) + offset * (1 - .42f * anime) + relief);
+                float px = side * (vertical ? y : x), py = vertical ? x : y;
+                V point(px, py, skin.depth(px, py) + offset * (1 - .42f * anime) + relief);
                 // A linked surface is already in the sculpt's final coordinates.
                 m.points << chin + (sculpted ? point : skull.project(point)) * scale;
                 if (prev >= 0 && j) {
                     Face f{prev + j - 1, start + j - 1, start + j, prev + j};
-                    if (side < 0)
+                    if ((side < 0) != vertical)
                         std::reverse(f.begin(), f.end());
                     m.faces << f;
                 }
@@ -151,14 +160,28 @@ struct Portrait {
     void eye() {
         float center = 36 * get("spacing"), w = 21.5f * get("width"), h = 13 * get("opening");
         float blink = get("blink"), slope = 5 * get("tilt"), mood = get("brow");
-        auto base = [&](float u) { return 92 + slope * u + blink * (4 * (1 - sq(u)) - 3); };
+        auto base = [&](float u) {
+            return 92 + 7 * angular + slope * u + blink * (4 * (1 - sq(u)) - 3);
+        };
         auto lids = [&](float x) {
             float u = (x - center) / w;
             float aperture = (1 - blink) * h * std::pow(std::max(0.f, 1 - sq(u)), .73f);
             float upper = 1 + (.13f - .10f * anime) * u + get("upperLid") * (.36f - .14f * u);
             float lower = .67f + get("lowerLid") * (.28f + .12f * u);
             float flat = anime * .12f * (1 - sq(u));
-            return Bounds{base(u) - lower * aperture * (1 - flat), base(u) + upper * aperture};
+            float low = base(u) - lower * aperture * (1 - flat);
+            float high = base(u) + upper * aperture;
+            if (angular > 0) {
+                // Straight lower margin with a short, steep outer corner. Both
+                // edges collapse to the same arc when the eyelids close.
+                float span = std::max(0.f, 1 - sq(u));
+                float floor = (1 - sq(sq(u) * u)) * (1 + .42f * u);
+                float roof = std::pow(span, .76f) * (1 - .4f * u);
+                float gap = (1 - blink) * h;
+                low = std::lerp(low, base(u) - gap * floor * (lower + .085f), angular);
+                high = std::lerp(high, base(u) + gap * roof * upper * .71f, angular);
+            }
+            return Bounds{low, high};
         };
         float a = center - w, b = center + w;
         // Both eyelids use the same aperture as the clipped iris. Their rolled
@@ -179,14 +202,37 @@ struct Portrait {
                 48, 4);
         }
         auto &line = part("Liner", ink);
+        if (angular > 0) {
+            // Use vertical strips along the bridge so depth is sampled at
+            // each change of plane, just like the horizontal eyelid strokes.
+            auto &bridge = part("Bridge", tone.darker(123));
+            if (side < 0)
+                band(
+                    bridge, 62, 88, .52f,
+                    [&](float y) {
+                        float t = (y - 75) / 13;
+                        float width = .58f * angular * (1 - sq(t));
+                        return Bounds{.95f - width, .95f + width};
+                    },
+                    28, 1, true);
+            band(
+                bridge, 86, 106, .52f,
+                [&](float y) {
+                    float t = (y - 86) / 20;
+                    float x = 1.6f + t * (3 + 9 * t);
+                    return Bounds{x, x + angular * 1.7f * arch(2 * t - 1)};
+                },
+                24, 1, true);
+        }
         band(
-            part("Nose", tone.darker(144)), 1, 6.5f, .65f,
+            part("Nose", tone.darker(144)), 1 + 1.5f * angular, 6.5f, .65f,
             [&](float x) {
-                float t = (x - 3.75f) / 2.75f, y = 56 + (.9f + .12f * anime) * t;
+                float t = (x - 3.75f - .75f * angular) / (2.75f - .75f * angular);
+                float y = 56 + (.9f + .12f * anime + .78f * angular) * t - .55f * angular * sq(t);
                 return Bounds{y, y + 1.35f * arch(t)};
             },
             12);
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < 3 && angular < 1; ++i) {
             float start = 44 + i * 3.4f;
             band(
                 part("Blush", QColor::fromRgbF(tone.redF(), tone.greenF() * (.76 + .09 * anime),
@@ -194,13 +240,13 @@ struct Portrait {
                 start, start + 2.5, .6f,
                 [&](float x) {
                     float t = (x - start) / 2.5f, y = 70 + i * .5f + 4 * t;
-                    return Bounds{y, y + 1.5f * arch(2 * t - 1)};
+                    return Bounds{y, y + 1.5f * (1 - angular) * arch(2 * t - 1)};
                 },
                 10);
         }
         if (blink < .98f) {
-            band(part("Sclera", "#fffaff"), a, b, .65f, lids, 48, 9);
-            float cx = center - 1.8f + side * get("gazeX") * 7, cy = 93 + get("gazeY") * 6;
+            band(part("Sclera", blendInk("#fffaff", "#f6eee6", angular)), a, b, .65f, lids, 48, 9);
+            float cx = center - 1.8f + side * get("gazeX") * 7, cy = 93 + 7 * angular + get("gazeY") * 6;
             float r = 11.7f * get("iris");
             auto ellipse = [&](QString key, QColor color, float depth, float dx, float dy, float rx,
                                float ry) {
@@ -216,23 +262,30 @@ struct Portrait {
             };
             ellipse("Rim", iris.darker(320 + qRound(40 * anime)), 1.05, 0, 0, .93, 1.1);
             ellipse("Iris", iris, 1.32, 0, -.03, .81, .97);
-            ellipse("Halo", iris.lighter(142 - qRound(13 * anime)), 1.57, 0, -.4, .65, .52);
+            ellipse("Halo", iris.lighter(142 - qRound(13 * anime + 13 * angular)), 1.57, 0, -.4, .65,
+                    .52);
             if (anime > .1f) {
                 // Lower crescent and paired accents share the iris clipping
                 // function so both upper and lower lids occlude them.
-                ellipse("Prism", iris.lighter(163), 1.69, 0, -.52, .43, .17 * anime);
+                ellipse("Prism", iris.lighter(163 - qRound(39 * angular)), 1.69, 0, -.52, .43,
+                        .17 * anime);
             }
-            ellipse("Shade", iris.darker(167 + qRound(44 * anime)), 1.83, 0, .3, .77, .66);
-            ellipse("Pupil", iris.darker(395 + qRound(135 * anime)), 2.1, 0, .06, .36 - .04 * anime,
-                    .6 - .055 * anime);
-            ellipse("Light", "#ffffff", 2.36, -side * .39, .36, .2 + .033 * anime, .19 + .03 * anime);
-            ellipse("Light", "#ffffff", 2.36, side * .48, -.34, .09, .09);
-            ellipse("Light", "#ffffff", 2.36, -side * .09, -.61, .07, .055);
+            ellipse("Shade", iris.darker(167 + qRound(44 * anime - 25 * angular)), 1.83, 0,
+                    .3f + .14f * angular, .77, .66);
+            ellipse("Pupil", iris.darker(395 + qRound(135 * anime)), 2.1, 0, .06,
+                    .36 - .04 * anime - .095 * angular, .6 - .055 * anime - .19 * angular);
+            ellipse("Light", "#ffffff", 2.36, -side * .39, .36, .2 + .033 * anime - .105 * angular,
+                    .19 + .03 * anime - .09 * angular);
+            ellipse("Light", "#ffffff", 2.36, side * .48, -.34, .09 - .03 * angular,
+                    .09 - .03 * angular);
+            if (angular < .5f)
+                ellipse("Light", "#ffffff", 2.36, -side * .09, -.61, .07, .055);
             band(
                 line, a, b, 2.55f,
                 [&](float x) {
                     float u = (x - center) / w, y = lids(x).low;
-                    return Bounds{y - get("lash") * (.39f + .77f * std::max(u, 0.f)), y + .16f};
+                    float thickness = get("lash") * (.39f + .77f * std::max(u, 0.f));
+                    return Bounds{y - thickness * (1 - .32f * angular), y + .16f};
                 },
                 48);
         }
@@ -242,28 +295,63 @@ struct Portrait {
                 float u = (x - center) / w, y = lids(x).high;
                 float weight = .22f + 2.7f * arch(u) + 1.3f * u;
                 float taper = arch(u) * (2.84f + 1.6f * u) + 1.35f * std::max(0.f, u);
-                return Bounds{y - .55f, y + get("lash") * std::lerp(weight, taper, anime)};
+                float edge = std::lerp(weight, taper, anime);
+                float wedge = arch(u) * (3.3f + 1.62f * u) + 2.55f * std::max(0.f, u);
+                return Bounds{y - .55f, y + get("lash") * std::lerp(edge, wedge, angular)};
             },
             48);
+        // Taper the outer corner against the same moving lid, including
+        // partially closed eyes. Keep the wing inside the upper line at its root.
+        if (angular > 0 && blink < .98f)
+            band(
+                line, b - .18f * w, b, 2.65f,
+                [&](float x) {
+                    float t = 1 + (x - b) / (.18f * w);
+                    auto edge = lids(x);
+                    float point = angular * (edge.high - edge.low) * (.86f - .73f * t);
+                    return Bounds{edge.high - point, edge.high + .12f};
+                },
+                16, 3);
         float tip = base(1);
         band(
-            line, b - 4, b + 5, 2.68f,
+            line, b - 4 + 2 * angular, b + 5 + 2 * angular, 2.68f,
             [&](float x) {
-                float t = (x - b + 4) / 9;
-                return Bounds{tip + .3f + (6 + 1.5f * anime) * t + 3.2f * anime * sq(1 - t),
-                              tip + 6.45f + 1.1f * t + anime * (1.2f * t + .3f * sq(t))};
+                float t = (x - b + 4 - 2 * angular) / 9;
+                float low = tip + .3f + (6 + 1.5f * anime) * t + 3.2f * anime * sq(1 - t);
+                float high = tip + 6.45f + 1.1f * t + anime * (1.2f * t + .3f * sq(t));
+                return Bounds{std::lerp(low, tip - .4f + 4.2f * t, angular),
+                              std::lerp(high, tip + 4.5f - .53f * t, angular)};
             },
             18);
         band(part("Crease", tone.darker(136)), a + 3, b - 3, .65f, [&](float x) {
             float u = (x - center) / w, y = lids(x).high + 7 + 1.7f * get("upperLid") + 3 * blink;
-            return Bounds{y, y + .7f * arch(u)};
+            return Bounds{y, y + (.7f + .24f * angular) * arch(u)};
         });
-        band(part("Brow", ink), center - 19, center + 23, .8f, [&](float x) {
-            float u = (x - center - 2) / 21;
-            float y = 117 + 4 * (1 - sq(u - .18f)) + slope * u * .35f + mood * (3 - 8 * u);
+        // The brow sweeps up from the nasal root, then tapers at the temple.
+        float inner = center - 19 - 10 * angular, outer = center + 23 + 3 * angular;
+        auto brow = [&](float x) {
+            float t = (x - inner) / (outer - inner);
+            float u = angular > 0 ? 2 * t - 1 : (x - center - 2) / 21;
+            float y = 117 + 4 * (1 - sq(u - .18f)) + slope * u * .35f;
             y -= anime * (2.6f + 1.4f * sq(u));
-            return Bounds{y, y + .15f + (3.5f - 1.9f * u + .3f * anime) * arch(u)};
-        });
+            float rise = 106.5f + 21.5f * t - 6.5f * Cranium::smooth((t - .8f) / .25f);
+            y = std::lerp(y, rise, angular) + mood * (3 - 8 * u);
+            float size = (3.5f - 1.9f * u + .3f * anime) * arch(u);
+            float stroke = (5.4f - 3.5f * t) * Cranium::smooth(t / .065f) *
+                           (1 - Cranium::smooth((t - .61f) / .39f));
+            return Bounds{y, y + .15f + std::lerp(size, stroke + .7f * arch(u), angular)};
+        };
+        band(part("Brow", blendInk(ink, tone, .27f * angular)), inner, outer, .8f, brow, 48, 2);
+        if (angular > 0)
+            band(
+                part("BrowFill", blendInk(ink, blendInk(tone, iris, .28f), .72f)), inner, outer, 1.25f,
+                [&](float x) {
+                    auto b = brow(x);
+                    float half = angular * ((b.high - b.low) * .5f - .73f);
+                    float mid = (b.low + b.high) * .5f;
+                    return Bounds{mid - half, mid + half};
+                },
+                48);
     }
     void mouth() {
         float open = get("open"), smile = get("smile"),
@@ -273,9 +361,11 @@ struct Portrait {
             float gap = (1 - sq(t)) * open;
             float thickness = .7f + anime * (.10f - .65f * sq(t)) * (1 - open);
             y += anime * (.4f - 1.1f * std::exp(-sq(t * 6)));
+            thickness *= 1 - .32f * angular * (1 - open) * (1 - 2 * sq(t));
             return Bounds{y - thickness - 13 * gap, y + thickness + 4 * gap};
         };
-        band(part("Mouth", "#763943"), -w, w, .72f, lips, 56, 5);
+        band(part("Mouth", blendInk("#763943", ink, .68f * angular * (1 - open))), -w, w, .72f, lips, 56,
+             5);
         if (open > .18f) {
             band(
                 part("Lip", "#e57c80"), -.77f * w, .77f * w, 1.04f,
@@ -292,8 +382,16 @@ struct Portrait {
                 },
                 36, 2);
         }
+        if (angular > 0)
+            band(
+                part("LipShade", tone.darker(126)), -7, 7, .67f,
+                [&](float x) {
+                    float y = lips(x).low - 6;
+                    return Bounds{y - 2.5f * angular * (1 - sq(x / 7)), y};
+                },
+                24);
         band(
-            part("Gleam", "#fff4eb"), -5, 3, .72f,
+            part("Gleam", blendInk("#fff4eb", tone, .53f * angular)), -5, 3, .72f,
             [&](float x) {
                 float y = lips(x).low - 3;
                 return Bounds{y, y + 1 * arch((x + 1) / 4)};
@@ -377,7 +475,8 @@ struct Portrait {
 // the cage at higher levels. The source document stays in cage coordinates.
 void conformPortrait(const Mesh &cage, Scene &preview) {
     auto &a = preview.anatomy;
-    if (!a.identity.value("anime").toInt() && !a.identity.value("useSculptedHead").toBool())
+    if (!a.identity.value("anime").toInt() && !a.identity.value("angular").toInt() &&
+        !a.identity.value("useSculptedHead").toBool())
         return;
     float h = a.params["height"].toDouble() * .01f;
     float unit = h / a.params["heads"].toDouble() / 225;

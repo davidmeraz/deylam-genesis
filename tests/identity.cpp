@@ -147,6 +147,32 @@ int main() {
             CHECK(linked.anatomy.identity.value("useSculptedHead").toBool());
             validate(linked);
         }
+        {
+            auto angular = anime;
+            CHECK(angular.anatomy.identity["angular"] == 0);
+            rejects(angular, {{"command", "identity.set"}, {"values", J{{"angular", 101}}}});
+            auto set = [&](int value) {
+                execute(angular, {{"command", "identity.set"}, {"values", J{{"angular", value}}}});
+                CHECK(angular.meshes.first().points == anime.meshes.first().points);
+                validate(angular);
+            };
+            for (int n : {1, 50, 99, 100})
+                set(n);
+            CHECK(has(angular, "Face.Bridge") && has(angular, "Face.BrowFill") &&
+                  has(angular, "Face.LipShade") && !has(angular, "Face.Blush"));
+            save(angular, elfPath, {});
+            auto loaded = load(elfPath);
+            CHECK(loaded.anatomy.identity["angular"] == 100 &&
+                  loaded.anatomy.evaluated == angular.anatomy.evaluated);
+            for (int blink : {0, 50, 91, 100}) {
+                execute(loaded, {{"command", "identity.set"}, {"values", J{{"blink", blink}}}});
+                auto face = characterPreview(loaded);
+                validate(face);
+                CHECK(has(face, "Face.Sclera") == (blink != 100));
+            }
+            set(0);
+            CHECK(angular.anatomy.evaluated == anime.anatomy.evaluated);
+        }
         for (QString pose : {"angry", "happy", "surprised", "closed"}) {
             execute(anime, {{"command", "identity.expression"}, {"name", pose}});
             auto expression = characterPreview(anime);
