@@ -876,6 +876,35 @@ int main(int argc, char **argv) {
             if (!profiled || part->currentIndex() != headNeckZones.indexOf("chin") ||
                 v.body.active().points != oldHead)
                 return 231;
+            auto *planes = head.findChild<QPushButton *>("facialPlanes");
+            if (!planes)
+                return 232;
+            bool switched = false;
+            QTimer::singleShot(0, &head, [&] {
+                auto *modal = QApplication::activeModalWidget();
+                if (!modal)
+                    return;
+                auto *simulate = modal->findChild<QPushButton *>("simulateVolume");
+                auto *slice = modal->findChild<QComboBox *>("facialSlice");
+                auto *span = modal->findChild<QLabel *>("facialWidth");
+                auto *cheek = modal->findChild<QSpinBox *>("cheekProjection");
+                if (simulate && slice && span && cheek && cheek->isVisible() && slice->isVisible()) {
+                    simulate->click();
+                    auto jawSpan = span->text();
+                    auto preview = v.body.active().points;
+                    slice->setCurrentIndex(1);
+                    switched = jawSpan.contains("mm →") && span->text().contains("mm →") &&
+                               jawSpan != span->text() && preview != oldHead &&
+                               preview == v.body.active().points;
+                    cheek->setValue(-20);
+                    switched =
+                        switched && v.body.active().points == oldHead && !span->text().contains("→");
+                }
+                modal->close();
+            });
+            planes->click();
+            if (!switched || v.body.active().points != oldHead)
+                return 233;
             auto *separate = head.findChild<QPushButton *>("separateJaw");
             if (!separate)
                 return 217;

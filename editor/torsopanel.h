@@ -31,7 +31,8 @@ class TorsoPanel : public QWidget {
     std::array<QString, 2> paths;
     void loadSheet(QString, bool profiles);
     void schedule();
-    void volumeInspector(bool separate = false);
+    enum class Guide { Automatic, Separate, Planes };
+    void volumeInspector(Guide guide = Guide::Automatic);
     void displayPlate();
 
   public:

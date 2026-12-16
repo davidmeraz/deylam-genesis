@@ -110,6 +110,13 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     layout->addWidget(volume);
     connect(volume, &QPushButton::clicked, this, [this] { volumeInspector(); });
     if (headMode) {
+        auto *planes = new QPushButton("Mandíbula y pómulos…");
+        planes->setObjectName("facialPlanes");
+        layout->addWidget(planes);
+        connect(planes, &QPushButton::clicked, this, [this] {
+            zone->setCurrentIndex(zones.indexOf("headNeck"));
+            volumeInspector(Guide::Planes);
+        });
         auto *jaw = new QPushButton("Definir mandíbula…");
         jaw->setObjectName("defineJaw");
         layout->addWidget(jaw);
@@ -129,7 +136,7 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
         layout->addWidget(separate);
         connect(separate, &QPushButton::clicked, this, [this] {
             zone->setCurrentIndex(zones.indexOf("jaw"));
-            volumeInspector(true);
+            volumeInspector(Guide::Separate);
         });
     }
     auto *sculpt = new QPushButton("Esculpir en reposo   ·   B");
