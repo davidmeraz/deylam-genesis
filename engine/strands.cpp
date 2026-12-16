@@ -56,7 +56,7 @@ J guideData(const Guide &g) {
 }
 Guide parseGuide(J j) {
     Guide g;
-    g.layer = j.contains("layer") ? number(j, "layer", 0, 3) : 0;
+    g.layer = j.contains("layer") ? number(j, "layer", 0, transitionLayer) : 0;
     g.width = number(j, "width", 2, 85);
     g.twist = number(j, "twist", -180, 180);
     g.shade = number(j, "shade", 55, 155);
@@ -91,14 +91,15 @@ int addLayer(Hair &h, const J &cmd) {
     int level = 1;
     for (int i = 0; i < h.locks.size(); ++i) {
         const auto &g = h.locks.at(i);
-        level = std::max(level, g.layer + 1);
+        if (g.layer < innerLayer)
+            level = std::max(level, g.layer + 1);
         if (g.layer == 0 && g.width >= 10)
             roots << i;
     }
     require(!roots.empty() && level <= 3, "Se necesitan guías base y una capa libre");
     int count = cmd.contains("count") ? number(cmd, "count", 1, 32)
-                                      : std::min({16, int(roots.size()), 128 - int(h.locks.size())});
-    require(count > 0 && count <= roots.size() && h.locks.size() + count <= 128,
+                                      : std::min({16, int(roots.size()), maxLocks - int(h.locks.size())});
+    require(count > 0 && count <= roots.size() && h.locks.size() + count <= maxLocks,
             "Demasiados mechones para esta capa");
     int start = h.locks.size();
     for (int i = 0; i < count; ++i) {
@@ -193,7 +194,7 @@ Hair readHair(const J &j) {
             "Peinado inválido");
     settings(h, j["values"].toObject());
     auto list = j["guides"].toArray();
-    require(list.size() > 0 && list.size() <= 128, "Cantidad de guías inválida");
+    require(list.size() > 0 && list.size() <= maxLocks, "Cantidad de guías inválida");
     for (auto item : list)
         h.locks << parseGuide(item.toObject());
     return h;
@@ -244,6 +245,13 @@ J strandsCommand(Scene &s, const J &j) {
     if (cmd == "strands.create" && next.meshes.empty())
         identityCommand(next, {{"command", "identity.create"}, {"profile", j["profile"]}});
     require(nativeBody(next) && currentMaster(next), "Usa un cuerpo nativo sin cambios manuales");
+    if (cmd == "strands.coverage" || cmd == "strands.fill") {
+        require(!j.contains("preview") || j["preview"].isBool(), "preview debe ser booleano");
+        auto result = scalpCoverage(next, j);
+        if (!j["preview"].toBool() && result["changed"].toInt())
+            s = std::move(next);
+        return result;
+    }
     if (cmd == "strands.anchor" || cmd == "strands.fit" || cmd == "strands.hairline" ||
         cmd == "strands.diagnose") {
         require(!j.contains("preview") || j["preview"].isBool(), "preview debe ser booleano");
@@ -373,7 +381,7 @@ J strandsCommand(Scene &s, const J &j) {
             }
         }
     }
-    require(h.locks.size() <= 128, "Máximo de 128 guías");
+    require(h.locks.size() <= maxLocks, QString("Máximo de %1 guías").arg(maxLocks));
     if (single)
         replace(next, firstLock(next) + index, lockMesh(next.anatomy, index));
     else

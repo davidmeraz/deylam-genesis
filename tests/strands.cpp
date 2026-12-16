@@ -45,6 +45,53 @@ int main() {
         validate(s);
         {
             Scene trial = s;
+            int first = firstLock(trial);
+            for (int i = first; i < trial.meshes.size(); ++i)
+                trial.meshes[i].visible = false;
+            const auto hair = trial.anatomy.hair;
+            J check{{"command", "strands.coverage"}, {"lowerMm", 8}};
+            J fill{{"command", "strands.fill"}, {"lowerMm", 8}, {"preview", true}};
+            rejects(trial, {{"command", "strands.fill"}, {"lowerMm", 11}});
+            rejects(trial, {{"command", "strands.fill"}, {"preview", 42}});
+            auto empty = execute(trial, check);
+            CHECK(empty["exposed"] == 189 && empty["changed"] == 0);
+            auto proposal = execute(trial, fill);
+            CHECK(proposal["inner"] == 27 && proposal["transition"].toInt() > 0 &&
+                  proposal["remaining"].toInt() < proposal["exposed"].toInt());
+            CHECK(trial.anatomy.hair == hair);
+            fill["preview"] = false;
+            CHECK(execute(trial, fill) == proposal);
+            CHECK(execute(trial, check)["exposed"] == proposal["remaining"]);
+            CHECK(trial.anatomy.hair.locks.mid(0, hair.locks.size()) == hair.locks);
+            CHECK(!trial.meshes.at(first).visible && trial.meshes.at(first - 1).visible);
+            CHECK(execute(trial, {{"command", "strands.diagnose"}})["issues"] == 0);
+            validate(trial);
+            const auto generated = trial.anatomy.hair;
+            CHECK(execute(trial, fill)["changed"] == 0 && trial.anatomy.hair == generated);
+            fill["replaceFill"] = true;
+            CHECK(execute(trial, fill)["removed"] == proposal["changed"]);
+            CHECK(trial.anatomy.hair == generated);
+            QTemporaryDir tmp;
+            auto saved = tmp.filePath("fill.dgen");
+            save(trial, saved, {});
+            CHECK(load(saved).anatomy.hair == generated);
+            auto extended = generated;
+            while (extended.locks.size() < maxLocks)
+                extended.locks.append(generated.locks.first());
+            CHECK(readHair(hairData(extended)) == extended);
+            extended.locks.append(generated.locks.first());
+            bool overflow = false;
+            try {
+                readHair(hairData(extended));
+            } catch (const std::exception &) {
+                overflow = true;
+            }
+            CHECK(overflow);
+            trial.anatomy.hair.locks.last().protectedRoot = true;
+            rejects(trial, fill);
+        }
+        {
+            Scene trial = s;
             rejects(trial, {{"command", "strands.fit"}, {"adhesion", 101}});
             rejects(trial, {{"command", "strands.hairline"}, {"lowerMm", -26}});
             rejects(trial, {{"command", "strands.anchor"}, {"index", 999}});
