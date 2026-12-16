@@ -432,7 +432,7 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 |---|---|
 | celestial.mode | Abre el panel. Usa enabled false para cerrarlo sin afectar al sombreado |
 | celestial.apply | Activa el sombreado y sustituye los ajustes globales con preset studio (predeterminado), sunset o moon. Conserva los ajustes por pieza |
-| celestial.set | Cambia solo los campos de iluminación indicados en values |
+| celestial.set | Cambia solo los campos de iluminación y líneas indicados en values |
 | celestial.material | Modifica los campos de values de la malla object o de la selección actual |
 | celestial.clearMaterial | Restaura el material automático de object o de la selección |
 | celestial.frame | `region` admite `portrait` para retrato, `shoulders` para los hombros, `neckBase` para la unión del cuello con el pecho, `pelvis` para la cadera, `legs` para ambas piernas y `full` para la escena completa. Para primeros planos usa `handLeft`, `handRight`, `footLeft` o `footRight`. Los pies se muestran a tres cuartos |
@@ -453,6 +453,27 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 **Material por pieza** admite role (cloth, skin, hair, metal, gem, leather, eye o ink), color (#RRGGBB), shine y emission (enteros de 0 a 100) y outline (booleano). Un cambio parcial conserva las propiedades que ya se editaron. El resto sigue el tipo de acabado y el color de la malla. El proyecto conserva los ajustes por nombre, incluso si una prenda se oculta o se regenera. Si otra pieza reutiliza ese nombre, heredará sus ajustes.
 
 En un proyecto anterior utiliza celestial.apply o activa enabled mediante celestial.set para visualizar los cambios. Al desactivar enabled se recuperan también los colores originales en la exportación. GLB incluye el nombre de pieza y acabado, color, metalicidad, rugosidad y emisión aproximadas. OBJ utiliza el color difuso. Las bandas, el contorno y la iluminación del visor se conservan en el .dgen y se ven en las capturas PNG.
+
+### Líneas anatómicas
+
+```json
+{"command":"celestial.set","values":{"lineMode":"anime","lineWidth":20,"lineColor":"#492935","lineOpacity":89,"lineJaw":100,"lineNeck":85,"lineTorso":84}}
+```
+
+En MCP envía el comando dentro de `commands` en `genesis_edit`. Lee los ajustes con `celestial.stats` en la consola. El pase de líneas interiores se aplica a la malla Body nativa en el visor Vulkan. La iluminación exterior y el contorno de Celestial mantienen sus propios controles.
+
+| Campo en values | Efecto |
+|---|---|
+| lineMode | `auto` respeta la configuración anterior del espacio. `solid` desactiva la tinta, `anatomy` sombrea en gris y `anime` utiliza Celestial |
+| lineColor | Color hexadecimal completo #RRGGBB |
+| lineWidth | Entero de 0 a 40 en décimas de píxel lógico. Cero oculta los trazos interiores |
+| lineOpacity, lineSoftness | Opacidad y suavizado de los bordes, de 0 a 100 |
+| lineSensitivity | Influencia de la curvatura sobre las guías y los detalles de extremidades, de 0 a 100 |
+| lineFade, lineAngle | Atenuación a distancia y en ángulos rasantes, de 0 a 100 |
+| lineJaw, lineNeck, lineTorso, lineArms, lineHands, lineLegs, lineFeet, lineArt | Intensidad de cada zona y del dibujo libre, de 0 a 100 |
+| lineStrokes | Lista de trazos. Cada trazo contiene dos o más puntos XYZ en la piel en reposo. El límite conjunto es de 96 puntos. Una lista vacía borra todos los trazos |
+
+Los puntos se expresan en coordenadas locales relativas al origen anatómico, a escala de 1800 unidades de estatura. El visor interpola estas coordenadas mientras anima el personaje. Un cambio grande de proporciones o una nueva escultura puede desplazar la piel respecto a un trazo guardado. Para dibujar usa **Ctrl + Mayús + arrastre izquierdo** sobre la base sin pose ni mapas de diagnóstico. La selección de una luz con `celestial.apply` conserva los trazos y sus controles. `celestial.reset` borra todos los ajustes de Celestial, incluidos los trazos.
 
 ## Motion
 

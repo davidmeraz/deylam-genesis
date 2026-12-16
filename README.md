@@ -1,6 +1,16 @@
-# Deylam Genesis 0.23.0 · Separación mandibular y anatomía cervical
+# Deylam Genesis 0.24.0 · Líneas anatómicas y sombreado anime
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Líneas anatómicas
+
+En la barra superior, junto al selector de sombreado, abre **Líneas**. Elige **Anatomía** para revisar la piel en gris o **Anime** para combinar las marcas con Celestial. **Sólido sin tinta** permite inspeccionar la geometría. **Según el espacio** recupera el comportamiento anterior del visor.
+
+- En **Ajustar líneas…**, usa **Trazo** para el color, grosor, suavizado y atenuación. **Zonas** regula por separado mandíbula, cuello, torso, brazos, manos, piernas, pies y trazos libres. **Cancelar** revierte la previsualización.
+- Para dibujar, coloca el personaje en reposo, activa **Anime** o **Anatomía** y arrastra con **Ctrl + Mayús + botón izquierdo** sobre la piel. Suelta para confirmar, usa **Esc** para cancelar o **Ctrl+Z** para deshacer. El menú también permite borrar el último trazo.
+- Los mapas de relieve y curvatura tienen prioridad. Desactívalos y sal de edición de vértices, alambre o topología para ver las líneas.
+
+La tinta se guarda en el proyecto y aparece en las capturas del visor Vulkan. Los archivos GLB y OBJ exportados conservan los materiales compatibles sin este efecto. Consulta [los comandos de Celestial](docs/commands.md#líneas-anatómicas) para reproducir los ajustes mediante consola o MCP.
 
 ## Separación mandibular y anatomía cervical
 

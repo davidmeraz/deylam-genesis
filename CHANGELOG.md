@@ -1,5 +1,11 @@
 # Historial
 
+## 0.24.0 · Líneas anatómicas y sombreado anime
+
+- El visor Vulkan combina guías de la mandíbula, cuello y músculos con curvatura de la superficie y atenuación según la vista.
+- El menú Líneas ofrece previsualización de color, grosor y controles por zona. El dibujo sobre la piel admite cancelación, deshacer y guardado en el proyecto.
+- Los proyectos anteriores abren con su sombreado existente. El cambio de iluminación conserva los ajustes de tinta interior y los trazos.
+
 ## 0.23.0 · Separación mandibular y anatomía cervical
 
 - Cabeza y cuello permite separar visualmente la mandíbula de la garganta con cuatro controles de forma, simulación reversible y comprobación de seis poses.
