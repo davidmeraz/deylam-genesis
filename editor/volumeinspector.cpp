@@ -58,6 +58,12 @@ void TorsoPanel::volumeInspector() {
     if (view.sculptRegion != "neckBase" && view.sculptRegion != "headNeck" &&
         view.sculptRegion != "torso")
         region->setCurrentIndex(1);
+    if (headMode) {
+        region->addItem("Mandíbula · definir contorno", "jaw");
+        if (view.sculptRegion == "jaw" || view.sculptRegion == "chin")
+            region->setCurrentIndex(2);
+    }
+    auto jawMode = [&] { return region->currentIndex() == 2; };
     layout->addWidget(region);
     auto *form = new QFormLayout;
     layout->addLayout(form);
@@ -71,6 +77,20 @@ void TorsoPanel::volumeInspector() {
     auto *amount = field("Intensidad", 100, 45);
     amount->setSuffix(" %");
     auto *passes = field("Pasadas Taubin", 8, 3);
+    QList<QSpinBox *> controls;
+    auto jawField = [&](QString name, QString label) {
+        auto *box = field(label, 100, 100);
+        box->setObjectName(name);
+        box->setMinimum(0);
+        box->setSuffix(" %");
+        controls << box;
+    };
+    if (headMode) {
+        jawField("jawEdge", "Borde mandibular");
+        jawField("jawAngle", "Ángulo bajo la oreja");
+        jawField("chinTaper", "Afinar mentón");
+        jawField("underChin", "Elevar bajo el mentón");
+    }
     const Scene original = view.body;
     const auto &a = original.anatomy;
     auto *height = field("Corte en reposo", qRound(a.params["height"].toDouble() * 10) - 1,
@@ -133,20 +153,33 @@ void TorsoPanel::volumeInspector() {
         redraw();
     });
     connect(slider, &QSlider::valueChanged, height, &QSpinBox::setValue);
-    connect(region, &QComboBox::currentIndexChanged, &dialog, invalidate);
+    auto changeGuide = [&] {
+        for (auto *box : controls)
+            form->setRowVisible(box, jawMode());
+        int level = jawMode() ? 1594 : 1520;
+        height->setValue(qRound((bodyLandmark(a, {0, float(level), 0}).y() - a.origin.y()) * 1000));
+        invalidate();
+    };
+    connect(region, &QComboBox::currentIndexChanged, &dialog, changeGuide);
+    for (auto *box : controls)
+        connect(box, &QSpinBox::valueChanged, &dialog, invalidate);
+    changeGuide();
     for (auto *v : {amount, passes})
         connect(v, &QSpinBox::valueChanged, &dialog, invalidate);
     connect(simulate, &QPushButton::clicked, &dialog, [&] {
         invalidate();
         command = {{"command", "anatomy.volume"},         {"region", region->currentData().toString()},
-                   {"fuse", region->currentIndex() == 0}, {"strength", amount->value()},
+                   {"fuse", region->currentIndex() != 1}, {"strength", amount->value()},
                    {"iterations", passes->value()},       {"preview", true}};
+        if (jawMode())
+            for (auto *box : controls)
+                command[box->objectName()] = box->value();
         try {
             auto result = volumeBody(view.scene, command, &proposal);
             auto before = result["before"].toObject(), after = result["after"].toObject();
             bool ok = result["accepted"].toBool();
             status->setText(
-                QString("Irregularidad local · %1 → %2 mm\nFusión %3 ml · Deriva al suavizar %4 ml\n%5")
+                QString("Irregularidad local · %1 → %2 mm\nGuía %3 ml · Deriva al suavizar %4 ml\n%5")
                     .arg(before["rmsMm"].toDouble(), 0, 'f', 3)
                     .arg(after["rmsMm"].toDouble(), 0, 'f', 3)
                     .arg(result["fusionMl"].toDouble(), 0, 'f', 2)

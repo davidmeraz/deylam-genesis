@@ -82,6 +82,8 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
         view.sculptRegion = zones.at(i);
         definition->setEnabled(supportsDefinition(view.sculptRegion));
         review->clear();
+        if (headMode)
+            displayPlate();
         if (view.reliefMap || view.curvatureMap)
             view.refresh();
     });
@@ -107,6 +109,15 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     volume->setObjectName("volumeInspector");
     layout->addWidget(volume);
     connect(volume, &QPushButton::clicked, this, &TorsoPanel::volumeInspector);
+    if (headMode) {
+        auto *jaw = new QPushButton("Definir mandíbula…");
+        jaw->setObjectName("defineJaw");
+        layout->addWidget(jaw);
+        connect(jaw, &QPushButton::clicked, this, [this] {
+            zone->setCurrentIndex(zones.indexOf("jaw"));
+            volumeInspector();
+        });
+    }
     auto *sculpt = new QPushButton("Esculpir en reposo   ·   B");
     layout->addWidget(sculpt);
     connect(sculpt, &QPushButton::clicked, this, [this] {
@@ -385,6 +396,24 @@ void TorsoPanel::displayPlate() {
                      : i >= 2    ? "Perfil · corte temporal en los hombros"
                      : comparing ? "Silueta del cuello al abdomen superior · IoU"
                                  : "Frente y espalda · brazos en T");
+    if (headMode && comparing && i != 4) {
+        const auto scores = comparison.report["views"].toObject()[torsoViews[i]].toObject();
+        QStringList local;
+        for (QString key : {"jaw", "chin"}) {
+            if (!scores.contains(key + "IoU"))
+                continue;
+            QString label = key == "jaw" ? "Mandíbula" : "Mentón";
+            local << QString("%1 %2 %").arg(label).arg(scores[key + "IoU"].toDouble(), 0, 'f', 1);
+            if (view.sculptRegion == key) {
+                const auto box = scores[key + "Rect"].toArray();
+                plate->image =
+                    plate->image.copy(box[0].toInt(), box[1].toInt(), box[2].toInt(), box[3].toInt());
+                local.last().prepend("Ampliación · ");
+            }
+        }
+        if (!local.empty())
+            summary->setText("IoU de silueta\n" + local.join("   ·   "));
+    }
     overlay->setEnabled(ready && i < 4);
     overlay->setChecked(ready && i < 4 && study.overlay);
     reset->setEnabled(ready && i < 4);

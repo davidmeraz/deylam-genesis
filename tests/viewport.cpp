@@ -759,6 +759,13 @@ int main(int argc, char **argv) {
             if (heads.images.size() != 4 || heads.report["pose"] != "normal" ||
                 heads.images["front"] == result.images["front"])
                 return 193;
+            auto regional = heads.report["views"].toObject();
+            if (!regional["front"].toObject().contains("jawIoU") ||
+                regional["front"].toObject().contains("chinIoU") ||
+                regional["back"].toObject().contains("jawIoU") ||
+                !regional["sideRight"].toObject().contains("chinIoU") ||
+                regional["side"].toObject()["jawRect"].toArray().size() != 4)
+                return 214;
             auto *ears = headGuide->findChild<QCheckBox *>("headNeckEars");
             if (!ears || !ears->isChecked() || !v.headEars() || heads.report["ears"] != true)
                 return 199;
@@ -782,7 +789,28 @@ int main(int argc, char **argv) {
             auto *part = head.findChild<QComboBox *>("headNeckZone");
             if (!part)
                 return 196;
-            part->setCurrentIndex(headNeckZones.indexOf("jaw"));
+            auto *jaw = head.findChild<QPushButton *>("defineJaw");
+            if (!jaw)
+                return 215;
+            auto oldHead = v.body.active().points;
+            bool reverted = false;
+            QTimer::singleShot(0, &head, [&] {
+                auto *modal = QApplication::activeModalWidget();
+                if (!modal)
+                    return;
+                auto *simulate = modal->findChild<QPushButton *>("simulateVolume");
+                auto *edge = modal->findChild<QSpinBox *>("jawEdge");
+                if (simulate && edge && edge->isVisible()) {
+                    simulate->click();
+                    bool changed = v.body.active().points != oldHead;
+                    edge->setValue(60);
+                    reverted = changed && v.body.active().points == oldHead;
+                }
+                modal->close();
+            });
+            jaw->click();
+            if (!reverted || part->currentIndex() != headNeckZones.indexOf("jaw"))
+                return 216;
             v.setSculpt(true);
             if (!v.sculptMode || v.headEars() || v.workspace() != "headNeck" || v.sculptRegion != "jaw")
                 return 197;

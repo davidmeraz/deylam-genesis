@@ -174,6 +174,26 @@ static Comparison compareUpperBody(const Scene &study, int test, const std::arra
                            plate.height() * (.5 - r.y) - local.y() * ratio);
         });
         QImage map(plate.size(), QImage::Format_RGB32);
+        // Anchor the measurement windows to the camera, not to the changing
+        // silhouette. A frontal chin overlaps the neck, so score it in profile only.
+        QRect jaw, chin;
+        if (headNeck && i != 1) {
+            const auto &a = study.anatomy;
+            double unit = a.params["height"].toDouble() * .01 / a.params["heads"].toDouble() / 225;
+            double origin = bodyLandmark(a, {0, 1800, 0}).y() - 225 * unit;
+            double px = plate.width() * .5 - r.x * plate.height();
+            double py = plate.height() * (.5 - r.y) - (origin - frame.center.y()) * ratio;
+            auto window = [&](double left, double right, double low, double high) {
+                double step = unit * ratio;
+                return QRectF(px + (i == 2 ? -right : left) * step, py - high * step,
+                              (right - left) * step, (high - low) * step)
+                    .toAlignedRect();
+            };
+            jaw = i == 0 ? window(-70, 70, 6, 48) : window(25, 130, -18, 47);
+            if (i >= 2)
+                chin = window(73, 119, -14, 23);
+        }
+        Area jawArea, chinArea;
         Area area;
         // The head crop includes the ears. Stop before the shoulder line so
         // the wide torso cannot dominate the head and neck measurement.
@@ -191,10 +211,27 @@ static Comparison compareUpperBody(const Scene &study, int test, const std::arra
                 bool filled = qRed(model.pixel(x, y)) != 0;
                 area.total += filled || drawn;
                 area.intersection += filled && drawn;
+                if (jaw.contains(x, y)) {
+                    jawArea.total += filled || drawn;
+                    jawArea.intersection += filled && drawn;
+                }
+                if (chin.contains(x, y)) {
+                    chinArea.total += filled || drawn;
+                    chinArea.intersection += filled && drawn;
+                }
                 line[x] = overlay(filled, drawn, plate, x, y);
             }
         }
-        views[torsoViews[i]] = J{{"iou", area.percent()}};
+        J score{{"iou", area.percent()}};
+        auto addWindow = [&](QString key, const QRect &rect, Area local) {
+            if (local.total && plate.rect().contains(rect) && rect.bottom() < to) {
+                score[key + "IoU"] = local.percent();
+                score[key + "Rect"] = A{rect.x(), rect.y(), rect.width(), rect.height()};
+            }
+        };
+        addWindow("jaw", jaw, jawArea);
+        addWindow("chin", chin, chinArea);
+        views[torsoViews[i]] = score;
         result.images[torsoViews[i]] = map;
     }
     require(!views.empty(), "Abre una lámina del torso");
