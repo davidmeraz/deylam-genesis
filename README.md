@@ -1,6 +1,15 @@
-# Deylam Genesis 0.22.0 · Mandíbula y estructura facial
+# Deylam Genesis 0.23.0 · Separación mandibular y anatomía cervical
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Separación mandibular y anatomía cervical
+
+En **Cabeza y cuello**, selecciona un perfil y pulsa **Separar mandíbula y cuello…**. La herramienta esculpe el plano inferior de la mandíbula y la parte alta del cuello en una sola malla. Mantiene fijos el frente del mentón, la nariz y la boca.
+
+1. Pulsa **Simular**. En el corte sagital, el naranja muestra el contorno anterior y el turquesa muestra la propuesta. Los dos puntos indican dónde se mide la diferencia de proyección.
+2. Usa **Corte sagital · X** para recorrer hasta 35 mm a cada lado. Vuelve a 0 para medir el centro del mentón. En los laterales, el plano puede pasar únicamente por el cuello.
+3. Ajusta el borde, el hueco, la garganta y el relieve cervical. Vuelve a simular después de cada ajuste. Comprueba las seis poses y alterna **Ver antes** y **Ver después**. Baja la intensidad si el editor detecta irregularidades.
+4. **Aplicar** guarda el trazo en el nivel activo. **Cerrar** descarta la simulación. Revisa el volumen en **Tres cuartos** y el contorno en **Comparar**.
 
 ## Mandíbula y estructura facial
 

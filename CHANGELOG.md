@@ -1,5 +1,11 @@
 # Historial
 
+## 0.23.0 · Separación mandibular y anatomía cervical
+
+- Cabeza y cuello permite separar visualmente la mandíbula de la garganta con cuatro controles de forma, simulación reversible y comprobación de seis poses.
+- Los cortes sagitales muestran el perfil anterior y propuesto, con dos puntos de medición de profundidad en milímetros.
+- La consola y MCP ofrecen cortes y guías cervicales. Los proyectos conservan la malla, el esqueleto y el formato existentes.
+
 ## 0.22.0 · Mandíbula y estructura facial
 
 - Cabeza y cuello incorpora una guía de cuatro controles para modelar la mandíbula, el mentón y la transición a la garganta. La simulación comprueba seis poses cervicales antes de aplicar el cambio.

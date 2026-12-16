@@ -172,8 +172,8 @@ Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas pa
 | Operación | Parámetros y resultado |
 |---|---|
 | anatomy.detail | `level` entero de 0 a 2. Con `clear:true` borra los desplazamientos del nivel 1 o 2 seleccionado. La capa 2 se suma tras subdividir la 1. La restauración de fábrica con `anatomy.refine` descarta ambas |
-| anatomy.section | `heightMm` desde el origen del cuerpo. Devuelve los segmentos XZ en mm de todas las intersecciones en reposo y las dimensiones totales `widthMm` y `depthMm` |
-| anatomy.volume | `region` (neckBase), `strength` de 1 a 100 (45), `iterations` de 1 a 8 (3), `preview` (true). `fuse` activa la guía de garganta en `neckBase` (por defecto) o la guía mandibular en `jaw` (opcional). Con false solo se suaviza |
+| anatomy.section | `heightMm` desde el origen del cuerpo. Devuelve los segmentos XZ en mm de todas las intersecciones en reposo y las dimensiones totales `widthMm` y `depthMm`. Usa `offsetMm` en lugar de `heightMm` para un corte sagital de la mandíbula |
+| anatomy.volume | `region` (neckBase), `strength` de 1 a 100 (45), `iterations` de 1 a 8 (3), `preview` (true). `fuse` activa la guía de garganta en `neckBase` (por defecto) o la guía mandibular en `jaw` (opcional). En `jaw`, `separate:true` activa la separación cervical. Con ambas guías desactivadas solo se suaviza |
 | anatomy.diagnose | `region` opcional. Devuelve `before` con volumen global en litros, irregularidad local en mm, máximo firmado, posición en metros y número de vértices que superan ±0,65 mm |
 | anatomy.polish | `strength` de 0 a 100 (55), `iterations` de 1 a 8 (3), `definition` de −100 a 100 (0), `preview` (false en consola) y `protect` (true). `headNeck`, `head`, `cranium`, `jaw`, `chin` y `nape` solo admiten suavizado |
 
@@ -625,7 +625,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_refine | Admite los campos de `intelligence.refine`. Con `preview:true` devuelve la propuesta sin modificar la escena |
 | genesis_diagnose | `region` opcional. Mide la superficie del nivel activo |
 | genesis_volume | Como `anatomy.volume`. Con el editor conectado en Cuerpo, `review:true` devuelve ocho pares de vistas. Solo se modifica el documento al aceptar una propuesta con `preview:false` |
-| genesis_section | Como `anatomy.section`. Requiere `heightMm` |
+| genesis_section | Como `anatomy.section`. Requiere exactamente uno de `heightMm` u `offsetMm` |
 | genesis_polish | Parámetros de `anatomy.polish` con `preview:true` predeterminado. `review:true` añade las comparaciones visuales en el editor con Cuerpo activo |
 | genesis_turntable | Solo con editor. Devuelve ocho PNG y restaura la cámara y el modo de vistas |
 | genesis_edit | commands con 1 a 16 operaciones, incluida anatomy.sculpt. Si una falla, el lote se descarta. Consulta tools/list para ver las operaciones admitidas |
@@ -697,3 +697,21 @@ En MCP usa `genesis_volume` con los mismos parámetros excepto `command`. La cur
 | `underChin` | Eleva la superficie entre el mentón y la garganta |
 
 Una intensidad alta puede superar el límite de irregularidad incluso con el suavizado adaptativo. En ese caso, reduce `strength` y vuelve a simular. Para comparar la escena después de aplicar, usa `genesis_compare` con `{"headNeck":true,"show":true}`.
+
+### Separación mandibular y corte sagital
+
+```json
+{"command":"anatomy.section","offsetMm":0}
+```
+
+`offsetMm` sitúa un plano entre −35 y 35 mm del eje central en X. Se admiten fracciones de milímetro. No combines esta opción con `heightMm`. El resultado incluye `plane` con valor `sagittal` y `segmentsMm` con pares de puntos del perfil en orden `[z1,y1,z2,y2]`. El corte abarca la zona inferior de la cabeza y la parte alta del cuello.
+
+`submentalDepthMm` es la diferencia firmada entre los valores de Z más adelantados a las alturas `chinHeightMm` y `throatHeightMm`. Las alturas se sitúan 8 unidades por encima y 18 por debajo del mentón teórico, con 225 unidades por cabeza. El resultado es `null` si falta alguna intersección. En los cortes laterales los dos puntos pueden caer en el cuello y el valor puede ser negativo. Usa el centro para comparar la proyección del mentón entre dos versiones de la misma base.
+
+```json
+{"command":"anatomy.volume","region":"jaw","separate":true,"border":100,"recess":100,"throat":55,"muscle":72,"strength":76,"iterations":4,"preview":true}
+```
+
+`separate:true` requiere `region:"jaw"` y es incompatible con `fuse:true`. Los controles enteros `border` (borde inferior), `recess` (hueco), `throat` (retracción) y `muscle` (relieve cervical) van de 0 a 100 y parten de 100. Los campos de distancia alrededor de curvas Bézier desplazan la superficie existente. El suavizado bilateral compensa la deriva de volumen. Los informes `before` y `after` incluyen `submentalDepthMm` del plano central y `neckPoses`. Revisa `accepted` y `reason` antes de repetir con `preview:false`. Las intensidades altas pueden rechazarse en bases muy lisas.
+
+Para MCP utiliza `genesis_section` y `genesis_volume` respectivamente, omitiendo `command`.
