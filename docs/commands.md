@@ -314,6 +314,7 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 | mouth | 70–130 | Anchura de la boca |
 | width, opening | 80–115 y 70–125 | Ancho y alto de los ojos |
 | spacing, iris | 88–110 y 75–120 | Separación ocular y tamaño del iris |
+| eyeVolume | 0–100 | Curvatura de los ojos y relieve de los párpados. En 0 conserva el aspecto anterior. |
 | tilt | −100–100 | Inclinación de los ojos |
 | gazeX, gazeY | −100–100 | Mirada. Positivo hacia la derecha o arriba en vista frontal |
 | blink, open | 0–100 | Cierre ocular y apertura bucal |
@@ -327,6 +328,12 @@ Activa **Rostro → Usar malla de Cabeza y cuello** para conservar el perfil esc
 ```
 
 Con el vínculo activo, esculpe la forma en **Cabeza y cuello**. Rostro y Vista final usan esa superficie en los tres niveles de detalle. Los ojos, cejas, párpados y boca se adaptan a ella. Las expresiones animan los trazos y mantienen la mandíbula esculpida fija. Las orejas siguen siendo editables. Puedes comparar el cráneo con la referencia. Para volver a usar los controles de forma y el ajuste paramétrico del cráneo, desmarca la casilla o envía `false`. Se recuperan los parámetros de forma guardados.
+
+En **Rostro → Ojos → Volumen**, la esclerótica, el iris y los brillos comparten una superficie curva. Los párpados la cubren al parpadear. Celestial añade un degradado siguiendo la mirada. El ajuste se guarda en el proyecto y se puede usar con la cabeza esculpida. Para comprobar el perfil del ojo, prueba este valor y gira la vista de tres cuartos a perfil.
+
+```json
+{"command":"identity.set","values":{"eyeVolume":78}}
+```
 
 Para probar el estilo del elfo en una identidad existente, usa el control **Rostro → Estilo anime** o ejecuta el siguiente comando.
 

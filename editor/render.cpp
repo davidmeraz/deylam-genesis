@@ -489,9 +489,11 @@ struct Renderer : QVulkanWindowRenderer {
                                  (lineMode() == "anatomy" || lineMode() == "anime");
             const auto bends = inkBody ? curvature(m) : QList<float>{};
             const uint32_t base = vertices.size();
+            const auto gradient = celestial() ? eyeColors(s.anatomy, m, c) : QList<V>{};
             auto weights = clip.empty() ? QList<Skin>{} : bindSkin(rig, m);
             for (int j = 0; j < m.points.size(); j++) {
-                Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(), c};
+                Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(),
+                         gradient.isEmpty() ? c : gradient[j]};
                 if (inkBody)
                     v.anatomy = QVector4D(linePosition(w->scene.anatomy, m.points[j]), bends[j] * .001f);
                 if (!relief.empty())
