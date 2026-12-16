@@ -115,6 +115,8 @@ Con una base nativa, usa `{"command":"workspace.set","name":"headNeck"}`. El edi
 
 `{"command":"headNeck.compare","show":true}` mide la intersección sobre unión de las siluetas en el 84 % superior de cada recorte en reposo. El resultado contiene `views.front.iou`, `views.back.iou`, `views.side.iou` y `views.sideRight.iou` para las vistas disponibles. El margen inferior sirve de contexto para las clavículas.
 
+En frente y perfiles, cada vista puede incluir `jawIoU` y `jawRect`. Los perfiles también incluyen `chinIoU` y `chinRect`. Los rectángulos se expresan en píxeles del mapa como `[x,y,ancho,alto]` desde la esquina superior izquierda. Se omiten las ventanas recortadas o sin silueta. Los porcentajes miden la superposición de las siluetas dentro de la ventana. Comprueba el relieve con la vista de tres cuartos.
+
 **Incluir orejas del rostro** está activado al abrir el editor. El visor y la comparación usan la misma pieza visible `Face.Ears` con la base neutra, sin cabello ni ojos. El campo `ears` del informe indica si la medición incluye esa pieza. Desactiva la casilla para comparar solo la base. Mientras esculpes, las orejas se ocultan y se excluyen de la medición para que el pincel actúe sobre el cuerpo. Vuelve con B para ver el conjunto. La selección de la casilla pertenece a la sesión del editor.
 
 En MCP conectado, usa `genesis_view` con `{"workspace":"headNeck","headNeckView":"side","headNeckOverlay":true}`. Las vistas son `front`, `back`, `side`, `sideRight` y `oblique`. La última es para inspección libre. Usa `genesis_compare` con `{"headNeck":true,"show":true}` para obtener el informe y los mapas. La opción anterior `head` sigue usando la lámina craneal de IA multivista.
@@ -171,7 +173,7 @@ Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas pa
 |---|---|
 | anatomy.detail | `level` entero de 0 a 2. Con `clear:true` borra los desplazamientos del nivel 1 o 2 seleccionado. La capa 2 se suma tras subdividir la 1. La restauración de fábrica con `anatomy.refine` descarta ambas |
 | anatomy.section | `heightMm` desde el origen del cuerpo. Devuelve los segmentos XZ en mm de todas las intersecciones en reposo y las dimensiones totales `widthMm` y `depthMm` |
-| anatomy.volume | `region` (neckBase), `strength` de 1 a 100 (45), `iterations` de 1 a 8 (3), `preview` (true). `fuse` activa la guía SDF solo en neckBase, donde se activa por defecto. Con false solo se suaviza |
+| anatomy.volume | `region` (neckBase), `strength` de 1 a 100 (45), `iterations` de 1 a 8 (3), `preview` (true). `fuse` activa la guía de garganta en `neckBase` (por defecto) o la guía mandibular en `jaw` (opcional). Con false solo se suaviza |
 | anatomy.diagnose | `region` opcional. Devuelve `before` con volumen global en litros, irregularidad local en mm, máximo firmado, posición en metros y número de vértices que superan ±0,65 mm |
 | anatomy.polish | `strength` de 0 a 100 (55), `iterations` de 1 a 8 (3), `definition` de −100 a 100 (0), `preview` (false en consola) y `protect` (true). `headNeck`, `head`, `cranium`, `jaw`, `chin` y `nape` solo admiten suavizado |
 
@@ -675,6 +677,23 @@ En un cuerpo nativo de 180 cm, estos comandos permiten inspeccionar el cuello y 
 
 La guía usa anclajes del cuerpo maestro para unir un cilindro cervical y un plano torácico con una unión suave de campos de distancia. Proyecta la corrección sobre los vértices del nivel activo. El suavizado de Taubin pondera longitud y orientación de las aristas y compensa el cambio de volumen en la región. `fusionMl` mide el aporte de la guía y `driftMl` la desviación tras el suavizado.
 
-`before` y `after` reúnen el diagnóstico de superficie desde ocho direcciones. En `neck` y `neckBase`, `neckPoses` incluye seis rotaciones en grados y el número de triángulos en riesgo en cada pose. Se marca un triángulo si su normal gira al menos 90° respecto del reposo o si conserva menos de un cuarto de su área. Esta prueba no detecta todas las autointersecciones.
+`before` y `after` reúnen el diagnóstico de superficie desde ocho direcciones. En `neck`, `neckBase` y `jaw` con guía mandibular activa, `neckPoses` incluye seis rotaciones en grados y el número de triángulos en riesgo en cada pose. Se marca un triángulo si su normal gira al menos 90° respecto del reposo o si conserva menos de un cuarto de su área. Esta prueba no detecta todas las autointersecciones.
 
 Consulta `accepted` y `reason`. Se rechazan nuevas alertas de movimiento por pose, una deriva superior a 0,05 ml, aumentos de irregularidad superiores al 5 % con tolerancia numérica y propuestas sin cambios. Los límites de distorsión del trazo siguen activos. Repite el comando con `preview:false` y comprueba `applied`. El mapa de curvatura del editor aproxima la curvatura firmada en la zona seleccionada.
+
+### Guía mandibular
+
+```json
+{"command":"anatomy.volume","region":"jaw","fuse":true,"strength":45,"iterations":3,"jawEdge":100,"jawAngle":80,"chinTaper":65,"underChin":82,"preview":true}
+```
+
+En MCP usa `genesis_volume` con los mismos parámetros excepto `command`. La curva simétrica se adapta a la altura de la cabeza y actúa sobre el nivel de detalle activo. Los cuatro controles admiten enteros de 0 a 100 y parten de 100. Con `region:"jaw"` y `fuse:true` puedes ajustar los siguientes valores.
+
+| Control | Efecto |
+|---|---|
+| `jawEdge` | Define el borde ascendente entre mentón y ángulo mandibular |
+| `jawAngle` | Marca el cambio de plano bajo la oreja |
+| `chinTaper` | Estrecha el mentón y ajusta su proyección |
+| `underChin` | Eleva la superficie entre el mentón y la garganta |
+
+Una intensidad alta puede superar el límite de irregularidad incluso con el suavizado adaptativo. En ese caso, reduce `strength` y vuelve a simular. Para comparar la escena después de aplicar, usa `genesis_compare` con `{"headNeck":true,"show":true}`.

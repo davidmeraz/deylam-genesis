@@ -1,5 +1,12 @@
 # Historial
 
+## 0.22.0 · Mandíbula y estructura facial
+
+- Cabeza y cuello incorpora una guía de cuatro controles para modelar la mandíbula, el mentón y la transición a la garganta. La simulación comprueba seis poses cervicales antes de aplicar el cambio.
+- Comparar amplía la zona seleccionada y mide por separado las siluetas de la mandíbula y del mentón.
+- Rostro permite vincular los rasgos a la cabeza esculpida y ajustar el estilo angular de los ojos y las cejas.
+- La consola y MCP admiten los controles de la guía. Se conserva el formato de proyecto.
+
 ## 0.21.0 · Anatomía volumétrica
 
 - Torso y Cabeza y cuello incorporan el inspector de cortes horizontales, la simulación de volumen y el mapa de curvatura.

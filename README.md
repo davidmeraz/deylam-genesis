@@ -1,6 +1,12 @@
-# Deylam Genesis 0.21.0 · Anatomía volumétrica
+# Deylam Genesis 0.22.0 · Mandíbula y estructura facial
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Mandíbula y estructura facial
+
+1. En **Cabeza y cuello**, selecciona un perfil y pulsa **Definir mandíbula…**. Ajusta el borde mandibular, el ángulo bajo la oreja, la forma del mentón y la transición hacia la garganta.
+2. Pulsa **Simular** y alterna **Ver antes** y **Ver después**. Si aumenta la irregularidad o aparecen pliegues, baja la intensidad. **Aplicar** modifica el nivel de detalle activo y admite **Ctrl+Z**.
+3. En **Comparar**, elige **Mandíbula** o **Mentón** en la zona de escultura para ampliar la medición. El mentón se mide en los perfiles porque de frente se superpone al cuello. Revisa también **Tres cuartos** para apreciar el relieve que la silueta deja fuera.
 
 ## Anatomía volumétrica
 

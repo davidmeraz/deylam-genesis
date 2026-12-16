@@ -24,6 +24,7 @@
 | 0.19.0 Advanced Hand Rig | Pivotes del pulgar, pesos de la palma, oposición, pinza y gestos por fotograma |
 | 0.20.0 Pies | Escultura aislada, cuatro siluetas, secciones en milímetros y revisión de ocho poses |
 | 0.21.0 Anatomía volumétrica | Fusión de garganta y pecho, cortes, curvatura y pruebas de movilidad cervical |
+| 0.22.0 Mandíbula y estructura facial | Guía mandibular, comparación local y rasgos vinculados a la escultura |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.21.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.22.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
