@@ -1,3 +1,4 @@
+#include "volume.h"
 #include "hands.h"
 #include "polish.h"
 #include "atelier.h"
@@ -238,6 +239,10 @@ J anatomyCommand(Scene &s, const J &j) {
     if (cmd == "anatomy.handCheck" || cmd == "anatomy.handRepair" || cmd == "anatomy.footCheck" ||
         cmd == "anatomy.footRepair")
         return limbCommand(s, j);
+    if (cmd == "anatomy.volume")
+        return volumeBody(s, j);
+    if (cmd == "anatomy.section")
+        return sectionReport(s, j);
     if (cmd == "anatomy.polish" || cmd == "anatomy.diagnose")
         return polishBody(s, j);
     if (cmd == "anatomy.detail") {

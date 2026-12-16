@@ -1,3 +1,5 @@
+#include "volume.h"
+#include "field.h"
 #include "polish.h"
 #include "feet.h"
 #include "anatomy.h"
@@ -702,5 +704,151 @@ J polishBody(Scene &s, const J &j, Scene *candidate) {
         out["applied"] = true;
     }
     return out;
+}
+
+namespace {
+// Locate the throat and upper sternum on the unchanging master, then
+// measure their actual positions on the user's sculpt, in the current layer.
+V anchor(const Mesh &m, int level, V target) {
+    const auto &p = atlas(level).points;
+    float best = 1e10f;
+    int index = 0;
+    for (int i = 0; i < p.size(); ++i) {
+        float d = (p[i] * 1000 - target).lengthSquared();
+        if (d < best) {
+            best = d;
+            index = i;
+        }
+    }
+    return m.points[index];
+}
+void blendThroat(Mesh &m, int level, QList<float> &mask, float strength, float scale) {
+    auto top = anchor(m, level, {0, 1557, 38});
+    auto chest = anchor(m, level, {0, 1448, 104});
+    float span = (top.y() - chest.y()) / scale;
+    require(span > 50 && span < 185, "Revisa los puntos de referencia del cuello");
+    float slope = std::clamp((chest.z() - top.z()) / scale / (span * .53f), .15f, .68f);
+    for (int i = 0; i < mask.size(); ++i) {
+        if (!mask[i])
+            continue;
+        auto p = (m.points[i] - top) / scale;
+        float x = std::abs(p.x()), h = -p.y(), z = p.z();
+        mask[i] *= ease(0, 22, h) * ease(108, 34, x) * ease(-36, -8, z);
+        if (!mask[i])
+            continue;
+        // Vertical cylinder and sloping chest plane. Sample the zero set
+        // along +Z so the two flanks of a deep crease cannot cross.
+        float offset =
+            (chest.z() - top.z()) / scale + slope * (h - span) - .0025f * x * x * ease(82, 25, h);
+        float neck = std::hypot(x, z + 66) - 66;
+        float plane = (z - offset) / std::hypot(1.f, slope);
+        float field = smoothUnion(neck, plane, 24);
+        auto bell = [](float a) { return std::exp(-a * a); };
+        float tendon = bell((x - std::max(14.f, 36 - .38f * h)) / 11) * bell((h - 36) / 34);
+        float notch = bell(x / 16) * bell((h - 57) / 17);
+        float collar = bell((x - 50) / 34) * bell((h - 64 + .14f * x) / 16);
+        float sternum = 3.5f * bell(x / 27) * bell((h - 86) / 22);
+        float delta =
+            std::clamp(-field + sternum + 1.9f * tendon - 1.25f * notch + 2.6f * collar, -4.f, 18.f);
+        m.points[i].setZ(m.points[i].z() + scale * strength * mask[i] * delta);
+    }
+    updateSurfaceNormals(m);
+}
+
+// Bilateral weights depend on edge length and normal similarity. Keep
+// them fixed across the two Taubin passes to avoid sharpening new noise.
+void fairVolume(Mesh &m, const Surface &surface, const QList<float> &mask, int passes, float amount) {
+    QList<int> active;
+    for (int i = 0; i < mask.size(); ++i)
+        if (mask[i] > 0)
+            active << i;
+    QList<V> delta(active.size());
+    auto normals = m.normals;
+    auto points = m.points;
+    auto step = [&](float lambda) {
+        for (int k = 0; k < active.size(); ++k) {
+            int i = active[k];
+            V sum;
+            float weight = 0;
+            for (int j : surface.links[i]) {
+                float d = (points[j] - points[i]).length();
+                float angle = (normals[j] - normals[i]).lengthSquared();
+                float w = std::exp(-angle * 3.f) / std::max(d, 1.e-6f);
+                sum += w * (m.points[j] - m.points[i]);
+                weight += w;
+            }
+            delta[k] = sum * (mask[i] * lambda / std::max(weight, 1.e-8f));
+        }
+        for (int k = 0; k < active.size(); ++k)
+            m.points[active[k]] += delta[k];
+    };
+    for (int k = 0; k < passes; ++k) {
+        step(.48f * amount);
+        step(-.5f * amount);
+    }
+    updateSurfaceNormals(m);
+}
+} // namespace
+
+J volumeBody(Scene &s, const J &j, Scene *candidate) {
+    const int level = s.anatomy.detailLevel;
+    QString region = j.contains("region") ? j["region"].toString() : "neckBase";
+    int strength = j.contains("strength") ? j["strength"].toInt(-1) : 45;
+    int passes = j.contains("iterations") ? j["iterations"].toInt(-1) : 3;
+    bool fuse = j.value("fuse").toBool(region == "neckBase");
+    require(strength >= 1 && strength <= 100 && passes >= 1 && passes <= 8,
+            "Ajustes de volumen inválidos");
+    for (auto key : {"preview", "fuse"})
+        require(!j.contains(key) || j[key].isBool(), "Se esperaba un booleano");
+    require(!fuse || region == "neckBase", "La guía de garganta requiere la base del cuello");
+    auto study = bodyStudy(s);
+    const auto &base = study.active();
+    auto mask = bodyMask(base, level, region);
+    Surface surface(base);
+    Mesh m = base;
+    if (fuse)
+        blendThroat(m, level, mask, strength * .01f, s.anatomy.params["height"].toDouble() / 180000.);
+    Review before(base, surface, mask);
+    double target = volume(m);
+    fairVolume(m, surface, mask, passes, strength * .01f);
+    // Compensate smoothing only, preserving the intentional change from fusion.
+    for (int k = 0; k < 3; ++k) {
+        QList<float> area;
+        double diff = target - volume(m, &area), free = 0;
+        if (std::abs(diff) < 1e-10)
+            break;
+        for (int i = 0; i < mask.size(); ++i)
+            free += area[i] * mask[i];
+        require(free > 0, "Zona sin superficie");
+        for (int i = 0; i < mask.size(); ++i)
+            if (mask[i])
+                m.points[i] += m.normals[i] * (mask[i] * diff / free);
+    }
+    Scene next = s;
+    applyBodyStroke(next, base, m);
+    auto result = bodyStudy(next);
+    Review after(result.active(), surface, mask);
+    double drift = (after.litres - 1000 * target) * 1000;
+    QString reason;
+    if (result.active().points == base.points)
+        reason = "Sin cambios";
+    else if (std::abs(drift) > .05)
+        reason = "No se pudo conservar el volumen";
+    else if (after.rms > before.rms * 1.05 + 1.e-5)
+        reason = "Aumenta la irregularidad local";
+    bool applied = reason.isEmpty() && !j.value("preview").toBool(true);
+    if (candidate)
+        *candidate = std::move(result);
+    if (applied)
+        s = std::move(next);
+    return {{"level", level},
+            {"region", region},
+            {"before", before.data},
+            {"after", after.data},
+            {"fusionMl", (1000 * target - before.litres) * 1000},
+            {"driftMl", drift},
+            {"accepted", reason.isEmpty()},
+            {"reason", reason},
+            {"applied", applied}};
 }
 } // namespace deylam
