@@ -491,10 +491,16 @@ struct Renderer : QVulkanWindowRenderer {
                 c = .81f * c + .19f * V(.72, .56, 1);
             const bool hair =
                 !s.anatomy.hair.locks.empty() && i >= firstLock(s) && m.name.startsWith("Hair.");
-            const float ribbon = hair && !earStudy
-                                     ? std::clamp((100 - s.anatomy.hair.locks.at(i-firstLock(s)).thickness) / 48.f, 0.f, 1.f)
-                                     : 0.f;
-            const float portrait = m.name == "Body" ? s.anatomy.identity.value("anime").toInt()*.01f : 0;
+            const Guide *guide =
+                hair && !earStudy ? &s.anatomy.hair.locks.at(i - firstLock(s)) : nullptr;
+            const float ribbon = guide ? std::clamp((100 - guide->thickness) / 48.f, 0.f, 1.f) : 0.f;
+            // Under the fringe, retain fine edge ink but suppress the extra
+            // inverted hull and specular stripe on each overlapping filler.
+            const float accent = !guide || guide->layer < innerLayer ? 1.f
+                                 : guide->layer == innerLayer        ? .22f
+                                                                     : .44f;
+            const float portrait =
+                m.name == "Body" ? s.anatomy.identity.value("anime").toInt() * .01f : 0;
             const float unit = (hair || portrait) ? headUnit(s.anatomy) : 1;
             const float top = (hair || portrait) ? s.anatomy.params["height"].toDouble() * .01f : 0;
             QList<float> relief;
@@ -528,8 +534,8 @@ struct Renderer : QVulkanWindowRenderer {
                     v.fiber = relief[j];
                 if (!weights.empty())
                     v.skin = weights.at(j);
-                v.finish = QVector4D(finish.role, finish.shine * .01f, finish.emission * .01f,
-                                     finish.outline ? 1.f : 0.f);
+                v.finish = QVector4D(finish.role, finish.shine * .01f * accent, finish.emission * .01f,
+                                     finish.outline ? accent : 0.f);
                 if (!fields.empty()) {
                     V rgb;
                     float peak = 0, sum = 0;

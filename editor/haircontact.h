@@ -54,11 +54,15 @@ class HairContact {
             // a hard outline or including the cap.
             // Use six samples per section, skipping the two end poles.
             const int count = lock.points.size() - 2;
+            // A fill follows the skin all the way to its tip. Fade its contact
+            // there to avoid a dark scalloped border under the hairline.
+            const bool fill = s.anatomy.hair.locks.at(i - firstLock(s)).layer >= innerLayer;
             for (int j = 0; j < count; j += lockSides / 6) {
                 const float u = float(j - j % lockSides) / count;
                 const float shadow = base * std::clamp((1 - u) * 3.f, .15f, 1.f);
                 const float weight = shadow + (1 - shadow) * roots * std::max(0.f, 1 - u * 2.5f);
-                stamp(grid(transform.map(lock.points.at(j))) - V(0, .85f, 0), weight);
+                const float taper = fill ? 1.f - .85f * u * u : 1.f;
+                stamp(grid(transform.map(lock.points.at(j))) - V(0, .85f, 0), weight * taper);
             }
         }
     }
