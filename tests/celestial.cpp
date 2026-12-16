@@ -40,6 +40,21 @@ int main() {
                          J{{"ink", "#xyz"}}})
             reject(s, {{"command", "celestial.set"}, {"values", bad}});
         execute(s, {{"command", "celestial.set"}, {"values", J{{"azimuth", -95}, {"ink", "#112233"}}}});
+        CHECK(lighting(s)["lineMode"] == "auto");
+        for (auto bad : {J{{"lineMode", "invalid"}}, J{{"lineWidth", 41}}, J{{"lineJaw", -1}},
+                         J{{"lineColor", "bad"}}, J{{"lineStrokes", A{A{A{1, 2, 3}}}}},
+                         J{{"lineStrokes", A{A{A{1, 2, 3}, A{2, 3, "bad"}}}}}})
+            reject(s, {{"command", "celestial.set"}, {"values", bad}});
+        A points;
+        for (int i = 0; i <= maxInkPoints; ++i)
+            points.append(A{0, 1500, i});
+        reject(s, {{"command", "celestial.set"}, {"values", J{{"lineStrokes", A{points}}}}});
+        A strokes{A{A{30, 1580, 58}, A{35, 1582, 54}}};
+        execute(s, {{"command", "celestial.set"},
+                    {"values", J{{"lineMode", "anime"}, {"lineJaw", 84}, {"lineStrokes", strokes}}}});
+        execute(s, {{"command", "celestial.apply"}, {"preset", "moon"}});
+        CHECK(lighting(s)["lineStrokes"].toArray() == strokes && lighting(s)["lineJaw"] == 84);
+        execute(s, {{"command", "celestial.set"}, {"values", J{{"azimuth", -95}, {"ink", "#112233"}}}});
         execute(s, {{"command", "scene.select"}, {"object", "Wear.Doublet"}});
         auto orig = s.active().color;
         for (auto bad :

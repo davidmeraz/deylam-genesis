@@ -4,6 +4,43 @@
 #include <QRegularExpression>
 
 namespace deylam {
+J lineDefaults() {
+    J j{{"lineMode", "auto"}, {"lineWidth", 18},    {"lineColor", "#532f39"},
+        {"lineOpacity", 82},  {"lineSoftness", 38}, {"lineSensitivity", 48},
+        {"lineFade", 68},     {"lineAngle", 65},    {"lineStrokes", A{}}};
+    const int defaults[]{100, 74, 80, 65, 62, 70, 58, 100};
+    for (int i = 0; i < lineRegions.size(); ++i)
+        j[lineRegions[i]] = defaults[i];
+    return j;
+}
+
+bool validLines(const QJsonValue &value) {
+    if (!value.isArray())
+        return false;
+    int count = 0;
+    for (const auto &stroke : value.toArray()) {
+        auto path = stroke.toArray();
+        if (path.size() < 2 || path.size() > maxInkPoints - count)
+            return false;
+        count += path.size();
+        for (const auto &pt : path) {
+            auto coords = pt.toArray();
+            if (coords.size() != 3)
+                return false;
+            for (const auto &n : coords)
+                if (!n.isDouble() || !std::isfinite(n.toDouble()) || std::abs(n.toDouble()) > 4000)
+                    return false;
+        }
+    }
+    return true;
+}
+
+// Rest-space units shared by the surface brush and the GPU. Bone poses change
+// the rendered position, but leave this interpolated coordinate unchanged.
+V linePosition(const Anatomy &a, V local) {
+    return (local - a.origin) * float(180000. / a.params["height"].toDouble(180));
+}
+
 static J preset(QString name) {
     J p{{"enabled", true},    {"clean", true},
         {"azimuth", -35},     {"elevation", 36},
@@ -12,6 +49,9 @@ static J preset(QString name) {
         {"gloss", 70},        {"width", 13},
         {"shade", "#8173a2"}, {"light", "#fff5ea"},
         {"ink", "#291d39"},   {"background", "#a6bfd6"}};
+    auto lines = lineDefaults();
+    for (auto i = lines.begin(); i != lines.end(); ++i)
+        p[i.key()] = i.value();
     if (name == "sunset") {
         p["light"] = "#ffce94";
         p["shade"] = "#834879";
@@ -46,8 +86,8 @@ static int category(QString name) {
     if (name.startsWith("Hair."))
         return 2;
     if (name.startsWith("Face.")) {
-        static const QSet<QString> eyes{"Iris", "Pupil", "Gleam", "Sclera",
-                                        "Halo", "Light", "Shade", "Rim", "Prism"};
+        static const QSet<QString> eyes{"Iris",  "Pupil", "Gleam", "Sclera", "Halo",
+                                        "Light", "Shade", "Rim",   "Prism"};
         return eyes.contains(name.mid(5)) ? 6 : 7;
     }
     if (name.startsWith("Wear.")) {
@@ -95,12 +135,19 @@ static J merge(J base, const J &values, bool material) {
             if (k == "shine" || k == "emission")
                 valid = v.toInt(-1) >= 0 && v.toInt() <= 100;
         } else if (base.contains(k)) {
-            if (base[k].isBool())
+            if (k == "lineMode")
+                valid = lineModes.contains(v.toString());
+            else if (k == "lineStrokes")
+                valid = validLines(v);
+            else if (base[k].isBool())
                 valid = v.isBool();
             else if (base[k].isString())
                 valid = color.match(v.toString()).hasMatch();
             else {
-                int limit = k == "azimuth" ? 180 : k == "elevation" ? 90 : k == "width" ? 40 : 100;
+                int limit = k == "azimuth"                       ? 180
+                            : k == "elevation"                   ? 90
+                            : (k == "width" || k == "lineWidth") ? 40
+                                                                 : 100;
                 int min = k == "azimuth" || k == "elevation" || k == "threshold" ? -limit : 0;
                 int n = v.toInt(-999);
                 valid = n >= min && n <= limit;
@@ -192,9 +239,13 @@ J celestialCommand(Scene &s, J j) {
         }
         return {};
     }
-    if (cmd == "celestial.apply")
-        s.celestial = preset(j.contains("preset") ? j["preset"].toString() : "studio");
-    else if (cmd == "celestial.set") {
+    if (cmd == "celestial.apply") {
+        auto next = preset(j.contains("preset") ? j["preset"].toString() : "studio");
+        for (const auto &key : lineDefaults().keys())
+            if (s.celestial.contains(key))
+                next[key] = s.celestial.value(key);
+        s.celestial = next;
+    } else if (cmd == "celestial.set") {
         require(!values.empty(), "Faltan ajustes de luz");
         s.celestial = merge(lighting(s), values, false);
     } else if (cmd == "celestial.material" || cmd == "celestial.clearMaterial") {
