@@ -548,7 +548,19 @@ int main(int argc, char **argv) {
     lightingPanel.sync();
     if (hairShadow->value() != 0 || grab() != bare)
         return 56;
+    auto *hairInk = lightingPanel.findChild<QSlider *>("hairInk");
+    if (!hairInk || hairInk->value() != 0)
+        return 56;
+    hairInk->setValue(85);
+    if (grab() != bare)
+        return 56;
     v.hideHair = false;
+    if (grab() == lit)
+        return 56;
+    changes.step(s, -1);
+    lightingPanel.sync();
+    if (hairInk->value() != 0 || grab() != lit)
+        return 56;
     step = changes.cursor;
     inkWidth->setSliderDown(true);
     inkWidth->setValue(20);

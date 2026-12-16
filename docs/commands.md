@@ -498,6 +498,7 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 | enabled, clean | Booleanos. clean oculta la cuadrícula, los ejes, las referencias y los rótulos en la vista de presentación |
 | azimuth, elevation | De −180 a 180 y de −90 a 90 grados respecto a la cámara |
 | threshold | De −100 a 100. Al subirlo aumenta el área de sombra |
+| hairInk | De 0 a 100. **Material → Estilo → Trazo del pelo** realza los bordes de los mechones y afina la línea en las puntas. Usa el color de tinta y el grosor global. El valor 0 conserva el dibujo anterior. Solo afecta a la vista Celestial y a sus capturas. |
 | hairShadow | De 0 a 100. **Material → Luz → Sombra del pelo** oscurece la piel y las orejas junto a los mechones visibles. El valor inicial es 0. La sombra de contacto se calcula en el visor Celestial y se guarda como ajuste en el proyecto. No se hornea en las exportaciones. |
 | softness, shadow, rim, gloss | De 0 a 100 para transición, intensidad de sombra, contraluz y reflejos |
 | width | De 0 a 40 décimas de píxel. Cero desactiva el pase de tinta |

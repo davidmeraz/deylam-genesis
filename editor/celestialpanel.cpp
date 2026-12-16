@@ -254,6 +254,7 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
     color(light, "shade", "Sombra");
     slider(style, "rim", "Contraluz");
     slider(style, "gloss", "Reflejos");
+    slider(style, "hairInk", "Trazo del pelo");
     slider(style, "width", "Trazo ×0,1 px", 0, 40);
     color(style, "ink", "Tinta");
     color(style, "background", "Fondo");
