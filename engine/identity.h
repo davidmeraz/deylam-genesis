@@ -17,6 +17,7 @@ inline constexpr Trait traits[] = {{"jaw", "Mandíbula", 80, 115, 96},
                                    {"tilt", "Inclinación", -100, 100, 20},
                                    {"iris", "Iris", 75, 120, 100},
                                    {"eyeVolume", "Volumen", 0, 100, 0},
+                                   {"eyeTaper", "Afinado", 0, 100, 0},
                                    {"gazeX", "Horizontal", -100, 100, 0},
                                    {"gazeY", "Vertical", -100, 100, 0},
                                    {"blink", "Parpadeo", 0, 100, 0},
@@ -52,7 +53,7 @@ inline bool cranialTrait(QStringView key) {
 inline bool refinementTrait(QStringView key) {
     return key == u"anime" || key == u"angular" || key == u"jawAngle" || key == u"cheeks" ||
            key.startsWith(u"chin") || key.endsWith(u"Lid") || key == u"lash" || key == u"earRim" ||
-           key == u"eyeVolume";
+           key == u"eyeVolume" || key == u"eyeTaper";
 }
 bool nativeBody(const Scene &);
 void checkIdentity(const J &);

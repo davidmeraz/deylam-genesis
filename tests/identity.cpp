@@ -85,11 +85,11 @@ int main() {
         rejects(s, {{"command", "identity.expression"}, {"name", "unknown"}});
         CHECK(has(s, "Face.UpperLid") && has(s, "Face.LowerLid"));
         for (QString key : {"jawAngle", "cheeks", "chinWidth", "chinLength", "chinDepth", "upperLid",
-                            "lowerLid", "lash"}) {
+                            "lowerLid", "lash", "eyeTaper"}) {
             Scene changed = s;
             execute(changed, {{"command", "identity.set"}, {"values", J{{key, 80}}}});
             CHECK(changed.anatomy.evaluated != s.anatomy.evaluated);
-            bool surface = key.endsWith("Lid") || key == "lash";
+            bool surface = key.endsWith("Lid") || key == "lash" || key == "eyeTaper";
             CHECK((changed.meshes.first().points == s.meshes.first().points) == surface);
             rejects(changed, {{"command", "identity.set"}, {"values", J{{key, 161}}}});
         }
@@ -230,9 +230,33 @@ int main() {
             execute(eyes,
                     {{"command", "identity.set"},
                      {"values", J{{"eyeVolume", 78}, {"useSculptedHead", true}, {"angular", 100}}}});
+            CHECK(eyes.anatomy.identity["eyeTaper"] == 0);
+            rejects(eyes, {{"command", "identity.set"}, {"values", J{{"eyeTaper", 101}}}});
+            const auto before = eyes.anatomy.evaluated;
+            auto aperture = [&](const Scene &scene) {
+                const auto &points = sclera(scene).points;
+                float low = 10, high = -10;
+                for (const auto &p : points)
+                    if (std::abs(p.x() - points[points.size() / 4].x()) < .00001f) {
+                        low = std::min(low, p.y());
+                        high = std::max(high, p.y());
+                    }
+                return high - low;
+            };
+            float originalGap = aperture(eyes);
+            for (int value : {50, 0, 100}) {
+                execute(eyes, {{"command", "identity.set"}, {"values", J{{"eyeTaper", value}}}});
+                if (!value)
+                    CHECK(eyes.anatomy.evaluated == before);
+                else
+                    CHECK(aperture(eyes) > 0 && aperture(eyes) < originalGap);
+                CHECK(eyes.meshes.first().points == before.first());
+                validate(eyes);
+            }
             save(eyes, elfPath, {});
             auto loaded = load(elfPath);
-            CHECK(loaded.anatomy.identity["eyeVolume"] == 78 &&
+            CHECK(loaded.anatomy.identity["eyeTaper"] == 100 &&
+                  loaded.anatomy.identity["eyeVolume"] == 78 &&
                   loaded.anatomy.evaluated == eyes.anatomy.evaluated);
             for (int blink : {0, 55, 97, 100}) {
                 execute(loaded, {{"command", "identity.set"},
