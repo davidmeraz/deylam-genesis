@@ -287,6 +287,7 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 
 | Campo | Rango | Efecto |
 |---|---|---|
+| useSculptedHead | true / false | Vincula la forma de Rostro a la malla de Cabeza y cuello. Inicialmente desactivado. |
 | anime | 0–100 | Estiliza los planos del rostro, afina párpados y labios, suaviza las sombras de la piel con Celestial y añade luz al iris. El valor inicial es 0. |
 | jaw | 80–115 | Anchura de la mandíbula |
 | skullWidth, skullDepth | −100–100 | Anchura y profundidad craneal |
@@ -311,6 +312,14 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 | blink, open | 0–100 | Cierre ocular y apertura bucal |
 | brow, smile | −100–100 | Inclinación de cejas y curvatura de la boca |
 | skinColor, irisColor, inkColor | #RRGGBB | Piel, iris y trazo |
+
+Activa **Rostro → Usar malla de Cabeza y cuello** para conservar el perfil esculpido al añadir rasgos. El vínculo se guarda en el proyecto y se mantiene al restablecer el rostro.
+
+```json
+{"command":"identity.set","values":{"useSculptedHead":true}}
+```
+
+Con el vínculo activo, esculpe la forma en **Cabeza y cuello**. Rostro y Vista final usan esa superficie en los tres niveles de detalle. Los ojos, cejas, párpados y boca se adaptan a ella. Las expresiones animan los trazos y mantienen la mandíbula esculpida fija. Las orejas siguen siendo editables. Puedes comparar el cráneo con la referencia. Para volver a usar los controles de forma y el ajuste paramétrico del cráneo, desmarca la casilla o envía `false`. Se recuperan los parámetros de forma guardados.
 
 Para probar el estilo del elfo en una identidad existente, usa el control **Rostro → Estilo anime** o ejecuta el siguiente comando.
 

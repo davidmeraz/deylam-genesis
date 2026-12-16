@@ -237,7 +237,21 @@ int main(int argc, char **argv) {
         !face.findChild<QSlider *>("skullWidth") || !face.findChild<QSlider *>("earLength") ||
         !face.findChild<QSlider *>("earRim"))
         return 32;
+    auto *link = face.findChild<QCheckBox *>("useSculptedHead");
+    if (!link || link->isChecked())
+        return 32;
     auto rest = s.anatomy.evaluated;
+    link->click();
+    face.sync();
+    if (!link->isChecked() || face.findChild<QSlider *>("skullWidth")->isEnabled() ||
+        !face.findChild<QSlider *>("earLength")->isEnabled() || !blink->isEnabled() ||
+        s.meshes.first().points != bodyStudy(s).active().points)
+        return 32;
+    changes.step(s, -1);
+    face.sync();
+    if (link->isChecked() || !face.findChild<QSlider *>("skullWidth")->isEnabled() ||
+        s.anatomy.evaluated != rest)
+        return 32;
     blink->setSliderDown(true);
     blink->setValue(55);
     blink->setValue(100);

@@ -53,6 +53,14 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
         view.hideHair = hidden;
         view.refresh();
     });
+    useSculptedHead = new QCheckBox("Usar malla de Cabeza y cuello");
+    useSculptedHead->setObjectName("useSculptedHead");
+    useSculptedHead->setToolTip("Adapta los rasgos a la escultura. Edita el perfil en Cabeza y cuello.");
+    box->addWidget(useSculptedHead);
+    connect(useSculptedHead, &QCheckBox::clicked, this, [this](bool enabled) {
+        if (!dispatch({{"command", "identity.set"}, {"values", J{{"useSculptedHead", enabled}}}}))
+            sync();
+    });
     connect(study, &QPushButton::clicked, this,
             [this] { dispatch({{"command", "intelligence.compare"}, {"head", true}}); });
     connect(sheet, &QPushButton::clicked, this, [this] {
@@ -184,8 +192,15 @@ void IdentityPanel::sync() {
         status->setText("Añade rasgos a esta base de Anatomy.");
     if (!native || p.isEmpty())
         return;
+    const bool linked = p.value("useSculptedHead").toBool();
+    useSculptedHead->setChecked(linked);
     for (auto t : traits) {
         auto *slider = sliders[t.key];
+        const auto key = QString::fromLatin1(t.key);
+        const bool shape = (cranialTrait(key) && !key.startsWith("ear")) || key.startsWith("jaw") ||
+                           key.startsWith("chin") || key == "cheeks" || key == "nose";
+        slider->setEnabled(!linked || !shape);
+        fields[t.key]->setEnabled(!linked || !shape);
         QSignalBlocker block(slider);
         slider->setValue(p[t.key].toInt());
         fields[t.key]->setValue(slider->value());

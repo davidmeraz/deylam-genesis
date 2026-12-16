@@ -14,7 +14,7 @@ class IdentityPanel : public QWidget {
     QLabel *status;
     QPushButton *create, *study;
     QTabWidget *tabs;
-    QCheckBox *hideHair;
+    QCheckBox *hideHair, *useSculptedHead;
     QWidget *start, *tools;
     QMap<QString, QPushButton *> colors;
     QMap<QString, QSlider *> sliders;
