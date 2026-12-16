@@ -104,6 +104,44 @@ int main() {
                     op.remove(key);
                 }
             }
+            {
+                J op{{"command", "anatomy.volume"}, {"region", "headNeck"}, {"fuse", true}};
+                Scene copy = s, candidate;
+                const auto &base = old.active();
+                auto report = volumeBody(copy, op, &candidate);
+                CHECK(report["accepted"].toBool() && !report["applied"].toBool());
+                CHECK(bodyStudy(copy).active().points == base.points);
+                CHECK(candidate.active().faces == base.faces);
+                auto before = report["before"].toObject(), after = report["after"].toObject();
+                CHECK(after["neckPoses"].toArray().size() == 6);
+                CHECK(std::abs(report["driftMl"].toDouble()) < .05);
+                for (bool cheeks : {false, true}) {
+                    auto key = cheeks ? "cheekWidthMm" : "jawWidthMm";
+                    CHECK(before[key].isDouble() && after[key].isDouble());
+                    CHECK(before[key] == faceSection(base, old.anatomy, cheeks).widthMm());
+                    CHECK(cheeks ? after[key].toDouble() > before[key].toDouble()
+                                 : after[key].toDouble() < before[key].toDouble());
+                }
+                const auto &a = old.anatomy;
+                float unit = a.params["height"].toDouble() * .01 / a.params["heads"].toDouble() / 225;
+                V origin = bodyLandmark(a, {0, 1800, 0}) - V(0, 225 * unit, 0);
+                for (int i = 0; i < base.points.size(); ++i) {
+                    auto p = (base.points[i] - origin) / unit;
+                    if (p.y() >= 81 || p.y() <= -5 || p.z() <= 14 || p.z() >= 119 ||
+                        std::abs(p.x()) <= 17)
+                        CHECK(candidate.active().points[i] == base.points[i]);
+                }
+                for (auto key : {"jawBlend", "jawUnderside", "cheekProjection", "cheekPlane"}) {
+                    op[key] = -50;
+                    Scene alternate;
+                    volumeBody(copy, op, &alternate);
+                    CHECK(alternate.active().points != candidate.active().points);
+                    op.remove(key);
+                }
+                op["preview"] = false;
+                CHECK(execute(copy, op)["applied"].toBool());
+                CHECK(bodyStudy(copy).active().points == candidate.active().points);
+            }
             auto sec = execute(s, {{"command", "anatomy.section"}, {"heightMm", 1450}});
             CHECK(sec["widthMm"].toDouble() > 0 && sec["depthMm"].toDouble() > 0);
             J args{{"command", "anatomy.volume"}, {"strength", 40}};
@@ -130,20 +168,27 @@ int main() {
                 execute(s, {{"command", "anatomy.volume"}, {"region", "neck"}, {"preview", false}});
             CHECK(smooth["fusionMl"].toDouble() == 0 && std::abs(smooth["driftMl"].toDouble()) < .05);
             CHECK(smooth["applied"].toBool() && currentMaster(s));
-            for (auto bad :
-                 {J{{"strength", 0}}, J{{"iterations", 9}}, J{{"preview", 1}},
-                  J{{"region", "head"}, {"fuse", true}}, J{{"region", "?"}},
-                  J{{"region", "chin"}, {"chinHeight", 15}},
-                  J{{"region", "chin"}, {"fuse", true}, {"chinProjection", -101}},
-                  J{{"region", "chin"}, {"fuse", true}, {"chinDefinition", 101}},
-                  J{{"region", "chin"}, {"fuse", true}, {"chinRoundness", "high"}},
-                  J{{"region", "chin"}, {"fuse", true}, {"separate", true}},
-                  J{{"region", "jaw"}, {"jawEdge", 10}},
-                  J{{"region", "jaw"}, {"separate", true}, {"fuse", true}},
-                  J{{"region", "jaw"}, {"separate", true}, {"throat", 101}},
-                  J{{"region", "jaw"}, {"muscle", 40}}, J{{"region", "neck"}, {"separate", true}},
-                  J{{"region", "jaw"}, {"fuse", true}, {"chinTaper", 101}},
-                  J{{"region", "jaw"}, {"fuse", true}, {"underChin", -1}}}) {
+            for (auto bad : {J{{"strength", 0}},
+                             J{{"iterations", 9}},
+                             J{{"preview", 1}},
+                             J{{"region", "head"}, {"fuse", true}},
+                             J{{"region", "?"}},
+                             J{{"region", "headNeck"}, {"fuse", true}, {"jawBlend", 101}},
+                             J{{"region", "headNeck"}, {"fuse", true}, {"cheekPlane", -101}},
+                             J{{"region", "headNeck"}, {"cheekProjection", 20}},
+                             J{{"region", "jaw"}, {"fuse", true}, {"jawUnderside", 12}},
+                             J{{"region", "chin"}, {"chinHeight", 15}},
+                             J{{"region", "chin"}, {"fuse", true}, {"chinProjection", -101}},
+                             J{{"region", "chin"}, {"fuse", true}, {"chinDefinition", 101}},
+                             J{{"region", "chin"}, {"fuse", true}, {"chinRoundness", "high"}},
+                             J{{"region", "chin"}, {"fuse", true}, {"separate", true}},
+                             J{{"region", "jaw"}, {"jawEdge", 10}},
+                             J{{"region", "jaw"}, {"separate", true}, {"fuse", true}},
+                             J{{"region", "jaw"}, {"separate", true}, {"throat", 101}},
+                             J{{"region", "jaw"}, {"muscle", 40}},
+                             J{{"region", "neck"}, {"separate", true}},
+                             J{{"region", "jaw"}, {"fuse", true}, {"chinTaper", 101}},
+                             J{{"region", "jaw"}, {"fuse", true}, {"underChin", -1}}}) {
                 bool rejected = false;
                 try {
                     volumeBody(s, bad);

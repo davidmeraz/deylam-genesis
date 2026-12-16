@@ -127,6 +127,11 @@ int main(int argc, char **argv) {
                   "sagittal");
             CHECK(request("section", {{"heightMm", 1400}, {"offsetMm", 0}})["isError"] == true);
             CHECK(request("section", {{"offsetMm", 36}})["isError"] == true);
+            auto planes =
+                request("volume", {{"region", "headNeck"}, {"fuse", true}, {"cheekProjection", 55}});
+            CHECK(
+                planes["structuredContent"].toObject()["after"].toObject()["cheekWidthMm"].isDouble() &&
+                commits == 1);
             auto separated = request("volume", {{"region", "jaw"}, {"separate", true}, {"throat", 65}});
             CHECK(separated["structuredContent"]
                       .toObject()["after"]

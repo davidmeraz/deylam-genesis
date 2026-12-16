@@ -44,6 +44,28 @@ static QList<QLineF> section(const Mesh &m, int axis, float position) {
 
 QList<QLineF> sectionXZ(const Mesh &m, float y) { return section(m, 1, y); }
 
+// The widest point on the slice can be the neck or the back of the head.
+// Measure the chord at a fixed depth in the same frame as the guide instead.
+FaceSection faceSection(const Mesh &mesh, const Anatomy &a, bool cheeks) {
+    const float unit = a.params["height"].toDouble() * .01 / a.params["heads"].toDouble() / 225;
+    V origin = bodyLandmark(a, {0, 1800, 0}) - V(0, 225 * unit, 0);
+    FaceSection cut;
+    cut.heightMm = qRound((origin.y() - a.origin.y() + (cheeks ? 63 : 24) * unit) * 1000);
+    const double z = origin.z() + (cheeks ? 86 : 42) * unit;
+    cut.lines = sectionXZ(mesh, a.origin.y() + cut.heightMm * .001f);
+    double left = origin.x(), right = origin.x();
+    for (auto line : cut.lines) {
+        if ((line.y1() < z) == (line.y2() < z))
+            continue;
+        double x = line.pointAt((z - line.y1()) / line.dy()).x();
+        left = std::min(left, x);
+        right = std::max(right, x);
+    }
+    if (left < origin.x() && right > origin.x())
+        cut.chord = QLineF(left, z, right, z);
+    return cut;
+}
+
 // Sagittal coordinates are (forward, up) in the same space as the mesh.
 // Limit the section to the lower face and upper neck, excluding chest and arms.
 JawSection jawSection(const Mesh &m, const Anatomy &a, double offsetMm) {

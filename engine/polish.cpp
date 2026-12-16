@@ -847,6 +847,47 @@ void shapeChin(Mesh &m, const Anatomy &a, QList<float> &mask, float strength, co
     updateSurfaceNormals(m);
 }
 
+// Work on the paired lateral surfaces in the same head frame as the chin.
+// Shape a broad malar plane and roll the lower jaw into its underside.
+void shapeFacialPlanes(Mesh &m, const Anatomy &a, QList<float> &mask, float strength, const J &j) {
+    auto control = [&](QString key, int initial) {
+        int n = j.contains(key) ? j[key].toInt(101) : initial;
+        require(n >= -100 && n <= 100, "Control de planos faciales fuera de −100 a 100");
+        return n * .01f;
+    };
+    const float taper = control("jawBlend", FacialPlanes::blend);
+    const float lift = control("jawUnderside", FacialPlanes::underside);
+    const float malar = control("cheekProjection", FacialPlanes::projection);
+    const float plane = control("cheekPlane", FacialPlanes::plane);
+    const float unit = a.params["height"].toDouble() * .01 / a.params["heads"].toDouble() / 225;
+    const V origin = bodyLandmark(a, {0, 1800, 0}) - V(0, 225 * unit, 0);
+    auto bell = [](float t) { return std::exp(-t * t); };
+    for (int i = 0; i < mask.size(); ++i) {
+        if (!mask[i])
+            continue;
+        V p = (m.points[i] - origin) / unit;
+        float x = std::abs(p.x()), y = p.y(), z = p.z();
+        // Exclude the centreline, ear roots, eyes, lips and throat, also during fairing.
+        mask[i] *= band(y, -5, 81, 14) * ease(17, 36, x) * ease(14, 34, z) * ease(119, 99, z);
+        if (!mask[i])
+            continue;
+        // The angle climbs toward the ear. Avoid a horizontal groove across the ramus.
+        float h = y - (24 - .31f * (z - 42));
+        float angle = bell((h - 4) / 12) * bell((z - 44) / 23);
+        float floor = bell((h + 8) / 13) * bell((z - 61) / 21);
+        // Carry the zygomatic prominence obliquely toward the temple and
+        // blend into the flatter cheek below it, clear of the lip corners.
+        float arch = y - (63 - .26f * (z - 86));
+        float crest = bell(arch / 15) * bell((z - 88) / 22);
+        float hollow = bell((arch + 23) / 17) * bell((z - 74) / 24);
+        float dx = -6.5f * taper * angle + 2.6f * malar * crest - 3.2f * plane * hollow;
+        float dy = 4.5f * lift * floor;
+        float dz = 4.6f * malar * crest - 1.6f * plane * hollow;
+        m.points[i] += V(p.x() < 0 ? -dx : dx, dy, dz) * (unit * strength * mask[i]);
+    }
+    updateSurfaceNormals(m);
+}
+
 // Signed distance to a tube swept along a cubic Bezier in head coordinates.
 // Project onto segments rather than isolated samples to keep the ridge continuous.
 struct Sweep {
@@ -997,6 +1038,9 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
             "Ajustes de volumen inválidos");
     for (auto key : {"preview", "fuse", "separate"})
         require(!j.contains(key) || j[key].isBool(), "Se esperaba un booleano");
+    const bool planes = region == "headNeck" && fuse;
+    for (auto key : {"jawBlend", "jawUnderside", "cheekProjection", "cheekPlane"})
+        require(planes || !j.contains(key), "Activa la guía de planos faciales");
     const bool jaw = region == "jaw" && fuse;
     const bool chin = region == "chin" && fuse;
     for (auto key : {"chinProjection", "chinHeight", "chinRoundness", "chinDefinition"})
@@ -1005,8 +1049,8 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
     require(!separate || (region == "jaw" && !fuse), "La separación requiere mandíbula sin fusión");
     for (auto key : {"border", "recess", "throat", "muscle"})
         require(separate || !j.contains(key), "Activa la separación mandibular");
-    require(!fuse || region == "neckBase" || jaw || chin,
-            "La guía requiere base del cuello, mandíbula o mentón");
+    require(!fuse || region == "neckBase" || jaw || chin || planes,
+            "La guía requiere base del cuello, mandíbula, mentón o cabeza y cuello");
     for (auto key : {"jawEdge", "jawAngle", "chinTaper", "underChin"})
         require(jaw || !j.contains(key), "Activa la guía de mandíbula para usar estos controles");
     auto study = bodyStudy(s);
@@ -1016,6 +1060,8 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
     Mesh m = base;
     if (separate)
         separateJaw(m, study.anatomy, mask, strength * .01f, j);
+    else if (planes)
+        shapeFacialPlanes(m, study.anatomy, mask, strength * .01f, j);
     else if (chin)
         shapeChin(m, study.anatomy, mask, strength * .01f, j);
     else if (jaw)
@@ -1028,7 +1074,7 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
     // On an exceptionally smooth base the guide may introduce more local
     // curvature than the cage can resolve. Dampen only the normal residual,
     // stopping as soon as it fits the original surface's roughness budget.
-    if (jaw || separate || chin) {
+    if (jaw || separate || chin || planes) {
         for (int pass = 0; pass < 8 * (level + 1); ++pass) {
             QList<float> residual;
             if (Review(m, surface, mask, &residual).rms <= before.rms * 1.04)
@@ -1065,12 +1111,19 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
         reason = "No se pudo conservar el volumen";
     else if (after.rms > before.rms * 1.05 + 1.e-5)
         reason = "Aumenta la irregularidad local";
-    if (region == "neckBase" || region == "neck" || jaw || separate || chin) {
+    if (region == "neckBase" || region == "neck" || jaw || separate || chin || planes) {
         if (separate || chin) {
             before.data["submentalDepthMm"] = jawSection(base, study.anatomy).depthMm();
             after.data["submentalDepthMm"] = jawSection(result.active(), study.anatomy).depthMm();
         }
-        const auto checkMask = (separate || chin) ? mask : bodyMask(base, level, region);
+        if (planes) {
+            for (bool cheeks : {false, true}) {
+                QString key = cheeks ? "cheekWidthMm" : "jawWidthMm";
+                before.data[key] = faceSection(base, study.anatomy, cheeks).widthMm();
+                after.data[key] = faceSection(result.active(), study.anatomy, cheeks).widthMm();
+            }
+        }
+        const auto checkMask = (separate || chin || planes) ? mask : bodyMask(base, level, region);
         auto prior = neckFlexion(study, checkMask), proposed = neckFlexion(result, checkMask);
         before.data["neckPoses"] = prior;
         after.data["neckPoses"] = proposed;

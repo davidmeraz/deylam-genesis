@@ -117,12 +117,14 @@ A tools(bool attached) {
     for (auto key :
          {"jawEdge", "jawAngle", "chinTaper", "underChin", "border", "recess", "throat", "muscle"})
         volume[key] = J{{"type", "integer"}, {"minimum", 0}, {"maximum", 100}};
-    for (auto key : {"chinProjection", "chinHeight", "chinRoundness", "chinDefinition"})
+    for (auto key : {"chinProjection", "chinHeight", "chinRoundness", "chinDefinition", "jawBlend",
+                     "jawUnderside", "cheekProjection", "cheekPlane"})
         volume[key] = J{{"type", "integer"}, {"minimum", -100}, {"maximum", 100}};
     add("genesis_volume",
         "Simula un suavizado con conservación de volumen. En neckBase fusiona la garganta por defecto. "
         "En jaw usa fuse=true para definir el contorno o separate=true para separar mandíbula y cuello. "
-        "En chin usa fuse=true para ajustar el perfil del mentón.",
+        "En chin usa fuse=true para ajustar el perfil del mentón. "
+        "En headNeck usa fuse=true para ajustar los pómulos y planos de la mandíbula.",
         volume);
     add("genesis_section",
         "Usa heightMm para un corte horizontal u offsetMm para un corte sagital de mandíbula en "
