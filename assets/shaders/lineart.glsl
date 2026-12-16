@@ -1,13 +1,14 @@
 // Positions travel with the skin. All distances below use a 1,800-unit rest body.
 layout(location=4) in vec4 body;
 layout(location=5) in vec3 localNormal;
-layout(location=6) in float viewElevation;
+layout(location=6) in vec3 viewUp;
 layout(binding=2,std430) readonly buffer LineSettings {
     vec4 color;
     vec4 pen;            // full width (physical pixels), sensitivity, distance fade, angle fade
     vec4 upper;          // mandible, neck, torso, arms
     vec4 lower;          // hands, legs, feet, freehand
     vec4 proportions;    // head scale, hip height, number of brush samples, softness
+    vec4 jawStyle;       // x = shadow strength
     vec4 points[];       // w=0 starts a new path
 } lines;
 
@@ -21,6 +22,28 @@ float nib(float field, float weight) {
     float r=.5*lines.pen.x*weight;
     float blur=.45+lines.proportions.w*.59;
     return (1.-smoothstep(r-blur,r+blur,d))*min(2.*r,1.);
+}
+
+// Modify only the lighting normal. The skinned up axis keeps the terminator
+// attached to the mandible as the head turns or inclines.
+float jawEdge(float depth, float ny) {
+    float u=clamp((96.-depth)/72.,0.,1.);
+    return -4.+u*(29.+u*(5.+10.*u))+2.2*ny;
+}
+float jawPlane(inout vec3 normal) {
+    if (lines.jawStyle.x<=0. || body.y==0.) return 0.;
+    float scale=lines.proportions.x;
+    float h=(body.y-1800.)*scale+225.;
+    float depth=body.z*scale, side=abs(body.x)*scale;
+    float mask=windowed(h,-30.,61.,23.)*windowed(depth,19.,100.,23.)
+              *(1.-smoothstep(53.,68.,side));
+    if (mask<=0.) return 0.;
+    float ny=normalize(localNormal).y;
+    float d=h-jawEdge(depth,ny);
+    float underside=(1.-smoothstep(-2.,.25,d))*smoothstep(-27.,-12.,d);
+    float plane=mask*.8*lines.jawStyle.x*(1.-smoothstep(-.45,.1,ny));
+    normal=normalize(normal-viewUp*(.42*plane*underside));
+    return plane*underside;
 }
 
 vec3 lineArt(vec3 base) {
@@ -43,13 +66,12 @@ vec3 lineArt(vec3 base) {
 
     // Ascending lower border. The turn below the ear and the chin are tapered
     // separately. Let the local plane of the jaw modulate the stroke.
-    float u=clamp((96.-depth)/72.,0.,1.);
-    float edge=-4.+u*(29.+u*(5.+10.*u))+2.2*n.y;
+    float edge=jawEdge(depth,n.y);
     float jawMask=windowed(depth,22.,101.,15.)*smoothstep(4.,18.,side)
                 *smoothstep(.19,.60,abs(n.x))*smoothstep(-.44,-.06,n.z)*(1.-smoothstep(.16,.62,n.y));
     // Seen from below, let the underside read as a single plane. Fade the
     // inner tips first and keep a short accent near the mandibular angles.
-    float below=smoothstep(.12,.86,-viewElevation)*smoothstep(0.,.65,lines.pen.w);
+    float below=smoothstep(.12,.86,-viewUp.z)*smoothstep(0.,.65,lines.pen.w);
     jawMask*=mix(1.,.55*(1.-smoothstep(41.,85.,depth)),below);
     float jaw=nib(h-edge,1.23*jawMask)*jawMask*(.71+.29*response)
               *smoothstep(.06,.37,facing);

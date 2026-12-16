@@ -94,6 +94,7 @@ void View::leaveLimb() {
     sculptRegion = study.previousMask;
     reliefMap = study.previousRelief;
     curvatureMap = false;
+    jawMap = 0;
     bodyPose = study.previousPose;
     armTest = legTest = 0;
 }
@@ -542,7 +543,7 @@ void View::mousePressEvent(QMouseEvent *e) {
         const auto mode = scene.celestial.value("lineMode").toString();
         if ((mode != "anime" && mode != "anatomy") || !nativeBody(scene) || scene.edit ||
             scene.style == "wire" || sculptMode || topologyMode || motionMode || posedBody() ||
-            armTest || legTest || (bodyMode && (curvatureMap || reliefMap))) {
+            armTest || legTest || (bodyMode && (curvatureMap || reliefMap || jawMap))) {
             info("Usa Líneas en Anatomía o Anime sobre la piel en reposo, sin mapas ni pinceles");
             return;
         }

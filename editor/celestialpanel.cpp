@@ -90,6 +90,7 @@ static void editInk(View &v, QWidget *parent) {
                              "Manos",     "Piernas", "Pies",  "A mano alzada"};
     for (int i = 0; i < labels.size(); ++i)
         slider(regions, lineRegions.at(i), labels.at(i));
+    slider(regions, "jawShadow", "Sombra mandibular");
     auto *help = new QLabel("Ctrl + Mayús + arrastre izquierdo para dibujar sobre la piel en reposo. "
                             "Esc cancela el trazo. Los mapas de relieve y curvatura ocultan la tinta.");
     help->setWordWrap(true);

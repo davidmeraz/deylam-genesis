@@ -69,6 +69,10 @@ class View : public QVulkanWindow {
     V restTarget, lastTarget;
     QString sculptRegion = "all";
     bool reliefMap = false, curvatureMap = false;
+    inline static const std::array<V, 5> jawColors{V(.98, .38, .24), V(.98, .78, .22), V(.67, .45, 1),
+                                                   V(.18, .82, .74), V(.26, .55, 1)};
+    int jawMap = 0; // off, composite, then individual fields
+    int jawShadowPreview = -1;
     void turn(int step);
     QList<QImage> turntable();
     bool includeHeadEars = true;

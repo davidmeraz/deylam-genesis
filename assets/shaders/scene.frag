@@ -20,9 +20,11 @@ float band(float x, float threshold, float feather) {
     float w=max(feather, .55*fwidth(x)+.0001);
     return smoothstep(threshold-w,threshold+w,x);
 }
+#include "lineart.glsl"
 vec3 celestial() {
     int role=int(material.x);
     vec3 n=length(viewNormal)>.0001 ? normalize(viewNormal) : vec3(0,0,1);
+    float underJaw=jawPlane(n);
     vec3 key=pc.sun.xyz;
     vec3 light=unpackUnorm4x8(pc.light).rgb;
     vec3 shade=unpackUnorm4x8(pc.shade).rgb;
@@ -76,10 +78,9 @@ vec3 celestial() {
         vec3 excess=max(result-.78,vec3(0));
         result=min(result,vec3(.78))+.22*excess/(.22+excess);
     }
-    return result;
+    return result*mix(vec3(1.),vec3(.56,.44,.42),underJaw);
 }
 
-#include "lineart.glsl"
 void main() {
     if (pc.mode==3)
         outColor=unpackUnorm4x8(pixels[int(gl_FragCoord.y)*pc.width+int(gl_FragCoord.x)]);
@@ -87,13 +88,17 @@ void main() {
         vec3 n=length(tint)>0.0001 ? normalize(tint) : vec3(0,0,1);
         float gray=dot(clay(n),vec3(.21,.72,.07));
         vec3 relief = strand > 0. ? vec3(1.,.38,.17) : vec3(.15,.68,1.);
-        outColor=vec4(mix(vec3(gray),relief*(.42+.65*gray),smoothstep(.12,1.05,abs(strand))),1);
+        if (body.w>0.)
+            outColor=vec4(mix(vec3(gray),body.xyz*(.5+.65*gray),body.w),1);
+        else
+            outColor=vec4(mix(vec3(gray),relief*(.42+.65*gray),smoothstep(.12,1.05,abs(strand))),1);
     }
     else if(pc.mode==4)
         outColor=vec4(clay(length(tint)>0.0001 ? normalize(tint) : vec3(0,0,1)),1);
     else if(pc.mode==9) {
         vec3 n=length(viewNormal)>.0001?normalize(viewNormal):vec3(0,0,1);
-        float gray=dot(clay(n),vec3(.21,.72,.07));
+        float underJaw=jawPlane(n);
+        float gray=dot(clay(n),vec3(.21,.72,.07))*(1.-.42*underJaw);
         outColor=vec4(lineArt(vec3(gray)),1);
     } else if(pc.mode==5)
         outColor=vec4(lineArt(celestial()),1);

@@ -164,6 +164,8 @@ struct Renderer : QVulkanWindowRenderer {
     Rig rig;
     QList<Pose> clip;
     QString lineMode() const {
+        if (w->headNeck.active && w->jawMap)
+            return "solid";
         if (w->topologyMode || w->scene.edit || w->scene.style == "wire" ||
             (w->bodyMode && (w->reliefMap || w->curvatureMap)))
             return "auto";
@@ -173,7 +175,7 @@ struct Renderer : QVulkanWindowRenderer {
         // One small, host-coherent block per frame. The camera, pose and brush
         // can change without rebuilding the mesh or growing the push constants.
         struct Lines {
-            float tint[4], controls[4], regions[8], proportions[4], points[maxInkPoints][4];
+            float tint[4], controls[4], regions[8], proportions[4], jawStyle[4], points[maxInkPoints][4];
         } data{};
         auto mode = lineMode();
         if (mode == "anatomy" || mode == "anime") {
@@ -208,6 +210,8 @@ struct Renderer : QVulkanWindowRenderer {
             }
             data.proportions[2] = n;
             data.proportions[3] = percent("lineSoftness");
+            data.jawStyle[0] =
+                w->jawShadowPreview >= 0 ? w->jawShadowPreview * .01f : percent("jawShadow");
         }
         bool init = !f.ink.handle;
         f.ink.upload(w, &data, sizeof(data));
@@ -478,6 +482,9 @@ struct Renderer : QVulkanWindowRenderer {
                 for (int j = 0; j < relief.size(); ++j)
                     relief[j] *= mask[j] * (w->curvatureMap ? .032f : 1000.f);
             }
+            const auto fields = w->headNeck.active && w->jawMap && i == 0 && m.name == "Body"
+                                    ? jawLayerMap(m, s.anatomy)
+                                    : QList<JawLayers>{};
             const bool inkBody = i == 0 && m.name == "Body" && nativeBody(w->scene) &&
                                  (lineMode() == "anatomy" || lineMode() == "anime");
             const auto bends = inkBody ? curvature(m) : QList<float>{};
@@ -493,6 +500,20 @@ struct Renderer : QVulkanWindowRenderer {
                     v.skin = weights.at(j);
                 v.finish = QVector4D(finish.role, finish.shine * .01f, finish.emission * .01f,
                                      finish.outline ? 1.f : 0.f);
+                if (!fields.empty()) {
+                    V rgb;
+                    float peak = 0, sum = 0;
+                    for (int k = 0; k < int(fields[j].size()); ++k) {
+                        if (w->jawMap != 1 && w->jawMap != k + 2)
+                            continue;
+                        float value = fields[j][k];
+                        rgb += View::jawColors[k] * (value * value);
+                        sum += value * value;
+                        peak = std::max(peak, value);
+                    }
+                    // In body inspection the interpolated anatomy attribute is free of ink.
+                    v.anatomy = QVector4D(rgb / std::max(sum, 1.e-8f), .94f * peak);
+                }
                 if (portrait) {
                     // Negative values are reserved for the facial shading mask.
                     // Fade out towards the temples, under the jaw and at the scalp.

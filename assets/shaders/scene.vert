@@ -14,7 +14,7 @@ layout(location=4) in vec4 finish;
 layout(location=7) in vec4 anatomy;
 layout(location=4) out vec4 body;
 layout(location=5) out vec3 localNormal;
-layout(location=6) out float viewElevation;
+layout(location=6) out vec3 viewUp;
 
 layout(location=5) in uvec4 joints;
 layout(location=6) in vec4 weights;
@@ -48,7 +48,7 @@ void main() {
         vec3 right=normalize(rows[0]), up=-normalize(rows[1]);
         vec3 towardCamera=cross(right,up);
         viewNormal=normal*mat3(right,up,towardCamera);
-        viewElevation=dot(headUp,towardCamera)/max(length(headUp),1e-5);
+        viewUp=headUp*mat3(right,up,towardCamera)/max(length(headUp),1e-5);
         tint=(pc.mode==4 || pc.mode==8) ? viewNormal : color;
         material=finish;
         strand=fiber;
