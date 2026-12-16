@@ -194,6 +194,7 @@ A tools(bool attached) {
                 {"description", "Mostrar la pose del clip en Cuerpo. Escultura usa reposo"}}},
              {"faceOverlay", J{{"type", "boolean"}}},
              {"hideHair", J{{"type", "boolean"}, {"description", "Ocultar el pelo solo en el visor"}}},
+             {"hairOnly", J{{"type", "boolean"}, {"description", "Aislar el peinado en Cabello"}}},
              {"region",
               J{{"type", "string"},
                 {"enum", A{"current", "full", "portrait", "face", "shoulders", "neckBase", "pelvis",
@@ -252,6 +253,11 @@ class Session {
             require(!arms || !legs, "Elige una sola prueba de pose");
             auto current = editor.status ? editor.status()["workspace"].toString() : QString{};
             auto space = args.value("workspace").toString(current);
+            if (args.contains("hairOnly")) {
+                require(space == "hair" && args["hairOnly"].isBool(), "Usa hairOnly en Cabello");
+                require(!args["hairOnly"].toBool() || !scene.anatomy.hair.locks.empty(),
+                        "Crea un peinado primero");
+            }
             if (space != "face")
                 require(!args.contains("faceOverlay"), "Abre Rostro para superponer sus referencias");
             if (space != "headNeck")
@@ -534,6 +540,8 @@ class Session {
                 if (name == "genesis_view" && editor.status) {
                     auto state = editor.status();
                     data["workspace"] = state["workspace"];
+                    if (state["workspace"] == "hair")
+                        data["hairOnly"] = state["hairOnly"];
                     if (state["workspace"] == "feet")
                         data["footSide"] = state["footSide"];
                     if (state.contains("footSection"))

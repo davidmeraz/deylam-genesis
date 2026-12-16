@@ -160,6 +160,8 @@ int main(int argc, char **argv) {
             CHECK(request("view", {{"region", "portrait"}, {"view", "wrong"}})["isError"] == true);
             CHECK(document.cam.side == "side" && commits == 2);
             CHECK(request("view", {{"workspace", "unknown"}})["isError"] == true && commits == 2);
+            CHECK(request("view", {{"workspace", "hair"}, {"hairOnly", true}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "face"}, {"hairOnly", false}})["isError"] == true);
             auto png = request("capture")["content"].toArray().first().toObject();
             CHECK(png["mimeType"] == "image/png");
             CHECK(QImage::fromData(QByteArray::fromBase64(png["data"].toString().toLatin1()))
