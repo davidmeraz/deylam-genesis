@@ -805,6 +805,48 @@ void shapeJaw(Mesh &m, const Anatomy &a, QList<float> &mask, float strength, con
     updateSurfaceNormals(m);
 }
 
+// In head coordinates the pad rolls from the front into the underside.
+// Keep the side taper symmetric and independent of the surface normal.
+void shapeChin(Mesh &m, const Anatomy &a, QList<float> &mask, float strength, const J &j) {
+    auto control = [&](QString key, int initial) {
+        int value = j.contains(key) ? j[key].toInt(101) : initial;
+        require(value >= -100 && value <= 100, "Control de mentón fuera de −100 a 100");
+        return value * .01f;
+    };
+    float projection = control("chinProjection", ChinProfile::projection),
+          height = control("chinHeight", ChinProfile::height);
+    float roundness = control("chinRoundness", ChinProfile::roundness),
+          definition = control("chinDefinition", ChinProfile::definition);
+    const float unit = a.params["height"].toDouble() * .01 / a.params["heads"].toDouble() / 225;
+    const V origin = bodyLandmark(a, {0, 1800, 0}) - V(0, 225 * unit, 0);
+    auto bell = [](float t) { return std::exp(-t * t); };
+    for (int i = 0; i < mask.size(); ++i) {
+        if (!mask[i])
+            continue;
+        V p = (m.points[i] - origin) / unit;
+        float x = std::abs(p.x()), y = p.y(), z = p.z();
+        // Keep the throat, mouth and cheeks outside both the guide and fairing.
+        mask[i] *= ease(55, 76, z) * ease(36, 18, x) * band(y, -26, 33, 12);
+        if (!mask[i])
+            continue;
+        float pad = ease(69, 99, z) * bell(x / 24) * ease(23, 2, y);
+        float underside = bell((y + 6) / 15) * bell(x / 23);
+        float dz = projection * 9 * pad;
+        float dy = height * 8 * underside;
+        // Lift the flat behind the tip and roll the anterior corner inward.
+        dy += roundness * underside * (1.4f * bell((z - 80) / 13) - 2.2f * bell((z - 66) / 8));
+        dz -= roundness * 3 * pad * bell((y + 5) / 6);
+        // Shallow mentolabial fold with a soft return to the pad below.
+        float groove = ease(82, 102, z) * bell(x / 15);
+        dz += definition * groove *
+              (1.15f * bell((y - 7) / 3) - 3.6f * bell((y - 14.7f) / 4.3f) +
+               3.55f * bell((y - 20.5f) / 3.5f));
+        float dx = -.33f * roundness * p.x() * bell((y - 1) / 13) * ease(73, 97, z);
+        m.points[i] += V(dx, dy, dz) * (unit * strength * mask[i]);
+    }
+    updateSurfaceNormals(m);
+}
+
 // Signed distance to a tube swept along a cubic Bezier in head coordinates.
 // Project onto segments rather than isolated samples to keep the ridge continuous.
 struct Sweep {
@@ -956,11 +998,15 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
     for (auto key : {"preview", "fuse", "separate"})
         require(!j.contains(key) || j[key].isBool(), "Se esperaba un booleano");
     const bool jaw = region == "jaw" && fuse;
+    const bool chin = region == "chin" && fuse;
+    for (auto key : {"chinProjection", "chinHeight", "chinRoundness", "chinDefinition"})
+        require(chin || !j.contains(key), "Activa la guía de mentón para usar estos controles");
     const bool separate = j.value("separate").toBool();
     require(!separate || (region == "jaw" && !fuse), "La separación requiere mandíbula sin fusión");
     for (auto key : {"border", "recess", "throat", "muscle"})
         require(separate || !j.contains(key), "Activa la separación mandibular");
-    require(!fuse || region == "neckBase" || jaw, "La guía requiere base del cuello o mandíbula");
+    require(!fuse || region == "neckBase" || jaw || chin,
+            "La guía requiere base del cuello, mandíbula o mentón");
     for (auto key : {"jawEdge", "jawAngle", "chinTaper", "underChin"})
         require(jaw || !j.contains(key), "Activa la guía de mandíbula para usar estos controles");
     auto study = bodyStudy(s);
@@ -970,6 +1016,8 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
     Mesh m = base;
     if (separate)
         separateJaw(m, study.anatomy, mask, strength * .01f, j);
+    else if (chin)
+        shapeChin(m, study.anatomy, mask, strength * .01f, j);
     else if (jaw)
         shapeJaw(m, study.anatomy, mask, strength * .01f, j);
     else if (fuse)
@@ -980,7 +1028,7 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
     // On an exceptionally smooth base the guide may introduce more local
     // curvature than the cage can resolve. Dampen only the normal residual,
     // stopping as soon as it fits the original surface's roughness budget.
-    if (jaw || separate) {
+    if (jaw || separate || chin) {
         for (int pass = 0; pass < 8 * (level + 1); ++pass) {
             QList<float> residual;
             if (Review(m, surface, mask, &residual).rms <= before.rms * 1.04)
@@ -1017,12 +1065,12 @@ J volumeBody(Scene &s, const J &j, Scene *candidate) {
         reason = "No se pudo conservar el volumen";
     else if (after.rms > before.rms * 1.05 + 1.e-5)
         reason = "Aumenta la irregularidad local";
-    if (region == "neckBase" || region == "neck" || jaw || separate) {
-        if (separate) {
+    if (region == "neckBase" || region == "neck" || jaw || separate || chin) {
+        if (separate || chin) {
             before.data["submentalDepthMm"] = jawSection(base, study.anatomy).depthMm();
             after.data["submentalDepthMm"] = jawSection(result.active(), study.anatomy).depthMm();
         }
-        const auto checkMask = separate ? mask : bodyMask(base, level, region);
+        const auto checkMask = (separate || chin) ? mask : bodyMask(base, level, region);
         auto prior = neckFlexion(study, checkMask), proposed = neckFlexion(result, checkMask);
         before.data["neckPoses"] = prior;
         after.data["neckPoses"] = proposed;

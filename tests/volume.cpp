@@ -71,6 +71,39 @@ int main() {
                 CHECK(execute(copy, op)["applied"].toBool());
                 CHECK(bodyStudy(copy).active().points == preview.active().points);
             }
+            {
+                J op{{"command", "anatomy.volume"}, {"region", "chin"}, {"fuse", true}};
+                Scene copy = s, candidate;
+                const auto &base = old.active();
+                const auto mask = bodyMask(base, 0, "chin");
+                auto report = volumeBody(copy, op, &candidate);
+                CHECK(report["accepted"].toBool() && !report["applied"].toBool());
+                CHECK(bodyStudy(copy).active().points == base.points);
+                CHECK(candidate.active().points != base.points &&
+                      candidate.active().faces == base.faces);
+                CHECK(report["after"].toObject()["neckPoses"].toArray().size() == 6);
+                CHECK(std::abs(report["driftMl"].toDouble()) < .05);
+                const auto &a = old.anatomy;
+                float unit = a.params["height"].toDouble() * .01 / a.params["heads"].toDouble() / 225;
+                V origin = bodyLandmark(a, {0, 1800, 0}) - V(0, 225 * unit, 0);
+                for (int i = 0; i < mask.size(); ++i) {
+                    auto p = (base.points[i] - origin) / unit;
+                    if (!mask[i] || p.y() > 33 || p.y() < -26 || p.z() < 55 || std::abs(p.x()) > 36)
+                        CHECK(candidate.active().points[i] == base.points[i]);
+                }
+                op["preview"] = false;
+                CHECK(execute(copy, op)["applied"].toBool());
+                CHECK(bodyStudy(copy).active().points == candidate.active().points);
+
+                op["preview"] = true;
+                for (auto key : {"chinProjection", "chinHeight", "chinRoundness", "chinDefinition"}) {
+                    op[key] = -60;
+                    Scene alternate;
+                    volumeBody(s, op, &alternate);
+                    CHECK(alternate.active().points != candidate.active().points);
+                    op.remove(key);
+                }
+            }
             auto sec = execute(s, {{"command", "anatomy.section"}, {"heightMm", 1450}});
             CHECK(sec["widthMm"].toDouble() > 0 && sec["depthMm"].toDouble() > 0);
             J args{{"command", "anatomy.volume"}, {"strength", 40}};
@@ -100,6 +133,11 @@ int main() {
             for (auto bad :
                  {J{{"strength", 0}}, J{{"iterations", 9}}, J{{"preview", 1}},
                   J{{"region", "head"}, {"fuse", true}}, J{{"region", "?"}},
+                  J{{"region", "chin"}, {"chinHeight", 15}},
+                  J{{"region", "chin"}, {"fuse", true}, {"chinProjection", -101}},
+                  J{{"region", "chin"}, {"fuse", true}, {"chinDefinition", 101}},
+                  J{{"region", "chin"}, {"fuse", true}, {"chinRoundness", "high"}},
+                  J{{"region", "chin"}, {"fuse", true}, {"separate", true}},
                   J{{"region", "jaw"}, {"jawEdge", 10}},
                   J{{"region", "jaw"}, {"separate", true}, {"fuse", true}},
                   J{{"region", "jaw"}, {"separate", true}, {"throat", 101}},
