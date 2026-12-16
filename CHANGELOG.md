@@ -1,5 +1,11 @@
 # Historial
 
+## 0.25.0 · Mentón y perfil facial
+
+- **Refinar mentón…** permite esculpir la punta, la base y el surco bajo el labio en Cabeza y cuello.
+- El corte sagital compara la propuesta con la escultura actual y permite revisar el perfil antes de aplicar.
+- La consola y MCP admiten la misma guía con cuatro controles independientes. Se conserva el formato de los proyectos anteriores.
+
 ## 0.24.0 · Líneas anatómicas y sombreado anime
 
 - El visor Vulkan combina guías de la mandíbula, cuello y músculos con curvatura de la superficie y atenuación según la vista.

@@ -173,7 +173,7 @@ Estas operaciones requieren un cuerpo nativo vinculado. Las regiones válidas pa
 |---|---|
 | anatomy.detail | `level` entero de 0 a 2. Con `clear:true` borra los desplazamientos del nivel 1 o 2 seleccionado. La capa 2 se suma tras subdividir la 1. La restauración de fábrica con `anatomy.refine` descarta ambas |
 | anatomy.section | `heightMm` desde el origen del cuerpo. Devuelve los segmentos XZ en mm de todas las intersecciones en reposo y las dimensiones totales `widthMm` y `depthMm`. Usa `offsetMm` en lugar de `heightMm` para un corte sagital de la mandíbula |
-| anatomy.volume | `region` (neckBase), `strength` de 1 a 100 (45), `iterations` de 1 a 8 (3), `preview` (true). `fuse` activa la guía de garganta en `neckBase` (por defecto) o la guía mandibular en `jaw` (opcional). En `jaw`, `separate:true` activa la separación cervical. Con ambas guías desactivadas solo se suaviza |
+| anatomy.volume | `region` (neckBase), `strength` de 1 a 100 (45), `iterations` de 1 a 8 (3), `preview` (true). `fuse` activa la guía de garganta en `neckBase` (por defecto) o las guías opcionales de mandíbula en `jaw` y mentón en `chin`. En `jaw`, `separate:true` activa la separación cervical. Con ambas guías desactivadas solo se suaviza |
 | anatomy.diagnose | `region` opcional. Devuelve `before` con volumen global en litros, irregularidad local en mm, máximo firmado, posición en metros y número de vértices que superan ±0,65 mm |
 | anatomy.polish | `strength` de 0 a 100 (55), `iterations` de 1 a 8 (3), `definition` de −100 a 100 (0), `preview` (false en consola) y `protect` (true). `headNeck`, `head`, `cranium`, `jaw`, `chin` y `nape` solo admiten suavizado |
 
@@ -701,6 +701,25 @@ La guía usa anclajes del cuerpo maestro para unir un cilindro cervical y un pla
 `before` y `after` reúnen el diagnóstico de superficie desde ocho direcciones. En `neck`, `neckBase` y `jaw` con guía mandibular activa, `neckPoses` incluye seis rotaciones en grados y el número de triángulos en riesgo en cada pose. Se marca un triángulo si su normal gira al menos 90° respecto del reposo o si conserva menos de un cuarto de su área. Esta prueba no detecta todas las autointersecciones.
 
 Consulta `accepted` y `reason`. Se rechazan nuevas alertas de movimiento por pose, una deriva superior a 0,05 ml, aumentos de irregularidad superiores al 5 % con tolerancia numérica y propuestas sin cambios. Los límites de distorsión del trazo siguen activos. Repite el comando con `preview:false` y comprueba `applied`. El mapa de curvatura del editor aproxima la curvatura firmada en la zona seleccionada.
+
+### Perfil del mentón
+
+En una base nativa, `anatomy.volume` y `genesis_volume` comparten la guía de mentón. Requiere `region:"chin"` y `fuse:true`. Si omites `fuse`, la operación sobre `chin` conserva el suavizado de versiones anteriores.
+
+```json
+{"command":"anatomy.volume","region":"chin","fuse":true,"strength":45,"iterations":3,"chinProjection":-3,"chinHeight":12,"chinRoundness":35,"chinDefinition":100,"preview":true}
+```
+
+Los cuatro parámetros son enteros de −100 a 100. El cero anula la contribución de ese control. La intensidad global y el suavizado siguen activos.
+
+| Control | Inicial | Negativo | Positivo |
+|---|---:|---|---|
+| `chinProjection` | −3 | Retrae la punta | Adelanta la punta |
+| `chinHeight` | 12 | Baja la base | Eleva la base |
+| `chinRoundness` | 35 | Acentúa la esquina inferior | Redondea la punta y afina los laterales |
+| `chinDefinition` | 100 | Rellena el surco | Marca el surco bajo el labio inferior |
+
+La guía modifica la escultura del nivel activo. Respeta la zona de la garganta y se atenúa al acercarse al labio inferior. En `before` y `after`, revisa `submentalDepthMm` y las seis poses de `neckPoses`. Para comparar la curva completa usa `anatomy.section` con `offsetMm:0` antes y después. Cada aplicación parte de la geometría actual y se acumula sobre la anterior.
 
 ### Guía mandibular
 

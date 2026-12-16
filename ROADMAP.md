@@ -27,6 +27,7 @@
 | 0.22.0 Mandíbula y estructura facial | Guía mandibular, comparación local y rasgos vinculados a la escultura |
 | 0.23.0 Separación mandibular y anatomía cervical | Borde inferior, relieve cervical, cortes sagitales y profundidad bajo el mentón |
 | 0.24.0 Líneas anatómicas y sombreado anime | Tinta Vulkan por zonas, dibujo libre y vista de anatomía |
+| 0.25.0 Mentón y perfil facial | Proyección, altura, redondez y surco mentolabial con simulación sagital |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.24.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.25.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
