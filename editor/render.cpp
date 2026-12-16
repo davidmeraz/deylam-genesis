@@ -2,6 +2,7 @@
 #include "motion.h"
 #include "intelligence.h"
 #include "celestial.h"
+#include "identity.h"
 #include "strands.h"
 #include "view.h"
 #include "anatomy.h"
@@ -51,6 +52,7 @@ struct Vertex {
     float fiber = 0;
     QVector4D finish;
     Skin skin;
+    QVector4D anatomy; // normalized rest position and signed curvature
 };
 struct Push {
     float vp[16];
@@ -141,7 +143,7 @@ struct Buffer {
     }
 };
 struct Frame {
-    Buffer geometry, staging, hud, palette;
+    Buffer geometry, staging, hud, palette, ink;
     VkDescriptorSet set{};
     int geom = 0, revision = 0;
 };
@@ -161,6 +163,65 @@ struct Renderer : QVulkanWindowRenderer {
     QImage overlay;
     Rig rig;
     QList<Pose> clip;
+    QString lineMode() const {
+        if (w->topologyMode || w->scene.edit || w->scene.style == "wire" ||
+            (w->bodyMode && (w->reliefMap || w->curvatureMap)))
+            return "auto";
+        return w->scene.celestial.value("lineMode").toString("auto");
+    }
+    void uploadInk(Frame &f) {
+        // One small, host-coherent block per frame. The camera, pose and brush
+        // can change without rebuilding the mesh or growing the push constants.
+        struct Lines {
+            float tint[4], controls[4], regions[8], proportions[4], points[maxInkPoints][4];
+        } data{};
+        auto mode = lineMode();
+        if (mode == "anatomy" || mode == "anime") {
+            const auto &s = w->scene;
+            const auto &p = s.celestial;
+            auto percent = [&](QString key) { return p[key].toInt() * .01f; };
+            QColor c(p["lineColor"].toString());
+            data.tint[0] = c.redF();
+            data.tint[1] = c.greenF();
+            data.tint[2] = c.blueF();
+            data.tint[3] = percent("lineOpacity");
+            data.controls[0] = p["lineWidth"].toInt() * .1f * w->devicePixelRatio();
+            data.controls[1] = percent("lineSensitivity");
+            data.controls[2] = percent("lineFade");
+            data.controls[3] = percent("lineAngle");
+            for (int i = 0; i < lineRegions.size(); ++i)
+                data.regions[i] = percent(lineRegions.at(i));
+            data.proportions[0] = s.anatomy.params["heads"].toDouble(8) / 8.;
+            data.proportions[1] = s.anatomy.params["legs"].toDouble(50) * 18;
+            int n = 0;
+            for (auto path : p["lineStrokes"].toArray()) {
+                bool first = true;
+                for (auto pt : path.toArray()) {
+                    if (n >= maxInkPoints)
+                        break;
+                    auto xyz = pt.toArray();
+                    for (int k = 0; k < 3; ++k)
+                        data.points[n][k] = xyz[k].toDouble();
+                    data.points[n++][3] = first ? 0 : 1;
+                    first = false;
+                }
+            }
+            data.proportions[2] = n;
+            data.proportions[3] = percent("lineSoftness");
+        }
+        bool init = !f.ink.handle;
+        f.ink.upload(w, &data, sizeof(data));
+        if (init) {
+            VkDescriptorBufferInfo info{f.ink.handle, 0, sizeof(data)};
+            VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            wr.dstSet = f.set;
+            wr.dstBinding = 2;
+            wr.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            wr.descriptorCount = 1;
+            wr.pBufferInfo = &info;
+            vkUpdateDescriptorSets(d, 1, &wr, 0, nullptr);
+        }
+    }
     void uploadPose(Frame &f) {
         std::array<float, 16 * JointCount> data{};
         if (!clip.empty()) {
@@ -226,12 +287,13 @@ struct Renderer : QVulkanWindowRenderer {
         d = w->device();
         VkDescriptorSetLayoutBinding binding[] = {
             {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT},
-            {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT}};
+            {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT},
+            {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT}};
         VkDescriptorSetLayoutCreateInfo di{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-        di.bindingCount = 2;
+        di.bindingCount = 3;
         di.pBindings = binding;
         check(vkCreateDescriptorSetLayout(d, &di, nullptr, &desc));
-        VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 6};
+        VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 9};
         VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         pi.maxSets = 3;
         pi.poolSizeCount = 1;
@@ -268,7 +330,7 @@ struct Renderer : QVulkanWindowRenderer {
             check(vkCreateShaderModule(d, &mi, nullptr, &st.module));
         }
         VkVertexInputBindingDescription bb{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
-        VkVertexInputAttributeDescription attrs[7];
+        VkVertexInputAttributeDescription attrs[8];
         for (unsigned i = 0; i < 3; i++)
             attrs[i] = {i, 0, VK_FORMAT_R32G32B32_SFLOAT, i * 12};
         attrs[3] = {3, 0, VK_FORMAT_R32_SFLOAT, offsetof(Vertex, fiber)};
@@ -279,7 +341,8 @@ struct Renderer : QVulkanWindowRenderer {
         attrs[4] = {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Vertex, finish)};
         attrs[5] = {5, 0, VK_FORMAT_R8G8B8A8_UINT, offsetof(Vertex, skin) + offsetof(Skin, joints)};
         attrs[6] = {6, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(Vertex, skin) + offsetof(Skin, weights)};
-        vi.vertexAttributeDescriptionCount = 7;
+        attrs[7]={7,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(Vertex,anatomy)};
+        vi.vertexAttributeDescriptionCount = 8;
         vi.pVertexAttributeDescriptions = attrs;
         VkPipelineInputAssemblyStateCreateInfo ia{
             VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -342,6 +405,7 @@ struct Renderer : QVulkanWindowRenderer {
             f.staging.free(d);
             f.hud.free(d);
             f.palette.free(d);
+            f.ink.free(d);
             f.geom = f.revision = 0;
         }
         for (auto p : pipes)
@@ -414,10 +478,15 @@ struct Renderer : QVulkanWindowRenderer {
                 for (int j = 0; j < relief.size(); ++j)
                     relief[j] *= mask[j] * (w->curvatureMap ? .032f : 1000.f);
             }
+            const bool inkBody = i == 0 && m.name == "Body" && nativeBody(w->scene) &&
+                                 (lineMode() == "anatomy" || lineMode() == "anime");
+            const auto bends = inkBody ? curvature(m) : QList<float>{};
             const uint32_t base = vertices.size();
             auto weights = clip.empty() ? QList<Skin>{} : bindSkin(rig, m);
             for (int j = 0; j < m.points.size(); j++) {
                 Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(), c};
+                if (inkBody)
+                    v.anatomy = QVector4D(linePosition(w->scene.anatomy, m.points[j]), bends[j] * .001f);
                 if (!relief.empty())
                     v.fiber = relief[j];
                 if (!weights.empty())
@@ -535,11 +604,14 @@ struct Renderer : QVulkanWindowRenderer {
         built = w->geom;
     }
     bool celestial() const {
+        auto mode = lineMode();
+        if (mode != "auto")
+            return mode == "anime";
         return w->scene.celestial.value("enabled").toBool() && !w->sculptMode && !w->anatomyMode &&
                !w->topologyMode && !w->scene.edit && w->scene.style != "wire";
     }
     bool clean() const {
-        return !w->comparePlates && celestial() && w->scene.celestial.value("clean").toBool() &&
+        return !w->bodyMode && !w->comparePlates && celestial() && w->scene.celestial.value("clean").toBool() &&
                !w->strandsMode && w->tool.isEmpty();
     }
     void paint() {
@@ -659,10 +731,10 @@ struct Renderer : QVulkanWindowRenderer {
                 p.setBrush(ink);
                 p.drawEllipse(w->last, 2, 2);
             }
-            if (w->stroke && rect.contains(w->start.toPoint()))
+            if ((w->stroke || w->tool=="Tinta") && rect.contains(w->start.toPoint()))
                 p.drawText(rect.left() + 17, rect.bottom() - 20,
                            "Suelta para aplicar    ·    Esc para cancelar");
-            if (!w->tool.isEmpty() && !w->stroke)
+            if (!w->tool.isEmpty() && !w->stroke && w->tool!="Tinta")
                 p.drawText(rect.left() + 17, rect.bottom() - 20,
                            w->tool + "  " + QStringList{"Libre", "X", "Y", "Z"}[w->axis + 1] +
                                "    ·    Clic para confirmar    Esc para cancelar");
@@ -677,6 +749,7 @@ struct Renderer : QVulkanWindowRenderer {
         if (built != w->geom)
             build();
         uploadPose(f);
+        uploadInk(f);
         auto cb = w->currentCommandBuffer();
         const VkDeviceSize indexOffset = vertices.size() * sizeof(Vertex);
         if (f.geom != built) {
@@ -745,7 +818,8 @@ struct Renderer : QVulkanWindowRenderer {
             push.dy = 2.f / v.height;
             memcpy(push.vp, mat.constData(), 64);
             push.width = sz.width();
-            push.mode = mode == 0 && w->bodyMode                                      ? 8
+            push.mode = mode == 0 && lineMode() == "anatomy"                          ? 9
+                        : mode == 0 && w->bodyMode                                    ? 8
                         : mode == 0 && ((w->sculptMode && w->clay) || w->anatomyMode) ? 4
                                                                                       : mode;
             vkCmdPushConstants(cb, layout, 17, 0, sizeof(push), &push);
@@ -776,12 +850,15 @@ struct Renderer : QVulkanWindowRenderer {
                 if (i == 1 && (clean() || w->limb().active))
                     skip = helpers;
                 auto mat = w->clipCorrectionMatrix() * pane.vp;
+                const bool profile = w->torso.active && !pane.subset.isEmpty();
                 if (i == 0 && celestial()) {
-                    draw(dst, mat, 5, first, counts[i]);
+                    int count = profile ? profileCounts[0] : counts[0];
+                    draw(dst, mat, 5, first, count);
+                    if (profile)
+                        draw(dst, mat, 0, counts[0], capCount);
                     if (push.ink >> 24)
-                        draw(dst, mat, 6, first, counts[i]);
+                        draw(dst, mat, 6, first, count);
                 } else {
-                    const bool profile = w->torso.active && !pane.subset.isEmpty();
                     int count = profile && i < 2 ? profileCounts[i] : counts[i];
                     draw(dst, mat, i, first + skip, count - skip);
                     if (profile && i == 0)

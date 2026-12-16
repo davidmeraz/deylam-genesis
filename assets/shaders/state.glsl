@@ -2,7 +2,7 @@
 layout(push_constant) uniform State {
     mat4 vp;
     int width;
-    int mode; // 0 solid, 1 lines, 2 points, 3 overlay, 4 clay, 5 cel, 6 ink, 7 sky, 8 gray clay
+    int mode; // 0 solid, 1 lines, 2 points, 3 overlay, 4 clay, 5 cel, 6 ink, 7 sky, 8 gray clay, 9 anatomy
     vec2 pixel;
     vec4 sun; // camera-space key and diffuse threshold
     vec4 style; // softness, shadow, rim, global gloss

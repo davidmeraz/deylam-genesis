@@ -11,6 +11,9 @@ layout(location=2) out flat vec4 material;
 layout(location=3) out float strand;
 
 layout(location=4) in vec4 finish;
+layout(location=7) in vec4 anatomy;
+layout(location=4) out vec4 body;
+layout(location=5) out vec3 localNormal;
 
 layout(location=5) in uvec4 joints;
 layout(location=6) in vec4 weights;
@@ -18,6 +21,8 @@ layout(binding=1,std430) readonly buffer Palette { mat4 bones[]; };
 
 void main() {
     gl_PointSize=1;
+    body=anatomy;
+    localNormal=restNormal;
     if (pc.mode==3 || pc.mode==7) {
         gl_Position=vec4(gl_VertexIndex==1?3:-1,gl_VertexIndex==2?3:-1,0,1);
         gl_Position.z=1.;
@@ -34,7 +39,7 @@ void main() {
         if(dot(rotated,rotated)>1e-10) normal=normalize(rotated);
     }
     gl_Position=pc.vp*point;
-    if (pc.mode==8 || pc.mode==4 || pc.mode==5 || pc.mode==6) {
+    if (pc.mode==9 || pc.mode==8 || pc.mode==4 || pc.mode==5 || pc.mode==6) {
         // Recover the camera basis from the corrected projection (Vulkan flips Y).
         mat3 rows=transpose(mat3(pc.vp));
         vec3 right=normalize(rows[0]), up=-normalize(rows[1]);

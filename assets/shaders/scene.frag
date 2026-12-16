@@ -79,6 +79,7 @@ vec3 celestial() {
     return result;
 }
 
+#include "lineart.glsl"
 void main() {
     if (pc.mode==3)
         outColor=unpackUnorm4x8(pixels[int(gl_FragCoord.y)*pc.width+int(gl_FragCoord.x)]);
@@ -90,8 +91,12 @@ void main() {
     }
     else if(pc.mode==4)
         outColor=vec4(clay(length(tint)>0.0001 ? normalize(tint) : vec3(0,0,1)),1);
-    else if(pc.mode==5)
-        outColor=vec4(celestial(),1);
+    else if(pc.mode==9) {
+        vec3 n=length(viewNormal)>.0001?normalize(viewNormal):vec3(0,0,1);
+        float gray=dot(clay(n),vec3(.21,.72,.07));
+        outColor=vec4(lineArt(vec3(gray)),1);
+    } else if(pc.mode==5)
+        outColor=vec4(lineArt(celestial()),1);
     else if(pc.mode==6) {
         if (material.w<.5) discard;
         outColor=vec4(mix(unpackUnorm4x8(pc.ink).rgb,tint,.10),1);
