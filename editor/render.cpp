@@ -472,6 +472,9 @@ struct Renderer : QVulkanWindowRenderer {
                 c = .81f * c + .19f * V(.72, .56, 1);
             const bool hair =
                 !s.anatomy.hair.locks.empty() && i >= firstLock(s) && m.name.startsWith("Hair.");
+            const float ribbon = hair && !earStudy
+                                     ? std::clamp((100 - s.anatomy.hair.locks.at(i-firstLock(s)).thickness) / 48.f, 0.f, 1.f)
+                                     : 0.f;
             const float portrait = m.name == "Body" ? s.anatomy.identity.value("anime").toInt()*.01f : 0;
             const float unit = (hair || portrait) ? headUnit(s.anatomy) : 1;
             const float top = (hair || portrait) ? s.anatomy.params["height"].toDouble() * .01f : 0;
@@ -530,6 +533,14 @@ struct Renderer : QVulkanWindowRenderer {
                 if (hair) {
                     float h = (v.p.y() - top) / unit;
                     v.fiber = 1000 + h + 7 * std::sin(i * 9.f) + 4 * std::sin(v.p.x() / unit * .24f);
+                    // Native locks end in two poles. Keep Y zero (no skin ink)
+                    // and use negative W to distinguish ribbons from relief.
+                    if (ribbon > 0 && m.points.size() > 2) {
+                        int count = m.points.size() - 2;
+                        float across = j < count ? std::cos(6.2831853f * (j % lockSides) / lockSides) : 0.f;
+                        float along = j < count ? float(j - j % lockSides) / count : float(j - count);
+                        v.anatomy = QVector4D(across, 0, along, -ribbon);
+                    }
                 }
                 vertices.append(v);
                 if (active && s.edit)

@@ -59,6 +59,17 @@ vec3 celestial() {
         float streak=1.-band(abs(level-.38*n.x),.58,.14);
         shine=(.47*streak+.18*exp(-level*level))*facing+.22*band(spec,.937,.018);
         base*=.88+.17*facing;
+        // Painted ribbon highlights stay in lock coordinates under head motion.
+        float ribbon=clamp(-body.w,0.,1.);
+        float x=body.x, u=body.z;
+        float field=level+.18*sin(15.*x+6.*u)+.10*sin(31.*x)-.37*n.x;
+        float flash=1.-band(abs(field),.61,.09);
+        float edge=band(abs(x),.95,.018);
+        float root=smoothstep(.01,.26,u);
+        vec3 paper=tint*mix(mix(vec3(1.),shade,pc.style.y*.72),light,.30+.70*lit);
+        paper*=mix(.80,1.03,root)*(1.-.15*edge);
+        base=mix(base,paper,ribbon);
+        shine=mix(shine,(.67*flash+.09*streak)*root*facing*(1.-edge),ribbon);
     } else if (role==3 || role==4) {
         float reflection=reflect(vec3(0,0,-1),n).y+.24*n.x;
         float stripe=1.-band(abs(reflection-.32),.14,.035);
