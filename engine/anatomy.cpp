@@ -202,6 +202,8 @@ void evaluateBody(Scene &s, J params) {
             if (m.name == active)
                 s.selection = {i, {}};
         }
+        if (resizeHead)
+            refitRoots(s);
     }
 }
 static void applyDetail(Scene &study) {

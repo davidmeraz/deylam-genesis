@@ -53,8 +53,8 @@ struct ZoneVolume {
     explicit ZoneVolume(const Anatomy &a)
         : h(a.hair), unit(headUnit(a)), skull(a.identity), origin(world(a, {})) {}
     V operator()(V point, float along, bool inverse = false) const {
-        if (along == 0 ||
-            (h.crownVolume == 100 && h.backVolume == 100 && h.napeVolume == 100 && h.sideVolume == 100))
+        if (along == 0 || (h.crownVolume == 100 && h.backVolume == 100 && h.napeVolume == 100 &&
+                           h.sideVolume == 100 && h.frontVolume == 100))
             return point;
         const V local = skull.scalp((point - origin) / unit, 0, true);
         const float drop = std::max(0.f, capCenter.y() - local.y());
@@ -72,7 +72,9 @@ struct ZoneVolume {
         const float sides = Cranium::smooth((std::abs(dir.x()) - .50f) / .40f);
         const float nape = Cranium::smooth((drop - 5) / 67);
         const float back = std::lerp(float(h.backVolume - 100), float(h.napeVolume - 100), nape);
-        const float lower = std::lerp(sides * (h.sideVolume - 100), back, rear);
+        const float front = Cranium::smooth((dir.z() - .35f) / .52f);
+        const float lower =
+            std::lerp(sides * (h.sideVolume - 100), back, rear) + front * (h.frontVolume - 100);
         const float delta =
             .01f * Cranium::smooth(along / .34f) * std::lerp(lower, float(h.crownVolume - 100), crown);
         if (!delta)

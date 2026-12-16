@@ -14,5 +14,8 @@ V guidePosition(const Anatomy &, int index, int knot, V worldPoint);
 Mesh lockMesh(const Anatomy &, int index);
 Mesh hairCap(const Anatomy &);
 void rebuildHair(Scene &, int previousCount);
+J fitRoots(Scene &, const J &);
+void refitRoots(Scene &);
+J compareHair(const Scene &, QMap<QString, QImage> *images = nullptr);
 J strandsCommand(Scene &, const J &);
 } // namespace deylam

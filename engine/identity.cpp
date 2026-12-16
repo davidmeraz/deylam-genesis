@@ -120,8 +120,10 @@ J identityCommand(Scene &s, const J &j) {
             Scene next = s;
             next.anatomy.identity = p;
             evaluateBody(next, next.anatomy.params);
-            if (resize)
+            if (resize) {
                 rebuildHair(next, next.anatomy.hair.locks.size());
+                refitRoots(next);
+            }
             s = std::move(next);
             if (create)
                 portrait(s);

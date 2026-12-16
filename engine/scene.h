@@ -56,6 +56,7 @@ struct Guide {
     bool mirrored = false;
     int layer = 0;
     int thickness = 100, taper = 0, follow = 0;
+    bool protectedRoot = false, anchored = false;
     bool operator==(const Guide &) const = default;
 };
 struct Hair {
@@ -64,6 +65,7 @@ struct Hair {
     int length = 100, volume = 100, wave = 0;
     QList<Guide> locks;
     int crownVolume = 100, backVolume = 100, napeVolume = 100, sideVolume = 100;
+    int frontVolume = 100;
     bool operator==(const Hair &) const = default;
 };
 struct Anatomy {

@@ -14,9 +14,10 @@ int number(J j, QString key, int lo, int hi) {
     return value;
 }
 J options(const Hair &h) {
-    return {{"length", h.length},         {"volume", h.volume},           {"wave", h.wave},
-            {"color", h.color.name()},    {"crownVolume", h.crownVolume}, {"backVolume", h.backVolume},
-            {"napeVolume", h.napeVolume}, {"sideVolume", h.sideVolume}};
+    return {
+        {"length", h.length},         {"volume", h.volume},           {"wave", h.wave},
+        {"color", h.color.name()},    {"crownVolume", h.crownVolume}, {"backVolume", h.backVolume},
+        {"napeVolume", h.napeVolume}, {"sideVolume", h.sideVolume},   {"frontVolume", h.frontVolume}};
 }
 void settings(Hair &h, J edits) {
     J j = options(h);
@@ -27,6 +28,7 @@ void settings(Hair &h, J edits) {
     h.crownVolume = number(j, "crownVolume", 75, 125);
     h.backVolume = number(j, "backVolume", 75, 125);
     h.napeVolume = number(j, "napeVolume", 75, 125);
+    h.frontVolume = number(j, "frontVolume", 75, 125);
     h.sideVolume = number(j, "sideVolume", 75, 125);
     h.length = number(j, "length", 65, 145);
     h.volume = number(j, "volume", 65, 145);
@@ -39,9 +41,18 @@ J guideData(const Guide &g) {
     A points;
     for (auto p : g.points)
         points << arr(p);
-    return {{"layer", g.layer}, {"points", points},  {"axis", arr(g.axis)}, {"mirrored", g.mirrored},
-            {"width", g.width}, {"twist", g.twist},  {"shade", g.shade},    {"thickness", g.thickness},
-            {"taper", g.taper}, {"follow", g.follow}};
+    return {{"layer", g.layer},
+            {"points", points},
+            {"axis", arr(g.axis)},
+            {"mirrored", g.mirrored},
+            {"width", g.width},
+            {"twist", g.twist},
+            {"shade", g.shade},
+            {"thickness", g.thickness},
+            {"taper", g.taper},
+            {"follow", g.follow},
+            {"protected", g.protectedRoot},
+            {"anchored", g.anchored}};
 }
 Guide parseGuide(J j) {
     Guide g;
@@ -56,6 +67,10 @@ Guide parseGuide(J j) {
     if (j.contains("follow"))
         g.follow = number(j, "follow", 0, 100);
     require(!j.contains("mirrored") || j["mirrored"].isBool(), "Reflejo inválido");
+    for (QString key : {"protected", "anchored"})
+        require(!j.contains(key) || j[key].isBool(), "Marca de raíz inválida");
+    g.protectedRoot = j["protected"].toBool();
+    g.anchored = j["anchored"].toBool();
     g.mirrored = j["mirrored"].toBool();
     g.axis = vec(j["axis"]);
     require(g.axis.length() > .01f && g.axis.length() < 10, "Eje inválido");
@@ -144,7 +159,8 @@ int comb(Scene &s, int index, const J &j) {
     V center = guidePoints(a, index).at(knot);
     int layer = locks.at(index).layer, changed = 0;
     for (int i = 0; i < locks.size(); ++i) {
-        if (locks.at(i).layer != layer || !s.meshes.at(firstLock(s) + i).visible)
+        if (locks.at(i).protectedRoot || locks.at(i).layer != layer ||
+            !s.meshes.at(firstLock(s) + i).visible)
             continue;
         auto pts = guidePoints(a, i);
         auto g = locks.at(i);
@@ -226,6 +242,14 @@ J strandsCommand(Scene &s, const J &j) {
     if (cmd == "strands.create" && next.meshes.empty())
         identityCommand(next, {{"command", "identity.create"}, {"profile", j["profile"]}});
     require(nativeBody(next) && currentMaster(next), "Usa un cuerpo nativo sin cambios manuales");
+    if (cmd == "strands.anchor" || cmd == "strands.fit" || cmd == "strands.hairline" ||
+        cmd == "strands.diagnose") {
+        require(!j.contains("preview") || j["preview"].isBool(), "preview debe ser booleano");
+        auto result = fitRoots(next, j);
+        if (cmd != "strands.diagnose" && !j["preview"].toBool())
+            s = std::move(next);
+        return result;
+    }
     if (cmd == "strands.references") {
         const auto sheet = readPlate(j["path"].toString());
         const int split = j.contains("splitY") ? number(j, "splitY", 10, 90) : 50;
@@ -304,7 +328,7 @@ J strandsCommand(Scene &s, const J &j) {
             } else if (cmd == "strands.profile") {
                 auto source = h.locks.at(index);
                 for (auto &g : h.locks) {
-                    if (g.layer != source.layer)
+                    if (g.protectedRoot || g.layer != source.layer)
                         continue;
                     g.thickness = source.thickness;
                     g.taper = source.taper;
@@ -336,7 +360,7 @@ J strandsCommand(Scene &s, const J &j) {
                 auto data = guideData(h.locks.at(index));
                 auto edits = j["values"].toObject();
                 for (auto it = edits.begin(); it != edits.end(); ++it) {
-                    require(data.contains(it.key()) && it.key() != "layer",
+                    require(it.key() != "anchored" && data.contains(it.key()) && it.key() != "layer",
                             "Propiedad de guía desconocida");
                     data[it.key()] = it.value();
                 }
