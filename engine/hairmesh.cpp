@@ -83,7 +83,9 @@ Mesh lockMesh(const Anatomy &a, int index) {
     auto centers = guideCurve(a, index);
     // Transport the broad axis along the curve before applying the requested twist.
     V axis = g.axis, last;
-    constexpr int sides = 12;
+    V scalpCenter = world(a, {0, 128, -5});
+    float roll = 0;
+    constexpr int sides = lockSides;
     for (int i = 0; i + 1 < centers.size(); i++) {
         float u = float(i) / (centers.size() - 1);
         V t = (centers[i + 1] - centers[std::max(0, i - 1)]).normalized();
@@ -95,9 +97,24 @@ Mesh lockMesh(const Anatomy &a, int index) {
         if (axis.isNull())
             axis = V(1, 0, 0);
         last = t;
-        V x = QQuaternion::fromAxisAndAngle(t, g.twist * u).rotatedVector(axis);
+        if (g.follow) {
+            // Align the wide section to the scalp tangent plane. A lens has no
+            // preferred edge, so unwrap modulo 180° to avoid flips at the part.
+            V radial = (centers[i] - scalpCenter).normalized();
+            V across = V::crossProduct(t, radial);
+            if (across.lengthSquared() > .01f) {
+                float target = std::atan2(V::dotProduct(across, V::crossProduct(t, axis)),
+                                          V::dotProduct(across, axis)) *
+                               180.f / pi;
+                float step = std::remainder(target - roll, 180.f);
+                roll += i ? std::clamp(step, -12.f, 12.f) : step;
+            }
+        }
+        V x = QQuaternion::fromAxisAndAngle(t, g.twist * u + roll * g.follow * .01f).rotatedVector(axis);
         V z = V::crossProduct(t, x);
         float taper = std::pow(1 - u * u, .74f) * (.57f + .61f * std::sin(pi * std::pow(u, .78f)));
+        if (g.taper)
+            taper *= std::pow(1 - u * u, g.taper * .01f);
         float width = .005f * g.width * hair.volume * headUnit(a) * taper;
         int start = m.points.size();
         for (int j = 0; j < sides; j++) {
@@ -105,6 +122,7 @@ Mesh lockMesh(const Anatomy &a, int index) {
             float across = std::cos(angle), depth = std::sin(angle);
             // A slightly peaked, lens-shaped section gives each lock a fine ridge.
             depth *= .48f - .18f * std::abs(across);
+            depth *= g.thickness * .01f;
             m.points << centers[i] + width * (x * across + z * depth);
         }
         if (i)

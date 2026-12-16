@@ -17,6 +17,7 @@ namespace {
 const QStringList edits{"anatomy.detail", "anatomy.sculpt",  "anatomy.create", "anatomy.refine",
                         "anatomy.set",    "identity.create", "identity.set",   "identity.expression",
                         "strands.create", "strands.layer",   "strands.set",    "atelier.create",
+                        "strands.edit", "strands.comb", "strands.profile", "strands.align",
                         "atelier.set",    "celestial.apply", "celestial.set",  "celestial.material",
                         "motion.create",  "motion.key",      "motion.set",     "motion.seek",
                         "motion.remove",  "motion.handPose", "motion.footPose"};

@@ -1,6 +1,7 @@
 #pragma once
 #include "scene.h"
 namespace deylam {
+inline constexpr int lockSides = 12;
 Hair hairstyle(QString);
 J hairData(const Hair &);
 Hair readHair(const J &);

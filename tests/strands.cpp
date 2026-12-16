@@ -55,20 +55,28 @@ int main() {
             study.refs["face_front"].image = sheet;
             J loadSheet{{"command", "strands.references"}, {"path", path}, {"splitY", 45}};
             execute(study, loadSheet);
-            CHECK(study.anatomy.hair == s.anatomy.hair && study.anatomy.evaluated == s.anatomy.evaluated);
+            CHECK(study.anatomy.hair == s.anatomy.hair &&
+                  study.anatomy.evaluated == s.anatomy.evaluated);
             CHECK(study.refs.size() == 5 && study.refs["face_front"].image == sheet);
             loadSheet["splitY"] = 0;
             rejects(study, loadSheet);
+            J align{{"command", "strands.align"}, {"view", "top"}, {"scale", 107}, {"x", -4}, {"y", 3}};
+            execute(study, align);
+            align["scale"] = 0;
+            rejects(study, align);
             auto project = refs.filePath("study.dgen");
             save(study, project, {});
             auto loaded = load(project);
+            CHECK(qRound(loaded.refs["hair_top"].scale * 100) == 107 &&
+                  qRound(loaded.refs["hair_top"].x * 100) == -4 && loaded.refs["hair_front"].scale == 1);
             int i = 0;
             for (QString k : {"front", "side", "back", "top"}) {
                 execute(loaded, {{"command", "strands.frame"}, {"view", k}});
                 CHECK(loaded.cam.ortho && loaded.cam.side == k);
                 int x = i % 2 ? 50 : 0, y = i >= 2 ? 54 : 0;
                 auto image = loaded.refs.value("hair_" + k).image;
-                CHECK(image.convertToFormat(sheet.format()) == sheet.copy(x, y, x ? 51 : 50, y ? 67 : 54));
+                CHECK(image.convertToFormat(sheet.format()) ==
+                      sheet.copy(x, y, x ? 51 : 50, y ? 67 : 54));
                 ++i;
             }
         }
@@ -148,6 +156,49 @@ int main() {
                   selectedLock(male) == first + 9 * (i - 1));
         }
         CHECK(male.anatomy.hair.locks.mid(0, first) == base.locks);
+        {
+            auto legacy = hairData(base);
+            auto list = legacy["guides"].toArray();
+            auto g = list[0].toObject();
+            for (auto key : {"thickness", "taper", "follow"})
+                g.remove(key);
+            list[0] = g;
+            legacy["guides"] = list;
+            CHECK(readHair(legacy) == base);
+        }
+        auto previous = male;
+        execute(male, {{"command", "strands.edit"},
+                       {"index", 0},
+                       {"values", J{{"thickness", 52}, {"taper", 22}, {"follow", 80}}}});
+        CHECK(male.active().points != previous.meshes[firstLock(previous)].points);
+        execute(male, {{"command", "strands.profile"}, {"index", 0}});
+        CHECK(male.anatomy.hair.locks[1].thickness == 52 && male.anatomy.hair.locks[1].taper == 22 &&
+              male.anatomy.hair.locks[1].follow == 80 &&
+              male.anatomy.hair.locks[1].points == base.locks[1].points);
+        rejects(male, {{"command", "strands.edit"}, {"index", 0}, {"values", J{{"thickness", 0}}}});
+        rejects(male, {{"command", "strands.edit"}, {"index", 0}, {"values", J{{"follow", 101}}}});
+        rejects(male, {{"command", "strands.edit"}, {"index", 0}, {"values", J{{"taper", -51}}}});
+        male.meshes[firstLock(male) + 1].visible = false;
+        J brush{{"command", "strands.comb"},
+                {"index", 0},
+                {"knot", 2},
+                {"radius", 110},
+                {"delta", arr({4, 2, -1})}};
+        auto center = guidePoints(male.anatomy, 0)[2];
+        CHECK(execute(male, brush)["changed"].toInt() > 1);
+        CHECK(
+            (guidePoints(male.anatomy, 0)[2] - center - headUnit(male.anatomy) * V(4, 2, -1)).length() <
+            1.e-6f);
+        for (int i = 0; i < first; i++)
+            CHECK(male.anatomy.hair.locks[i].points.first() == base.locks[i].points.first());
+        CHECK(male.anatomy.hair.locks[1].points == base.locks[1].points);
+        CHECK(male.anatomy.hair.locks.mid(first) == previous.anatomy.hair.locks.mid(first));
+        brush["delta"] = arr({2000, 0, 0});
+        rejects(male, brush);
+        brush["knot"] = 0;
+        brush["delta"] = arr({2, 0, 0});
+        rejects(male, brush);
+        male.meshes[firstLock(male) + 1].visible = true;
         CHECK(male.anatomy.hair.locks[first].points.last() != base.locks.first().points.last());
         rejects(male, {{"command", "strands.layer"}});
         validate(male);

@@ -394,6 +394,9 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 | strands.set | values admite length y volume de 65 a 145, wave de 0 a 100 y color #RRGGBB |
 | strands.stats | Devuelve count, style, values y current. Con index incluye guide y sus puntos originales |
 | strands.edit | index y values con una o varias propiedades del mechón |
+| strands.align | Ajusta una referencia de cabello de forma independiente. `view` admite front, side, back o top. `scale` de 50 a 160, `x` e `y` de −50 a 50, en porcentajes de la altura escalada de la lámina. X positivo desplaza a la derecha, Y positivo hacia abajo. Para restaurar usa 100, 0, 0. |
+| strands.profile | Copia espesor, afinado y orientación de `index` a su capa, incluidos los mechones ocultos. Conserva las curvas, el ancho, el giro y el tono de cada guía. |
+| strands.comb | Peina la capa de `index` alrededor del punto `knot` (desde 1 hasta el último). `radius` entre 1 y 160 y `delta` XYZ en unidades de cabeza. El desplazamiento disminuye con la distancia 3D. Omite raíces, guías ocultas y otras capas. |
 | strands.add | points y propiedades opcionales en la raíz del comando. Agrega una guía al peinado |
 | strands.layer | Añade una capa de mechones secundarios. count de 1 a 32, hasta 16 por omisión. Máximo de tres capas secundarias y 128 guías totales. Cada capa necesita al menos count guías base de ancho 10 o superior |
 | strands.duplicate | index. Crea una copia desplazada ocho unidades hacia +X |
@@ -404,6 +407,19 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 Los índices empiezan en 0 y se admiten hasta 128 guías. Los parámetros de ajuste numéricos son enteros. La lista `points` contiene de 3 a 16 posiciones XYZ desde la raíz a la punta. Se usan coordenadas locales con el origen a la altura del mentón, 225 unidades hasta la coronilla, +Y hacia arriba y +Z hacia el frente. Cada punto debe estar a menos de 1000 unidades del origen y separado al menos una unidad de sus vecinos. Los ajustes globales se aplican después de leer los puntos.
 
 Cada guía admite `width` de 2 a 85 unidades, `twist` de −180 a 180 grados, `shade` de 55 a 155 y `axis` como vector inicial de anchura de longitud mayor que 0,01 y menor que 10. El campo booleano `mirrored` indica el sentido de la ondulación. Al exportar con scene.export se incluyen las mallas resultantes. Las guías solo se conservan mediante project.save con el vínculo activo.
+
+En **Cabello**, elige una vista y activa **Superponer** para alinear la imagen. Selecciona una guía y pulsa **Perfil anime** para aplicar el segundo comando del ejemplo. **A la capa** comparte ese perfil. Activa **Peine** y arrastra un punto de la guía para ajustar el volumen de la zona. Cada arrastre se deshace en un paso y Esc lo cancela.
+
+```json
+[
+    {"command":"strands.align","view":"front","scale":103,"x":0,"y":-2},
+    {"command":"strands.edit","index":0,"values":{"thickness":52,"taper":22,"follow":80}},
+    {"command":"strands.profile","index":0},
+    {"command":"strands.comb","index":0,"knot":2,"radius":48,"delta":[4,2,-1]}
+]
+```
+
+En `strands.add` y `strands.edit`, `thickness` controla el espesor relativo de la sección (20 a 140 %), `taper` afina la punta con valores positivos y conserva más ancho con valores negativos (−50 a 80). `follow` orienta la sección tangente al cráneo antes del giro (0 a 100 %). Los proyectos sin estos campos conservan los valores 100, 0 y 0. En el visor con iluminación Celestial, reducir el espesor también suaviza el volumen de la luz y dibuja reflejos en función de la posición dentro del mechón.
 
 ## Vestuario
 

@@ -55,6 +55,7 @@ struct Guide {
     int width = 32, twist = 0, shade = 100;
     bool mirrored = false;
     int layer = 0;
+    int thickness = 100, taper = 0, follow = 0;
     bool operator==(const Guide &) const = default;
 };
 struct Hair {

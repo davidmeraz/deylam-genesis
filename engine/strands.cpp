@@ -32,8 +32,9 @@ J guideData(const Guide &g) {
     A points;
     for (auto p : g.points)
         points << arr(p);
-    return {{"layer", g.layer}, {"points", points}, {"axis", arr(g.axis)}, {"mirrored", g.mirrored},
-            {"width", g.width}, {"twist", g.twist}, {"shade", g.shade}};
+    return {{"layer", g.layer}, {"points", points},  {"axis", arr(g.axis)}, {"mirrored", g.mirrored},
+            {"width", g.width}, {"twist", g.twist},  {"shade", g.shade},    {"thickness", g.thickness},
+            {"taper", g.taper}, {"follow", g.follow}};
 }
 Guide parseGuide(J j) {
     Guide g;
@@ -41,6 +42,12 @@ Guide parseGuide(J j) {
     g.width = number(j, "width", 2, 85);
     g.twist = number(j, "twist", -180, 180);
     g.shade = number(j, "shade", 55, 155);
+    if (j.contains("thickness"))
+        g.thickness = number(j, "thickness", 20, 140);
+    if (j.contains("taper"))
+        g.taper = number(j, "taper", -50, 80);
+    if (j.contains("follow"))
+        g.follow = number(j, "follow", 0, 100);
     require(!j.contains("mirrored") || j["mirrored"].isBool(), "Reflejo inválido");
     g.mirrored = j["mirrored"].toBool();
     g.axis = vec(j["axis"]);
@@ -116,6 +123,38 @@ void replace(Scene &s, int id, Mesh m) {
     m.update();
     a.evaluated[id] = a.rest[id] = m.points;
     s.meshes[id] = std::move(m);
+}
+// Brush in evaluated 3D space, then invert the global hair modifiers at
+// each knot. Roots never move, even in overlapping layers.
+int comb(Scene &s, int index, const J &j) {
+    auto &a = s.anatomy;
+    auto &locks = a.hair.locks;
+    int knot = number(j, "knot", 1, locks.at(index).points.size() - 1);
+    float radius = number(j, "radius", 1, 160) * headUnit(a);
+    V delta = vec(j["delta"]) * headUnit(a);
+    if (delta.isNull())
+        return 0;
+    V center = guidePoints(a, index).at(knot);
+    int layer = locks.at(index).layer, changed = 0;
+    for (int i = 0; i < locks.size(); ++i) {
+        if (locks.at(i).layer != layer || !s.meshes.at(firstLock(s) + i).visible)
+            continue;
+        auto pts = guidePoints(a, i);
+        auto g = locks.at(i);
+        for (int k = 1; k < pts.size(); ++k) {
+            float r = pts[k].distanceToPoint(center) / radius;
+            if (r >= 1)
+                continue;
+            float weight = (1 - r) * (1 - r) * (1 + 2 * r);
+            g.points[k] = guidePosition(a, i, k, pts[k] + delta * weight);
+        }
+        if (g == locks.at(i))
+            continue;
+        locks[i] = parseGuide(guideData(g));
+        replace(s, firstLock(s) + i, lockMesh(a, i));
+        ++changed;
+    }
+    return changed;
 }
 } // namespace
 J hairData(const Hair &h) {
@@ -202,6 +241,16 @@ J strandsCommand(Scene &s, const J &j) {
         s.refs = std::move(next.refs);
         return {};
     }
+    if (cmd == "strands.align") {
+        QString key = "hair_" + j["view"].toString();
+        require(s.refs.contains(key), "Falta la referencia del cabello");
+        auto r = s.refs.value(key);
+        r.scale = number(j, "scale", 50, 160) * .01f;
+        r.x = number(j, "x", -50, 50) * .01f;
+        r.y = number(j, "y", -50, 50) * .01f;
+        s.refs[key] = r;
+        return {};
+    }
     if (cmd == "strands.frame") {
         frame(next);
         if (j.contains("view"))
@@ -231,14 +280,30 @@ J strandsCommand(Scene &s, const J &j) {
             index = addLayer(h, j);
         } else if (cmd == "strands.add") {
             J data = guideData({});
-            for (auto key : {"points", "width", "axis", "twist", "shade"})
+            for (auto key :
+                 {"points", "width", "axis", "twist", "shade", "thickness", "taper", "follow"})
                 if (j.contains(key))
                     data[key] = j[key];
             h.locks << parseGuide(data);
             index = n;
         } else {
             index = number(j, "index", 0, n - 1);
-            if (cmd == "strands.remove") {
+            if (cmd == "strands.comb") {
+                int changed = comb(next, index, j);
+                next.selection = {firstLock(next) + index, {}};
+                next.edit = false;
+                s = std::move(next);
+                return {{"index", index}, {"changed", changed}};
+            } else if (cmd == "strands.profile") {
+                auto source = h.locks.at(index);
+                for (auto &g : h.locks) {
+                    if (g.layer != source.layer)
+                        continue;
+                    g.thickness = source.thickness;
+                    g.taper = source.taper;
+                    g.follow = source.follow;
+                }
+            } else if (cmd == "strands.remove") {
                 // Visibility follows the guide when numbered meshes are compacted.
                 for (int k = firstLock(next) + index; k + 1 < next.meshes.size(); k++)
                     next.meshes[k].visible = next.meshes.at(k + 1).visible;
