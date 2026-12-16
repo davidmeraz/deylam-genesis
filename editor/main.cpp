@@ -114,6 +114,8 @@ class Studio : public QMainWindow {
                     {"reliefMap", v->reliefMap},
                     {"region", v->sculptRegion},
                     {"hideHair", v->hideHair},
+                    {"hairXray", v->inspectingHair() ? v->hairXray : "off"},
+                    {"xrayOpacity", v->xrayOpacity},
                     {"hairOnly", v->isolatingHair()}};
             const auto &hand = v->limb();
             if (hand.active && hand.volume) {
@@ -178,6 +180,10 @@ class Studio : public QMainWindow {
                     v->faceOverlay = args["faceOverlay"].toBool();
                 if (args.contains("hideHair"))
                     v->hideHair = args["hideHair"].toBool();
+                if (args.contains("hairXray"))
+                    v->hairXray = args["hairXray"].toString();
+                if (args.contains("xrayOpacity"))
+                    v->xrayOpacity = args["xrayOpacity"].toInt();
                 if (args.contains("hairOnly"))
                     v->hairOnly = args["hairOnly"].toBool();
                 if (args.contains("bodyPose")) {
@@ -565,6 +571,8 @@ class Studio : public QMainWindow {
         v->armTest = v->legTest = 0;
         v->hideHair = v->bodyPose = v->bodyOverlay = v->faceOverlay = v->hairOverlay = false;
         v->hairOnly = false;
+        v->hairXray = "off";
+        v->xrayOpacity = 45;
         v->faceOpacity = v->hairOpacity = 38;
         history = {};
         path = file;
@@ -665,6 +673,16 @@ class Studio : public QMainWindow {
             return {};
         }
         if (c == "strands.mode") {
+            const auto mode = j.value("hairXray").toString(v->hairXray);
+            const int opacity = j.value("xrayOpacity").toInt(v->xrayOpacity);
+            require((!j.contains("hairXray") || j.value("hairXray").isString()) &&
+                        QStringList{"off", "character", "hair"}.contains(mode),
+                    "Usa off, character o hair en hairXray");
+            require(opacity >= 5 && opacity <= 95 &&
+                        (!j.contains("xrayOpacity") || j.value("xrayOpacity").toInt(-1) == opacity),
+                    "Opacidad entre 5 y 95");
+            v->hairXray = mode;
+            v->xrayOpacity = opacity;
             v->showGuide = j.value("guides").toBool(true);
             v->hairOnly = j.value("hairOnly").toBool(v->hairOnly);
             v->setStrands(j.value("enabled").toBool(true));

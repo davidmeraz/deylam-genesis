@@ -207,6 +207,9 @@ A tools(bool attached) {
                 {"description", "Mostrar la pose del clip en Cuerpo. Escultura usa reposo"}}},
              {"faceOverlay", J{{"type", "boolean"}}},
              {"hideHair", J{{"type", "boolean"}, {"description", "Ocultar el pelo solo en el visor"}}},
+             {"hairXray", J{{"type", "string"}, {"enum", A{"off", "character", "hair"}},
+                            {"description", "Transparencia de inspección en Cabello"}}},
+             {"xrayOpacity", J{{"type", "integer"}, {"minimum", 5}, {"maximum", 95}}},
              {"hairOnly", J{{"type", "boolean"}, {"description", "Aislar el peinado en Cabello"}}},
              {"region",
               J{{"type", "string"},
@@ -271,6 +274,10 @@ class Session {
             require(!arms || !legs, "Elige una sola prueba de pose");
             auto current = editor.status ? editor.status()["workspace"].toString() : QString{};
             auto space = args.value("workspace").toString(current);
+            if (args.contains("hairXray") || args.contains("xrayOpacity")) {
+                require(space == "hair", "La transparencia de inspección requiere Cabello");
+                require(!scene.anatomy.hair.locks.isEmpty(), "Crea un peinado primero");
+            }
             if (args.contains("hairOnly")) {
                 require(space == "hair" && args["hairOnly"].isBool(), "Usa hairOnly en Cabello");
                 require(!args["hairOnly"].toBool() || !scene.anatomy.hair.locks.empty(),
@@ -566,8 +573,11 @@ class Session {
                 if (name == "genesis_view" && editor.status) {
                     auto state = editor.status();
                     data["workspace"] = state["workspace"];
-                    if (state["workspace"] == "hair")
+                    if (state["workspace"] == "hair") {
                         data["hairOnly"] = state["hairOnly"];
+                        data["hairXray"] = state["hairXray"];
+                        data["xrayOpacity"] = state["xrayOpacity"];
+                    }
                     if (state["workspace"] == "feet")
                         data["footSide"] = state["footSide"];
                     if (state.contains("footSection"))

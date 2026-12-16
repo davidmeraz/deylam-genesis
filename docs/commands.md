@@ -389,7 +389,7 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 | Comando | Parámetros y efecto |
 |---|---|
 | strands.create | style admite short, bob o long. En una escena vacía, profile male o female crea también cuerpo y rostro. Si ya hay cabello, sustituye el peinado |
-| strands.mode | enabled abre o cierra el panel. guides controla la curva visible. Ambos valen true por defecto. `hairOnly` activa **Solo cabello**, desactivado al abrir el documento. |
+| strands.mode | enabled abre o cierra el panel. guides controla la curva visible. Ambos valen true por defecto. `hairOnly` activa **Solo cabello**. `hairXray` admite `off`, `character` o `hair`. `xrayOpacity` fija la opacidad de la capa elegida entre 5 y 95 %. |
 | strands.references | Importa una lámina 2 × 2 desde `path`. Arriba van frente y perfil izquierdo y debajo espalda y vista superior. `splitY` indica la altura porcentual de la primera fila, de 10 a 90, con 50 por defecto. Conserva las referencias del rostro y del cuerpo. |
 | strands.frame | Encuadra el cabello en vista sólida. `view` admite las vistas de camera.set y usa front por defecto. |
 | strands.set | values admite length y volume de 65 a 145, wave de 0 a 100, color #RRGGBB y los ajustes regionales frontVolume, crownVolume, backVolume, napeVolume y sideVolume de 75 a 125 |
@@ -446,6 +446,10 @@ En **Cabello → Comparar**, turquesa indica pelo exclusivo del modelo y coral p
 En MCP, `genesis_hair_roots` diagnostica sin argumentos. Usa `{"operation":"fit","lowerMm":6,"adhesion":5}` para simular. Admite también `anchor` y `hairline`. Aplica los cambios con `genesis_edit` sin el campo `preview`. Para recibir el informe y los PNG en orden frente, perfil, espalda y arriba, usa `genesis_compare` con `{"hair":true}`.
 
 Activa **Solo cabello** en el panel de **Cabello** para ocultar el personaje y conservar el casquete y los mechones visibles. Puedes ocultar también `Hair.Cap` desde el árbol de escena para trabajar por dentro. La casilla de aislamiento solo afecta a este modo y se conserva al volver a él durante la sesión del documento. No cambia el historial ni la visibilidad guardada o exportada. En MCP conectado usa `genesis_view` con `{"workspace":"hair","hairOnly":true}` y cambia a `false` para volver a ver al personaje.
+
+Para revisar la unión con la piel en vista sólida, desactiva **Solo cabello** y elige **Personaje translúcido** para ver los mechones a través de la cabeza o **Cabello translúcido** para seguir la superficie de la piel bajo el flequillo. Ajusta **Opacidad** y gira el visor. Los mechones de la nuca también pueden verse a través de la cara. Comprueba el perfil antes de interpretar una superposición como un cruce. **Vista normal** desactiva la transparencia. Cada documento abre con vista normal, sin aislamiento y con opacidad de inspección del 45 %. Estos ajustes solo afectan al visor de Cabello.
+
+En la consola del editor usa `{"command":"strands.mode","hairOnly":false,"hairXray":"character","xrayOpacity":45}`. En MCP conectado usa `genesis_view` con `{"workspace":"hair","hairOnly":false,"hairXray":"hair","xrayOpacity":45}`. Para volver a la vista normal usa `"hairXray":"off"`.
 
 En **Cabello**, elige una vista y activa **Superponer** para alinear la imagen. Selecciona una guía y pulsa **Perfil anime** para aplicar el segundo comando del ejemplo. **A la capa** comparte ese perfil. Activa **Peine** y arrastra un punto de la guía para ajustar el volumen de la zona. Cada arrastre se deshace en un paso y Esc lo cancela.
 

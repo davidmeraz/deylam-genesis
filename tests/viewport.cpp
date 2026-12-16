@@ -415,6 +415,41 @@ int main(int argc, char **argv) {
     if (!solo || solo->isChecked())
         return 39;
     {
+        auto *mode = strands.findChild<QComboBox *>("hairXray");
+        auto *opacity = strands.findChild<QSlider *>("xrayOpacity");
+        if (!mode || !opacity || opacity->isEnabled() || v.inspectingHair())
+            return 39;
+        auto picture = [&] {
+            const auto frame = v.frames;
+            v.refresh(false);
+            if (!QTest::qWaitFor([&] { return v.frames > frame; }, 5000))
+                return QImage{};
+            return v.grab();
+        };
+        auto original = picture();
+        mode->setCurrentIndex(mode->findData("character"));
+        if (!v.inspectingHair() || !opacity->isEnabled())
+            return 39;
+        auto ghost = picture();
+        opacity->setValue(70);
+        auto darker = picture();
+        mode->setCurrentIndex(mode->findData("hair"));
+        auto translucentHair = picture();
+        if (ghost.isNull() || original.isNull() || darker.isNull() || translucentHair.isNull() ||
+            original == ghost || ghost == darker || darker == translucentHair ||
+            translucentHair == original || ghost.pixelColor(5, 5).alpha() != 255)
+            return 39;
+        solo->click();
+        if (v.inspectingHair() || mode->isEnabled())
+            return 39;
+        solo->click();
+        if (!v.inspectingHair() || !mode->isEnabled())
+            return 39;
+        mode->setCurrentIndex(mode->findData("off"));
+        if (original != picture() || changes.cursor != cursor || s.anatomy.hair != initialHair)
+            return 39;
+    }
+    {
         const int cap = firstLock(s) - 1;
         s.meshes.last().visible = false;
         auto original = s;

@@ -166,6 +166,9 @@ int main(int argc, char **argv) {
             CHECK(request("view", {{"workspace", "unknown"}})["isError"] == true && commits == 2);
             CHECK(request("view", {{"workspace", "hair"}, {"hairOnly", true}})["isError"] == true);
             CHECK(request("view", {{"workspace", "face"}, {"hairOnly", false}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "face"}, {"hairXray", "character"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "hair"}, {"hairXray", "character"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "hair"}, {"xrayOpacity", 96}})["isError"] == true);
             auto png = request("capture")["content"].toArray().first().toObject();
             CHECK(png["mimeType"] == "image/png");
             CHECK(QImage::fromData(QByteArray::fromBase64(png["data"].toString().toLatin1()))
