@@ -14,6 +14,7 @@ layout(location=4) in vec4 finish;
 layout(location=7) in vec4 anatomy;
 layout(location=4) out vec4 body;
 layout(location=5) out vec3 localNormal;
+layout(location=6) out float viewElevation;
 
 layout(location=5) in uvec4 joints;
 layout(location=6) in vec4 weights;
@@ -31,10 +32,12 @@ void main() {
     }
     vec4 point=vec4(pos,1);
     vec3 normal=restNormal;
+    vec3 headUp=vec3(0.,1.,0.);
     if(any(greaterThan(weights,vec4(0)))) {
         mat4 skin=weights.x*bones[joints.x]+weights.y*bones[joints.y]
                  +weights.z*bones[joints.z]+weights.w*bones[joints.w];
         point=skin*point;
+        headUp=mat3(skin)*headUp;
         vec3 rotated=mat3(skin)*normal;
         if(dot(rotated,rotated)>1e-10) normal=normalize(rotated);
     }
@@ -43,7 +46,9 @@ void main() {
         // Recover the camera basis from the corrected projection (Vulkan flips Y).
         mat3 rows=transpose(mat3(pc.vp));
         vec3 right=normalize(rows[0]), up=-normalize(rows[1]);
-        viewNormal=normal*mat3(right,up,cross(right,up));
+        vec3 towardCamera=cross(right,up);
+        viewNormal=normal*mat3(right,up,towardCamera);
+        viewElevation=dot(headUp,towardCamera)/max(length(headUp),1e-5);
         tint=(pc.mode==4 || pc.mode==8) ? viewNormal : color;
         material=finish;
         strand=fiber;

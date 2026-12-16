@@ -1,6 +1,7 @@
 // Positions travel with the skin. All distances below use a 1,800-unit rest body.
 layout(location=4) in vec4 body;
 layout(location=5) in vec3 localNormal;
+layout(location=6) in float viewElevation;
 layout(binding=2,std430) readonly buffer LineSettings {
     vec4 color;
     vec4 pen;            // full width (physical pixels), sensitivity, distance fade, angle fade
@@ -46,6 +47,10 @@ vec3 lineArt(vec3 base) {
     float edge=-4.+u*(29.+u*(5.+10.*u))+2.2*n.y;
     float jawMask=windowed(depth,22.,101.,15.)*smoothstep(4.,18.,side)
                 *smoothstep(.19,.60,abs(n.x))*smoothstep(-.44,-.06,n.z)*(1.-smoothstep(.16,.62,n.y));
+    // Seen from below, let the underside read as a single plane. Fade the
+    // inner tips first and keep a short accent near the mandibular angles.
+    float below=smoothstep(.12,.86,-viewElevation)*smoothstep(0.,.65,lines.pen.w);
+    jawMask*=mix(1.,.55*(1.-smoothstep(41.,85.,depth)),below);
     float jaw=nib(h-edge,1.23*jawMask)*jawMask*(.71+.29*response)
               *smoothstep(.06,.37,facing);
     // Follow the paired cervical bands down toward the inner clavicles.
