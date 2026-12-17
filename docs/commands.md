@@ -605,9 +605,9 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 
 | Operación | Efecto |
 |---|---|
-| motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto. Por defecto abre sin guías |
+| motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto y `strain` activa el mapa de deformación en el visor. Ambos están desactivados por defecto |
 | motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer |
-| motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, interpolation, physics, wind y damping |
+| motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, interpolation, preserveVolume, physics, wind y damping |
 | motion.play | Reproduce con la velocidad y el bucle elegidos en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
 | motion.seek | Pausa y muestra frame. La navegación no genera entradas de historial |
 | motion.key | Añade o sustituye una clave para bone en frame. rotation es el ajuste local [X,Y,Z] en grados de −120 a 120 por eje |
@@ -615,9 +615,25 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 | motion.footPose | En `frame` guarda por pie una clave de talón, 15 de antepié y dedos o 16 en reposo, según el gesto. Usa `side` con `left`, `right` o `both`. Elige `pose` entre `normal`, `toeCurl`, `toeLift`, `toeSpread`, `toePush`, `heelIn` y `heelOut`. La intensidad `strength` va de 0 a 100 y se inicia en 100. |
 | motion.transfer | Mueve las claves de `from` a `to` con `copy` en false o las duplica con true. El campo opcional `bone` limita la operación a un solo hueso. El cursor pasa al destino |
 | motion.remove | Elimina la clave de bone en frame |
-| motion.set | Actualiza uno o más campos de values. physics es booleano, wind y damping son enteros de 0 a 100. `frames` admite de 12 a 600 fotogramas. `interpolation` admite `smooth`, `flow` y `linear` |
+| motion.set | Actualiza uno o más campos de values. `preserveVolume` y `physics` son booleanos, wind y damping son enteros de 0 a 100. `frames` admite de 12 a 600 fotogramas. `interpolation` admite `smooth`, `flow` y `linear` |
 | motion.clear | Retira el clip y sus claves. Conserva las mallas |
 | motion.export | Guarda las mallas visibles, el esqueleto, sus pesos y el clip completo en path con extensión .glb |
+
+### Deformación anatómica
+
+Para comparar el mismo fotograma de una carrera existente en la consola del editor, ejecuta las operaciones siguientes. En MCP, `genesis_edit` admite `motion.set` y `motion.seek`. El mapa es una vista local del editor.
+
+```json
+[
+    {"command":"motion.seek","frame":2},
+    {"command":"motion.set","values":{"preserveVolume":true}},
+    {"command":"motion.mode","strain":true}
+]
+```
+
+Con `preserveVolume` activo, la clavícula desciende hasta 6° cuando el brazo baja desde la postura de reposo. El húmero compensa ese giro. Los ocho soportes reciben la mitad del giro local alrededor de sus respectivos pivotes. El visor y el GLB combinan hasta cuatro influencias por vértice. Al exportar, los nodos `Volume.` siguen a los 83 huesos editables. Se generan a partir de la pose, así que no aceptan claves propias. Si desactivas `preserveVolume`, recuperas los pesos anteriores y el GLB de 83 huesos. El ajuste está activo en los clips nuevos salvo `rest`. El lector lo deja desactivado si falta en el proyecto.
+
+El mapa compara el área de cada triángulo en la pose con su área de reposo. La intensidad sube entre el 10 % y el 50 % de variación, en azul para compresión y naranja para estiramiento. Es una ayuda visual que no se guarda ni se exporta. Usa `{"command":"motion.mode","strain":false}` para volver al sombreado normal.
 
 [Ejemplo de pinza y oposición](../examples/hand-gestures.json) para una escena vacía. Con un clip activo puedes enviar por consola o en `genesis_edit` una operación como `{"command":"motion.handPose","side":"right","pose":"pinch","strength":90,"frame":18}`. Reemplaza solo las claves de los dedos elegidos en ese fotograma. El control de intensidad interpola desde la rotación neutra. La pinza estima la flexión del índice a partir del alcance del pulgar. Revisa el contacto después de esculpir o cambiar proporciones.
 

@@ -1,5 +1,12 @@
 # Historial
 
+## 0.31.0 · Deformación anatómica
+
+- **Conservar volumen** reparte el giro mediante ocho huesos auxiliares y ajusta la transición entre tórax, axilas y brazos. El GLB incluye las rotaciones auxiliares cuando la opción está activa.
+- El **Mapa de deformación** muestra los cambios de área durante la reproducción y la edición de poses en Vulkan.
+- Los clips existentes y la pose base para el ajuste multivista conservan el comportamiento anterior. La opción se puede cambiar sin sustituir las claves.
+- El clip **Carrera** genera seis pasos en dos segundos con apoyo, impulso y vuelo. El movimiento longitudinal queda a cargo del juego.
+
 ## 0.30.0 · Animación y edición de poses
 
 - La línea de tiempo de Estudio permite recorrer, copiar y mover las claves de un hueso o de todo el fotograma. Una colisión en el destino cancela la operación completa.

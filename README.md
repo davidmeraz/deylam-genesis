@@ -1,6 +1,12 @@
-# Deylam Genesis 0.30.0 · Animación y edición de poses
+# Deylam Genesis 0.31.0 · Deformación anatómica
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Deformación anatómica
+
+En **Animación**, pausa en una flexión y alterna **Conservar volumen**. La corrección distribuye la rotación entre los hombros, los codos, las muñecas y las rodillas. Las clavículas acompañan el descenso de los brazos. La opción queda guardada con el clip y admite deshacer. Está activa de entrada en los clips nuevos salvo **Pose base**. Las escenas anteriores mantienen sus pesos originales hasta que la actives.
+
+Activa **Mapa de deformación** y revisa el ciclo a 0,25×. El azul marca compresión y el naranja, estiramiento. El color mide cambios de área en la superficie. Una articulación puede cambiar de área durante una flexión natural. Revisa también la silueta al apagar el mapa.
 
 ## Animación y edición de poses
 
@@ -270,7 +276,7 @@ Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y u
 2. Pulsa **Espacio** en el visor para reproducir o pausar. Arrastra la línea de tiempo para revisar un fotograma.
 3. Activa **Mostrar esqueleto** y haz clic en una articulación. También puedes seleccionarla en la lista de **Claves**. Introduce los giros locales X, Y y Z en grados y pulsa **Guardar clave**. Añade otra en un fotograma distinto para ver la interpolación en bucle.
 4. Ajusta el viento y la amortiguación del cabello y del faldón en **Física**. **Esc** vuelve a la geometría de trabajo y conserva el clip. Pulsa **M** para recuperarlo.
-5. Guarda el .dgen para seguir editando. **Exportar GLB animado** incluye las piezas visibles con el detalle activo, 83 huesos y el ciclo completo con movimiento secundario a 30 fps. **Archivo → Exportar escena** conserva la geometría estática.
+5. Guarda el .dgen para seguir editando. **Exportar GLB animado** incluye las piezas visibles con el detalle activo, 83 huesos editables, ocho auxiliares si activas **Conservar volumen** y el ciclo completo con movimiento secundario a 30 fps. **Archivo → Exportar escena** conserva la geometría estática.
 
 **Carrera** genera seis pasos en dos segundos con claves para el torso, las piernas, los brazos y los dedos. El personaje corre en el sitio para que el juego controle la velocidad de avance. Revisa el apoyo y el impulso de los pies de perfil a 0,25×.
 

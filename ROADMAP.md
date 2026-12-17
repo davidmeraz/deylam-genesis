@@ -33,6 +33,7 @@
 | 0.28.0 Integración capilar avanzada | Anclaje sobre el cráneo, nacimiento del pelo y comparación en cuatro vistas |
 | 0.29.0 Integración capilar multicapa | Detección de huecos, relleno editable y transparencia de inspección |
 | 0.30.0 Animación y edición de poses | Línea de tiempo de dos pistas, curvas de rotación y vista previa interactiva |
+| 0.31.0 Deformación anatómica | Soportes articulares, mapa de deformación y exportación de pesos a GLB |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.30.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.31.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
