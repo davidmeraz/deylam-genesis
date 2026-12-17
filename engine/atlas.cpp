@@ -314,6 +314,97 @@ J volumes(Scene &s, const J &j) {
     s.atlas["volumes"] = result;
     return {{"volumes", result}, {"unit", "m"}};
 }
+
+void fitCapsules(Scene &s) {
+    auto rig = skeleton(s);
+    const auto data = s.atlas["volumes"].toObject(), joints = s.atlas["joints"].toObject();
+    const float height = s.anatomy.params["height"].toDouble() * .01;
+    const Mesh &body = s.meshes.first();
+    Mesh target = body;
+    for (int id : {Spine, Chest, ElbowL, HandL, KneeL, FootL, ElbowR, HandR, KneeR, FootR}) {
+        auto section = data[boneNames[id]].toObject();
+        const float width = section["width"].toDouble(), depth = section["depth"].toDouble();
+        require(width > 0 && depth > 0 && width < height && depth < height,
+                "Sección de volumen incompleta");
+        V a = rig[parentJoint[id]], axis = rig[id] - a;
+        V across = V::crossProduct(axis, V(0, 0, 1)).normalized();
+        V forward = V::crossProduct(across, axis.normalized());
+        bool torso = id == Spine || id == Chest;
+        float radius = height * (torso ? .15f : .074f);
+        auto local = [&](V p) {
+            auto t = V::dotProduct(p - a, axis) / axis.lengthSquared();
+            V delta = p - a - axis * t;
+            return V(V::dotProduct(delta, across), V::dotProduct(delta, forward), t);
+        };
+        // Measure both transverse diameters in the rest frame, then taper
+        // radial displacements to zero at the joint, keeping its pivot fixed.
+        float x0 = radius, x1 = -radius, z0 = radius, z1 = -radius;
+        for (auto p : body.points) {
+            V q = local(p);
+            if (std::abs(q.z() - .45f) > .095f || std::hypot(q.x(), q.y()) > radius)
+                continue;
+            x0 = std::min(x0, q.x());
+            x1 = std::max(x1, q.x());
+            z0 = std::min(z0, q.y());
+            z1 = std::max(z1, q.y());
+        }
+        require(x1 > x0 && z1 > z0, "Falta una sección en la malla");
+        float dx = std::clamp(width / (x1 - x0) - 1, -.16f, .12f);
+        float dz = std::clamp(depth / (z1 - z0) - 1, -.16f, .12f);
+        for (int i = 0; i < body.points.size(); i++) {
+            V q = local(body.points[i]);
+            if (q.z() <= 0 || q.z() >= 1)
+                continue;
+            float fade = std::clamp(4 * (1 - std::hypot(q.x(), q.y()) / radius), 0.f, 1.f);
+            float w = 4 * q.z() * (1 - q.z());
+            target.points[i] += (across * (dx * q.x()) + forward * (dz * q.y())) * (fade * w * w);
+        }
+    }
+    for (int knee : {KneeL, KneeR}) {
+        float dy = std::clamp(vec(joints[boneNames[knee]]).y() - rig[knee].y(), -.019f * height,
+                              .019f * height);
+        for (auto &p : target.points) {
+            if (p.x() * rig[knee].x() < 0)
+                continue;
+            float u = std::abs(p.y() - rig[knee].y()) / (height * .176f);
+            if (u < 1)
+                p[1] += dy * (1 - u * u) * (1 - u * u);
+        }
+    }
+    applyBodyStroke(s, body, target);
+}
+J buildBase(Scene &s, const J &j) {
+    require(s.meshes.empty() && s.motion.clip.isEmpty(),
+            "La base necesita una escena vacía. Conserva el modelo actual.");
+    require(s.atlas["volumes"].toObject().size() == 10, "Calcula los volúmenes antes de crear la base");
+    Scene next = s;
+    auto params = s.atlas["proportions"].toObject();
+    checkProportions(params);
+    anatomyCommand(next, {{"command", "anatomy.create"}, {"profile", s.atlas["profile"]}});
+    anatomyCommand(next, {{"command", "anatomy.set"}, {"values", params}});
+    fitCapsules(next);
+    execute(next, {{"command", "motion.create"}, {"clip", "rest"}});
+    next.motion.physics = false;
+    next.motion.rig.autoFit = true;
+    next.motion.rig.adaptiveFeet = true;
+    auto rig = skeleton(next);
+    for (int arm : {ArmL, ArmR}) {
+        V direction = rig[arm + 1] - rig[arm];
+        float angle = qRadiansToDegrees(std::atan2(-direction.y(), std::abs(direction.x())));
+        next.motion.keys[arm][0] = V(0, 0, arm == ArmL ? angle : -angle);
+    }
+    next.frame();
+    require(!j.contains("fit") || j["fit"].isBool(), "fit debe ser booleano");
+    auto report = j["fit"].toBool() ? refineSilhouette(next, {{"body", true},
+                                                              {"motion", true},
+                                                              {"top", true},
+                                                              {"iterations", 5},
+                                                              {"strength", 70}})["after"]
+                                          .toObject()
+                                    : compareBody(next, true).report;
+    s = std::move(next);
+    return report;
+}
 } // namespace
 J atlasCommand(Scene &s, const J &j) {
     const auto cmd = j["command"].toString();
@@ -327,6 +418,8 @@ J atlasCommand(Scene &s, const J &j) {
         return planSkeleton(s);
     if (cmd == "atlas.volumes")
         return volumes(s, j);
+    if (cmd == "atlas.build")
+        return buildBase(s, j);
     throw std::runtime_error("Comando de atlas desconocido");
 }
 } // namespace deylam

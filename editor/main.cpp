@@ -885,7 +885,7 @@ class Studio : public QMainWindow {
             v->showBones = false;
         }
         auto old = s;
-        if (c == "anatomy.create" || c == "anatomy.bind") {
+        if (c == "anatomy.create" || c == "anatomy.bind" || c == "atlas.build") {
             next.edit = false;
             v->sculptMode = v->drawing = v->topologyMode = false;
             v->anatomyMode = true;

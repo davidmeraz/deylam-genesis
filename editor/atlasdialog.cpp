@@ -228,6 +228,33 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
         }
         report->setPlainText(text);
     });
+
+    auto fit = new QCheckBox("Afinar la silueta en cuatro vistas");
+    fit->setChecked(true);
+    panel->addWidget(fit);
+    button("Crear base en escena vacía", [&] {
+        auto r = run({{"command", "atlas.build"}, {"fit", fit->isChecked()}});
+        auto views = r["views"].toObject();
+        QString text = "Coincidencia de siluetas en T";
+        for (auto k : views.keys())
+            text += QString("\n%1    %2 %").arg(k).arg(views[k].toObject()["iou"].toDouble());
+        report->setPlainText(text);
+    });
+    auto projection = new QComboBox;
+    projection->addItems({"Frente", "Perfil", "Espalda", "Arriba"});
+    panel->addWidget(projection);
+    button("Comparar con la pose actual", [&] {
+        auto views = plateNames;
+        views << "top";
+        QString k = views[projection->currentIndex()];
+        auto result = compareBody(s, true);
+        require(result.images.contains(k), "Revisa la vista elegida");
+        preview->setPixmap(QPixmap::fromImage(
+            result.images[k].scaled(preview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        report->setPlainText(
+            QString("IoU %1 % · Turquesa solo modelo · Coral solo referencia")
+                .arg(result.report["views"].toObject()[k].toObject()["iou"].toDouble()));
+    });
     panel->addStretch();
     refresh();
     d.exec();

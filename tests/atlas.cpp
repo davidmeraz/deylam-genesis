@@ -1,4 +1,5 @@
 #include "atlas.h"
+#include "motion.h"
 #include <QDir>
 #include <QTemporaryDir>
 #include <QJsonDocument>
@@ -82,6 +83,18 @@ int main(int argc, char **argv) {
         CHECK(volumes["Shin.L"].toObject()["width"].toDouble() < .2);
         CHECK(volumes["Hand.R"].toObject()["depth"].toDouble() > 0);
 
+        auto match = execute(s, {{"command", "atlas.build"}, {"fit", true}});
+        CHECK(motionReady(s) && s.motion.clip == "rest" && s.meshes.size() == 1);
+        CHECK(match["views"].toObject().size() == 4);
+        if (argc > 1)
+            std::cout << QJsonDocument(match).toJson(QJsonDocument::Compact).toStdString() << "\n";
+        bool blocked = false;
+        try {
+            execute(s, {{"command", "atlas.build"}});
+        } catch (const std::runtime_error &) {
+            blocked = true;
+        }
+        CHECK(blocked);
         auto path = temp.filePath("atlas.dgen");
         save(s, path, {});
         auto restored = load(path);
