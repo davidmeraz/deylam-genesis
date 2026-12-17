@@ -230,6 +230,42 @@ static void checkGround(Scene s) {
     auto saved = motionData(s.motion);
     CHECK(motionData(readMotion(saved)) == saved);
 }
+static void checkKneeGuides(Scene s) {
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    execute(s, {{"command", "motion.rig"}, {"values", J{{"autoFit", true}, {"muscle", 100}}}});
+    execute(
+        s, {{"command", "motion.pivot"}, {"bone", "Shin.L"}, {"offset", A{3, -2, 4}}, {"mirror", true}});
+    auto r = skeleton(s);
+    const auto bones = anatomyBones(r);
+    auto part = [&](const QString &name) {
+        auto it = std::ranges::find(bones, name, &BoneShape::name);
+        CHECK(it != bones.end());
+        return *it;
+    };
+    const auto poses = sampleClip(r, s.motion);
+    for (int j : {KneeL, KneeR}) {
+        const QString side = j == KneeL ? ".L" : ".R";
+        const auto thigh = part(boneNames[j]), shin = part(boneNames[j + 1]);
+        const auto cap = part("Patella" + side), groove = part("Trochlea" + side);
+        CHECK(thigh.end == r[j] && shin.start == r[j]);
+        CHECK(thigh.ringCenter(8) == shin.ringCenter(0));
+        CHECK(part("DistalFemur" + side).driver == j - 1);
+        CHECK(part("TibialPlateau" + side).driver == j);
+        CHECK(part("MedialCondyle" + side).driver == j - 1);
+        CHECK(part("LateralCondyle" + side).driver == j - 1);
+        CHECK(cap.driver == supportIndex(j));
+        for (int tick = 0; tick < 4 * poses.size(); ++tick) {
+            const auto p = playbackPose(r, poses, tick / 4, .25f * (tick % 4));
+            const V hinge = p.skin[thigh.driver].map(thigh.end);
+            CHECK(hinge.distanceToPoint(p.skin[shin.driver].map(shin.start)) < 1.e-5f);
+            // The cap rides against the joint even with maximum muscle response.
+            const V at = p.skin[cap.driver].map((cap.start + cap.end) * .5f);
+            float distance = at.distanceToPoint(hinge);
+            CHECK(distance > groove.radius && distance < groove.radius + cap.radius);
+            CHECK(std::abs(distance - (.5f * (cap.start + cap.end) - r[j]).length()) < 1.e-5f);
+        }
+    }
+}
 static void checkRunningSkin(Scene s) {
     execute(s, {{"command", "motion.create"}, {"clip", "run"}});
     execute(s, {{"command", "motion.rig"},
@@ -353,6 +389,7 @@ int main() {
             checkDynamicResponse(s);
             checkGround(s);
             checkRunningSkin(s);
+            checkKneeGuides(s);
             checkStrain(s);
             checkFit(s);
             auto r = skeleton(s);
