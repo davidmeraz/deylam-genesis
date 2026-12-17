@@ -165,6 +165,13 @@ Skin blend(int a, int b, float t) {
     int w = qRound(255 * t);
     return {{quint8(a), quint8(b)}, {quint8(255 - w), quint8(w)}};
 }
+// Keep the hinge ring on the rotating bisector. The two smooth ramps meet
+// with zero slope there, so neither limb pulls the crease across the pivot.
+Skin guidedHinge(int joint, float t, float width) {
+    int center = supportIndex(joint);
+    return t < 1 ? blend(parentJoint[joint], center, ramp(1 - width, 1, t))
+                 : blend(center, joint, ramp(1, 1 + width, t));
+}
 // Transfer equal shares from each half to the intermediate rotation.
 // Quantize only the transferred mass to keep the original byte sum exact.
 Skin hinge(int a, int b, float t, float strength) {
@@ -279,16 +286,26 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 // Give the axillary fold more room on the rib cage. Keep the
                 // crown closer to the humerus as the arm swings behind it.
                 float axilla =
-                    ramp(-85, 45, lateral) * ramp(-.29f, .30f, t) * (1 - ramp(83, 174, inner));
+                    ramp(-99, 62, lateral) * ramp(-.35f, .36f, t) * (1 - ramp(91, 185, inner));
                 shoulder = std::lerp(axilla, ramp(-.46f, .48f, t), cap);
             }
             float collar = ramp(48, 162, std::abs(p.x()) / unit) * ramp(-160, -8, above) *
                            (1 - ramp(-12, 21, (y - r[Neck].y()) / unit));
+            if (r.preserveVolume) {
+                // Let the shoulder field meet the neck before the head takes over.
+                float below = 1 - ramp(-32, 0, (y - r[Neck].y()) / unit);
+                shoulder *= below;
+                collar *= below;
+            }
             if (shoulder > 0 || collar > 0) {
                 if (t < .6f) {
                     int clavicle = arm == ArmL ? ClavicleL : ClavicleR;
                     int a = qRound(255 * shoulder), c = qRound((255 - a) * collar);
-                    int n = qRound((255 - a - c) * neckWeight(y));
+                    float outer = ramp(82, 134, std::abs(p.x()) / unit);
+                    float neck = (y - r[Neck].y()) / unit;
+                    float throat = r.preserveVolume ? std::lerp(neckWeight(y), ramp(-32, 0, neck), outer)
+                                                    : neckWeight(y);
+                    int n = qRound((255 - a - c) * throat);
                     if (r.preserveVolume && y < r[Chest].y() + 120 * unit && !n) {
                         // Match the trunk field at the edge of the sleeve.
                         int spine =
@@ -299,8 +316,8 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                     if (r.preserveVolume && !n && c && a) {
                         // Fade before the fourth slot is needed by spine or neck.
                         float lower = ramp(120, 155, (y - r[Chest].y()) / unit);
-                        float outer = ramp(-56, -28, lateral);
-                        float upper = ramp(-65, -92, (y - r[Neck].y()) / unit);
+                        outer *= ramp(-32, -62, neck);
+                        float upper = ramp(-65, -92, neck);
                         int share = qRound(.55f * std::min(a, c) * lower * std::max(outer, upper) *
                                            (1 - neckWeight(y)));
                         return Skin{{Chest, quint8(clavicle), quint8(arm), quint8(supportIndex(arm))},
@@ -311,9 +328,8 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                                 {quint8(255 - a - c - n), quint8(c), quint8(a), quint8(n)}};
                 }
                 if (t < 1.4f)
-                    return hinge(arm, arm + 1,
-                                 r.preserveVolume ? ramp(.64f, 1.36f, t) : ramp(.78f, 1.22f, t),
-                                 r.preserveVolume ? .95f : 0.f);
+                    return r.preserveVolume ? guidedHinge(arm + 1, t, .39f)
+                                            : blend(arm, arm + 1, ramp(.78f, 1.22f, t));
                 return hinge(arm + 1, arm + 2, ramp(.79f, 1.13f, along(arm + 1, arm + 2)),
                              r.preserveVolume ? .9f : 0.f);
             }
@@ -338,17 +354,23 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 // the inner thigh gradually as the two legs separate.
                 float inside = ramp(0, std::abs(r[leg].x()), std::abs(p.x()));
                 float release = ramp(0, .33f, t);
-                float flexion = ramp(-.2f, .44f, t);
+                float start = r.preserveVolume ? (r[leg].y() - r[Hips].y() - 60 * unit) /
+                                                     (r[leg].y() - r[leg + 1].y())
+                                               : -.2f;
+                float flexion = ramp(start, r.preserveVolume ? .53f : .44f, t);
                 return blend(Hips, leg, flexion * std::lerp(inside, 1.f, release));
             }
             if (t < 1.45f) {
                 // A wider transition on the compressed side avoids a hard
                 // crease. Keep the front tighter to retain the kneecap.
-                float front = ramp(-30, 50, p.z() / unit);
-                float width =
-                    r.preserveVolume ? std::lerp(.435f, .31f, front) : std::lerp(.42f, .26f, front);
-                return hinge(leg, leg + 1, ramp(1 - width, 1 + width, t),
-                             r.preserveVolume ? std::lerp(.64f, 1.f, front) : 0.f);
+                if (r.preserveVolume) {
+                    int knee = leg + 1;
+                    float front = ramp(-35, 60, (p.z() - r[knee].z()) / unit);
+                    float width = std::lerp(.44f, .335f, front);
+                    return guidedHinge(knee, t, width);
+                }
+                float width = std::lerp(.42f, .26f, ramp(-30, 50, p.z() / unit));
+                return blend(leg, leg + 1, ramp(1 - width, 1 + width, t));
             }
             // Carry the instep with the foot and gradually release the Achilles tendon.
             int foot = leg + 2, fore = foot == FootL ? ForefootL : ForefootR;

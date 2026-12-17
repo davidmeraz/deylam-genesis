@@ -21,6 +21,12 @@ QQuaternion twistAbout(QQuaternion q, V axis) {
         return {};
     return (t.scalar() < 0 ? -t : t).normalized();
 }
+// Fade optional helpers before a neighbouring hinge needs all four slots.
+// Otherwise one extra nonzero byte can abruptly remove a whole muscle or twist.
+float fade(float a, float b, float x) {
+    float t = std::clamp((x - a) / (b - a), 0.f, 1.f);
+    return t * t * (3 - 2 * t);
+}
 // Split a weight only when a channel is available. Preserve four-way webs and seams.
 void share(Skin &skin, int source, int target, float fraction) {
     int amount = qRound(skin.weights[source] * std::clamp(fraction, 0.f, 1.f));
@@ -73,6 +79,12 @@ void driveMuscles(const Rig &r, Pose &p) {
 }
 void muscleWeight(const Rig &r, V point, Skin &s, int slot) {
     int j = s.joints[slot];
+    if (r.preserveVolume && (pivot(j) == KneeL || pivot(j) == KneeR)) {
+        // The patella rides the central band. Never feed its own output back.
+        if (j != supportIndex(pivot(j)))
+            return;
+        j = pivot(j);
+    }
     for (int k = 0; k < int(muscleDrivers.size()); ++k) {
         if (j != muscleDrivers[k])
             continue;
@@ -85,6 +97,8 @@ void muscleWeight(const Rig &r, V point, Skin &s, int slot) {
             float z = (d - t * axis).z() / unit;
             float u = (t - .51f) / .235f;
             weight = .7f * std::exp(-u * u) * std::clamp((z + 10) / 45, 0.f, 1.f);
+            if (r.preserveVolume && k < 2)
+                weight *= fade(.4f, .58f, t);
         } else if (k < 6) {
             V a = (d / unit - V(0, 0, 48)) / 38;
             weight = .8f * std::exp(-a.lengthSquared());
@@ -135,9 +149,11 @@ void bindHelpers(const Rig &r, V point, Skin &skin) {
             float dist =
                 V((std::abs(d.x()) - .068f) / .063f, (d.y() + .042f) / .085f, (d.z() + .068f) / .06f)
                     .lengthSquared();
-            if (d.z() < 0 && std::abs(point.x()) < std::abs(r[arm].x()))
+            float inside = (std::abs(r[arm].x()) - std::abs(point.x())) / unit;
+            float mask = r.preserveVolume ? fade(.085f, .125f, inside) : float(inside > 0);
+            if (d.z() < 0 && mask > 0)
                 share(skin, k, paletteSize + (arm == ArmR),
-                      .55f * std::exp(-dist) * std::min(1.f, -d.z() / .045f));
+                      .55f * std::exp(-dist) * std::min(1.f, -d.z() / .045f) * mask);
             continue;
         }
         for (int i = paletteSize + 2; i < muscleStart; ++i) {
@@ -146,7 +162,10 @@ void bindHelpers(const Rig &r, V point, Skin &skin) {
             V axis = r[j + 1] - r[j];
             float t = std::clamp(
                 V::dotProduct(point - r[j], axis) / std::max(1.e-9f, axis.lengthSquared()), 0.f, 1.f);
-            share(skin, k, i, .88f * (1 - t * t * (3 - 2 * t)));
+            float weight = .88f * (1 - t * t * (3 - 2 * t));
+            if (r.preserveVolume && (j == ArmL || j == ArmR))
+                weight *= fade(.4f, .58f, t);
+            share(skin, k, i, weight);
         }
     }
 }

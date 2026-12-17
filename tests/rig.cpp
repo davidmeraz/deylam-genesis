@@ -177,6 +177,56 @@ static void checkGround(Scene s) {
     auto saved = motionData(s.motion);
     CHECK(motionData(readMotion(saved)) == saved);
 }
+static void checkRunningSkin(Scene s) {
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    execute(s, {{"command", "motion.rig"},
+                {"values", J{{"autoFit", true},
+                             {"ground", true},
+                             {"limits", true},
+                             {"twist", true},
+                             {"muscle", 55},
+                             {"balance", 30}}}});
+    auto r = skeleton(s);
+    const auto &body = s.meshes.first();
+    const auto weights = bindSkin(r, body);
+    const auto poses = sampleClip(r, s.motion);
+    // Track the skinned triangle area against rest, not the bone lengths:
+    // a perfectly rigid chain can still pinch the skin at a joint.
+    auto transform = body.transform.matrix();
+    QList<V> rest;
+    for (auto p : body.points)
+        rest << transform.map(p);
+    QList<V> moved(rest.size());
+    for (const auto &pose : poses) {
+        for (int i = 0; i < rest.size(); ++i) {
+            if (rest[i].y() > .65f)
+                continue;
+            V p;
+            const auto &w = weights.at(i);
+            for (int k = 0; k < 4; ++k)
+                p += pose.skin[w.joints[k]].map(rest[i]) * (w.weights[k] / 255.f);
+            moved[i] = p;
+        }
+        for (const auto &face : body.faces) {
+            for (int i = 2; i < face.size(); ++i) {
+                int a = face[0], b = face[i - 1], c = face[i];
+                float y = std::max({rest[a].y(), rest[b].y(), rest[c].y()});
+                if (y > .65f)
+                    continue;
+                auto area = [&](const QList<V> &p) {
+                    return V::crossProduct(p[b] - p[a], p[c] - p[a]).length();
+                };
+                float original = area(rest);
+                if (original < 1.e-10f)
+                    continue;
+                float ratio = area(moved) / original;
+                CHECK(ratio > .25f && ratio < 2.6f);
+                if (y < .20f)
+                    CHECK(ratio > .32f && ratio < 1.85f);
+            }
+        }
+    }
+}
 static void checkFit(Scene s) {
     auto legacy = motionData(s.motion);
     legacy.remove("rig");
@@ -224,6 +274,7 @@ int main() {
             checkTwist(s);
             checkMuscle(s);
             checkGround(s);
+            checkRunningSkin(s);
             checkFit(s);
             auto r = skeleton(s);
             auto data = execute(s, {{"command", "motion.skeleton"}});
