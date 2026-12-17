@@ -175,10 +175,37 @@ QList<BoneShape> anatomyBones(const Rig &r) {
         }
         bone("Pelvis" + suffix, Hips, r[Hips], r[l], 24);
         bone("Ilium" + suffix, Hips, r[l], r[l] + local(22, 103, -15), 39, true);
-        link(l + 1, 20);
-        link(l + 2, 15);
-        bone("Patella" + suffix, r.muscle ? muscleStart + 4 + (side < 0) : l + 1,
-             r[l + 1] + local(0, 20, 37), r[l + 1] + local(0, -17, 37), 17, true);
+        const int knee = l + 1;
+        // Both shafts taper to the same point. Give the joint bearing surfaces
+        // on either side of that pivot, also when the artist moves the knee.
+        const V center = r[knee];
+        const V up = (r[l] - center).normalized() * mm;
+        const V down = (r[l + 2] - center).normalized() * mm;
+        // The axis of rotation sits behind the shafts. Let each flare
+        // approach it from the front, with a proportion-scaled upper bound.
+        const V femur = V(0, 0, std::clamp(.4f * (r[l].z() - center.z()), 0.f, 32 * mm));
+        const V tibia = V(0, 0, std::clamp(.6f * (r[l + 2].z() - center.z()), 0.f, 25 * mm));
+        const BoneShape thigh{boneNames[knee], l, r[l], center, 20 * mm, false, {}, femur};
+        const BoneShape shin{boneNames[l + 2], knee, center, r[l + 2], 15 * mm, false, tibia};
+        if ((thigh.end - thigh.start).lengthSquared() > 1.e-10f)
+            out << thigh;
+        if ((shin.end - shin.start).lengthSquared() > 1.e-10f)
+            out << shin;
+        bone("DistalFemur" + suffix, l, thigh.ringCenter(7), center, 14, true);
+        for (int sign : {-1, 1}) {
+            const V axis = center + local(10 * sign, 0, 0);
+            bone((sign < 0 ? "MedialCondyle" : "LateralCondyle") + suffix, l,
+                 axis + 27 * up, axis - 18 * up, 16, true);
+        }
+        bone("Trochlea" + suffix, l, center + local(-19, 0, 0), center + local(19, 0, 0), 21, true);
+        bone("ProximalTibia" + suffix, knee, center, shin.ringCenter(1) + 8 * down, 13, true);
+        const V plateau = center + 16 * down;
+        bone("TibialPlateau" + suffix, knee, plateau + local(-23, 0, 0),
+             plateau + local(23, 0, 0), 12, true);
+        // The muscle helper displaces skin. Keep the rigid patella on the
+        // trochlea instead, following the half-angle of the knee flexion.
+        bone("Patella" + suffix, r.preserveVolume ? supportIndex(knee) : knee,
+             center + local(0, 19, 29), center + local(0, -16, 28), 13, true);
         link(heel, 14);
         link(side > 0 ? ForefootL : ForefootR, 12);
         bone("Arch" + suffix, l + 2, r[heel], r[side > 0 ? ForefootL : ForefootR], 10);
@@ -200,13 +227,17 @@ J skeletonData(const Rig &r) {
     A joints, shapes;
     for (int i = 0; i < JointCount; ++i)
         joints.append(J{{"name", boneNames[i]}, {"parent", parentJoint[i]}, {"pivot", arr(r[i])}});
-    for (const auto &b : anatomyBones(r))
-        shapes.append(J{{"name", b.name},
-                        {"driver", b.driver},
-                        {"start", arr(b.start)},
-                        {"end", arr(b.end)},
-                        {"radius", b.radius},
-                        {"rounded", b.rounded}});
+    for (const auto &b : anatomyBones(r)) {
+        J shape{{"name", b.name}, {"driver", b.driver}, {"start", arr(b.start)},
+                {"end", arr(b.end)}, {"radius", b.radius}, {"rounded", b.rounded}};
+        if (!b.startBow.isNull() || !b.endBow.isNull()) {
+            A rings;
+            for (int i = 1; i < 8; ++i)
+                rings.append(arr(b.ringCenter(i)));
+            shape["rings"] = rings;
+        }
+        shapes.append(shape);
+    }
     return {{"joints", joints}, {"shapes", shapes}};
 }
 } // namespace deylam

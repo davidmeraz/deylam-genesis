@@ -19,6 +19,17 @@ struct BoneShape {
     V start, end;
     float radius;
     bool rounded;
+    // The joint and both end caps stay at their original pivots. The
+    // interior of a long bone can bow towards the front of the leg.
+    V startBow{}, endBow{};
+    V ringCenter(int k) const {
+        if (k == 0)
+            return start;
+        if (k == 8)
+            return end;
+        float t = k / 8.f;
+        return start + (end - start) * t + startBow * (1 - t) + endBow * t;
+    }
 };
 QList<BoneShape> anatomyBones(const Rig &);
 J skeletonData(const Rig &);

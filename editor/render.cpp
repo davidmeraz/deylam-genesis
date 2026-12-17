@@ -626,12 +626,17 @@ struct Renderer : QVulkanWindowRenderer {
         };
         for (int k = 0; k <= 8; ++k) {
             const uint32_t base = vertices.size();
-            const float slope = (radius(std::min(8,k+1)) - radius(std::max(0,k-1))) * 4 / axis.length();
+            const V center = b.ringCenter(k);
+            const int lo = std::max(0, k - 1), hi = std::min(8, k + 1);
+            const V chord = b.ringCenter(hi) - b.ringCenter(lo);
+            const float run = std::max(1.e-6f, V::dotProduct(chord, n));
+            const float slope = (radius(hi) - radius(lo)) / run;
             for (int i = 0; i < sides; ++i) {
                 float a = 2 * std::numbers::pi_v<float> * i / sides;
                 V radial = u * std::cos(a) + v * std::sin(a);
-                Vertex point{b.start + axis * (k / 8.f) + radius(k) * radial,
-                             k == 0 ? -n : k == 8 ? n : (radial - slope*n).normalized(),
+                const float bend = V::dotProduct(chord, radial) / run;
+                Vertex point{center + radius(k) * radial,
+                             k == 0 ? -n : k == 8 ? n : (radial - (slope + bend) * n).normalized(),
                              V(.95f,.9f,.79f)};
                 point.skin = Skin{{quint8(b.driver)}, {255}};
                 vertices << point;
