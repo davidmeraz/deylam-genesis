@@ -277,6 +277,19 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
                                  .arg(r["dualQuaternion"].toInt())
                                  .arg(r["maxDeltaPct"].toDouble(), 0, 'f', 2));
     });
+
+    button("Corregir deformación del clip activo", [&] {
+        auto result = run({{"command", "atlas.correct"}});
+        auto a = result["before"].toObject(), b = result["after"].toObject();
+        report->setPlainText(QString("%1 · %2 cuadros\nTriángulos con tensión acumulados %3 → "
+                                     "%4\nColapsos acumulados %5 → %6")
+                                 .arg(result["applied"].toBool() ? "Ajustado" : "Sin mejora segura")
+                                 .arg(result["frames"].toInt())
+                                 .arg(a["affected"].toInteger())
+                                 .arg(b["affected"].toInteger())
+                                 .arg(a["collapsed"].toInteger())
+                                 .arg(b["collapsed"].toInteger()));
+    });
     panel->addStretch();
     refresh();
     d.exec();

@@ -1,3 +1,4 @@
+#include "strain.h"
 #include "atlas.h"
 #include "motion.h"
 #include "anatomy.h"
@@ -68,12 +69,90 @@ J bindAtlas(Scene &s) {
             {"trials", trials},        {"maxDeltaPct", best}, {"dualQuaternion", m.dualQuaternion}};
 }
 
+struct Stress {
+    qint64 affected = 0, collapsed = 0;
+    void add(const StrainCount &c) {
+        affected += c.compressed + c.stretched;
+        collapsed += c.collapsed;
+    }
+    bool betterThan(const Stress &other) const {
+        return collapsed <= other.collapsed && affected <= other.affected &&
+               (collapsed < other.collapsed || affected < other.affected);
+    }
+};
+struct Scan {
+    Stress total;
+    std::array<Stress, correctiveRegions.size()> zones{};
+    int peak = 0;
+};
+Scan scan(const Scene &s) {
+    auto rig = skeleton(s);
+    const auto &mesh = s.meshes.first();
+    StrainProbe probe;
+    probe.bind(rig, mesh, bindSkin(rig, mesh), true);
+    Scan result;
+    for (const auto &pose : sampleClip(rig, s.motion)) {
+        auto frame = probe.evaluate(pose);
+        int peak = 0;
+        // The toe driver includes the ankle transition. The five correction
+        // sliders and the six strain regions do not have the same order.
+        constexpr int driver[]{0, 1, 2, 4, 4, 3};
+        for (int k = 0; k < int(frame.size()); k++) {
+            result.total.add(frame[k]);
+            result.zones[driver[k]].add(frame[k]);
+            peak += frame[k].collapsed;
+        }
+        result.peak = std::max(result.peak, peak);
+    }
+    return result;
+}
+J correct(Scene &s, const J &j) {
+    require(motionReady(s) && duration(s.motion) > 0 && s.motion.preserveVolume,
+            "Activa los pesos con conservación de volumen en el clip");
+    require(!j.contains("preview") || j["preview"].isBool(), "preview requiere un booleano");
+    auto study = characterPreview(s);
+    auto &amounts = study.motion.correctives;
+    auto original = amounts, proposal = original;
+    auto baseline = scan(study);
+    auto best = baseline.zones;
+    for (int value : {0, 50, 100}) {
+        amounts.fill(value);
+        if (amounts == original)
+            continue;
+        auto sample = scan(study);
+        for (size_t k = 0; k < best.size(); k++)
+            if (sample.zones[k].betterThan(best[k])) {
+                best[k] = sample.zones[k];
+                proposal[k] = value;
+            }
+    }
+    amounts = proposal;
+    auto combined = proposal == original ? baseline : scan(study);
+    bool accept = combined.total.betterThan(baseline.total) && combined.peak <= baseline.peak;
+    for (size_t k = 0; k < best.size(); k++)
+        accept &= combined.zones[k].collapsed <= baseline.zones[k].collapsed;
+    bool apply = accept && !j["preview"].toBool();
+    if (apply)
+        s.motion.correctives = proposal;
+    J settings;
+    for (size_t k = 0; k < proposal.size(); k++)
+        settings[correctiveRegions[k]] = accept ? proposal[k] : original[k];
+    auto stats = [](const Scan &x) {
+        return J{
+            {"affected", x.total.affected}, {"collapsed", x.total.collapsed}, {"peakCollapsed", x.peak}};
+    };
+    return {{"before", stats(baseline)}, {"after", stats(accept ? combined : baseline)},
+            {"accepted", accept},        {"applied", apply},
+            {"values", settings},        {"frames", duration(s.motion)}};
+}
 } // namespace
 J atlasMotion(Scene &s, const J &j) {
     const auto cmd = j["command"].toString();
     if (cmd == "atlas.weights")
         return bindAtlas(s);
 
+    if (cmd == "atlas.correct")
+        return correct(s, j);
     throw std::runtime_error("Comando de atlas desconocido");
 }
 } // namespace deylam

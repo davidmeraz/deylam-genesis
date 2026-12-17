@@ -117,6 +117,18 @@ int main(int argc, char **argv) {
         for (auto trial : weights["trials"].toArray())
             CHECK(weights["maxDeltaPct"].toDouble() <= trial.toObject()["maxDeltaPct"].toDouble());
 
+        execute(s, {{"command", "motion.create"}, {"clip", "run"}, {"stable", true}});
+        auto before = s.motion.correctives;
+        auto runKeys = s.motion.keys;
+        auto proposed = execute(s, {{"command", "atlas.correct"}, {"preview", true}});
+        CHECK(before == s.motion.correctives && !proposed["applied"].toBool());
+        auto fixed = execute(s, {{"command", "atlas.correct"}});
+        CHECK(fixed["after"] == proposed["after"] && s.motion.keys == runKeys);
+        CHECK(fixed["after"].toObject()["peakCollapsed"].toInt() <=
+              fixed["before"].toObject()["peakCollapsed"].toInt());
+        CHECK(fixed["after"].toObject()["affected"].toInteger() <=
+              fixed["before"].toObject()["affected"].toInteger());
+
         auto path = temp.filePath("atlas.dgen");
         save(s, path, {});
         auto restored = load(path);
