@@ -255,6 +255,18 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
             QString("IoU %1 % · Turquesa solo modelo · Coral solo referencia")
                 .arg(result.report["views"].toObject()[k].toObject()["iou"].toDouble()));
     });
+
+    auto loopRegion = new QComboBox;
+    loopRegion->addItems({"Codos y rodillas pendientes", "Solo codos", "Solo rodillas"});
+    panel->addWidget(loopRegion);
+    button("Ajustar anillos de flexión", [&] {
+        auto key = QStringList{"all", "elbows", "knees"}[loopRegion->currentIndex()];
+        auto moved = run({{"command", "atlas.topology"}, {"region", key}})["moved"].toObject();
+        report->setPlainText(
+            QString("Vértices ajustados · Codos %1 · Rodillas %2\nSe conserva el orden de las caras.")
+                .arg(moved["elbows"].toInt())
+                .arg(moved["knees"].toInt()));
+    });
     panel->addStretch();
     refresh();
     d.exec();

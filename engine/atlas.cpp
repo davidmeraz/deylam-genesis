@@ -1,4 +1,6 @@
 #include "atlas.h"
+#include "topology.h"
+#include "master.h"
 #include "motion.h"
 #include "anatomy.h"
 #include "intelligence.h"
@@ -405,6 +407,67 @@ J buildBase(Scene &s, const J &j) {
     s = std::move(next);
     return report;
 }
+
+J tuneTopology(Scene &s, const J &j) {
+    require(motionReady(s) && s.meshes.size() == 1 && !s.anatomy.detailLevel &&
+                s.atlas.contains("volumes"),
+            "Usa la base del atlas en nivel cero, antes de añadir detalles");
+    auto region = j.value("region").toString("all");
+    require(region == "all" || region == "knees" || region == "elbows", "Elige rodillas o codos");
+    int strength = j.contains("strength") ? j["strength"].toInt() : 65;
+    require(strength >= 1 && strength <= 100, "Intensidad de 1 a 100");
+    auto done = s.atlas["loops"].toObject();
+    const auto &body = s.meshes.first();
+    auto stats = topologyStats(body);
+    require(body.faces == bodyMaster(s.anatomy.profile == "female").faces && stats["boundary"] == 0 &&
+                stats["nonManifold"] == 0 && stats["orientation"] == 0,
+            "Se necesita la jaula nativa cerrada");
+    const auto rig = skeleton(s);
+    Mesh out = body;
+    J moved;
+    const auto &patches = bodyPatches();
+    require(patches.size() * 4 == body.faces.size(), "Distribución de anillos desconocida");
+    for (QString key : {"elbows", "knees"}) {
+        if ((region != "all" && key != region) || done.contains(key))
+            continue;
+        const bool arm = key == "elbows";
+        QSet<int> ring;
+        for (int k = 0; k < patches.size(); ++k) {
+            auto patch = patches[k];
+            if (patch.zone != (arm ? Zone::Arm : Zone::Leg) || patch.row < 5 || patch.row > 12 ||
+                patch.digit >= 0)
+                continue;
+            for (int face = 4 * k; face < 4 * k + 4; ++face)
+                for (int id : body.faces[face])
+                    ring.insert(id);
+        }
+        int count = 0;
+        // Slide only along the tangent plane. Compress ring spacing at the hinge
+        // with a compact falloff; preserve face order, skin indices and end rings.
+        for (int id : ring) {
+            V p = body.points[id];
+            int joint = arm ? (p.x() > 0 ? ElbowL : ElbowR) : (p.x() > 0 ? KneeL : KneeR);
+            V axis = (rig[joint + 1] - rig[joint - 1]).normalized();
+            float span = .27f * std::min((rig[joint] - rig[joint - 1]).length(),
+                                         (rig[joint + 1] - rig[joint]).length());
+            float distance = V::dotProduct(p - rig[joint], axis);
+            if (std::abs(distance) >= span)
+                continue;
+            float falloff = 1 - distance * distance / (span * span);
+            V n = body.normals.at(id);
+            V tangent = axis - n * V::dotProduct(axis, n);
+            out.points[id] -= tangent * (.0024f * strength * distance * falloff * falloff);
+            ++count;
+        }
+        require(count > 0, "No se localizaron anillos de flexión");
+        moved[key] = count;
+        done[key] = strength;
+    }
+    require(!moved.empty(), "Los anillos elegidos ya se ajustaron. Deshaz para cambiar la intensidad.");
+    applyBodyStroke(s, body, out);
+    s.atlas["loops"] = done;
+    return {{"moved", moved}, {"topology", stats}};
+}
 } // namespace
 J atlasCommand(Scene &s, const J &j) {
     const auto cmd = j["command"].toString();
@@ -420,6 +483,8 @@ J atlasCommand(Scene &s, const J &j) {
         return volumes(s, j);
     if (cmd == "atlas.build")
         return buildBase(s, j);
+    if (cmd == "atlas.topology")
+        return tuneTopology(s, j);
     throw std::runtime_error("Comando de atlas desconocido");
 }
 } // namespace deylam

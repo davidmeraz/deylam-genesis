@@ -95,6 +95,20 @@ int main(int argc, char **argv) {
             blocked = true;
         }
         CHECK(blocked);
+
+        auto faces = s.active().faces;
+        auto original = s.active().points;
+        auto loops = execute(s, {{"command", "atlas.topology"}});
+        CHECK(loops["moved"].toObject().size() == 2 && faces == s.active().faces);
+        CHECK(original != s.active().points && motionReady(s));
+        bool locked = false;
+        try {
+            execute(s, {{"command", "atlas.topology"}});
+        } catch (const std::runtime_error &) {
+            locked = true;
+        }
+        CHECK(locked);
+
         auto path = temp.filePath("atlas.dgen");
         save(s, path, {});
         auto restored = load(path);

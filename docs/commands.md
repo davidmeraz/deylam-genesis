@@ -1231,3 +1231,5 @@ Abre **Herramientas → Anatomía · 31 zonas**. Con `{"command":"atlas.import",
 
 `atlas.build` requiere una escena sin objetos ni clip y las etapas anteriores. Crea una base procedural nativa, ajusta los diámetros en el marco de cada hueso, aproxima la altura de las rodillas con un límite de 1,9 % de la estatura y verifica que el desplazamiento no invierta caras. El clip `rest` coloca los brazos en T para `intelligence.compare` con `body` y `motion` activados. La malla de reposo mantiene los brazos inclinados. Los porcentajes son IoU de silueta, no precisión anatómica.
 Con `fit:true` se prueban hasta cinco pasadas de ajuste contra las cuatro siluetas. La opción está activada en el panel y desactivada por defecto en consola.
+
+`atlas.topology` redistribuye los anillos de la jaula nativa por deslizamiento tangencial cerca de los ejes de flexión. Ejecuta en nivel base antes de añadir accesorios. `region` admite `all`, `elbows` o `knees` y `strength` acepta 1–100 (65 por defecto). Una región ajustada queda protegida frente a pasadas acumulativas. Deshaz para volver a ajustar. Los índices de vértices y cuadriláteros se mantienen.
