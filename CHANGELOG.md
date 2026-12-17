@@ -1,5 +1,11 @@
 # Historial
 
+## 0.51.0 · Pies adaptativos
+
+- Adapta por separado las 14 falanges de cada pie a las secciones de los dedos esculpidos. Limita la influencia de los dedos vecinos más allá de la comisura y conserva las claves y los ajustes manuales.
+- Añade un corte transversal en el visor anatómico, avisos de pivotes fuera de la piel y alturas del talón, antepié y dedos durante la reproducción.
+- Permite evaluar la pose de reposo, cuadros y poses intermedias con `motion.footRig` y `genesis_foot_rig`. El visor y la exportación GLB usan el mismo ajuste de pivotes y pesos.
+
 ## 0.50.0 · Revisión de animación
 
 - Revisa cada cuadro y sus poses intermedias. El informe mide el apoyo de los mismos puntos de la planta, los giros, la aceleración de la pelvis y la longitud de los huesos.
