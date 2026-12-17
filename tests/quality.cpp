@@ -79,6 +79,35 @@ void checkHip(Scene s) {
     driveCorrectives(r, p);
     CHECK(p.shapeWeights[6] == 0);
 }
+void stableRun(Scene s) {
+    const J create{{"command", "motion.create"}, {"clip", "run"}, {"stable", true}};
+    reject(s, {{"command", "motion.create"}, {"clip", "walk"}, {"stable", true}});
+    reject(s, {{"command", "motion.create"}, {"clip", "run"}, {"stable", 1}});
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    auto stride = s.motion.keys;
+    execute(s, {{"command", "motion.rig"}, {"values", J{{"autoFit", true}, {"ground", true}}}});
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    const auto raw = motionQuality(s, true);
+    execute(s, create);
+    CHECK(s.motion.keys == stride && s.motion.footLock && s.motion.rig.autoFit);
+    CHECK(s.motion.rig.adaptiveFeet && s.motion.rig.limits && s.motion.rig.twist);
+    const auto stable = motionQuality(s, true);
+    CHECK(stable["sampleCount"] == 240 && peak(stable, "slipMm") < 2);
+    CHECK(peak(stable, "accelerationMps2") < peak(raw, "accelerationMps2"));
+    for (auto zone : {"knees", "hips", "elbows"}) {
+        auto percent = [&](const J &report) {
+            return report["regions"].toObject()[zone].toObject()["percent"].toDouble();
+        };
+        CHECK(percent(stable) < percent(raw));
+    }
+    const auto data = motionData(s.motion);
+    execute(s, create);
+    CHECK(motionData(s.motion) == data && motionData(readMotion(data)) == data);
+    execute(s, {{"command", "motion.pivot"}, {"bone", "Shin.L"}, {"offset", A{0, 0, 5}}});
+    auto pivots = s.motion.rig.pivots;
+    execute(s, create);
+    CHECK(s.motion.rig.pivots == pivots && s.motion.keys[KneeL] != stride[KneeL]);
+}
 void run(Scene s) {
     execute(s, {{"command", "motion.create"}, {"clip", "run"}});
     execute(s, {{"command", "motion.rig"},
@@ -156,6 +185,7 @@ int main() {
             execute(s, {{"command", "anatomy.create"}, {"profile", profile}});
             checkHip(s);
             run(s);
+            stableRun(s);
             if (QString(profile) == "male")
                 loopSeam(s);
         }
