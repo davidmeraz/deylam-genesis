@@ -1,5 +1,12 @@
 # Historial
 
+## 0.40.0 · Deformación anatómica dinámica
+
+- La carrera con contacto de suelo mantiene la trayectoria del centro de masa durante el vuelo al cambiar de pie.
+- Los codos y las rótulas responden al ángulo de flexión. El giro de tobillos y dedos se distribuye durante el impulso y respeta las pistas manuales de las falanges.
+- **Mapa de deformación** muestra una tabla por zona durante la reproducción. La consola permite consultar un cuadro con `motion.strain`.
+- El GLB con respuesta muscular incluye 113 matrices. Se conservan los 83 huesos editables y las claves de proyectos anteriores.
+
 ## 0.39.0 · Piel guiada por el esqueleto
 
 - **Conservar volumen** incorpora soportes en ambos tobillos, mantiene el talón ligado al pie y distribuye la flexión de los dedos desde el antepié.

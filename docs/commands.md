@@ -607,6 +607,7 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 |---|---|
 | motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto y `strain` activa el mapa de deformación en el visor. Ambos están desactivados por defecto |
 | motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer |
+| motion.strain | Consulta las deformaciones de la piel en `frame` o en el cuadro actual. Disponible en la consola del editor |
 | motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, ik, interpolation, preserveVolume, physics, wind y damping |
 | motion.play | Reproduce con la velocidad y el bucle elegidos en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
 | motion.seek | Pausa y muestra frame. La navegación no genera entradas de historial |
@@ -642,15 +643,15 @@ En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar 
 
 ### Escápulas y torsión
 
-`{"command":"motion.rig","values":{"twist":true}}` activa dos escápulas y ocho soportes de torsión. La rotación escapular sigue la elevación y el avance del brazo. El giro de cada extremidad se distribuye según la distancia a la articulación. Los auxiliares son derivados, sin claves propias. Con esta opción la paleta GLB contiene 103 matrices, incluidas las diez ranuras de volumen. Con respuesta muscular, la paleta contiene 111 matrices. Identifica los auxiliares por nombre si reutilizas un GLB anterior.
+`{"command":"motion.rig","values":{"twist":true}}` activa dos escápulas y ocho soportes de torsión. La rotación escapular sigue la elevación y el avance del brazo. El giro de cada extremidad se distribuye según la distancia a la articulación. Los auxiliares son derivados, sin claves propias. Con esta opción la paleta GLB contiene 103 matrices, incluidas las diez ranuras de volumen. Con respuesta muscular, la paleta contiene 113 matrices. Los soportes de los codos `Olecranon.L` y `Olecranon.R` ocupan las dos últimas posiciones. Identifica los auxiliares por nombre si reutilizas un GLB anterior.
 
 ### Respuesta muscular
 
-`{"command":"motion.rig","values":{"muscle":60}}` establece la intensidad entre 0 y 100. El valor cero desactiva la capa. La flexión mueve ocho auxiliares para bíceps, cuádriceps, rótulas y palmas. Se combina con `motion.set` y `preserveVolume` para sostener el contorno articular. El GLB incorpora los desplazamientos locales y las rotaciones. Es una aproximación artística al volumen.
+`{"command":"motion.rig","values":{"muscle":60}}` establece la intensidad entre 0 y 100. El valor cero desactiva la capa. La flexión mueve diez auxiliares para bíceps, cuádriceps, rótulas, palmas y codos. Se combina con `motion.set` y `preserveVolume` para sostener el contorno articular. El GLB incorpora los desplazamientos locales y las rotaciones. Es una aproximación artística al volumen.
 
 ### Equilibrio y suelo
 
-`{"command":"motion.rig","values":{"ground":true,"balance":45,"pelvis":[8,0,0]}}` sitúa la planta más baja sobre Y = 0. La carrera reserva cuatro de cada diez fotogramas de su ciclo nominal para una fase de vuelo parabólica. El apoyo usa los vértices de los pies del cuerpo nativo. Se corrige también al interpolar la pose. En GLB la posición de la raíz se muestrea a 120 Hz con esta opción y los giros se mantienen a 30 Hz. El cálculo no considera zapatos, desniveles ni obstáculos.
+`{"command":"motion.rig","values":{"ground":true,"balance":45,"pelvis":[8,0,0]}}` sitúa la planta más baja sobre Y = 0 durante el apoyo. En la carrera de 60 cuadros hay un último apoyo en el 6 y un aterrizaje en el 10, repetidos cada diez cuadros. En vuelo, la altura del centro de masa estimado sigue una parábola entre ambos apoyos. Si un pie queda demasiado bajo se eleva la raíz para conservar la separación mínima. El apoyo usa los vértices de los pies del cuerpo nativo. Se corrige también al interpolar la pose. En GLB la posición de la raíz se muestrea a 120 Hz con esta opción y los giros se mantienen a 30 Hz. El cálculo no considera zapatos, desniveles ni obstáculos.
 
 `balance` (0 a 100) acerca lateralmente el centro de masa estimado al apoyo y usa IK para compensar el movimiento de los tobillos. `pelvis` desplaza la raíz en mm hasta 300 mm de distancia. El contacto vertical tiene prioridad sobre la altura manual y puede desplazar objetivos IK. El punto dorado marca el centro estimado y los círculos indican apoyo en verde, vuelo en azul o penetración en rojo.
 
@@ -698,7 +699,13 @@ Para comparar el mismo fotograma de una carrera existente en la consola del edit
 
 Con `preserveVolume` activo, la clavícula desciende hasta 6° cuando el brazo baja desde la postura de reposo. El húmero compensa ese giro. Los diez soportes reciben la mitad del giro local alrededor de sus respectivos pivotes. Una franja central guía la piel de cada rodilla y codo. El talón se separa de la influencia de la tibia en la planta y los auxiliares `Volume.Foot.L` y `Volume.Foot.R` guían el tobillo. En cada dedo se estima la punta sobre la superficie para iniciar la flexión a partir del antepié. El visor y el GLB combinan hasta cuatro influencias por vértice. Al exportar, los nodos `Volume.` siguen a los 83 huesos editables. Se generan a partir de la pose, así que no aceptan claves propias. Si desactivas `preserveVolume`, recuperas la distribución clásica. El GLB tiene 83 huesos cuando también están desactivadas la torsión y la respuesta muscular. El ajuste está activo en los clips nuevos salvo `rest`. El lector lo deja desactivado si falta en el proyecto.
 
+En `run` con `preserveVolume`, el motor distribuye hasta el 32 % de la extensión de la base del dedo entre las falanges siguientes, conservando la orientación final de la punta antes de los límites. El reparto se omite para todo el dedo cuando una de esas falanges tiene pista propia. Las claves originales se conservan.
+
 El mapa compara el área de cada triángulo en la pose con su área de reposo. La intensidad sube entre el 10 % y el 50 % de variación, en azul para compresión y naranja para estiramiento. Es una ayuda visual que no se guarda ni se exporta. Usa `{"command":"motion.mode","strain":false}` para volver al sombreado normal.
+
+La tabla del mapa cuenta los triángulos que pierden o ganan más del 30 % de su área en cinco regiones del cuerpo. Usa una muestra fija de hasta 8192 caras de la malla corporal al nivel de detalle activo, con ambos lados agrupados. El porcentaje corresponde al número de triángulos medidos en cada región. Una flexión natural también puede superar el umbral. En el rig, el mapa de pesos tiene prioridad.
+
+En la consola, `{"command":"motion.strain","frame":12}` devuelve `frame`, `threshold` y `regions` sin cambiar la pose ni el historial. Cada región (`shoulders`, `elbows`, `knees`, `ankles`, `toes`) devuelve los recuentos `samples`, `compressed` y `stretched`. Si omites `frame`, se usa el cuadro actual. La tabla del visor también evalúa las poses intermedias durante la reproducción.
 
 [Ejemplo de pinza y oposición](../examples/hand-gestures.json) para una escena vacía. Con un clip activo puedes enviar por consola o en `genesis_edit` una operación como `{"command":"motion.handPose","side":"right","pose":"pinch","strength":90,"frame":18}`. Reemplaza solo las claves de los dedos elegidos en ese fotograma. El control de intensidad interpola desde la rotación neutra. La pinza estima la flexión del índice a partir del alcance del pulgar. Revisa el contacto después de esculpir o cambiar proporciones.
 
