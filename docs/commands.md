@@ -650,6 +650,18 @@ En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar 
 
 `{"command":"motion.rig","values":{"muscle":60}}` establece la intensidad entre 0 y 100. El valor cero desactiva la capa. La flexión mueve diez auxiliares para bíceps, cuádriceps, rótulas, palmas y codos. Se combina con `motion.set` y `preserveVolume` para sostener el contorno articular. El GLB incorpora los desplazamientos locales y las rotaciones. Es una aproximación artística al volumen.
 
+### Curvas FK
+
+`motion.tangent` ajusta un eje de una clave FK existente. La interpolación general se mantiene en los canales sin editar.
+
+```json
+{"command":"motion.tangent","bone":"Head","frame":0,"axis":"X","mode":"manual","in":-0.5,"out":1.25}
+```
+
+Elige X, Y o Z. En modo `manual`, `in` y `out` son grados por fotograma entre −120 y 120. `flat` frena al pasar por la clave. `linear` toma la pendiente de la recta al vecino de cada lado. `auto` quita el ajuste. Los segmentos que tocan una tangente explícita usan interpolación cúbica de Hermite en ese eje, limitada a ±120°. En el otro extremo se usa la pendiente de la interpolación elegida. Una sola clave mantiene un valor fijo.
+
+`motion.transfer` incluye las tangentes de las claves FK. `motion.remove` las elimina junto con su clave. El editor grafica el ajuste local antes de las restricciones de IK, límites articulares y correcciones automáticas. El visor evalúa los segmentos editados en cuartos de fotograma y el GLB guarda 120 muestras por segundo para estos clips. La duración se mantiene.
+
 ### Correctores por pose
 
 `{"command":"motion.set","values":{"shoulderShape":80,"elbowShape":90,"kneeShape":100}}` regula la respuesta de cada par de articulaciones entre 0 y 100. Por defecto las tres intensidades son cero. Prueba el cuadro 2 de la carrera para comparar la rodilla de apoyo y la que se recoge. El descenso del brazo impulsa el corrector del hombro. La flexión impulsa el de rodilla o codo. Los seis pesos se evalúan por separado y respetan la pose neutra.

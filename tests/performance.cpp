@@ -167,6 +167,62 @@ void checkTravel(const Scene &s, float distance) {
     }
     CHECK(false);
 }
+void checkCurves(Scene s) {
+    auto key = [&](int frame, float angle) {
+        execute(s, {{"command", "motion.key"},
+                    {"bone", "Head"},
+                    {"frame", frame},
+                    {"rotation", A{angle, 0, 0}}});
+    };
+    key(0, 0);
+    key(1, 20);
+    key(7, 110);
+    key(11, 110);
+    CHECK(std::abs(curveAngles(s.motion, Head, 10).x() - 110) < .001f);
+    auto legacy = motionData(s.motion);
+    legacy.remove("tangents");
+    CHECK(readMotion(legacy).tangents.empty());
+    J handle{{"command", "motion.tangent"},
+             {"bone", "Head"},
+             {"frame", 0},
+             {"axis", "X"},
+             {"mode", "manual"},
+             {"in", 0},
+             {"out", 32}};
+    execute(s, handle);
+    const auto &m = s.motion;
+    CHECK(std::abs(curveAngles(m, Head, .5f).x() - 14) < 1.e-5f);
+    CHECK(curveAngles(m, Head, 60) == V());
+    CHECK(curveAngles(m, Head, -1) == curveAngles(m, Head, 59));
+    CHECK(motionData(m) == motionData(readMotion(motionData(m))));
+    auto rig = skeleton(s);
+    auto samples = sampleClip(rig, m);
+    CHECK(std::abs(playbackPose(rig, samples, 0, .5f).rotations[Head].toEulerAngles().x() - 14) < .001f);
+    for (auto op :
+         {J{{"axis", "Q"}}, J{{"mode", "bad"}}, J{{"frame", 12}}, J{{"in", "12"}}, J{{"out", 121}}}) {
+        auto bad = handle;
+        bad[op.keys().first()] = op.constBegin().value();
+        reject(s, bad);
+    }
+    auto move = [&](int a, int b, bool copy) {
+        execute(
+            s,
+            {{"command", "motion.transfer"}, {"bone", "Head"}, {"from", a}, {"to", b}, {"copy", copy}});
+    };
+    move(0, 5, true);
+    move(5, 8, false);
+    CHECK(m.tangents[Head].contains(8) && !m.tangents[Head].contains(5));
+    execute(s, {{"command", "motion.remove"}, {"bone", "Head"}, {"frame", 8}});
+    CHECK(m.tangents[Head].size() == 1);
+    handle["mode"] = "auto";
+    execute(s, handle);
+    CHECK(m.tangents.empty());
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    handle["mode"] = "flat";
+    execute(s, handle);
+    set(s, {{"rootMotion", true}});
+    checkTravel(s, sampleClip(skeleton(s), m).first().travel * duration(m));
+}
 void checkGait(Scene s, QString gait) {
     execute(s, {{"command", "motion.create"}, {"clip", gait}});
     execute(s, {{"command", "motion.rig"},
@@ -228,6 +284,7 @@ int main() {
         execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
         reject(s, {{"command", "motion.set"}, {"values", J{{"footLock", true}}}});
         reject(s, {{"command", "motion.set"}, {"values", J{{"rootMotion", 0}}}});
+        checkCurves(s);
         checkDual(s);
         checkShapes(s);
         checkGait(s, "run");

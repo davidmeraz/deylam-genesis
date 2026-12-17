@@ -149,10 +149,20 @@ struct Glb {
         meshes.append(mesh);
     }
     J animation(const Rig &rig, const Motion &motion) {
-        const auto poses = sampleClip(rig, motion);
+        auto poses = sampleClip(rig, motion);
+        // Subframe tangent edits must survive export even between adjacent keys.
+        const int density = motion.tangents.empty() ? 1 : 4;
+        if (density > 1) {
+            QList<Pose> dense;
+            dense.reserve(poses.size() * density);
+            for (int i = 0; i < poses.size(); ++i)
+                for (int k = 0; k < density; ++k)
+                    dense << playbackPose(rig, poses, i, float(k) / density);
+            poses.swap(dense);
+        }
         QList<float> times, matrices;
         for (int i = 0; i <= poses.size(); i++)
-            times << float(i) / motionFps;
+            times << float(i) / (motionFps * density);
         int input = stream(times, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{times.last()}}});
         clockInput = input;
         if (rig.correctives != std::array<int, 3>{}) {
@@ -199,7 +209,7 @@ struct Glb {
             channel(i, "rotation", stream(rotations, "VEC4", 4));
             if (i == Hips && (motion.rig.ground || motion.rootMotion)) {
                 // Densify only the corrected root; rotations retain their original key times.
-                constexpr int rate = 4;
+                const int rate = 4 / density;
                 QList<float> ticks;
                 positions.clear();
                 for (int k = 0; k <= poses.size() * rate; ++k) {
@@ -208,9 +218,9 @@ struct Glb {
                     auto root = rest + pose.offset;
                     // Use elapsed time for the duplicate last key, not wrapped phase.
                     if (motion.rootMotion)
-                        root += V(0, 0, pose.travel * k / rate);
+                        root += V(0, 0, pose.travel * k / (rate * density));
                     positions << root.x() << root.y() << root.z();
-                    ticks << float(k) / (motionFps * rate);
+                    ticks << float(k) / (motionFps * rate * density);
                 }
                 int clock = stream(ticks, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{ticks.last()}}});
                 channel(i, "translation", stream(positions, "VEC3", 3), clock);

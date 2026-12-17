@@ -109,6 +109,7 @@ RigPanel::RigPanel(View &v, std::function<bool(J)> dispatch) : view(v) {
             clip.frames = 12;
             clip.physics = false;
             clip.keys.clear();
+            clip.tangents.clear();
             clip.ik.clear();
             int j = view.selectedBone;
             auto range = jointRange(j);

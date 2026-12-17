@@ -1,5 +1,10 @@
 # Historial
 
+## 0.44.0 · Curvas de animación
+
+- El editor de curvas muestra los tres ejes del hueso activo. Permite arrastrar claves y ajustar las pendientes de entrada y salida.
+- Las tangentes por eje se guardan, copian y trasladan con la clave. Los clips con tangentes usan cuatro muestras por fotograma en GLB.
+
 ## 0.43.0 · Correctores por pose
 
 - Seis formas correctivas reaccionan al descenso de los hombros y la flexión de codos y rodillas. Cada zona tiene intensidad propia.

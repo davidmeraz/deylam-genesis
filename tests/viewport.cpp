@@ -743,6 +743,30 @@ int main(int argc, char **argv) {
     track->setValue(0);
     if (s.motion.frame || v.grab() != startPose)
         return 65;
+    auto *curveButton = playback.findChild<QPushButton *>("showCurves");
+    auto *graph = playback.findChild<QWidget *>("curveEditor");
+    auto *tangent = playback.findChild<QComboBox *>("tangentMode");
+    auto *slope = playback.findChild<QDoubleSpinBox *>("tangentOut");
+    if (!curveButton || !graph || !tangent || !slope)
+        return 304;
+    curveButton->click();
+    graph->resize(950,240);
+    QTest::mouseDClick(graph, Qt::LeftButton, {}, QPoint(500,130));
+    const int curveFrame = s.motion.frame;
+    const int curveJoint = v.selectedBone;
+    if (!track->isHidden() || !s.motion.keys.value(curveJoint).contains(curveFrame))
+        return 305;
+    tangent->setCurrentIndex(tangent->findData("manual"));
+    tangent->activated(tangent->currentIndex());
+    slope->setValue(4.5);
+    if (s.motion.tangents.value(curveJoint).value(curveFrame)[0].out != 4.5f)
+        return 306;
+    curveButton->click();
+    execute(s, {{"command","motion.remove"},{"bone",boneNames[curveJoint]},{"frame",curveFrame}});
+    playback.sync();
+    track->setValue(0);
+    if (!s.motion.tangents.empty() || !s.motion.keys.empty())
+        return 307;
     auto *dual = playback.findChild<QSpinBox *>("dualQuaternion");
     if (!dual || dual->value())
         return 301;

@@ -139,7 +139,12 @@ struct Rig : std::array<V, JointCount> {
 struct DualTransform {
     QQuaternion real, dual;
 };
+struct CurveSamples {
+    int joint;
+    std::array<QQuaternion, 3> rotations;
+};
 struct Pose {
+    QList<CurveSamples> curves;
     std::array<float, shapeCount> shapeWeights{};
     float dualMix = 0;
     std::array<DualTransform, maxPalette> dual;
@@ -189,6 +194,7 @@ IKKey controlAt(const Motion &, int end, int frame);
 void solveIK(Pose &, const Rig &, int end, const IKKey &);
 int duration(const Motion &);
 V keyAngles(const Motion &, int);
+V curveAngles(const Motion &, int joint, float frame);
 QList<Pose> sampleClip(const Rig &, const Motion &);
 Pose playbackPose(const Rig &, const QList<Pose> &, int frame, float fraction);
 J motionData(const Motion &);

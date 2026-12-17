@@ -1,5 +1,6 @@
 #include "motion.h"
 #include "running.h"
+#include "curves.h"
 #include "locomotion.h"
 #include "strain.h"
 #include "osteology.h"
@@ -106,52 +107,6 @@ void insertIK(Motion &m, const J &key, bool replace) {
         }
     }
     track[frame] = goal;
-}
-// Cyclic spherical Bezier. Match incoming and outgoing angular velocities in
-// the key's local space, even for uneven spacing. Stop at direction reversals.
-using Key = QMap<int, V>::const_iterator;
-QQuaternion handle(const QMap<int, V> &keys, Key key, int length, int span) {
-    auto left = key == keys.begin() ? std::prev(keys.end()) : std::prev(key);
-    auto right = std::next(key) == keys.end() ? keys.begin() : std::next(key);
-    auto q = QQuaternion::fromEulerAngles(*key);
-    auto velocity = [&](Key neighbour, int frames) {
-        auto relative = q.conjugated() * QQuaternion::fromEulerAngles(*neighbour);
-        if (relative.scalar() < 0)
-            relative = -relative;
-        V axis;
-        float angle;
-        relative.getAxisAndAngle(&axis, &angle);
-        return axis * (angle / frames);
-    };
-    auto in = -velocity(left, (key.key() - left.key() + length) % length);
-    auto out = velocity(right, (right.key() - key.key() + length) % length);
-    if (V::dotProduct(in, out) <= 0)
-        return q;
-    // Bound each handle to a third of the shorter arc at its local speed.
-    const float speed = std::min(in.length(), out.length());
-    return q * QQuaternion::fromAxisAndAngle((in + out).normalized(), speed * span / 3.f);
-}
-QQuaternion interpolate(const QMap<int, V> &keys, int frame, const Motion &m) {
-    const int length = duration(m);
-    auto next = keys.upperBound(frame);
-    auto prev = next == keys.begin() ? std::prev(keys.end()) : std::prev(next);
-    if (next == keys.end())
-        next = keys.begin();
-    const int elapsed = (frame - prev.key() + length) % length;
-    const int span = (next.key() - prev.key() + length) % length;
-    auto a = QQuaternion::fromEulerAngles(*prev);
-    if (!span || !elapsed)
-        return a;
-    auto b = QQuaternion::fromEulerAngles(*next);
-    const float t = float(elapsed) / span;
-    if (m.interpolation == "flow" && keys.size() >= 3) {
-        auto c = handle(keys, prev, length, span);
-        auto d = handle(keys, next, length, -span);
-        auto mix = [t](auto x, auto y) { return QQuaternion::slerp(x, y, t); };
-        auto mid = mix(c, d);
-        return mix(mix(mix(a, c), mid), mix(mid, mix(d, b)));
-    }
-    return QQuaternion::slerp(a, b, m.interpolation == "linear" ? t : t * t * (3 - 2 * t));
 }
 // Split elevation above horizontal between the clavicle and humerus.
 // Measure the rotated bone axis so axial twist never drives shoulder lift.
@@ -411,12 +366,6 @@ Pose legTestPose(const Rig &rig, int test) {
     pose.updateDual();
     return pose;
 }
-V keyAngles(const Motion &m, int joint) {
-    auto keys = m.keys.value(joint);
-    if (keys.empty() || keys.contains(m.frame))
-        return keys.value(m.frame);
-    return interpolate(keys, m.frame, m).toEulerAngles();
-}
 static void buildSkin(Pose &p, const Rig &rig) {
     for (int j = 0; j < maxPalette; j++) {
         const int pivot = deylam::pivot(j);
@@ -466,7 +415,19 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
         p.rotations[j] = QQuaternion::slerp(a.rotations[j], b.rotations[j], fraction);
     for (int i=0;i<int(p.muscleOffsets.size());++i)
         p.muscleOffsets[i]=a.muscleOffsets[i]+(b.muscleOffsets[i]-a.muscleOffsets[i])*fraction;
-    buildSkin(p, rig);
+    if (a.curves.empty())
+        buildSkin(p, rig);
+    else {
+        for (const auto &sample : a.curves) {
+            const int j = sample.joint;
+            const float u = fraction * 4;
+            const int k = int(u);
+            const auto left = k == 0 ? a.rotations[j] : sample.rotations[k - 1];
+            const auto right = k == 3 ? b.rotations[j] : sample.rotations[k];
+            p.rotations[j] = QQuaternion::slerp(left, right, u - k);
+        }
+        bakePose(p, rig, {});
+    }
     if (a.clearance >= 0 && b.clearance >= 0) {
         // The lowest vertex can change while toes roll. A linear root track
         // cannot keep a slerped chain on the support plane by itself.
@@ -496,7 +457,7 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
             walkSteps(rig, p, phase);
         p.offset += .001f*m.rig.pelvis;
         for (auto it = m.keys.constBegin(); it != m.keys.constEnd(); ++it)
-            p.rotations[it.key()] *= interpolate(it.value(), i, m);
+            p.rotations[it.key()] *= curveRotation(m, it.key(), i);
         if (m.clip == "run" && m.preserveVolume)
             rollToes(p, m);
     }
@@ -542,6 +503,8 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         arcRunFlight(rig, result);
     if (isGait(m) && (m.footLock || m.rootMotion))
         solveContacts(rig, m, result);
+    if (!m.tangents.empty())
+        sampleCurves(m, result);
     return result;
 }
 J motionData(const Motion &m) {
@@ -559,6 +522,7 @@ J motionData(const Motion &m) {
                         {"pole", arr(k->pole)},
                         {"weight", k->weight}});
     return {{"rig", rigData(m.rig)},
+            {"tangents", tangentData(m)},
             {"ik", ik},
             {"clip", m.clip},
             {"frame", m.frame},
@@ -602,6 +566,12 @@ Motion readMotion(const J &j) {
             "Claves inválidas");
     for (auto key : j["keys"].toArray())
         insertKey(m, key.toObject(), false);
+    if (j.contains("tangents")) {
+        require(j["tangents"].isArray() && j["tangents"].toArray().size() <= 3 * j["keys"].toArray().size(),
+                "Tangentes inválidas");
+        for (auto key : j["tangents"].toArray())
+            editTangent(m, key.toObject(), false);
+    }
     if (j.contains("ik")) {
         require(j["ik"].isArray() && j["ik"].toArray().size() <= 4 * duration(m), "Pistas IK inválidas");
         for (auto key : j["ik"].toArray())
@@ -666,6 +636,8 @@ J motionCommand(Scene &s, const J &j) {
             editPivot(m.rig, j);
         else if (cmd == "motion.seek")
             m.frame = frameIndex(m, j["frame"]);
+        else if (cmd == "motion.tangent")
+            editTangent(m, j, true);
         else if (cmd == "motion.key")
             insertKey(m, j, true);
         else if (cmd == "motion.ik")
@@ -730,8 +702,10 @@ J motionCommand(Scene &s, const J &j) {
                     found = true;
                 }
             };
-            if (layer != "ik")
+            if (layer != "ik") {
                 transfer(m.keys);
+                transfer(m.tangents);
+            }
             if (layer != "fk")
                 transfer(m.ik);
             require(found, "No hay claves en el origen");
@@ -739,6 +713,11 @@ J motionCommand(Scene &s, const J &j) {
         } else if (cmd == "motion.remove") {
             int bone = boneIndex(j);
             require(m.keys[bone].remove(frameIndex(m, j["frame"])), "No hay clave en este fotograma");
+            if (auto it = m.tangents.find(bone); it != m.tangents.end()) {
+                it->remove(j["frame"].toInt());
+                if (it->empty())
+                    m.tangents.erase(it);
+            }
             if (m.keys[bone].empty())
                 m.keys.remove(bone);
         } else if (cmd == "motion.set") {

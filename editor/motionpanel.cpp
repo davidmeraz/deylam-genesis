@@ -2,6 +2,7 @@
 #include "motion.h"
 #include "locomotion.h"
 #include "motiontrack.h"
+#include "curveeditor.h"
 #include "rigpanel.h"
 #include <QtWidgets>
 namespace deylam {
@@ -70,9 +71,20 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     transport->addWidget(previous);
     transport->addWidget(next);
     transport->addWidget(allKeys);
+    curves = new QPushButton("Curvas FK");
+    curves->setObjectName("showCurves");
+    curves->setCheckable(true);
+    transport->addWidget(curves);
     transport->addStretch();
     track = new MotionTrack;
     strip->addWidget(track, 1);
+    graph = new CurveEditor(view.scene.motion, dispatch, [this] { play(false); });
+    strip->addWidget(graph, 1);
+    graph->hide();
+    connect(curves, &QPushButton::clicked, this, [this] {
+        play(false);
+        refreshTrack();
+    });
     track->pause = [this] { play(false); };
     track->transfer = [this](int from, int to, bool all, bool copy) {
         J op{{"command", "motion.transfer"}, {"from", from}, {"to", to}, {"copy", copy}};
@@ -543,6 +555,12 @@ void MotionPanel::saveIK(bool match) {
               {"radius", 5}});
 }
 void MotionPanel::refreshTrack() {
+    curves->setEnabled(!view.ikMode);
+    const bool visible = !view.ikMode && curves->isChecked();
+    track->setVisible(!visible);
+    graph->setVisible(visible);
+    if (visible)
+        graph->sync(view.selectedBone, true);
     track->setKeys(view.scene.motion, view.ikMode ? effectors[view.effector] : view.selectedBone,
                    view.ikMode);
 }
@@ -601,6 +619,8 @@ void MotionPanel::timeline() {
     frame->setRange(0, end);
     frame->setSuffix(QString(" / %1").arg(end));
     frame->setValue(m.frame);
+    if (!graph->isHidden())
+        graph->sync(view.selectedBone);
     auto values = m.keys.value(view.selectedBone);
     auto r = keyAngles(m, view.selectedBone);
     for (int i = 0; i < 3; i++) {

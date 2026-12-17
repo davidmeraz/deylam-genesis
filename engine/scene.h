@@ -94,12 +94,19 @@ struct RigOptions {
     V pelvis; // Manual root adjustment in mm
     QMap<int,V> pivots; // Absolute rest offsets in millimetres
 };
+struct Tangent {
+    QString mode = "auto";
+    float in = 0, out = 0; // Degrees per frame
+    bool operator==(const Tangent &) const = default;
+};
+using KeyTangents = std::array<Tangent, 3>;
 struct Motion {
     RigOptions rig;
     QString clip;
     int frame = 0, wind = 20, damping = 52;
     bool physics = true;
     QMap<int, QMap<int, V>> keys;
+    QMap<int, QMap<int, KeyTangents>> tangents;
     QString interpolation = "smooth";
     int frames = 0;
     bool preserveVolume = false;
