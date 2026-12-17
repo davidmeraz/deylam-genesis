@@ -221,6 +221,7 @@ void save(const Scene &s, QString path, QImage preview) {
     auto &c = s.cam;
     put("scene.json", json({{"meshes", meshes},
                             {"references", refs},
+                            {"atlas", s.atlas},
                             {"target", arr(c.target)},
                             {"yaw", c.yaw},
                             {"pitch", c.pitch},
@@ -393,6 +394,7 @@ Scene load(QString path) {
             a.transforms << m.transform.matrix();
         }
     }
+    s.atlas = j["atlas"].toObject();
     int id = j["active"].toInt(-1);
     if (id >= -1 && id < s.meshes.size())
         s.selection.object = id;

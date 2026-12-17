@@ -1216,3 +1216,7 @@ Una intensidad alta puede superar el límite de irregularidad incluso con el sua
 `separate:true` requiere `region:"jaw"` y es incompatible con `fuse:true`. Los controles enteros `border` (borde inferior), `recess` (hueco), `throat` (retracción) y `muscle` (relieve cervical) van de 0 a 100 y parten de 100. Los campos de distancia alrededor de curvas Bézier desplazan la superficie existente. El suavizado bilateral compensa la deriva de volumen. Los informes `before` y `after` incluyen `submentalDepthMm` del plano central y `neckPoses`. Revisa `accepted` y `reason` antes de repetir con `preview:false`. Las intensidades altas pueden rechazarse en bases muy lisas.
 
 Para MCP utiliza `genesis_section` y `genesis_volume` respectivamente, omitiendo `command`.
+
+## Atlas anatómico
+
+Abre **Herramientas → Anatomía · 31 zonas**. Con `{"command":"atlas.import","path":"/ruta/referencia"}` se leen las 31 carpetas numeradas del atlas, de `01_Cuerpo_completo` a `31_Dedos_de_los_pies`. Cada `Lamina.png` queda en el proyecto con hasta 1600 px por lado. Las cuatro primeras vistas de cuerpo se guardan a su resolución original en `body_front`, `body_side`, `body_back` y `body_top`. Las vistas individuales, el recorte y la escala se consultan en disco. La reimportación sustituye el atlas y reinicia su calibración en un paso de historial. Un error de lectura conserva el estado anterior.

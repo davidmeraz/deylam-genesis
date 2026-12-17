@@ -1,3 +1,4 @@
+#include "atlasdialog.h"
 #include "connection.h"
 #include "live.h"
 #include "intelligencepanel.h"
@@ -1231,6 +1232,9 @@ class Studio : public QMainWindow {
                 properties->show();
                 v->requestActivate();
             }
+        });
+        tools->addAction("Anatomía · 31 zonas…", [this] {
+            openAtlas(this, s, path, [this](J j) { return run(j); });
         });
         tools->addAction("Generar referencias…", QKeySequence("Ctrl+Shift+G"),
                          [this] { generateReferences(); });

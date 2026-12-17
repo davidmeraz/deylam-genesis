@@ -1,3 +1,4 @@
+#include "atlas.h"
 #include "intelligence.h"
 #include "motion.h"
 #include "celestial.h"
@@ -238,6 +239,8 @@ static QSet<int> indices(const Mesh &m, QJsonValue value) {
 }
 J execute(Scene &s, J j) {
     QString cmd = j["command"].toString();
+    if (cmd.startsWith("atlas."))
+        return atlasCommand(s, j);
     if (cmd.startsWith("intelligence."))
         return intelligenceCommand(s, j);
     if (cmd.startsWith("motion."))

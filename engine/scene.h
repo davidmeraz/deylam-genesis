@@ -142,7 +142,7 @@ struct Motion {
 struct Scene {
     Anatomy anatomy;
     Motion motion;
-    J celestial, materials;
+    J celestial, materials, atlas;
     QList<Mesh> meshes;
     Selection selection;
     Camera cam;
