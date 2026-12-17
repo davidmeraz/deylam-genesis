@@ -1,5 +1,6 @@
 #include "rigpanel.h"
 #include "osteology.h"
+#include "footprobe.h"
 #include <QtWidgets>
 namespace deylam {
 RigPanel::RigPanel(View &v, std::function<bool(J)> dispatch) : view(v) {
@@ -54,6 +55,46 @@ RigPanel::RigPanel(View &v, std::function<bool(J)> dispatch) : view(v) {
         });
     };
     setting("autoFit", "Adaptar al cuerpo");
+    setting("adaptiveFeet", "Ajustar dedos a la malla");
+    auto *adapt = switches["adaptiveFeet"];
+    adapt->setObjectName("adaptiveFeet");
+    adapt->setToolTip("Detecta las cinco puntas de cada pie y recalcula pivotes y pesos. "
+                      "Conserva la base si los dedos están unidos.");
+    auto *inspect = new QCheckBox("Corte y apoyos del pie");
+    inspect->setObjectName("footSections");
+    inspect->setChecked(view.footSections);
+    layout->addWidget(inspect);
+    auto *section = new QWidget;
+    auto *sectionLayout = new QVBoxLayout(section);
+    sectionLayout->setContentsMargins(0, 0, 0, 0);
+    auto *side = new QComboBox;
+    side->addItems({"Pie izquierdo", "Pie derecho"});
+    side->setCurrentIndex(view.footSectionSide);
+    auto *pivot = new QComboBox;
+    pivot->setObjectName("footSectionPivot");
+    pivot->addItems({"Tobillo", "Talón", "Antepié"});
+    const QStringList digits{"Gordo", "Segundo", "Tercero", "Cuarto", "Meñique"};
+    for (int d = 0; d < 5; ++d)
+        for (int k = 0; k < toeSegments(d); ++k)
+            pivot->addItem(QString("%1 · falange %2").arg(digits[d]).arg(k + 1));
+    pivot->setCurrentIndex(view.footSectionIndex);
+    sectionLayout->addWidget(side);
+    sectionLayout->addWidget(pivot);
+    section->setVisible(view.footSections);
+    layout->addWidget(section);
+    connect(inspect, &QCheckBox::toggled, this, [this, section](bool on) {
+        view.footSections = on;
+        section->setVisible(on);
+        view.refresh();
+    });
+    connect(side, &QComboBox::currentIndexChanged, this, [this](int index) {
+        view.footSectionSide = index;
+        view.refresh(false);
+    });
+    connect(pivot, &QComboBox::currentIndexChanged, this, [this](int index) {
+        view.footSectionIndex = index;
+        view.refresh(false);
+    });
     setting("limits", "Límites articulares");
     setting("twist", "Escápulas y torsión");
     muscle = new QSpinBox;

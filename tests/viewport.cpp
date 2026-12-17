@@ -868,6 +868,22 @@ int main(int argc, char **argv) {
     if (grab() == solidRig)
         return 205;
     v.weightMap = false;
+    auto *sections = playback.findChild<QCheckBox *>("footSections");
+    auto *slice = playback.findChild<QComboBox *>("footSectionPivot");
+    auto *adaptive = playback.findChild<QCheckBox *>("adaptiveFeet");
+    if (!sections || !slice || slice->count() != 17 || !adaptive || adaptive->isChecked())
+        return 321;
+    sections->toggle();
+    const auto withSection = grab();
+    if (!v.footSections || withSection == solidRig)
+        return 322;
+    slice->setCurrentIndex(0);
+    if (v.footSectionIndex != 0 || grab() == withSection)
+        return 323;
+    sections->toggle();
+    slice->setCurrentIndex(16);
+    if (v.footSections || grab() != solidRig)
+        return 324;
     anatomical->click();
     auto rig = skeleton(s);
     auto pose = sampleClip(rig, s.motion).first();

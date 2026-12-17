@@ -2,6 +2,8 @@
 #include "motion.h"
 #include "osteology.h"
 #include "strainlabels.h"
+#include "footprobe.h"
+#include "footrig.h"
 #include "locomotion.h"
 #include <numbers>
 #include "intelligence.h"
@@ -173,6 +175,7 @@ struct Renderer : QVulkanWindowRenderer {
     QList<Pose> clip;
     Pose displayedPose;
     StrainProbe strain;
+    FootProbe footProbe;
     Footprints footprints;
     bool measuring() const {
         return w->motionMode && w->showStrain && !clip.empty() &&
@@ -281,6 +284,77 @@ struct Renderer : QVulkanWindowRenderer {
             vkUpdateDescriptorSets(d, 1, &wr, 0, nullptr);
         }
     }
+    void paintSection(QPainter &p, const Pane &pane, const std::array<FootReading, 2> &readings) {
+        if (pane.rect.width() < 355 || pane.rect.height() < 310)
+            return;
+        int side = w->footSectionSide, index = w->footSectionIndex;
+        const auto &reading = readings[side];
+        const auto &pivot = reading.joints[index];
+        int outside = readings[0].outside() + readings[1].outside();
+        bool fitted = rig.toeFit && rig.toeFit->fitted[side];
+        const QColor white("#f2effc"), muted("#bdbad0"), good("#69e5ca"), bad("#ff8380"),
+            gold("#ffd47d");
+        p.save();
+        p.translate(pane.rect.right() - 338, pane.rect.top() + 16);
+        p.setBrush(QColor(26, 25, 39, 241));
+        p.setPen(QColor("#504c65"));
+        p.drawRoundedRect(QRectF(0, 0, 320, 274), 9, 9);
+        p.setFont(QFont("Sans Serif", 10));
+        auto label = [&](int x, int y, int width, QString text, QColor color,
+                         int align = Qt::AlignLeft) {
+            p.setPen(color);
+            p.drawText(QRect(x, y, width, 21), align | Qt::AlignVCenter, text);
+        };
+        label(14, 9, 170, side ? "Pie derecho" : "Pie izquierdo", white);
+        label(140, 9, 166,
+              fitted       ? "Ajustado"
+              : rig.toeFit ? "Sin separar"
+                           : "Base",
+              fitted ? good : muted, Qt::AlignRight);
+        label(14, 33, 132, boneNames[footJoint(side, index)], white);
+        QString status = pivot.inside ? "Dentro" : "Fuera";
+        if (pivot.lateralMm)
+            status += QString(" · %1 mm").arg(QLocale().toString(*pivot.lateralMm, 'f', 2));
+        label(124, 33, 182, status, pivot.inside ? good : bad, Qt::AlignRight);
+        p.save();
+        const QRectF box(14, 61, 292, 115);
+        p.fillRect(box, QColor("#111420"));
+        p.setClipRect(box, Qt::IntersectClip);
+        p.translate(box.center());
+        const float scale = index == 0 ? 1.36f : index < 3 ? 1.7f : 3.25f;
+        p.scale(scale, scale);
+        QPen line(QColor("#35384d"), 1);
+        line.setCosmetic(true);
+        p.setPen(line);
+        p.drawLine(QLineF(-130, 0, 130, 0));
+        p.drawLine(QLineF(0, -60, 0, 60));
+        line.setColor(good);
+        line.setWidthF(1.6);
+        p.setPen(line);
+        p.drawLines(reading.section);
+        p.setBrush(pivot.inside ? gold : bad);
+        line.setColor(QColor("#111420"));
+        p.setPen(line);
+        p.drawEllipse(QPointF(0, 0), 4.7 / scale, 4.7 / scale);
+        p.restore();
+        const QStringList names{"Talón", "Antepié", "Dedos"};
+        for (int i = 0; i < 3; ++i) {
+            auto height = reading.heightMm[i];
+            bool contact = height && w->scene.motion.rig.ground && *height <= 1000 * contactBand;
+            label(13 + 98 * i, 182, 98, names[i], muted, Qt::AlignHCenter);
+            auto text =
+                height ? QLocale().toString(std::abs(*height) < .05f ? 0.f : *height, 'f', 1) + " mm"
+                       : "—";
+            label(13 + 98 * i, 203, 98, text,
+                  height && *height < -.5f ? bad
+                  : contact                ? good
+                                           : white,
+                  Qt::AlignHCenter);
+        }
+        label(14, 239, 292, QString("Pivotes fuera en ambos pies · %1 / 34").arg(outside),
+              outside ? bad : good);
+        p.restore();
+    }
     void joints(QPainter &p, const Pane &pane) {
         if (clip.empty() || !w->showBones || w->bodyMode)
             return;
@@ -344,6 +418,23 @@ struct Renderer : QVulkanWindowRenderer {
             }
             p.restore();
             w->paintRig(p, pane, rig, pose);
+            if (w->footSections) {
+                std::array<FootReading, 2> readings;
+                for (int side : {0, 1}) {
+                    bool active = side == w->footSectionSide;
+                    readings[side] = footProbe.read(rig, pose, side, active ? w->footSectionIndex : -1);
+                    for (int i = 0; i < footPivots; ++i) {
+                        const bool selected = active && i == w->footSectionIndex;
+                        if (readings[side].joints[i].inside && !selected)
+                            continue;
+                        const auto pos = project(footJoint(side, i));
+                        p.setPen(QPen(QColor("#211a29"), 1.5));
+                        p.setBrush(QColor(readings[side].joints[i].inside ? "#ffd47d" : "#ff504f"));
+                        p.drawEllipse(pos, 5, 5);
+                    }
+                }
+                paintSection(p, pane, readings);
+            }
             return;
         }
         for (int d = 0; d < int(rig.tips.size()); ++d) {
@@ -561,6 +652,7 @@ struct Renderer : QVulkanWindowRenderer {
         hairStart = -1;
         clip.clear();
         strain = {};
+        footProbe = {};
         footprints = {};
         if ((w->armTest || w->legTest) && motionReady(s)) {
             rig = skeleton(s);
@@ -650,6 +742,8 @@ struct Renderer : QVulkanWindowRenderer {
             auto weights = clip.empty() ? QList<Skin>{} : bindSkin(rig, m);
             if (i == 0 && w->motionMode && !weights.empty())
                 strain.bind(rig, m, weights);
+            if (i == 0 && w->motionMode && w->footSections && !weights.empty())
+                footProbe.bind(rig, m, weights);
             for (int j = 0; j < m.points.size(); j++) {
                 Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(),
                          gradient.isEmpty() ? c : gradient[j]};

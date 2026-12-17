@@ -100,6 +100,8 @@ class View : public QVulkanWindow {
     bool motionMode = false, showBones = false, showStrain = false, showContacts = false;
     bool anatomyRig = false, rigAxes = true, weightMap = false;
     int skinOpacity = 32;
+    bool footSections = false;
+    int footSectionSide = 0, footSectionIndex = 16;
     bool inspectRig() const { return motionMode && showBones && anatomyRig; }
     float motionFraction = 0;
     std::shared_ptr<const Pose> posePreview;
