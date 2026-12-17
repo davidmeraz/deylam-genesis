@@ -1,5 +1,6 @@
 #include "atlasdialog.h"
 #include "atlas.h"
+#include "motion.h"
 #include "intelligence.h"
 #include <QtWidgets>
 namespace deylam {
@@ -8,7 +9,13 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
     d.setWindowTitle("Anatomía · 31 zonas");
     auto layout = new QHBoxLayout(&d);
     auto panel = new QVBoxLayout;
-    layout->addLayout(panel);
+    auto actions = new QWidget;
+    actions->setLayout(panel);
+    auto scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(actions);
+    scroll->setMinimumWidth(390);
+    layout->addWidget(scroll);
     auto root = new QLineEdit(QFileInfo(project).dir().filePath("referencia"));
     panel->addWidget(root);
     auto button = [&](QString title, auto action) {
@@ -160,6 +167,40 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
             QString("%1 cabezas · Piernas %2 %\nAjusta cada línea como porcentaje de la estatura.")
                 .arg(params["heads"].toDouble(), 0, 'f', 2)
                 .arg(params["legs"].toDouble(), 0, 'f', 1));
+    });
+
+    auto drawRig = [&] {
+        auto joints = s.atlas["joints"].toObject();
+        auto img = s.refs.value("body_front").image.convertToFormat(QImage::Format_RGB32);
+        auto box = s.atlas["views"].toObject()["front"].toObject()["bounds"].toArray();
+        double h = s.atlas["height"].toDouble() * .01;
+        require(h >= 1.29 && !img.isNull(), "Vuelve a calibrar las vistas");
+        double px = box.at(3).toDouble() / h;
+        auto projectPoint = [&](int i) {
+            auto v = vec(joints[boneNames[i]]);
+            return QPointF(box.at(0).toDouble() + box.at(2).toDouble() * .5 + px * v.x(),
+                           box.at(1).toDouble() + px * (h - v.y()));
+        };
+        QPainter painter(&img);
+        painter.setRenderHint(QPainter::Antialiasing);
+        for (int i = 1; i <= FootR; i++) {
+            auto a = projectPoint(parentJoint[i]), b = projectPoint(i);
+            painter.setPen(QPen(QColor("#21384a"), px * .005));
+            painter.drawLine(a, b);
+            painter.setPen(QPen(QColor("#54ead7"), px * .0025));
+            painter.drawLine(a, b);
+            painter.setBrush(QColor("#f9af50"));
+            painter.drawEllipse(b, .005 * px, .005 * px);
+        }
+        painter.end();
+        preview->setPixmap(QPixmap::fromImage(
+            img.scaled(preview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    };
+    button("Proyectar esqueleto maestro", [&] {
+        run({{"command", "atlas.skeleton"}});
+        drawRig();
+        report->setPlainText(
+            "19 puntos en pose T. Comprueba hombros, codos, caderas y rodillas antes de generar.");
     });
     panel->addStretch();
     refresh();

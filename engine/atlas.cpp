@@ -1,4 +1,5 @@
 #include "atlas.h"
+#include "motion.h"
 #include "anatomy.h"
 #include "intelligence.h"
 #include <QDir>
@@ -211,6 +212,52 @@ J landmarks(Scene &s, const J &j) {
     s.atlas = data;
     return {{"levels", levels}, {"proportions", params}};
 }
+
+J planSkeleton(Scene &s) {
+    const auto levels = s.atlas["levels"].toObject();
+    checkProportions(s.atlas["proportions"].toObject());
+    float h = s.atlas["height"].toInt() * .01f;
+    require(h >= 1.29f && h <= 2.21f, "Revisa la estatura");
+    auto front = silhouette(s.refs.value("body_front").image);
+    auto side = silhouette(s.refs.value("body_side").image);
+    auto t = [&](QString key) {
+        double v = levels[key].toDouble();
+        require(v > 0 && v < 1, "Revisa los puntos anatómicos");
+        return v;
+    };
+    J joints;
+    auto place = [&](int id, double x, double level) {
+        int y = side.bounds.top() + qRound((side.bounds.height() - 1) * level);
+        auto [a, b] = side.spans.at(std::clamp(y, 0, int(side.spans.size() - 1)));
+        double center = side.center * s.refs.value("body_side").image.width();
+        double z = (center - (a + b + 1) * .5) / side.bounds.height();
+        joints[boneNames[id]] = arr(h * V(x, 1 - level, std::clamp(z, -.04, .04)));
+    };
+    place(Hips, 0, (t("hip") + t("crotch")) * .5);
+    place(Spine, 0, t("waist"));
+    place(Chest, 0, t("chest"));
+    place(Neck, 0, .5 * (t("chin") + t("shoulder")));
+    place(Head, 0, t("chin"));
+    double shoulder = std::clamp(front.width(t("chest")) * .515, .078, .117);
+    double span = s.atlas["spanCm"].toDouble() / (200 * h);
+    require(span > .34 && span < .61, "Usa un frente con los brazos en T");
+    for (int sign : {1, -1}) {
+        int arm = sign > 0 ? ArmL : ArmR, leg = sign > 0 ? ThighL : ThighR;
+        place(sign > 0 ? ClavicleL : ClavicleR, sign * .014, t("shoulder"));
+        place(arm, sign * shoulder, t("shoulder"));
+        place(arm + 1, sign * std::lerp(shoulder, span, .427), t("shoulder"));
+        place(arm + 2, sign * std::lerp(shoulder, span, .758), t("shoulder"));
+        place(leg, sign * front.width(t("hip")) * .26, t("crotch"));
+        for (int k : {1, 2}) {
+            double level = t(k == 1 ? "knee" : "ankle");
+            place(leg + k, sign * std::clamp(front.width(level) * (k == 1 ? .351 : .386), .034, .087),
+                  level);
+        }
+    }
+    s.atlas["joints"] = joints;
+    s.atlas.remove("volumes");
+    return {{"joints", joints}, {"unit", "m"}};
+}
 } // namespace
 J atlasCommand(Scene &s, const J &j) {
     const auto cmd = j["command"].toString();
@@ -220,6 +267,8 @@ J atlasCommand(Scene &s, const J &j) {
         return calibrate(s, j);
     if (cmd == "atlas.landmarks")
         return landmarks(s, j);
+    if (cmd == "atlas.skeleton")
+        return planSkeleton(s);
     throw std::runtime_error("Comando de atlas desconocido");
 }
 } // namespace deylam

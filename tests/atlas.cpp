@@ -71,6 +71,11 @@ int main(int argc, char **argv) {
         CHECK(s.atlas == old);
         CHECK(execute(s, {{"command", "atlas.landmarks"}, {"levels", J{{"knee", .67}}}})["levels"]
                   .toObject()["knee"] == .67);
+
+        auto joints = execute(s, {{"command", "atlas.skeleton"}})["joints"].toObject();
+        CHECK(joints.size() == 19 && s.meshes.empty());
+        CHECK(vec(joints["Shin.L"]).x() == -vec(joints["Shin.R"]).x());
+        CHECK(std::abs(vec(joints["Shin.L"]).y() - 1.74 * .33) < .001);
         auto path = temp.filePath("atlas.dgen");
         save(s, path, {});
         auto restored = load(path);
