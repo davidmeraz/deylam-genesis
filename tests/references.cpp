@@ -2,6 +2,7 @@
 #include "references.h"
 #include "sunburst.h"
 #include <QtWidgets>
+#include <QTest>
 #include <iostream>
 
 using namespace deylam;
@@ -196,12 +197,58 @@ void testDialog(const QDir &root) {
     apply->click();
     CHECK(dialog.result() == QDialog::Accepted && scene.refs.size() == 1);
 }
+void testKeyring(const QString &step) {
+    // Only run against the disposable Secret Service started by keyring.sh.
+    CHECK(!qgetenv("GENESIS_TEST_BUS").isEmpty() &&
+          qgetenv("GENESIS_TEST_BUS") == qgetenv("DBUS_SESSION_BUS_ADDRESS"));
+    Network network;
+    Scene scene;
+    ReferenceDialog dialog(nullptr, scene, {}, "body", {}, network);
+    auto *key = dialog.findChild<QLineEdit *>("apiKey");
+    auto *save = dialog.findChild<QPushButton *>("saveKey");
+    auto *forget = dialog.findChild<QPushButton *>("forgetKey");
+    auto *generate = dialog.findChild<QPushButton *>("generate");
+    CHECK(key->text().isEmpty() && !save->isEnabled());
+    if (step == "save") {
+        CHECK(forget->isHidden());
+        key->setText("invalid token");
+        CHECK(!save->isEnabled());
+        key->setText("test-secret");
+        save->click();
+        CHECK(QTest::qWaitFor([&] { return !forget->isHidden(); }));
+        CHECK(key->text().isEmpty() && network.calls == 0);
+    } else if (step == "reuse") {
+        CHECK(!forget->isHidden());
+        dialog.findChild<QPlainTextEdit *>()->setPlainText("Test");
+        generate->click();
+        CHECK(QTest::qWaitFor([&] { return network.calls == 1; }));
+        CHECK(key->text().isEmpty());
+        network.last->abort();
+        QTimer::singleShot(0, [] {
+            if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                box->button(QMessageBox::Yes)->click();
+        });
+        forget->click();
+        CHECK(QTest::qWaitFor([&] { return forget->isHidden(); }));
+    } else {
+        CHECK(step == "removed" && forget->isHidden());
+        dialog.findChild<QPlainTextEdit *>()->setPlainText("Test");
+        generate->click();
+        CHECK(generate->isEnabled() && network.calls == 0);
+    }
+}
 } // namespace
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QTemporaryDir temp;
     try {
         CHECK(temp.isValid());
+        app.setOrganizationName("GenesisTests");
+        app.setApplicationName("ReferenceTests");
+        if (argc == 2) {
+            testKeyring(QString::fromLocal8Bit(argv[1]));
+            return 0;
+        }
         testProtocol();
         testDialog(QDir(temp.path()));
         testScene(temp.filePath("RoundTrip.dgen"));

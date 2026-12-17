@@ -10,6 +10,7 @@ class QLabel;
 class QNetworkReply;
 
 namespace deylam {
+struct ImageRequest;
 class GuidePicker;
 class ReferencePlate;
 struct Proposal {
@@ -31,6 +32,11 @@ class ReferenceDialog : public QDialog {
     QComboBox *review;
     QSpinBox *splitX, *splitY;
     QLineEdit *key;
+    QPushButton *saveKey, *forgetKey;
+    bool savedKey = false;
+    void updateKeyControls();
+    void changeSavedKey(bool save);
+    void sendRequest(const ImageRequest &, const QString &);
     QPlainTextEdit *instructions;
     GuidePicker *primary, *secondary;
     ReferencePlate *preview;

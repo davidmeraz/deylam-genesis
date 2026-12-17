@@ -34,12 +34,15 @@ QByteArray guidePng(const QImage &image) {
 }
 } // namespace
 
+bool validApiKey(const QString &key) {
+    const auto token = key.trimmed().toUtf8();
+    return !token.isEmpty() &&
+           std::all_of(token.begin(), token.end(), [](uchar c) { return c > 32 && c < 127; });
+}
+
 QNetworkReply *requestImage(QNetworkAccessManager &network, const QString &key,
                             const ImageRequest &input) {
-    const auto token = key.trimmed().toUtf8();
-    require(!token.isEmpty() &&
-                std::all_of(token.begin(), token.end(), [](uchar c) { return c > 32 && c < 127; }),
-            "Introduce una clave de API válida o configura OPENAI_API_KEY");
+    require(validApiKey(key), "Introduce una clave de API válida o configura OPENAI_API_KEY");
     require(!input.prompt.trimmed().isEmpty(), "Describe la referencia");
     const bool edit = !input.guides.isEmpty();
     QNetworkRequest request(QUrl(edit ? "https://api.openai.com/v1/images/edits"
@@ -47,7 +50,7 @@ QNetworkReply *requestImage(QNetworkAccessManager &network, const QString &key,
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::ManualRedirectPolicy);
     request.setTransferTimeout(300000);
-    request.setRawHeader("Authorization", "Bearer " + token);
+    request.setRawHeader("Authorization", "Bearer " + key.trimmed().toUtf8());
     J fields{{"model", "gpt-image-2.6-sunburst"},
              {"prompt", input.prompt},
              {"quality", input.quality},

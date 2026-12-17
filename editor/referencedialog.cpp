@@ -4,10 +4,12 @@
 #include "referenceplate.h"
 #include "references.h"
 #include "sunburst.h"
+#include "keyring.h"
 #include <QtWidgets>
 
 namespace deylam {
 namespace {
+constexpr auto keyringSetting = "references/useOpenAIKeyring";
 const QMap<QString, QString> labels{{"front", "Frente"},
                                     {"side", "Perfil izquierdo"},
                                     {"sideRight", "Perfil derecho"},
@@ -211,10 +213,25 @@ ReferenceDialog::ReferenceDialog(QWidget *parent, const Scene &scene, QString pr
     left->addWidget(instructions);
     key = new QLineEdit;
     key->setEchoMode(QLineEdit::Password);
-    key->setPlaceholderText(qEnvironmentVariable("OPENAI_API_KEY").trimmed().isEmpty()
-                                ? "Clave de API de OpenAI · solo para este diálogo"
-                                : "Se usará OPENAI_API_KEY");
-    left->addWidget(key);
+    key->setObjectName("apiKey");
+    key->setInputMethodHints(Qt::ImhHiddenText | Qt::ImhSensitiveData | Qt::ImhNoPredictiveText);
+    auto *credentials = new QHBoxLayout;
+    credentials->addWidget(key, 1);
+    saveKey = new QPushButton("Guardar en llavero");
+    saveKey->setObjectName("saveKey");
+    saveKey->setToolTip(
+        "Guarda la clave en el llavero de tu usuario para todos los proyectos de Genesis.");
+    forgetKey = new QPushButton("Olvidar");
+    forgetKey->setObjectName("forgetKey");
+    forgetKey->setToolTip("Elimina la clave local del llavero. La clave sigue activa en OpenAI.");
+    credentials->addWidget(saveKey);
+    credentials->addWidget(forgetKey);
+    left->addLayout(credentials);
+    savedKey = keyringSupported() && QSettings().value(keyringSetting, false).toBool();
+    updateKeyControls();
+    connect(key, &QLineEdit::textChanged, this, &ReferenceDialog::updateKeyControls);
+    connect(saveKey, &QPushButton::clicked, this, [this] { changeSavedKey(true); });
+    connect(forgetKey, &QPushButton::clicked, this, [this] { changeSavedKey(false); });
     left->addWidget(note("Generar envía a OpenAI el texto, las instrucciones de vista y las guías "
                          "seleccionadas. La API tiene coste independiente de ChatGPT."));
     auto *right = new QVBoxLayout;
@@ -297,7 +314,7 @@ void ReferenceDialog::updateViews(QString preferred) {
 void ReferenceDialog::setBusy(bool busy) {
     options->setEnabled(!busy);
     cuts->setEnabled(!busy);
-    cancel->setVisible(busy);
+    cancel->setVisible(busy && pending);
     apply->setEnabled(!busy && !preview->image.isNull());
     generate->setEnabled(!busy);
 }
@@ -358,6 +375,47 @@ void ReferenceDialog::showProposal(const QImage &image, bool generated) {
     }
 }
 
+void ReferenceDialog::updateKeyControls() {
+    saveKey->setVisible(keyringSupported());
+    saveKey->setEnabled(validApiKey(key->text()));
+    saveKey->setText(savedKey ? "Reemplazar" : "Guardar en llavero");
+    forgetKey->setVisible(savedKey);
+    key->setPlaceholderText(savedKey ? "Clave guardada en el llavero"
+                            : qEnvironmentVariable("OPENAI_API_KEY").trimmed().isEmpty()
+                                ? "Clave de API de OpenAI"
+                                : "Se usará OPENAI_API_KEY");
+}
+
+void ReferenceDialog::changeSavedKey(bool save) {
+    if (save && !validApiKey(key->text()))
+        return;
+    if ((savedKey || !save) &&
+        QMessageBox::question(this, "Llavero de Genesis",
+                              save ? "¿Reemplazar la clave local para todos los proyectos de Genesis?"
+                                   : "¿Quitar la clave del llavero para todos los proyectos de Genesis? "
+                                     "Seguirá activa en OpenAI.",
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
+    setBusy(true);
+    message->setText("Accediendo al llavero del sistema…");
+    accessKeyring(this, save ? KeyAction::Save : KeyAction::Forget,
+                  save ? key->text().trimmed() : QString{}, [this, save](KeyResult result) {
+                      setBusy(false);
+                      if (!result.error.isEmpty()) {
+                          message->setText(result.error);
+                          return;
+                      }
+                      // Persist the opt-in flag only.
+                      savedKey = save;
+                      QSettings().setValue(keyringSetting, save);
+                      key->setText({});
+                      updateKeyControls();
+                      message->setText(save ? "Clave guardada en el llavero. Se usará al generar en "
+                                              "cualquier proyecto de Genesis."
+                                            : "Clave eliminada del llavero de Genesis.");
+                  });
+}
+
 void ReferenceDialog::generateImage() {
     if (pending)
         return;
@@ -373,10 +431,30 @@ void ReferenceDialog::generateImage() {
                                    request.guides.size(), instructions->toPlainText());
         request.quality = quality->currentData().toString();
         request.size = size->currentData().toString();
-        pending = requestImage(network,
-                               key->text().trimmed().isEmpty() ? qEnvironmentVariable("OPENAI_API_KEY")
-                                                               : key->text(),
-                               request);
+        if (!key->text().trimmed().isEmpty())
+            sendRequest(request, key->text());
+        else if (!savedKey)
+            sendRequest(request, qEnvironmentVariable("OPENAI_API_KEY"));
+        else {
+            setBusy(true);
+            message->setText("Leyendo la clave del llavero…");
+            accessKeyring(this, KeyAction::Load, {}, [this, request](KeyResult result) {
+                if (!result.error.isEmpty()) {
+                    setBusy(false);
+                    message->setText(result.error);
+                    return;
+                }
+                sendRequest(request, result.key);
+            });
+        }
+    } catch (const std::exception &e) {
+        message->setText(QString::fromUtf8(e.what()));
+    }
+}
+
+void ReferenceDialog::sendRequest(const ImageRequest &request, const QString &token) {
+    try {
+        pending = requestImage(network, token, request);
         setBusy(true);
         message->setText("Generando con Sunburst… La escena se mantiene intacta.");
         connect(pending, &QNetworkReply::finished, this, [this] {
@@ -390,6 +468,7 @@ void ReferenceDialog::generateImage() {
             }
         });
     } catch (const std::exception &e) {
+        setBusy(false);
         message->setText(QString::fromUtf8(e.what()));
     }
 }

@@ -1,5 +1,10 @@
 # Historial
 
+## 0.54.1 · Clave de OpenAI en el llavero
+
+- Añade los botones **Guardar en llavero**, **Reemplazar** y **Olvidar** a Generar referencias. La clave se comparte entre los proyectos del usuario en el equipo y permanece fuera del archivo de escena.
+- Conserva el campo temporal y la variable de entorno. El acceso al llavero del escritorio mediante libsecret es opcional.
+
 ## 0.54.0 · Referencias con Sunburst
 
 - Genera referencias con GPT-Image-2.6 Sunburst desde el editor con texto y hasta dos guías. La generación es opcional y requiere una clave de API propia.

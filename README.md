@@ -1,4 +1,4 @@
-# Deylam Genesis 0.54.0 · Referencias con Sunburst
+# Deylam Genesis 0.54.1 · Referencias con Sunburst
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -6,7 +6,7 @@ Editor de geometría 3D para personajes anime. Permite estimar proporciones a pa
 
 Abre **Herramientas → Generar referencias…** con **Ctrl+Mayús+G** o usa el botón de **Estudio → Referencias**. Elige una guía de identidad entre las imágenes del proyecto, una referencia incrustada o una captura del visor. Puedes incluir una segunda guía para detalles o empezar con una descripción escrita.
 
-**Previsualizar guía 1 sin generar** permite probar el encuadre y los recortes en local. **Generar · 1 imagen** usa [GPT-Image-2.6 Sunburst](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst) y consume saldo de la API de OpenAI. Indica la clave en el campo protegido del diálogo o configura `OPENAI_API_KEY` antes de iniciar Genesis. Consulta [uso, privacidad y almacenamiento](docs/commands.md#generar-referencias-con-sunburst).
+**Previsualizar guía 1 sin generar** permite probar el encuadre y los recortes en local. **Generar · 1 imagen** usa [GPT-Image-2.6 Sunburst](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst) y consume saldo de la API de OpenAI. Pega la clave en el campo protegido y pulsa **Guardar en llavero** para reutilizarla al abrir Genesis. También puedes usarla solo durante esa sesión del diálogo o configurar `OPENAI_API_KEY` antes de iniciar el editor. Consulta [uso, privacidad y almacenamiento](docs/commands.md#generar-referencias-con-sunburst).
 
 ## Flexión de rodillas y codos
 
@@ -295,7 +295,7 @@ Pulsa **Comparar cráneo**, selecciona **Cráneo** y usa **Simular** antes de **
 
 ## Inicio rápido
 
-En Arch Linux las dependencias se distribuyen en los paquetes gcc, cmake, ninja, qt6-base, qt6-svg, vulkan-headers, vulkan-icd-loader, shaderc, assimp y libarchive. Se necesita un controlador Vulkan 1.2 y una sesión gráfica. CMake también busca las cabeceras en `build/sdk/usr/include` cuando se usa un SDK local.
+En Arch Linux las dependencias se distribuyen en los paquetes gcc, cmake, ninja, qt6-base, qt6-svg, vulkan-headers, vulkan-icd-loader, shaderc, assimp y libarchive. Se necesita un controlador Vulkan 1.2 y una sesión gráfica. Para guardar la clave instala `pkgconf` y `libsecret` antes de configurar CMake y usa un servicio de llavero compatible con Secret Service, como GNOME Keyring. CMake también busca las cabeceras en `build/sdk/usr/include` cuando se usa un SDK local.
 
 ```sh
 ./scripts/deylam-genesis

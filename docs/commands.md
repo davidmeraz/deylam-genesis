@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.54.0
+# Comandos de Genesis 0.54.1
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -246,7 +246,16 @@ Abre **Herramientas → Generar referencias…** (Ctrl+Mayús+G) o **Estudio →
 
 Los PNG generados quedan en `referencia/Generadas` junto al proyecto, incluso si cierras sin aplicar. Una escena sin guardar usa `Deylam Genesis/referencia/Generadas` en la carpeta de imágenes del usuario. Selecciona un PNG previo en **Identidad** para seguir trabajando. Si falla la escritura del PNG, todavía puedes aplicar la imagen y guardar el proyecto.
 
-**Clave y privacidad**. Introduce tu clave de la API de OpenAI en el campo oculto del diálogo o exporta `OPENAI_API_KEY` en el entorno desde donde inicias Genesis. La clave del campo tiene prioridad y se descarta al cerrar la ventana. Evita introducirla en el chat, en el historial de comandos o en archivos del proyecto. El uso de la API se factura por separado de ChatGPT. Revisa [el modelo y sus tarifas](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst).
+#### Recordar la clave de OpenAI
+
+Abre **Generar referencias…**, pega tu clave en el campo protegido y pulsa **Guardar en llavero**. Si el escritorio te pide desbloquear el llavero, sigue sus indicaciones. Al terminar verás **Clave guardada en el llavero**. Guardarla no genera imágenes, no valida el saldo y no consume créditos.
+
+- **Reemplazar** cambia la clave guardada para todos los proyectos de Genesis de ese usuario.
+- **Olvidar** elimina la copia del llavero. Para revocar la clave en OpenAI usa [API Keys](https://platform.openai.com/api-keys).
+- Al generar, una clave escrita en el campo tiene prioridad. Si lo dejas vacío, se usa la clave del llavero cuando has activado esa opción. Si el llavero no responde, la solicitud se detiene. Puedes desbloquearlo o escribir una clave temporal.
+- Sin una clave guardada, Genesis usa `OPENAI_API_KEY` si está definida en el entorno de inicio. Sin soporte de `libsecret`, siguen disponibles la variable y el campo temporal.
+
+Genesis guarda en las preferencias únicamente si elegiste usar el llavero. La clave escrita sin guardar se descarta al cerrar el diálogo. Evita introducirla en el chat, en el historial de comandos o en archivos del proyecto. El uso de la API se factura por separado de ChatGPT. Revisa [el modelo y sus tarifas](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst).
 
 Al pulsar **Generar**, Genesis envía por HTTPS a la API de OpenAI el texto, las instrucciones de encuadre, las opciones de generación y los píxeles de las guías seleccionadas. Las guías se vuelven a codificar como PNG con un máximo de 2048 píxeles por eje. El archivo del proyecto y las rutas permanecen locales. Las peticiones usan `gpt-image-2.6-sunburst` en `/v1/images/generations` para texto o `/v1/images/edits` para guías.
 
