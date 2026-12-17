@@ -1,5 +1,9 @@
 # Historial
 
+## 0.36.0 · Deformación muscular
+
+- Respuesta graduable de bíceps, muslos, rótulas y arco de la palma según la flexión.
+
 ## 0.35.0 · Escápulas y torsión
 
 - Rotación escapular y reparto progresivo del giro de brazos y piernas en el visor y en GLB.

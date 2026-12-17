@@ -55,6 +55,16 @@ RigPanel::RigPanel(View &v, std::function<bool(J)> dispatch) : view(v) {
     };
     setting("limits", "Límites articulares");
     setting("twist", "Escápulas y torsión");
+    muscle = new QSpinBox;
+    muscle->setRange(0, 100);
+    muscle->setPrefix("Respuesta muscular ");
+    muscle->setSuffix(" %");
+    muscle->setKeyboardTracking(false);
+    layout->addWidget(muscle);
+    connect(muscle, &QSpinBox::valueChanged, this, [this, dispatch](int value) {
+        if (!dispatch({{"command", "motion.rig"}, {"values", J{{"muscle", value}}}}))
+            sync();
+    });
     selected = new QLabel;
     selected->setWordWrap(true);
     layout->addWidget(selected);
@@ -111,6 +121,8 @@ void RigPanel::sync() {
     toggle->setChecked(view.inspectRig());
     options->setVisible(view.inspectRig());
     const auto &rig = view.scene.motion.rig;
+    QSignalBlocker block(muscle);
+    muscle->setValue(rig.muscle);
     auto values = rigData(rig);
     for (auto [key, check] : switches.asKeyValueRange())
         check->setChecked(values[key].toBool());

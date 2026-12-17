@@ -74,6 +74,48 @@ static void checkTwist(Scene s) {
         CHECK(nodes[parentJoint[pivot(i)]].toObject()["children"].toArray().contains(i));
     }
 }
+static void checkMuscle(Scene s) {
+    execute(s, {{"command", "motion.rig"}, {"values", J{{"twist", true}, {"muscle", 80}}}});
+    auto r = skeleton(s);
+    auto rest = sampleClip(r, s.motion).first();
+    CHECK(r.jointCount() == 109);
+    for (int j = muscleStart; j < maxPalette; ++j) {
+        CHECK(rest.translation(j).isNull());
+        CHECK(rest.skin[j].isIdentity());
+    }
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    r = skeleton(s);
+    auto poses = sampleClip(r, s.motion);
+    auto mid = playbackPose(r, poses, 0, .5f);
+    std::array<int, maxPalette> used{};
+    for (auto &w : std::as_const(s.meshes)) {
+        if (w.name != "Body")
+            continue;
+        for (auto skin : bindSkin(r, w)) {
+            CHECK(std::accumulate(skin.weights.begin(), skin.weights.end(), 0) == 255);
+            for (int k = 0; k < 4; ++k)
+                used.at(skin.joints[k]) += skin.weights[k];
+        }
+    }
+    for (int j = muscleStart; j < maxPalette; ++j) {
+        CHECK(used[j] > 0);
+        CHECK(std::any_of(poses.begin(), poses.end(),
+                          [&](const Pose &p) { return p.translation(j).length() > .00005f; }));
+        CHECK((mid.translation(j) - .5f * (poses[0].translation(j) + poses[1].translation(j))).length() <
+              1.e-6f);
+    }
+    QTemporaryDir dir;
+    QFile file(dir.filePath("muscle.glb"));
+    exportMotion(s, file.fileName());
+    CHECK(file.open(QIODevice::ReadOnly));
+    auto bytes = file.readAll();
+    auto json =
+        QJsonDocument::fromJson(bytes.mid(20, qFromLittleEndian<quint32>(bytes.constData() + 12)))
+            .object();
+    auto channels = json["animations"].toArray().first().toObject()["channels"].toArray();
+    CHECK(channels.size() == maxPalette + 1 + int(muscleDrivers.size()));
+    CHECK(motionData(readMotion(motionData(s.motion))) == motionData(s.motion));
+}
 int main() {
     try {
         for (QString profile : {"male", "female"}) {
@@ -82,6 +124,7 @@ int main() {
             execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
             checkLimits(s);
             checkTwist(s);
+            checkMuscle(s);
             auto r = skeleton(s);
             auto data = execute(s, {{"command", "motion.skeleton"}});
             CHECK(data["joints"].toArray().size() == 83);

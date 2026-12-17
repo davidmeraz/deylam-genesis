@@ -644,6 +644,10 @@ En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar 
 
 `{"command":"motion.rig","values":{"twist":true}}` activa dos escápulas y ocho soportes de torsión. La rotación escapular sigue la elevación y el avance del brazo. El giro de cada extremidad se distribuye según la distancia a la articulación. Los auxiliares son derivados, sin claves propias. Con esta opción la paleta GLB contiene 101 matrices, incluidas las ocho ranuras de volumen.
 
+### Respuesta muscular
+
+`{"command":"motion.rig","values":{"muscle":60}}` establece la intensidad entre 0 y 100. El valor cero desactiva la capa. La flexión mueve ocho auxiliares para bíceps, cuádriceps, rótulas y palmas. Se combina con `motion.set` y `preserveVolume` para sostener el contorno articular. El GLB incorpora los desplazamientos locales y las rotaciones. Es una aproximación artística al volumen.
+
 ### Control Rig
 
 En **Animación → IK**, el círculo representa el objetivo de la muñeca o del tobillo y el rombo dirige el codo o la rodilla. Se mueven en el plano de la cámara. Pulsa X, Y o Z durante el arrastre para restringir los movimientos siguientes a ese eje de la escena. Puedes orbitar entre ajustes. Al soltar se registra una operación que admite deshacer. Esc cancela. Si el objetivo queda fuera de alcance, la extremidad mantiene su longitud. Los giros FK siguen definiendo la orientación de la mano o del pie.

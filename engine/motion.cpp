@@ -404,9 +404,7 @@ static void buildSkin(Pose &p, const Rig &rig) {
         mat.setToIdentity();
         if (parentJoint[pivot] >= 0)
             mat = p.skin[parentJoint[pivot]];
-        else
-            mat.translate(p.offset);
-        mat.translate(rig[pivot]);
+        mat.translate(rig[pivot] + p.translation(j));
         mat.rotate(p.rotations[j]);
         mat.translate(-rig[pivot]);
     }
@@ -426,6 +424,8 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
     p.offset = a.offset + (b.offset - a.offset) * fraction;
     for (int j = 0; j < maxPalette; j++)
         p.rotations[j] = QQuaternion::slerp(a.rotations[j], b.rotations[j], fraction);
+    for (int i=0;i<int(p.muscleOffsets.size());++i)
+        p.muscleOffsets[i]=a.muscleOffsets[i]+(b.muscleOffsets[i]-a.muscleOffsets[i])*fraction;
     buildSkin(p, rig);
     return p;
 }
@@ -460,7 +460,7 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
             if (rig.preserveVolume || m.preserveVolume)
                 for (int joint : supports)
                     p.rotations[supportIndex(joint)] = QQuaternion::nlerp({}, p.rotations[joint], .5f);
-            if (rig.twist)
+            if (rig.twist || rig.muscle)
                 driveHelpers(rig, p);
             buildSkin(p, rig);
         };

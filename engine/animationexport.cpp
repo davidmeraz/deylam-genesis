@@ -120,13 +120,13 @@ struct Glb {
                 auto &pose = poses.at(k % poses.size());
                 auto q = pose.rotations[i].normalized();
                 rotations << q.x() << q.y() << q.z() << q.scalar();
-                if (i == Hips) {
-                    V p = rest + pose.offset;
+                if (i == Hips || i >= muscleStart) {
+                    V p = rest + pose.translation(i);
                     positions << p.x() << p.y() << p.z();
                 }
             }
             channel(i, "rotation", stream(rotations, "VEC4", 4));
-            if (i == Hips)
+            if (i == Hips || i >= muscleStart)
                 channel(i, "translation", stream(positions, "VEC3", 3));
         }
         for (int d = 0; d < int(rig.tips.size()); ++d) {

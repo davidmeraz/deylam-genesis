@@ -9,6 +9,7 @@ class RigPanel : public QWidget {
     View &view;
     QCheckBox *toggle;
     QMap<QString, QCheckBox *> switches;
+    QSpinBox *muscle;
     QSpinBox *offset[3];
     QLabel *selected;
     QWidget *options;

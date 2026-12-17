@@ -95,8 +95,12 @@ constexpr int supportIndex(int joint) {
 // Appended after legacy support IDs. Helpers use the pivot and parent of their driver.
 inline constexpr std::array extraDrivers{ClavicleL, ClavicleR, ArmL,   ArmR,  ElbowL,
                                          ElbowR,    ThighL,    ThighR, KneeL, KneeR};
-inline constexpr int maxPalette = paletteSize + int(extraDrivers.size());
+inline constexpr int muscleStart = paletteSize + int(extraDrivers.size());
+inline constexpr std::array muscleDrivers{ArmL, ArmR, ThighL, ThighR, KneeL, KneeR, HandL, HandR};
+inline constexpr int maxPalette = muscleStart + int(muscleDrivers.size());
 constexpr int pivot(int j) {
+    if (j >= muscleStart)
+        return muscleDrivers[j - muscleStart];
     return j < JointCount    ? j
            : j < paletteSize ? int(supports[j - JointCount])
                              : int(extraDrivers[j - paletteSize]);
@@ -106,8 +110,12 @@ struct Rig : std::array<V, JointCount> {
     std::array<V, 20> tips;
     bool preserveVolume = false;
     bool twist = false;
+    float muscle = 0;
     int jointCount() const {
-        return twist ? maxPalette : preserveVolume ? paletteSize : int(JointCount);
+        return muscle           ? maxPalette
+               : twist          ? muscleStart
+               : preserveVolume ? paletteSize
+                                : int(JointCount);
     }
 };
 struct Skin {
@@ -115,6 +123,10 @@ struct Skin {
 };
 struct Pose {
     V offset;
+    std::array<V, muscleDrivers.size()> muscleOffsets;
+    V translation(int j) const {
+        return j == Hips ? offset : j >= muscleStart ? muscleOffsets[j - muscleStart] : V{};
+    }
     std::array<QQuaternion, maxPalette> rotations;
     std::array<QMatrix4x4, maxPalette> skin;
 };

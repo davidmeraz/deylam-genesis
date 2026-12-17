@@ -83,6 +83,7 @@ Rig skeleton(const Scene &s) {
     Rig rig;
     rig.preserveVolume = s.motion.preserveVolume;
     rig.twist = s.motion.rig.twist;
+    rig.muscle = .01f * s.motion.rig.muscle;
     auto mark = [&](int id, float x, float y, float z = 0) { rig[id] = bodyLandmark(a, V(x, y, z)); };
     mark(Hips, 0, 930);
     mark(Spine, 0, 1080);
@@ -419,7 +420,7 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
         else
             result.append(blend(base + 1, base + 2, ramp(end - width, end + width, t)));
     }
-    if (r.twist)
+    if (r.twist || r.muscle)
         for (int i=0;i<result.size();++i)
             bindHelpers(r,mat.map(m.points[i]),result[i]);
     return result;

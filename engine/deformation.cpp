@@ -7,6 +7,11 @@ QString paletteName(int j) {
         return "Volume." + boneNames[pivot(j)];
     if (j < paletteSize + 2)
         return j == paletteSize ? "Scapula.L" : "Scapula.R";
+    if (j >= muscleStart) {
+        static const QStringList names{"Biceps.L",  "Biceps.R",  "Quadriceps.L", "Quadriceps.R",
+                                       "Patella.L", "Patella.R", "Palm.L",       "Palm.R"};
+        return names.at(j - muscleStart);
+    }
     return "Twist." + boneNames[pivot(j)];
 }
 namespace {
@@ -30,8 +35,74 @@ void share(Skin &skin, int source, int target, float fraction) {
         }
 }
 } // namespace
+namespace {
+// Use the change in segment direction rather than Euler magnitude: pronation
+// by itself must not inflate the biceps.
+float flexion(const Rig &r, const Pose &p, int joint) {
+    if (p.rotations[joint].isIdentity())
+        return 0;
+    V axis = (r[joint + 1] - r[joint]).normalized();
+    return std::clamp((axis - p.rotations[joint].rotatedVector(axis)).lengthSquared() * .35f, 0.f, 1.f);
+}
+void driveMuscles(const Rig &r, Pose &p) {
+    for (int k = 0; k < int(muscleDrivers.size()); ++k) {
+        int j = muscleDrivers[k];
+        auto q = p.rotations[j];
+        V delta;
+        if (k < 4) {
+            delta = V(0, 0, k < 2 ? 12 : 9) * flexion(r, p, j + 1);
+        } else if (k < 6) {
+            q = QQuaternion::slerp({}, q, .52f);
+            delta = V(0, 6, 5) * flexion(r, p, j);
+        } else {
+            int first = j == HandL ? 0 : 5;
+            V palm = r[fingerJoint(first + 2)] - r[j];
+            V across = r[fingerJoint(first + 4)] - r[fingerJoint(first + 1)];
+            V normal = V::crossProduct(palm, across).normalized();
+            V thumb = r[fingerJoint(first)] - r[j];
+            if (V::dotProduct(normal, thumb) < 0)
+                normal = -normal;
+            float curl = 0;
+            for (int i = 1; i <= 4; ++i)
+                curl += flexion(r, p, fingerJoint(first + i, 1));
+            delta = normal * (curl * 2.2f);
+        }
+        p.rotations[muscleStart + k] = q;
+        p.muscleOffsets[k] = q.rotatedVector(delta) * (r.muscle * r[Head].y() / 1574.f);
+    }
+}
+void muscleWeight(const Rig &r, V point, Skin &s, int slot) {
+    int j = s.joints[slot];
+    for (int k = 0; k < int(muscleDrivers.size()); ++k) {
+        if (j != muscleDrivers[k])
+            continue;
+        V d = point - r[j];
+        float unit = r[Head].y() / 1574.f;
+        float weight;
+        if (k < 4) {
+            V axis = r[j + 1] - r[j];
+            float t = V::dotProduct(axis, d) / std::max(1.e-9f, axis.lengthSquared());
+            float z = (d - t * axis).z() / unit;
+            float u = (t - .51f) / .235f;
+            weight = .7f * std::exp(-u * u) * std::clamp((z + 10) / 45, 0.f, 1.f);
+        } else if (k < 6) {
+            V a = (d / unit - V(0, 0, 48)) / 38;
+            weight = .8f * std::exp(-a.lengthSquared());
+        } else {
+            int little = fingerJoint(j == HandL ? 4 : 9);
+            V a = (d - .7f * (r[little] - r[j])) / (unit * 34);
+            weight = .78f * std::exp(-a.lengthSquared());
+        }
+        share(s, slot, muscleStart + k, weight);
+        break;
+    }
+}
+} // namespace
+
 void driveHelpers(const Rig &r, Pose &p) {
-    for (int i = paletteSize; i < maxPalette; ++i) {
+    if (r.muscle)
+        driveMuscles(r, p);
+    for (int i = paletteSize; r.twist && i < muscleStart; ++i) {
         int j = pivot(i);
         auto q = p.rotations[j];
         if (j == ClavicleL || j == ClavicleR) {
@@ -53,6 +124,10 @@ void bindHelpers(const Rig &r, V point, Skin &skin) {
         if (!skin.weights[k])
             continue;
         int j = skin.joints[k];
+        if (r.muscle)
+            muscleWeight(r, point, skin, k);
+        if (!r.twist)
+            continue;
         if (j == Chest || j == ClavicleL || j == ClavicleR) {
             int arm = point.x() > 0 ? ArmL : ArmR;
             float unit = r[Head].y() / 1.574f;
@@ -65,7 +140,7 @@ void bindHelpers(const Rig &r, V point, Skin &skin) {
                       .55f * std::exp(-dist) * std::min(1.f, -d.z() / .045f));
             continue;
         }
-        for (int i = paletteSize + 2; i < maxPalette; ++i) {
+        for (int i = paletteSize + 2; i < muscleStart; ++i) {
             if (pivot(i) != j)
                 continue;
             V axis = r[j + 1] - r[j];
