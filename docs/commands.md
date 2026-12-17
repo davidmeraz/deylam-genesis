@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.19.0
+# Comandos de Genesis 0.54.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -232,6 +232,23 @@ Desde MCP usa `genesis_view` con `{"workspace":"body","region":"neckBase","view"
 Para revisar los hombros en el visor conectado, llama a `genesis_view` con `{"workspace":"body","region":"shoulders","armTest":"raised"}`. El argumento `armTest` acepta `down` (brazos bajos), `rest` (pose A), `horizontal` (pose T), `raised` (elevados), `spread`, `grip`, `wristFlex`, `wristExtend` y `normal` (salir de la prueba). Requiere una base nativa. La prueba se refleja en las capturas, los giros y la revisión visual del pulido. El diagnóstico usa la superficie en reposo y el ajuste a referencias usa la pose indicada por `motion`. El clip, el historial y la exportación quedan intactos. Al entrar en escultura, salir de Cuerpo o enviar `bodyPose` sin `armTest`, se cancela la prueba.
 
 Con MCP, abre Cuerpo con `genesis_view` y `{"workspace":"body","region":"full","view":"front","bodyPose":true}`. Pide `genesis_polish` con `{"region":"shoulders","review":true}`. Por defecto **MCP solo simula**. Devuelve el informe y ocho imágenes, antes a la izquierda y propuesta a la derecha. Se usa el encuadre actual, con proyección ortográfica, desde 0° hasta 315° en pasos de 45°. Para aplicar repite con `preview:false`. Un cambio aceptado constituye una entrada de historial. Una simulación o rechazo deja el documento intacto. Para subir de nivel usa `genesis_edit` con `{"commands":[{"command":"anatomy.detail","level":1}]}`.
+
+### Generar referencias con Sunburst
+
+Abre **Herramientas → Generar referencias…** (Ctrl+Mayús+G) o **Estudio → Referencias → Generar referencias…**. La generación se inicia únicamente desde el botón del diálogo. La consola, los scripts y MCP siguen trabajando con imágenes locales.
+
+1. Elige **Identidad**. Puedes usar una imagen incrustada, un archivo de la carpeta `referencia` junto al proyecto, otra imagen local o **Capturar visor** si el dispositivo permite capturas. Revisa la miniatura, incluidas las guías visibles en el visor. Usa **Detalle opcional** para añadir una segunda imagen, por ejemplo el perfil del mismo personaje. Para empezar con texto deja ambas guías vacías y describe al personaje.
+2. Selecciona destino, vista, calidad y formato. **Cuerpo** requiere una base nativa vinculada o una escena vacía. **Rostro** y **Cabello** requieren la base vinculada. **Referencia general** usa las vistas del visor. Rostro admite frente y ambos perfiles. Los demás destinos admiten frente, perfil izquierdo, espalda, cenital y una lámina cuadrada de cuatro vistas.
+3. Escribe el detalle a mejorar. Por ejemplo, con el frente como identidad y el perfil como detalle, pide «Conserva la inclinación de las orejas, la longitud de la mandíbula y los ojos verdes. Despeja el cuello». Genesis añade las restricciones de cámara, pose y encuadre.
+4. **Previsualizar guía 1 sin generar** funciona sin conexión y utiliza el destino y la vista seleccionados. **Generar · 1 imagen** solicita un PNG a OpenAI. Cada solicitud es independiente. **Cancelar solicitud** interrumpe la espera, aunque el proveedor puede haber iniciado el procesamiento y cobrado la solicitud.
+5. Revisa la propuesta. En una lámina, ajusta **Corte X** y **Corte Y** y selecciona cada recorte en el desplegable. El orden es frente y perfil izquierdo en la fila superior, espalda y cenital en la inferior. Las líneas de corte solo se ven en la previsualización. Comprueba alturas de ojos, hombros, pelvis, rodillas y talones antes de ajustar una malla. Las vistas generadas pueden variar incluso con la misma guía.
+6. **Aplicar** usa el destino que aparece en el botón y sustituye las vistas indicadas en un solo paso. Puedes deshacer con Ctrl+Z. Guarda el proyecto para incrustar las vistas. La operación conserva la geometría, los huesos y la animación.
+
+Los PNG generados quedan en `referencia/Generadas` junto al proyecto, incluso si cierras sin aplicar. Una escena sin guardar usa `Deylam Genesis/referencia/Generadas` en la carpeta de imágenes del usuario. Selecciona un PNG previo en **Identidad** para seguir trabajando. Si falla la escritura del PNG, todavía puedes aplicar la imagen y guardar el proyecto.
+
+**Clave y privacidad**. Introduce tu clave de la API de OpenAI en el campo oculto del diálogo o exporta `OPENAI_API_KEY` en el entorno desde donde inicias Genesis. La clave del campo tiene prioridad y se descarta al cerrar la ventana. Evita introducirla en el chat, en el historial de comandos o en archivos del proyecto. El uso de la API se factura por separado de ChatGPT. Revisa [el modelo y sus tarifas](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst).
+
+Al pulsar **Generar**, Genesis envía por HTTPS a la API de OpenAI el texto, las instrucciones de encuadre, las opciones de generación y los píxeles de las guías seleccionadas. Las guías se vuelven a codificar como PNG con un máximo de 2048 píxeles por eje. El archivo del proyecto y las rutas permanecen locales. Las peticiones usan `gpt-image-2.6-sunburst` en `/v1/images/generations` para texto o `/v1/images/edits` para guías.
 
 ### Referencias corporales
 

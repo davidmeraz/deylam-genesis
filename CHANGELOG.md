@@ -1,5 +1,12 @@
 # Historial
 
+## 0.54.0 · Referencias con Sunburst
+
+- Genera referencias con GPT-Image-2.6 Sunburst desde el editor con texto y hasta dos guías. La generación es opcional y requiere una clave de API propia.
+- Guarda cada propuesta en un PNG independiente y permite reutilizarla como guía del personaje.
+- Previsualiza láminas locales y generadas, ajusta ambos cortes y revisa cada cuadrante antes de aplicar las cuatro vistas en un único paso de historial.
+- Admite perfiles individuales en Rostro y Cabello. Conserva el formato de los proyectos y el resto de las referencias.
+
 ## 0.53.0 · Flexión de rodillas y codos
 
 - Concentra la flexión alrededor de la rodilla y el codo al combinar conservación de volumen y correctores por pose. Ajusta el deslizamiento de la piel en las caderas y la transición entre la espinilla y el pie adaptativo.
