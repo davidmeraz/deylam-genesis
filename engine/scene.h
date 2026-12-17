@@ -111,6 +111,7 @@ struct Motion {
     int frames = 0;
     bool preserveVolume = false;
     int dualQuaternion = 0;
+    int inertia = 0, weightShift = 0, gazeStability = 0;
     std::array<int, 3> correctives{}; // shoulders, elbows, knees
     bool footLock = false, rootMotion = false;
     QMap<int, QMap<int, IKKey>> ik; // End joint -> frame -> scene-space goal

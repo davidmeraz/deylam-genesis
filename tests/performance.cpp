@@ -223,6 +223,44 @@ void checkCurves(Scene s) {
     set(s, {{"rootMotion", true}});
     checkTravel(s, sampleClip(skeleton(s), m).first().travel * duration(m));
 }
+void checkInertia(Scene s) {
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    execute(s, {{"command", "motion.rig"},
+                {"values", J{{"limits", true}, {"autoFit", true}, {"balance", 30}}}});
+    set(s, {{"footLock", true}});
+    auto rig = skeleton(s);
+    auto before = sampleClip(rig, s.motion);
+    auto original = s.motion.keys;
+    set(s, {{"gazeStability", 100}});
+    auto steady = sampleClip(rig, s.motion);
+    set(s, {{"inertia", 100}, {"weightShift", 80}});
+    CHECK(motionData(s.motion) == motionData(readMotion(motionData(s.motion))));
+    CHECK(original == s.motion.keys);
+    auto after = sampleClip(rig, s.motion);
+    auto energy = [](const auto &clip) {
+        double e = 0, head = 0;
+        for (int i = 0; i < clip.size(); ++i) {
+            auto &a = clip[i], &b = clip[(i + 1) % clip.size()], &c = clip[(i + 2) % clip.size()];
+            e += std::pow(c.offset.y() - 2 * b.offset.y() + a.offset.y(), 2);
+            auto q = [](const Pose &pose) {
+                return QQuaternion::fromRotationMatrix(pose.skin[Head].normalMatrix());
+            };
+            head += (q(a).conjugated() * q(b)).toEulerAngles().lengthSquared();
+        }
+        return std::pair{e, head};
+    };
+    for (int i = 0; i < before.size(); ++i) {
+        CHECK((steady[i].offset - before[i].offset).length() < .00001f);
+        auto feet = soleContacts(rig, after[i]);
+        CHECK(std::abs(std::min(feet[0].y(), feet[1].y()) - after[i].clearance) < .00001f);
+        CHECK(before[i].clearance > 0 ? after[i].clearance > 0 : after[i].clearance == 0);
+    }
+    CHECK(energy(after).first < energy(before).first * .8);
+    CHECK(energy(steady).second < energy(before).second * .7);
+    CHECK(contactData(s)["peakSlipMm"].toDouble() < .5);
+    for (auto name : {"inertia", "weightShift", "gazeStability"})
+        reject(s, {{"command", "motion.set"}, {"values", J{{name, -1}}}});
+}
 void checkGait(Scene s, QString gait) {
     execute(s, {{"command", "motion.create"}, {"clip", gait}});
     execute(s, {{"command", "motion.rig"},
@@ -284,6 +322,7 @@ int main() {
         execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
         reject(s, {{"command", "motion.set"}, {"values", J{{"footLock", true}}}});
         reject(s, {{"command", "motion.set"}, {"values", J{{"rootMotion", 0}}}});
+        checkInertia(s);
         checkCurves(s);
         checkDual(s);
         checkShapes(s);

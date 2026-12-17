@@ -1,5 +1,10 @@
 # Historial
 
+## 0.45.0 · Peso e inercia corporal
+
+- La pelvis conserva el arco de la zancada mientras suaviza cambios bruscos de velocidad al despegar.
+- El apoyo dirige el desplazamiento lateral. El cuello y la cabeza estabilizan la mirada. Los tres controles son independientes y reversibles.
+
 ## 0.44.0 · Curvas de animación
 
 - El editor de curvas muestra los tres ejes del hueso activo. Permite arrastrar claves y ajustar las pendientes de entrada y salida.

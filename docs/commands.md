@@ -662,6 +662,16 @@ Elige X, Y o Z. En modo `manual`, `in` y `out` son grados por fotograma entre �
 
 `motion.transfer` incluye las tangentes de las claves FK. `motion.remove` las elimina junto con su clave. El editor grafica el ajuste local antes de las restricciones de IK, límites articulares y correcciones automáticas. El visor evalúa los segmentos editados en cuartos de fotograma y el GLB guarda 120 muestras por segundo para estos clips. La duración se mantiene.
 
+### Peso e inercia
+
+```json
+{"command":"motion.set","values":{"inertia":90,"weightShift":45,"gazeStability":65}}
+```
+
+Los tres porcentajes van de 0 a 100 y parten de cero. `inertia` suaviza el recorrido de la pelvis con un filtro cuadrático cíclico y produce un pequeño retraso en la inclinación del tórax. `weightShift` desplaza el peso hacia la pierna que recibe la carga cuando hay contacto con el suelo. Se suma al equilibrio del rig. `gazeStability` amortigua giros rápidos en coordenadas globales y reparte la corrección entre la cabeza y el cuello. Las tres operaciones conservan las claves editables.
+
+La IK compensa el desplazamiento en los apoyos y los objetivos manuales antes de fijar los pies. El alcance del esqueleto y los límites articulares acotan la compensación. Durante el vuelo se mantiene separación positiva del suelo.
+
 ### Correctores por pose
 
 `{"command":"motion.set","values":{"shoulderShape":80,"elbowShape":90,"kneeShape":100}}` regula la respuesta de cada par de articulaciones entre 0 y 100. Por defecto las tres intensidades son cero. Prueba el cuadro 2 de la carrera para comparar la rodilla de apoyo y la que se recoge. El descenso del brazo impulsa el corrector del hombro. La flexión impulsa el de rodilla o codo. Los seis pesos se evalúan por separado y respetan la pose neutra.

@@ -173,6 +173,16 @@ Rig skeleton(const Scene &);
 void fitSkeleton(Rig &, const Scene &);
 QList<Skin> bindSkin(const Rig &, const Mesh &);
 inline constexpr int motionFps = 30;
+struct MotionAmount {
+    const char *name;
+    int Motion::*field;
+};
+inline constexpr std::array motionAmounts{
+    MotionAmount{"inertia", &Motion::inertia},
+    MotionAmount{"weightShift", &Motion::weightShift},
+    MotionAmount{"gazeStability", &Motion::gazeStability},
+};
+void stabilizeBody(const Rig &, const Motion &, QList<Pose> &);
 inline const QStringList armTests{"normal", "down",      "rest",        "horizontal", "raised", "spread",
                                   "grip",   "wristFlex", "wristExtend", "opposition", "pinch"};
 Pose armTestPose(const Rig &, int test);

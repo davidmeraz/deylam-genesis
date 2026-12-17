@@ -9,6 +9,8 @@ class QPushButton;
 class QSpinBox;
 class QComboBox;
 class QLabel;
+class QFormLayout;
+class QVBoxLayout;
 namespace deylam {
 class MotionTrack;
 class CurveEditor;
@@ -29,6 +31,9 @@ class MotionPanel : public QWidget {
     QWidget *gait;
     QCheckBox *footLock, *rootMotion, *contacts;
     QCheckBox *physics, *bones, *loop, *allKeys, *volume, *strain;
+    QMap<QString, QSpinBox *> amounts;
+    QFormLayout *options(QVBoxLayout *, const QString &, const QString &);
+    QSpinBox *amount(QFormLayout *, const QString &, const QString &, const QString &);
     QSpinBox *dual, *shapes[3];
     QSpinBox *frame, *length, *target, *wind, *damping, *angle[3];
     QSlider *rotation[3];

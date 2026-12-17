@@ -6,6 +6,37 @@
 #include "rigpanel.h"
 #include <QtWidgets>
 namespace deylam {
+QFormLayout *MotionPanel::options(QVBoxLayout *layout, const QString &label, const QString &name) {
+    auto *button = new QPushButton(label);
+    button->setCheckable(true);
+    button->setObjectName(name);
+    layout->addWidget(button);
+    auto *group = new QWidget;
+    layout->addWidget(group);
+    group->hide();
+    connect(button, &QPushButton::toggled, group, &QWidget::setVisible);
+    auto *form = new QFormLayout(group);
+    form->setContentsMargins(2, 0, 2, 2);
+    return form;
+}
+QSpinBox *MotionPanel::amount(QFormLayout *form, const QString &key, const QString &label,
+                              const QString &hint) {
+    auto *spin = new QSpinBox;
+    spin->setObjectName(key);
+    spin->setToolTip(hint);
+    spin->setRange(0, 100);
+    spin->setSuffix(" %");
+    spin->setSingleStep(5);
+    spin->setKeyboardTracking(false);
+    form->addRow(label, spin);
+    connect(spin, &QSpinBox::valueChanged, this, [this, key](int value) {
+        play(false);
+        if (!dispatch({{"command", "motion.set"}, {"values", J{{key, value}}}}))
+            sync();
+    });
+    amounts.insert(key, spin);
+    return spin;
+}
 MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     setObjectName("motion");
     auto *box = new QVBoxLayout(this);
@@ -211,30 +242,14 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         if (!dispatch({{"command", "motion.set"}, {"values", J{{"dualQuaternion", amount}}}}))
             sync();
     });
-    auto *correctives = new QPushButton("Correctores por pose");
-    correctives->setCheckable(true);
-    correctives->setObjectName("showCorrectives");
-    layout->addWidget(correctives);
-    auto *shapeControls = new QWidget;
-    layout->addWidget(shapeControls);
-    shapeControls->hide();
-    connect(correctives, &QPushButton::toggled, shapeControls, &QWidget::setVisible);
-    auto *shapeForm = new QFormLayout(shapeControls);
-    shapeForm->setContentsMargins(2, 0, 2, 2);
+    auto *weightForm = options(layout, "Peso e inercia", "bodyDynamics");
+    amount(weightForm, "inertia", "Inercia", "Suaviza la trayectoria de la pelvis y el balanceo del torso.");
+    amount(weightForm, "weightShift", "Transferencia", "Desplaza el peso hacia el pie de apoyo con el suelo activo.");
+    amount(weightForm, "gazeStability", "Mirada", "Reparte la estabilización entre la cabeza y el cuello.");
+    auto *shapeForm = options(layout, "Correctores por pose", "showCorrectives");
     const QStringList labels{"Hombros", "Codos", "Rodillas"};
-    for (int i = 0; i < 3; ++i) {
-        auto *amount = shapes[i] = new QSpinBox;
-        amount->setRange(0, 100);
-        amount->setSuffix(" %");
-        amount->setSingleStep(5);
-        amount->setKeyboardTracking(false);
-        amount->setObjectName(correctiveRegions[i]);
-        shapeForm->addRow(labels[i], amount);
-        connect(amount, &QSpinBox::valueChanged, this, [this, i](int value) {
-            if (!dispatch({{"command", "motion.set"}, {"values", J{{correctiveRegions[i], value}}}}))
-                sync();
-        });
-    }
+    for (int i = 0; i < 3; ++i)
+        shapes[i] = amount(shapeForm, correctiveRegions[i], labels[i], "Intensidad del corrector por pose");
     strain = new QCheckBox("Mapa de deformación");
     strain->setObjectName("strainMap");
     strain->setToolTip("Cambio de área por triángulo respecto al reposo. El color se intensifica entre "
@@ -706,6 +721,13 @@ void MotionPanel::sync() {
         QSignalBlocker block(shapes[i]);
         shapes[i]->setValue(m.correctives[i]);
     }
+    for (const auto &[name, field] : motionAmounts) {
+        if (auto *control = amounts.value(name)) {
+            QSignalBlocker stop(control);
+            control->setValue(m.*field);
+        }
+    }
+    amounts["weightShift"]->setEnabled(m.rig.ground);
     volume->setChecked(m.preserveVolume);
     strain->setChecked(view.showStrain);
     bones->setChecked(view.showBones);

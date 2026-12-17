@@ -33,7 +33,12 @@ int frameIndex(const Motion &m, QJsonValue value) {
 void settings(Motion &m, J values) {
     for (auto it = values.constBegin(); it != values.constEnd(); ++it) {
         auto key = it.key();
-        if (key == "interpolation") {
+        auto option = std::ranges::find(motionAmounts, key, &MotionAmount::name);
+        if (option != motionAmounts.end()) {
+            const int value = it.value().toInt(-1);
+            require(value >= 0 && value <= 100, key + " fuera de 0–100");
+            m.*(option->field) = value;
+        } else if (key == "interpolation") {
             const auto mode = it.value().toString();
             require(mode == "smooth" || mode == "flow" || mode == "linear", "Interpolación desconocida");
             m.interpolation = mode;
@@ -501,6 +506,8 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
     }
     if (m.clip == "run" && m.rig.ground)
         arcRunFlight(rig, result);
+    if (m.inertia || m.weightShift || m.gazeStability)
+        stabilizeBody(rig, m, result);
     if (isGait(m) && (m.footLock || m.rootMotion))
         solveContacts(rig, m, result);
     if (!m.tangents.empty())
@@ -521,7 +528,7 @@ J motionData(const Motion &m) {
                         {"target", arr(k->target)},
                         {"pole", arr(k->pole)},
                         {"weight", k->weight}});
-    return {{"rig", rigData(m.rig)},
+    J data{{"rig", rigData(m.rig)},
             {"tangents", tangentData(m)},
             {"ik", ik},
             {"clip", m.clip},
@@ -539,6 +546,9 @@ J motionData(const Motion &m) {
             {"keys", keys},
             {"interpolation", m.interpolation},
             {"frames", duration(m)}};
+    for (const auto &[name, field] : motionAmounts)
+        data[name] = m.*field;
+    return data;
 }
 Motion readMotion(const J &j) {
     Motion m;
@@ -557,6 +567,9 @@ Motion readMotion(const J &j) {
     for (const auto key : {"frames", "interpolation", "preserveVolume", "footLock", "rootMotion", "dualQuaternion"})
         if (j.contains(key))
             settings(m, {{key, j[key]}});
+    for (const auto &[name, field] : motionAmounts)
+        if (j.contains(name))
+            settings(m, {{name, j[name]}});
     for (const auto key : correctiveRegions)
         if (j.contains(key))
             settings(m, {{key, j[key]}});
