@@ -147,6 +147,30 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         if (!dispatch({{"command", "motion.set"}, {"values", J{{"frames", count}}}}))
             sync();
     });
+    volume = new QCheckBox("Conservar volumen");
+    volume->setObjectName("preserveVolume");
+    volume->setToolTip(
+        "Reparte el giro de hombros, codos, muñecas y rodillas. Se guarda en el clip y el GLB.");
+    layout->addWidget(volume);
+    connect(volume, &QCheckBox::clicked, this, [this](bool on) {
+        if (!dispatch({{"command", "motion.set"}, {"values", J{{"preserveVolume", on}}}}))
+            sync();
+    });
+    strain = new QCheckBox("Mapa de deformación");
+    strain->setObjectName("strainMap");
+    strain->setToolTip("Cambio de área por triángulo respecto al reposo. El color se intensifica entre "
+                       "el 10 y el 50 %.");
+    layout->addWidget(strain);
+    auto *legend = new QLabel("<span style='color:#59caff'>● Compresión</span> · <span "
+                              "style='color:#ff9067'>● Estiramiento</span>");
+    legend->setWordWrap(true);
+    layout->addWidget(legend);
+    legend->setVisible(false);
+    connect(strain, &QCheckBox::toggled, legend, &QLabel::setVisible);
+    connect(strain, &QCheckBox::clicked, this, [this](bool on) {
+        view.showStrain = on;
+        view.refresh(false);
+    });
     bones = new QCheckBox("Mostrar esqueleto");
     bones->setObjectName("bones");
     bones->setToolTip("Haz clic sobre una articulación para editarla");
@@ -456,6 +480,8 @@ void MotionPanel::sync() {
     length->setValue(duration(m));
     target->setRange(0, std::max(0, duration(m) - 1));
     bone->setCurrentIndex(view.selectedBone);
+    volume->setChecked(m.preserveVolume);
+    strain->setChecked(view.showStrain);
     bones->setChecked(view.showBones);
     physics->setChecked(m.physics);
     QSignalBlocker a(wind), b(damping);

@@ -107,6 +107,18 @@ vec3 celestial() {
 void main() {
     if (pc.mode==3)
         outColor=unpackUnorm4x8(pixels[int(gl_FragCoord.y)*pc.width+int(gl_FragCoord.x)]);
+    else if(pc.mode==10) {
+        // Perspective and foreshortening cancel in the ratio. The two
+        // derivatives use the same screen-space barycentric coordinates.
+        float rest=length(cross(dFdx(tint),dFdy(tint)));
+        vec3 area=cross(dFdx(viewNormal),dFdy(viewNormal));
+        float ratio=rest>1.e-14 ? length(area)/rest : 1.;
+        vec3 signal=ratio<1. ? vec3(.07,.61,1.) : vec3(1.,.32,.12);
+        vec3 base=mix(vec3(.62,.62,.68),signal,smoothstep(.1,.5,abs(1.-ratio)));
+        vec3 n=length(area)>1.e-14 ? normalize(area) : vec3(0,0,1);
+        float light=.53+.47*abs(dot(n,normalize(vec3(.4,.8,.65))));
+        outColor=vec4(base*light,1);
+    }
     else if(pc.mode==8) {
         vec3 n=length(tint)>0.0001 ? normalize(tint) : vec3(0,0,1);
         float gray=dot(clay(n),vec3(.21,.72,.07));

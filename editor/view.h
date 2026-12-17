@@ -95,7 +95,7 @@ class View : public QVulkanWindow {
     bool faceReferences() const {
         return identityMode && !expressionMode && scene.refs.contains("face_front");
     }
-    bool motionMode = false, showBones = false;
+    bool motionMode = false, showBones = false, showStrain = false;
     float motionFraction = 0;
     std::shared_ptr<const Pose> posePreview;
     int selectedBone = 4;

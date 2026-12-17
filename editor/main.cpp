@@ -651,6 +651,8 @@ class Studio : public QMainWindow {
             return report;
         }
         if (c == "motion.mode") {
+            require(!j.contains("strain") || j["strain"].isBool(), "strain requiere un booleano");
+            v->showStrain = j.value("strain").toBool(false);
             v->showBones = j.value("bones").toBool(false);
             v->setMotion(j.value("enabled").toBool(true));
             return {};

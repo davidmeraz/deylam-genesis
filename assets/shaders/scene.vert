@@ -42,6 +42,12 @@ void main() {
         if(dot(rotated,rotated)>1e-10) normal=normalize(rotated);
     }
     gl_Position=pc.vp*point;
+    if (pc.mode==10) {
+        // Reuse interpolants for two positions on the very same triangle.
+        tint=pos;
+        viewNormal=point.xyz;
+        return;
+    }
     if (pc.mode==9 || pc.mode==8 || pc.mode==4 || pc.mode==5 || pc.mode==6) {
         // Recover the camera basis from the corrected projection (Vulkan flips Y).
         mat3 rows=transpose(mat3(pc.vp));

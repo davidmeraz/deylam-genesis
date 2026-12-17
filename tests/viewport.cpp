@@ -742,6 +742,23 @@ int main(int argc, char **argv) {
     track->setValue(0);
     if (s.motion.frame || v.grab() != startPose)
         return 65;
+    auto *volume = playback.findChild<QCheckBox *>("preserveVolume");
+    auto *strain = playback.findChild<QCheckBox *>("strainMap");
+    if (!volume || !volume->isChecked() || !strain || strain->isChecked())
+        return 191;
+    strain->click();
+    if (!v.showStrain || v.grab() == startPose || v.geom != geometry)
+        return 192;
+    strain->click();
+    if (v.showStrain || v.grab() != startPose)
+        return 193;
+    volume->click();
+    if (s.motion.preserveVolume || grab() == startPose)
+        return 194;
+    volume->click();
+    if (!s.motion.preserveVolume || grab() != startPose)
+        return 195;
+    geometry = v.geom;
     auto *twist = playback.findChild<QSlider *>("rotationY");
     auto *cancel = playback.findChild<QPushButton *>("cancelPosePreview");
     if (!twist || !cancel || cancel->isEnabled())

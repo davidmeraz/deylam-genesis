@@ -911,7 +911,7 @@ struct Renderer : QVulkanWindowRenderer {
                 const float opacity[] = {0, 0, 0, w->xrayOpacity * .01f};
                 vkCmdSetBlendConstants(cb, opacity);
             }
-            if (mode == 0 || mode == 5 || mode == 6)
+            if (mode == 0 || mode == 5 || mode == 6 || mode == 10)
                 vkCmdDrawIndexed(cb, count, 1, first, 0, 0);
             else
                 vkCmdDraw(cb, count, 1, first, 0);
@@ -949,6 +949,8 @@ struct Renderer : QVulkanWindowRenderer {
                     // of the head must not accumulate opacity over the inspected area.
                     draw(dst, mat, mode, fadeFirst, fadeCount, depthOnly);
                     draw(dst, mat, mode, fadeFirst, fadeCount, translucent);
+                } else if (i == 0 && w->motionMode && w->showStrain && !clip.empty()) {
+                    draw(dst, mat, 10, first, counts[0]);
                 } else if (i == 0 && celestial()) {
                     int count = profile ? profileCounts[0] : counts[0];
                     draw(dst, mat, 5, first, count);
