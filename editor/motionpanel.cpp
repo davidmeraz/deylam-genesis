@@ -152,8 +152,8 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     });
     volume = new QCheckBox("Conservar volumen");
     volume->setObjectName("preserveVolume");
-    volume->setToolTip(
-        "Reparte el giro de hombros, codos, muñecas y rodillas. Se guarda en el clip y el GLB.");
+    volume->setToolTip("Reparte el giro de hombros, codos, muñecas, rodillas y tobillos. Se guarda en "
+                       "el clip y el GLB.");
     layout->addWidget(volume);
     connect(volume, &QCheckBox::clicked, this, [this](bool on) {
         if (!dispatch({{"command", "motion.set"}, {"values", J{{"preserveVolume", on}}}}))

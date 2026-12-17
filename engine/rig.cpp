@@ -53,8 +53,11 @@ void placeFeet(Rig &rig, const Mesh &body) {
                 float dx = (p.x() - x) / width;
                 if (std::abs(dx) > .067f)
                     continue;
+                // On a coarse cage the nearest sample may be the flank of the
+                // little toe. Prefer the apex within its strip before binding.
+                float penalty = rig.preserveVolume ? 16.f : 100.f;
                 float score =
-                    p.z() - width * dx * dx * 100 - .2f * std::abs(p.y() - (.16f - .014f * i) * h);
+                    p.z() - width * dx * dx * penalty - .2f * std::abs(p.y() - (.16f - .014f * i) * h);
                 if (score > best) {
                     best = score;
                     tip = p;
@@ -178,14 +181,13 @@ Skin hinge(int a, int b, float t, float strength) {
     s.weights[2] = 2 * share;
     return s;
 }
+constexpr float archEnd = 1.12f; // In units of the forefoot pivot's forward reach.
 // Blend along each ray and between neighbouring rays. At a web this is
 // two pairs of joints, the maximum carried by both Vulkan and glTF.
 Skin toeSkin(const Rig &r, V p, int forefoot) {
     int first = forefoot == ForefootL ? 0 : 5;
-    auto fraction = [&](int d) {
-        float z = r[toeJoint(d)].z();
-        return (p.z() - z) / (r.tips[10 + d].z() - z);
-    };
+    auto length = [&](int d) { return std::max(.0001f, r.tips[10 + d].z() - r[toeJoint(d)].z()); };
+    auto fraction = [&](int d) { return (p.z() - r[toeJoint(d)].z()) / length(d); };
     auto center = [&](int d) {
         return std::lerp(std::abs(r[toeJoint(d)].x()), std::abs(r.tips[10 + d].x()),
                          std::clamp(fraction(d), 0.f, 1.f));
@@ -193,6 +195,11 @@ Skin toeSkin(const Rig &r, V p, int forefoot) {
     auto chain = [&](int d) {
         int base = toeJoint(d);
         float t = fraction(d);
+        if (r.preserveVolume && t < .26f) {
+            // Spread flexion over the ball, keeping the shaft of each toe rigid.
+            float start = std::clamp((archEnd * r[forefoot].z() - r[base].z()) / length(d), -.60f, 0.f);
+            return blend(forefoot, base, ramp(start, .26f, t));
+        }
         if (t < .20f)
             return blend(forefoot, base, ramp(-.26f, .20f, t));
         if (d % 5 == 0)
@@ -344,15 +351,29 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                              r.preserveVolume ? std::lerp(.64f, 1.f, front) : 0.f);
             }
             // Carry the instep with the foot and gradually release the Achilles tendon.
-            float instep = ramp(0, 80, (p.z() - r[leg + 2].z()) / unit);
             int foot = leg + 2, fore = foot == FootL ? ForefootL : ForefootR;
-            auto skin = blend(leg + 1, foot, ramp(.81f, 1.10f, along(leg + 1, foot) + .08f * instep));
+            Skin skin;
+            if (r.preserveVolume) {
+                // A sloped band follows the front of the ankle up from the instep.
+                // Release the shin above the heel pad even in deep dorsiflexion.
+                float h = std::max(.001f, r[foot].y());
+                float height = (y - h) / h;
+                float dorsal = ramp(0, h, p.z() - r[foot].z());
+                // End the transition before entering the knee band, even on short legs.
+                float limit = std::lerp(r[leg].y(), r[leg + 1].y(), 1.45f) / h - 1;
+                float top = std::clamp(limit - .43f * dorsal, 0.f, 1.58f);
+                float ankle = ramp(top, -.48f, height - .43f * dorsal);
+                skin = hinge(leg + 1, foot, ankle, 1.f);
+            } else {
+                float instep = ramp(0, 80, (p.z() - r[foot].z()) / unit);
+                skin = blend(leg + 1, foot, ramp(.81f, 1.10f, along(leg + 1, foot) + .08f * instep));
+            }
             float reach = p.z() / r[fore].z();
-            if (reach < 1.12f || skin.weights[0]) {
+            if (reach < archEnd || skin.weights[0] || skin.weights[2]) {
                 // Only split the foot's share. The shin keeps its original
                 // influence and the arch separates heel and forefoot motion.
                 int joint = fore;
-                float influence = ramp(.48f, 1.12f, reach);
+                float influence = ramp(.48f, archEnd, reach);
                 if (reach < .30f) {
                     joint = foot == FootL ? HeelL : HeelR;
                     influence = ramp(.18f * r[foot].y(), r[joint].z(), p.z()) *
@@ -362,8 +383,9 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                     return skin;
                 int share = qRound(skin.weights[1] * influence);
                 skin.weights[1] -= share;
-                skin.joints[2] = quint8(joint);
-                skin.weights[2] = quint8(share);
+                int slot = skin.weights[2] ? 3 : 2;
+                skin.joints[slot] = quint8(joint);
+                skin.weights[slot] = quint8(share);
                 return skin;
             }
             return toeSkin(r, p, fore);

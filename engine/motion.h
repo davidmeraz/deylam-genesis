@@ -84,7 +84,8 @@ inline constexpr auto parentJoint = [] {
 // and the keyframe indices of existing projects.
 // Auxiliary palette entries are derived, never keyed or selectable. Their
 // pivot and parent match the driven joint, keeping all editable IDs stable.
-inline constexpr std::array supports{ArmL, ArmR, ElbowL, ElbowR, HandL, HandR, KneeL, KneeR};
+inline constexpr std::array supports{ArmL,  ArmR,  ElbowL, ElbowR, HandL,
+                                     HandR, KneeL, KneeR,  FootL,  FootR};
 inline constexpr int paletteSize = JointCount + int(supports.size());
 constexpr int supportIndex(int joint) {
     for (int i = 0; i < int(supports.size()); ++i)

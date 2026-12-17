@@ -39,7 +39,7 @@ static void checkTwist(Scene s) {
     execute(s, {{"command", "motion.rig"}, {"values", J{{"twist", true}}}});
     auto r = skeleton(s);
     auto poses = sampleClip(r, s.motion);
-    CHECK(r.jointCount() == 101);
+    CHECK(r.jointCount() == 103);
     auto weights = bindSkin(r, s.meshes.first());
     std::array<int, maxPalette> used{};
     for (const auto &w : weights) {
@@ -78,7 +78,7 @@ static void checkMuscle(Scene s) {
     execute(s, {{"command", "motion.rig"}, {"values", J{{"twist", true}, {"muscle", 80}}}});
     auto r = skeleton(s);
     auto rest = sampleClip(r, s.motion).first();
-    CHECK(r.jointCount() == 109);
+    CHECK(r.jointCount() == 111);
     for (int j = muscleStart; j < maxPalette; ++j) {
         CHECK(rest.translation(j).isNull());
         CHECK(rest.skin[j].isIdentity());

@@ -210,11 +210,40 @@ static void checkSupports(Scene scene) {
     classic.preserveVolume = false;
     CHECK(radius(rig) > radius(classic) + .005f);
     CHECK(radius(rig) <= .0601f);
-    auto old = bindSkin(classic, body);
-    for (int i = 0; i < weights.size(); ++i)
-        if (body.points[i].y() < .2f) {
-            CHECK(old[i].weights == weights[i].weights && old[i].joints == weights[i].joints);
+    // The heel pad belongs to the foot, never to the shin. Check the ankle
+    // pivot between every pair of poses, including the loop transition.
+    for (int foot : {FootL, FootR}) {
+        int heel = foot == FootL ? HeelL : HeelR;
+        int fore = foot == FootL ? ForefootL : ForefootR;
+        int ankle = supportIndex(foot);
+        int pads = 0, bends = 0;
+        for (int i = 0; i < weights.size(); ++i) {
+            auto p = body.points.at(i);
+            if ((p.x() > 0) != (foot == FootL) || p.y() > rig[foot].y() * 1.9f)
+                continue;
+            bool pad = p.y() < .50f * rig[foot].y() && p.z() < 0;
+            pads += pad;
+            auto w = weights.at(i);
+            for (int k = 0; k < 4; ++k) {
+                if (!w.weights[k])
+                    continue;
+                int j = w.joints[k];
+                if (pad)
+                    CHECK(j == foot || j == heel);
+                if (j == ankle)
+                    ++bends;
+                if (p.z() > 1.3f * rig[fore].z() && p.y() < .45f * rig[foot].y())
+                    CHECK(j == fore ||
+                          (j >= FirstToe && j < HeelL && (j < toeJoint(5)) == (foot == FootL)));
+            }
         }
+        CHECK(pads > 0 && bends > 0);
+        for (int f = 0; f < clip.size(); ++f) {
+            auto mid = playbackPose(rig, clip, f, .5f);
+            CHECK(mid.skin[ankle].map(rig[foot]).distanceToPoint(mid.skin[foot].map(rig[foot])) <
+                  1.e-5f);
+        }
+    }
 }
 static void checkTimeline(Scene scene, const Rig &rig) {
     auto &m = scene.motion;
