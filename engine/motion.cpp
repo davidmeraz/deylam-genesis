@@ -451,6 +451,9 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         auto &p = result[frame];
         liftShoulders(p, rig, rig.preserveVolume || m.preserveVolume);
         auto bake = [&] {
+            if (m.rig.limits)
+                for (int j = 0; j < JointCount; ++j)
+                    p.rotations[j] = limitedRotation(j, p.rotations[j]);
             // With a common pivot the midpoint of a normalized dual-quaternion
             // blend is exactly a half rotation at that pivot. Bake it as a joint
             // so standard four-weight glTF players can reproduce the correction.
@@ -502,7 +505,8 @@ J motionData(const Motion &m) {
                         {"target", arr(k->target)},
                         {"pole", arr(k->pole)},
                         {"weight", k->weight}});
-    return {{"ik", ik},
+    return {{"rig", rigData(m.rig)},
+            {"ik", ik},
             {"clip", m.clip},
             {"frame", m.frame},
             {"physics", m.physics},
@@ -515,6 +519,16 @@ J motionData(const Motion &m) {
 }
 Motion readMotion(const J &j) {
     Motion m;
+    if (j.contains("rig")) {
+        require(j["rig"].isObject(), "Rig inválido");
+        auto rig = j["rig"].toObject();
+        auto offsets = rig.take("pivots");
+        require(offsets.isUndefined() || offsets.isObject(), "Pivotes inválidos");
+        const auto pivots = offsets.toObject();
+        for (auto it = pivots.begin(); it != pivots.end(); ++it)
+            editPivot(m.rig, {{"bone", it.key()}, {"offset", it.value()}});
+        configureRig(m.rig, rig);
+    }
     m.clip = j["clip"].toString();
     require(duration(m) > 0, "Clip desconocido");
     for (const auto key : {"frames", "interpolation", "preserveVolume"})
@@ -545,6 +559,7 @@ J motionCommand(Scene &s, const J &j) {
     if (cmd == "motion.create") {
         require(motionReady(s), "Motion requiere una base nativa activa");
         m = {};
+        m.rig = s.motion.rig;
         m.clip = j.contains("clip") ? j["clip"].toString() : QString("idle");
         // The multiview fitter uses rest clips to register its reference
         // silhouette. Keep that construction pose on the original weights.
@@ -575,7 +590,13 @@ J motionCommand(Scene &s, const J &j) {
         return result;
     } else {
         require(duration(m) > 0 && motionReady(s), "Crea un clip en una base nativa activa");
-        if (cmd == "motion.seek")
+        if (cmd == "motion.rig") {
+            auto values = j["values"].toObject();
+            require(!values.empty(), "Faltan ajustes del rig");
+            configureRig(m.rig, values);
+        } else if (cmd == "motion.pivot")
+            editPivot(m.rig, j);
+        else if (cmd == "motion.seek")
             m.frame = frameIndex(m, j["frame"]);
         else if (cmd == "motion.key")
             insertKey(m, j, true);

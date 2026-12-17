@@ -36,6 +36,7 @@
 | 0.31.0 Deformación anatómica | Soportes articulares, mapa de deformación y exportación de pesos a GLB |
 | 0.32.0 Control Rig | Objetivos IK, guías de flexión, anillos de rotación FK y mezcla por extremidad |
 | 0.33.0 Esqueleto anatómico | Vista ósea 3D, piel graduable, ejes locales y mapa de pesos por articulación. |
+| 0.34.0 Límites articulares | Prueba de flexión, límites de giro y pivotes simétricos en milímetros. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.33.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.34.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

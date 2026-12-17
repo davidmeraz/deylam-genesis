@@ -1,5 +1,109 @@
+#include <QtMath>
 #include "osteology.h"
 namespace deylam {
+JointRange jointRange(int j) {
+    const V x(1, 0, 0);
+    switch (j) {
+    case KneeL:
+    case KneeR:
+        return {x, -4, 145, true};
+    case ElbowL:
+    case ElbowR: {
+        const float side = j == ElbowL ? 1.f : -1.f;
+        return {V(1, side, 0).normalized(), -148, 4, true};
+    }
+    case FootL:
+    case FootR:
+        return {x, -48, 58};
+    case HandL:
+    case HandR:
+        return {x, -85, 85};
+    case Spine:
+    case Chest:
+        return {x, -38, 50};
+    case Neck:
+        return {x, -42, 50};
+    case Head:
+        return {x, -60, 70};
+    case ClavicleL:
+    case ClavicleR:
+        return {V(0, 0, 1), -40, 40};
+    case ThighL:
+    case ThighR:
+        return {x, -135, 50};
+    case ForefootL:
+    case ForefootR:
+        return {x, -55, 38};
+    case HeelL:
+    case HeelR:
+        return {x, -32, 32};
+    default:
+        if (j >= FirstToe)
+            return {x, -65, 70};
+        if (j >= FirstFinger)
+            return {x, -105, 105};
+        return {x, -180, 180};
+    }
+}
+QQuaternion limitedRotation(int j, QQuaternion q) {
+    auto range = jointRange(j);
+    if (range.maximum == 180)
+        return q;
+    if (q.scalar() < 0)
+        q = -q;
+    float d = V::dotProduct(q.vector(), range.axis);
+    float angle = qRadiansToDegrees(2.f * std::atan2(d, q.scalar()));
+    auto axial = QQuaternion::fromAxisAndAngle(range.axis, angle);
+    auto residual = axial.conjugated() * q;
+    // Keep forearm roll and a small amount of off-axis motion at the hinge.
+    float cone =
+        range.hinge ? (j == KneeL || j == KneeR ? 12.f : 90.f) : std::max(-range.minimum, range.maximum);
+    float spread =
+        qRadiansToDegrees(2.f * std::atan2(residual.vector().length(), std::abs(residual.scalar())));
+    if (spread > cone)
+        residual = QQuaternion::slerp({}, residual, cone / spread);
+    return (QQuaternion::fromAxisAndAngle(range.axis, std::clamp(angle, range.minimum, range.maximum)) *
+            residual)
+        .normalized();
+}
+J rigData(const RigOptions &o) {
+    J pivots;
+    for (auto [joint, delta] : o.pivots.asKeyValueRange())
+        pivots[boneNames[joint]] = arr(delta);
+    return {{"limits", o.limits}, {"pivots", pivots}};
+}
+void configureRig(RigOptions &o, const J &values) {
+    for (auto it = values.begin(); it != values.end(); ++it) {
+        auto key = it.key();
+        auto v = it.value();
+        if (key == "limits" && v.isBool())
+            o.limits = v.toBool();
+        else
+            require(false, "Ajuste de rig inválido: " + key);
+    }
+}
+void editPivot(RigOptions &o, const J &j) {
+    QString name = j["bone"].toString();
+    int joint = boneNames.indexOf(name);
+    V delta = vec(j["offset"]);
+    require(joint >= 0 && delta.length() <= (joint >= FirstFinger ? 5.f : 40.f),
+            "Pivote fuera de rango");
+    require(!j.contains("mirror") || j["mirror"].isBool(), "Simetría inválida");
+    auto set = [&](int index, V offset) {
+        if (offset.isNull())
+            o.pivots.remove(index);
+        else
+            o.pivots[index] = offset;
+    };
+    set(joint, delta);
+    if (j["mirror"].toBool() && (name.endsWith(".L") || name.endsWith(".R"))) {
+        name.back() = name.endsWith(".L") ? 'R' : 'L';
+        int other = boneNames.indexOf(name);
+        require(other >= 0, "Falta articulación simétrica");
+        set(other, V(-delta.x(), delta.y(), delta.z()));
+    }
+}
+
 QList<BoneShape> anatomyBones(const Rig &r) {
     QList<BoneShape> out;
     const float mm = r[Head].y() / 1574.f;

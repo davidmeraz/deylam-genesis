@@ -1,5 +1,9 @@
 # Historial
 
+## 0.34.0 · Límites articulares
+
+- Prueba de flexión, límites de giro y pivotes simétricos en milímetros.
+
 ## 0.33.0 · Esqueleto anatómico
 
 - Vista ósea 3D, piel graduable, ejes locales y mapa de pesos por articulación.

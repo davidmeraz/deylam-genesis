@@ -86,7 +86,12 @@ struct IKKey {
     float weight = 1;
     bool operator==(const IKKey &) const = default;
 };
+struct RigOptions {
+    bool limits = false;
+    QMap<int,V> pivots; // Absolute rest offsets in millimetres
+};
 struct Motion {
+    RigOptions rig;
     QString clip;
     int frame = 0, wind = 20, damping = 52;
     bool physics = true;

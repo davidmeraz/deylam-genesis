@@ -21,7 +21,7 @@ const QStringList edits{"anatomy.detail", "anatomy.sculpt",  "anatomy.create", "
                         "strands.edit", "strands.comb", "strands.profile", "strands.align",
                         "strands.fit", "strands.anchor", "strands.hairline", "strands.fill",
                         "atelier.set",    "celestial.apply", "celestial.set",  "celestial.material",
-                        "motion.ik", "motion.removeIK",
+                        "motion.ik", "motion.removeIK", "motion.rig", "motion.pivot",
                         "motion.create",  "motion.key",      "motion.set",     "motion.seek",
                         "motion.remove",  "motion.transfer", "motion.handPose", "motion.footPose"};
 A tools(bool attached) {

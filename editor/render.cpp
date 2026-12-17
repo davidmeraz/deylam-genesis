@@ -271,6 +271,24 @@ struct Renderer : QVulkanWindowRenderer {
             const int j = w->selectedBone;
             p.save();
             p.setRenderHint(QPainter::Antialiasing);
+            if (w->scene.motion.rig.limits) {
+                const auto range = jointRange(j);
+                V spoke = V::crossProduct(range.axis, V(0, 0, 1)).normalized();
+                if (spoke.isNull())
+                    spoke = V(1, 0, 0);
+                const auto parent = parentJoint[j] < 0 ? QMatrix4x4() : pose.skin[parentJoint[j]];
+                QPolygonF arc;
+                for (int i = 0; i <= 48; ++i) {
+                    float angle = std::lerp(range.minimum, range.maximum, i / 48.f);
+                    V dir = QQuaternion::fromAxisAndAngle(range.axis, angle).rotatedVector(spoke);
+                    arc << screen(pose.skin[j].map(rig[j]) +
+                                  parent.mapVector(dir) * (.063f * rig[Head].y()));
+                }
+                p.setPen(QPen(QColor("#f7bb58"), 2));
+                p.drawPolyline(arc);
+                p.drawLine(project(j), arc.first());
+                p.drawLine(project(j), arc.last());
+            }
             if (w->rigAxes) {
                 const QColor colors[] = {"#ff686e", "#6defab", "#68b9ff"};
                 for (int k = 0; k < 3; ++k) {

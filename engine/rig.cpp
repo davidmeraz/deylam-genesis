@@ -136,6 +136,8 @@ Rig skeleton(const Scene &s) {
         rig[base] = wrist + .41f * (rig[base + 1] - wrist);
     }
     placeFeet(rig, body);
+    for (auto [j, delta] : s.motion.rig.pivots.asKeyValueRange())
+        rig[j] += .001f * delta;
     return rig;
 }
 namespace {

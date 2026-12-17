@@ -627,6 +627,19 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 
 Con un cuerpo nativo activo, `{"command":"motion.skeleton"}` devuelve los 83 pivotes de reposo y sus padres en `joints`. Cada elemento de `shapes` describe una pieza visual por nombre, índice de matriz (`driver`), extremos y radio en metros. Las piezas siguen la animación y no añaden pistas editables.
 
+### Pivotes y límites
+
+Con un clip activo se puede ajustar el rig sin reescribir las claves.
+
+```json
+{"command":"motion.rig","values":{"limits":true}}
+{"command":"motion.pivot","bone":"Shin.L","offset":[3,0,-2],"mirror":true}
+```
+
+El desplazamiento XYZ absoluto se mide en mm desde la base del personaje. El máximo es 40 mm de distancia, o 5 mm en dedos, antepié y talón. Para volver al origen usa `[0,0,0]`. La simetría invierte X en el lado opuesto. Los límites actúan sobre los giros locales antes y después de IK. Pueden impedir alcanzar el objetivo. Los ajustes se conservan al reemplazar el clip y se eliminan con `motion.clear`.
+
+En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar el giro principal desde reposo. El arco dorado representa su intervalo. Los rangos son guías estilizadas.
+
 ### Control Rig
 
 En **Animación → IK**, el círculo representa el objetivo de la muñeca o del tobillo y el rombo dirige el codo o la rodilla. Se mueven en el plano de la cámara. Pulsa X, Y o Z durante el arrastre para restringir los movimientos siguientes a ese eje de la escena. Puedes orbitar entre ajustes. Al soltar se registra una operación que admite deshacer. Esc cancela. Si el objetivo queda fuera de alcance, la extremidad mantiene su longitud. Los giros FK siguen definiendo la orientación de la mano o del pie.

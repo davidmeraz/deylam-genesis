@@ -1,8 +1,8 @@
 #include "rigpanel.h"
-#include "motion.h"
+#include "osteology.h"
 #include <QtWidgets>
 namespace deylam {
-RigPanel::RigPanel(View &v, std::function<bool(J)>) : view(v) {
+RigPanel::RigPanel(View &v, std::function<bool(J)> dispatch) : view(v) {
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(0, 0, 0, 0);
     toggle = new QCheckBox("Anatomía del rig");
@@ -44,9 +44,81 @@ RigPanel::RigPanel(View &v, std::function<bool(J)>) : view(v) {
     };
     option("Ejes locales", view.rigAxes);
     option("Pesos del hueso activo", view.weightMap);
+    auto setting = [&](QString key, QString text) {
+        auto *check = new QCheckBox(text);
+        switches[key] = check;
+        layout->addWidget(check);
+        connect(check, &QCheckBox::clicked, this, [this, key, dispatch](bool on) {
+            if (!dispatch({{"command", "motion.rig"}, {"values", J{{key, on}}}}))
+                sync();
+        });
+    };
+    setting("limits", "Límites articulares");
+    selected = new QLabel;
+    selected->setWordWrap(true);
+    layout->addWidget(selected);
+    auto *test = new QHBoxLayout;
+    layout->addLayout(test);
+    for (bool positive : {false, true}) {
+        auto *button = new QPushButton(positive ? "Máximo" : "Mínimo");
+        button->setToolTip("Mantén pulsado para probar el límite desde reposo");
+        test->addWidget(button);
+        connect(button, &QPushButton::pressed, this, [this, positive] {
+            if (view.pauseRig)
+                view.pauseRig();
+            auto clip = view.scene.motion;
+            clip.clip = "rest";
+            clip.frames = 12;
+            clip.physics = false;
+            clip.keys.clear();
+            clip.ik.clear();
+            int j = view.selectedBone;
+            auto range = jointRange(j);
+            clip.keys[j][0] =
+                QQuaternion::fromAxisAndAngle(range.axis, positive ? range.maximum : range.minimum)
+                    .toEulerAngles();
+            view.posePreview =
+                std::make_shared<Pose>(sampleClip(skeleton(view.display()), clip).first());
+            view.updatePose();
+        });
+        connect(button, &QPushButton::released, this, [this] {
+            view.posePreview.reset();
+            view.updatePose();
+        });
+    }
+    auto *axisRow = new QHBoxLayout;
+    layout->addLayout(axisRow);
+    for (int i = 0; i < 3; ++i) {
+        offset[i] = new QSpinBox;
+        offset[i]->setPrefix(QString("XYZ").mid(i, 1) + " ");
+        offset[i]->setRange(-40, 40);
+        axisRow->addWidget(offset[i]);
+    }
+    auto *mirror = new QCheckBox("Simetría X");
+    mirror->setChecked(true);
+    layout->addWidget(mirror);
+    auto *apply = new QPushButton("Aplicar pivote (mm)");
+    layout->addWidget(apply);
+    connect(apply, &QPushButton::clicked, this, [this, dispatch, mirror] {
+        dispatch({{"command", "motion.pivot"},
+                  {"bone", boneNames[view.selectedBone]},
+                  {"offset", A{offset[0]->value(), offset[1]->value(), offset[2]->value()}},
+                  {"mirror", mirror->isChecked()}});
+    });
 }
 void RigPanel::sync() {
     toggle->setChecked(view.inspectRig());
     options->setVisible(view.inspectRig());
+    const auto &rig = view.scene.motion.rig;
+    auto values = rigData(rig);
+    for (auto [key, check] : switches.asKeyValueRange())
+        check->setChecked(values[key].toBool());
+    auto range = jointRange(view.selectedBone);
+    selected->setText(QString("%1 · %2° a %3°")
+                          .arg(boneNames[view.selectedBone])
+                          .arg(range.minimum)
+                          .arg(range.maximum));
+    for (int i = 0; i < 3; ++i)
+        offset[i]->setValue(qRound(rig.pivots.value(view.selectedBone)[i]));
 }
 } // namespace deylam
