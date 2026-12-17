@@ -9,6 +9,8 @@
 #include <memory>
 namespace deylam {
 struct Pose;
+struct Rig;
+struct RigDrag;
 struct Pane {
     QRect rect;
     QMatrix4x4 vp;
@@ -99,6 +101,15 @@ class View : public QVulkanWindow {
     float motionFraction = 0;
     std::shared_ptr<const Pose> posePreview;
     int selectedBone = 4;
+    bool ikMode = false, fkHandles = false;
+    int effector = 0; // index into effectors
+    std::shared_ptr<RigDrag> rigDrag;
+    std::function<void()> pauseRig;
+    std::function<void(J)> keyRig;
+    void paintRig(QPainter &, const Pane &, const Rig &, const Pose &) const;
+    bool pressRig(const Pane &, const Rig &, const Pose &);
+    void moveRig(QPointF);
+    void finishRig(bool);
     void setMotion(bool);
     std::function<void()> togglePlay;
     void updatePose() {

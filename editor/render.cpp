@@ -293,6 +293,7 @@ struct Renderer : QVulkanWindowRenderer {
             p.setBrush(i == w->selectedBone ? QColor("#ffcb59") : QColor("#e0ffff"));
             p.drawEllipse(project(i), 4, 4);
         }
+        w->paintRig(p,pane,rig,pose);
     }
     Renderer(View *v) : w(v) {}
     void initResources() override {
@@ -812,10 +813,10 @@ struct Renderer : QVulkanWindowRenderer {
                 p.setBrush(ink);
                 p.drawEllipse(w->last, 2, 2);
             }
-            if ((w->stroke || w->tool=="Tinta") && rect.contains(w->start.toPoint()))
+            if ((w->rigDrag || w->stroke || w->tool=="Tinta") && rect.contains(w->start.toPoint()))
                 p.drawText(rect.left() + 17, rect.bottom() - 20,
                            "Suelta para aplicar    ·    Esc para cancelar");
-            if (!w->tool.isEmpty() && !w->stroke && w->tool!="Tinta")
+            if (!w->tool.isEmpty() && !w->stroke && !w->rigDrag && w->tool!="Tinta")
                 p.drawText(rect.left() + 17, rect.bottom() - 20,
                            w->tool + "  " + QStringList{"Libre", "X", "Y", "Z"}[w->axis + 1] +
                                "    ·    Clic para confirmar    Esc para cancelar");

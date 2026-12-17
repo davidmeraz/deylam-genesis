@@ -26,7 +26,13 @@ class MotionPanel : public QWidget {
     QSlider *rotation[3];
     QPushButton *cancelPreview;
     QLabel *status, *keys;
+    QComboBox *limb;
+    QSpinBox *weight;
+    QLabel *ikState;
+    QPushButton *removeIK;
     void preview();
+    void saveIK(bool match);
+    void refreshTrack();
     QPushButton *previous, *next, *moveKey, *copyKey;
     void updateActions();
 

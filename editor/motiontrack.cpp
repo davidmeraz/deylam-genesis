@@ -23,13 +23,22 @@ int MotionTrack::xAt(int f) const {
 int MotionTrack::frameAt(int x) const {
     return QStyle::sliderValueFromPosition(0, maximum(), x - margin, width() - margin - right);
 }
-void MotionTrack::setKeys(const Motion &m, int bone) {
+void MotionTrack::setKeys(const Motion &m, int bone, bool ik) {
     poses.clear();
     for (const auto &track : m.keys)
         for (auto it = track.begin(); it != track.end(); ++it)
             ++poses[it.key()];
-    joint = m.keys.value(bone);
-    label = boneNames.at(bone);
+    for (const auto &track : m.ik)
+        for (auto it = track.cbegin(); it != track.cend(); ++it)
+            ++poses[it.key()];
+    joint.clear();
+    if (ik) {
+        const auto values = m.ik.value(bone);
+        for (auto it = values.cbegin(); it != values.cend(); ++it)
+            joint.insert(it.key(), it->target);
+    } else
+        joint = m.keys.value(bone);
+    label = (ik ? "IK · " : "") + boneNames.at(bone);
     source = -1;
     update();
 }

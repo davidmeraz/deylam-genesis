@@ -1,5 +1,6 @@
 #include <QDialog>
 #include <QTimer>
+#include <QTabWidget>
 #include "live.h"
 #include "identity.h"
 #include "intelligencepanel.h"
@@ -795,12 +796,60 @@ int main(int argc, char **argv) {
                                                   qRound(-hand.y() * pane.rect.height() / 2)));
     if (v.selectedBone != HandR)
         return 67;
+    // Drag IK handles without touching FK, cancel a preview, then turn an FK ring.
+    const auto preRig = s.motion;
+    const auto posHand = pane.rect.center() + QPoint(qRound(hand.x() * pane.rect.width() / 2),
+                                                     qRound(-hand.y() * pane.rect.height() / 2));
+    auto *rigTabs = playback.findChild<QTabWidget *>("motionTabs");
+    auto *rings = playback.findChild<QCheckBox *>("fkRings");
+    auto *blend = playback.findChild<QSpinBox *>("ikWeight");
+    if (!rigTabs || !rings || !blend)
+        return 195;
+    rigTabs->setCurrentIndex(1);
+    if (!v.ikMode || effectors[v.effector] != HandR || !v.showBones)
+        return 196;
+    const auto ikOverlay = v.grab();
+    auto goal = posHand + QPoint(7, -13);
+    QTest::mousePress(&v, Qt::LeftButton, {}, posHand);
+    QTest::mouseMove(&v, goal);
+    if (!v.posePreview || !s.motion.ik.empty() || v.grab() == ikOverlay)
+        return 197;
+    QTest::keyClick(&v, Qt::Key_Escape);
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, goal);
+    if (v.posePreview || v.rigDrag || !s.motion.ik.empty())
+        return 198;
+    QTest::mousePress(&v, Qt::LeftButton, {}, posHand);
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, goal);
+    if (v.rigDrag || s.motion.ik.value(HandR).size() != 3 || s.motion.keys != preRig.keys)
+        return 199;
+    auto keyed = s.motion.ik[HandR][0];
+    auto projected = pane.vp.map(keyed.target);
+    if (std::abs((projected.x() - hand.x()) * pane.rect.width() / 2 - 7) > 1 ||
+        std::abs((projected.y() - hand.y()) * pane.rect.height() / 2 - 13) > 1)
+        return 200;
+    blend->setValue(35);
+    playback.findChild<QPushButton *>("keyIK")->click();
+    if (s.motion.ik[HandR][0].weight != .35f)
+        return 201;
+    playback.findChild<QPushButton *>("removeIK")->click();
+    if (s.motion.ik[HandR].contains(0))
+        return 202;
+    s.motion = preRig;
+    rigTabs->setCurrentIndex(0);
+    rings->click();
+    QTest::mousePress(&v, Qt::LeftButton, {}, posHand + QPoint(32, 0));
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, posHand + QPoint(0, -32));
+    if (std::abs(s.motion.keys[HandR][0].x() - 90) > 3 || !s.motion.ik.empty())
+        return 203;
+    rings->click();
+    s.motion = preRig;
+    playback.sync();
     // In profile the midpoint of each arch is clear of the ankle and both
     // existing branches. The link must appear only with the rig overlay.
     const auto fullCamera = s.cam;
     for (auto [heel, fore] : {std::pair{HeelL, ForefootL}, std::pair{HeelR, ForefootR}}) {
-        execute(s, {{"command", "celestial.frame"},
-                    {"region", heel == HeelL ? "footLeft" : "footRight"}});
+        execute(s,
+                {{"command", "celestial.frame"}, {"region", heel == HeelL ? "footLeft" : "footRight"}});
         s.cam.pitch = 0;
         s.cam.yaw = heel == HeelL ? 65 : -65;
         auto withRig = grab();

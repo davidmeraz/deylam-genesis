@@ -20,7 +20,7 @@ class MotionTrack final : public QSlider {
 
   public:
     MotionTrack();
-    void setKeys(const Motion &, int bone);
+    void setKeys(const Motion &, int bone, bool ik = false);
     int adjacent(bool all, bool forward) const;
     std::function<void(int, int, bool, bool)> transfer;
     std::function<void()> pause;

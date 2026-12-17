@@ -74,8 +74,10 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     track->pause = [this] { play(false); };
     track->transfer = [this](int from, int to, bool all, bool copy) {
         J op{{"command", "motion.transfer"}, {"from", from}, {"to", to}, {"copy", copy}};
-        if (!all)
-            op["bone"] = bone->currentText();
+        if (!all) {
+            op["bone"] = view.ikMode ? boneNames[effectors[view.effector]] : bone->currentText();
+            op["layer"] = view.ikMode ? "ik" : "fk";
+        }
         if (dispatch(op))
             target->setValue(from);
     };
@@ -183,7 +185,8 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     layout->addWidget(tabs);
     auto *pose = new QWidget;
     pose->setObjectName("motionTab");
-    tabs->addTab(pose, "Claves");
+    tabs->setObjectName("motionTabs");
+    tabs->addTab(pose, "FK");
     auto *keybox = new QVBoxLayout(pose);
     keybox->setContentsMargins(4, 6, 4, 6);
     bone = new QComboBox;
@@ -208,6 +211,18 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     bone->setObjectName("joint");
     bone->setCurrentIndex(view.selectedBone);
     keybox->addWidget(bone);
+    auto *rings = new QCheckBox("Anillos de giro FK");
+    rings->setObjectName("fkRings");
+    rings->setToolTip(
+        "Arrastra un anillo para guardar el giro local. X rojo, Y verde, Z azul. Esc cancela.");
+    keybox->addWidget(rings);
+    connect(rings, &QCheckBox::clicked, this, [this](bool on) {
+        play(false);
+        view.fkHandles = on;
+        if (on)
+            view.showBones = true;
+        view.changed();
+    });
     connect(bone, &QComboBox::activated, this, [this](int index) {
         play(false);
         view.selectedBone = index;
@@ -278,6 +293,61 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         dispatch(
             {{"command", "motion.remove"}, {"bone", bone->currentText()}, {"frame", frame->value()}});
     });
+    auto *ik = new QWidget;
+    ik->setObjectName("motionTab");
+    tabs->addTab(ik, "IK");
+    auto *ikbox = new QVBoxLayout(ik);
+    ikbox->setContentsMargins(4, 6, 4, 6);
+    limb = new QComboBox;
+    limb->setObjectName("ikLimb");
+    limb->addItems({"Mano izquierda", "Mano derecha", "Pie izquierdo", "Pie derecho"});
+    ikbox->addWidget(limb);
+    auto *influence = new QFormLayout;
+    weight = new QSpinBox;
+    weight->setObjectName("ikWeight");
+    weight->setRange(0, 100);
+    weight->setSuffix(" %");
+    weight->setToolTip("0 % devuelve el control a las claves FK. 100 % sigue el objetivo.");
+    influence->addRow("Influencia IK", weight);
+    ikbox->addLayout(influence);
+    ikState = new QLabel;
+    ikbox->addWidget(ikState);
+    auto *apply = new QPushButton("Guardar IK");
+    apply->setObjectName("keyIK");
+    removeIK = new QPushButton("Quitar IK");
+    removeIK->setObjectName("removeIK");
+    auto *edit = new QHBoxLayout;
+    edit->addWidget(apply);
+    edit->addWidget(removeIK);
+    ikbox->addLayout(edit);
+    auto *snap = new QPushButton("Ajustar a la pose FK");
+    snap->setToolTip("Crea una clave IK en la posición FK de este fotograma.");
+    ikbox->addWidget(snap);
+    auto *hint = new QLabel("Arrastra el círculo para mover la mano o el pie y el rombo para dirigir el "
+                            "codo o la rodilla. X, Y o Z fijan el eje. Esc cancela.");
+    hint->setWordWrap(true);
+    ikbox->addWidget(hint);
+    ikbox->addStretch();
+    connect(apply, &QPushButton::clicked, this, [this] { saveIK(false); });
+    connect(snap, &QPushButton::clicked, this, [this] { saveIK(true); });
+    connect(removeIK, &QPushButton::clicked, this, [this] {
+        dispatch({{"command", "motion.removeIK"},
+                  {"frame", view.scene.motion.frame},
+                  {"bone", boneNames[effectors[view.effector]]}});
+    });
+    connect(limb, &QComboBox::activated, this, [this](int index) {
+        play(false);
+        view.effector = index;
+        view.selectedBone = effectors[index];
+        view.showBones = true;
+        view.changed();
+    });
+    view.pauseRig = [this] { play(false); };
+    view.keyRig = [this](J op) {
+        if (!dispatch(op))
+            sync();
+    };
+    view.fkHandles = false;
     auto gestureTab = [&](bool feet) {
         auto *tab = new QWidget;
         tab->setObjectName("motionTab");
@@ -365,8 +435,47 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
             path += ".glb";
         dispatch({{"command", "motion.export"}, {"path", path}});
     });
+    connect(tabs, &QTabWidget::currentChanged, this, [this, tabs, ik, pose, rings] {
+        play(false);
+        view.ikMode = tabs->currentWidget() == ik;
+        view.fkHandles = tabs->currentWidget() == pose && rings->isChecked();
+        if (view.ikMode) {
+            for (int i = 0; i < 4; ++i)
+                if (view.selectedBone >= effectors[i] - 2 && view.selectedBone <= effectors[i])
+                    view.effector = i;
+            view.selectedBone = effectors[view.effector];
+        }
+        if (view.ikMode || view.fkHandles)
+            view.showBones = true;
+        sync();
+        view.refresh(false);
+    });
     box->addStretch();
     sync();
+}
+void MotionPanel::saveIK(bool match) {
+    play(false);
+    auto m = view.scene.motion;
+    const int end = effectors[view.effector];
+    IKKey goal;
+    if (!match && m.ik.contains(end) && controlAt(m, end, m.frame).weight > 0)
+        goal = controlAt(m, end, m.frame);
+    else {
+        m.ik.remove(end);
+        const auto r = skeleton(view.display());
+        goal = matchIK(r, sampleClip(r, m).at(m.frame), end);
+    }
+    dispatch({{"command", "motion.ik"},
+              {"bone", boneNames[end]},
+              {"frame", m.frame},
+              {"target", arr(goal.target)},
+              {"pole", arr(goal.pole)},
+              {"weight", match ? 1. : weight->value() * .01},
+              {"radius", 5}});
+}
+void MotionPanel::refreshTrack() {
+    track->setKeys(view.scene.motion, view.ikMode ? effectors[view.effector] : view.selectedBone,
+                   view.ikMode);
 }
 void MotionPanel::preview() {
     if (timer.isActive() || !view.motionMode || !motionReady(view.scene) || !duration(view.scene.motion))
@@ -405,6 +514,7 @@ void MotionPanel::play(bool on) {
     }
     playback->setText(timer.isActive() ? "Pausa" : "Reproducir");
     bone->parentWidget()->setEnabled(!timer.isActive());
+    limb->parentWidget()->setEnabled(!timer.isActive());
     savePose->setEnabled(!timer.isActive());
     saveFoot->setEnabled(!timer.isActive());
 }
@@ -430,6 +540,15 @@ void MotionPanel::timeline() {
         rotation[i]->setValue(angle[i]->value());
     }
     remove->setEnabled(values.contains(m.frame));
+    if (view.ikMode) {
+        const int end = effectors[view.effector];
+        limb->setCurrentIndex(view.effector);
+        const auto keys = m.ik.value(end);
+        bool keyed = keys.contains(m.frame);
+        removeIK->setEnabled(keyed);
+        weight->setValue(keys.empty() ? 100 : qRound(100 * controlAt(m, end, m.frame).weight));
+        ikState->setText(keys.empty() ? "FK · Sin pista IK" : keyed ? "Clave IK" : "Interpolación");
+    }
     updateActions();
 }
 void MotionPanel::updateActions() {
@@ -440,12 +559,18 @@ void MotionPanel::updateActions() {
     next->setEnabled(following >= 0 && following != m.frame);
     int count = 0;
     bool conflict = false;
-    for (auto it = m.keys.cbegin(); it != m.keys.cend(); ++it) {
-        if ((all || it.key() == view.selectedBone) && it->contains(m.frame)) {
-            ++count;
-            conflict |= it->contains(target->value());
+    auto countKeys = [&](const auto &tracks, int joint) {
+        for (auto it = tracks.cbegin(); it != tracks.cend(); ++it) {
+            if ((all || it.key() == joint) && it->contains(m.frame)) {
+                ++count;
+                conflict |= it->contains(target->value());
+            }
         }
-    }
+    };
+    if (all || !view.ikMode)
+        countKeys(m.keys, view.selectedBone);
+    if (all || view.ikMode)
+        countKeys(m.ik, effectors[view.effector]);
     QString scope = all ? "Todos" : bone->currentText();
     keys->setText(scope + (count
                                ? count == 1 ? QString(" · 1 clave") : QString(" · %1 claves").arg(count)
@@ -474,7 +599,7 @@ void MotionPanel::sync() {
             : "Elige una animación para el cuerpo.");
     controls->setVisible(active);
     sheet->setEnabled(active);
-    track->setKeys(m, view.selectedBone);
+    refreshTrack();
     curve->setCurrentIndex(curve->findData(m.interpolation));
     QSignalBlocker blockLength(length);
     length->setValue(duration(m));

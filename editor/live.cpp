@@ -57,6 +57,8 @@ QString stepName(QString cmd) {
                                                {"celestial.material", "Material"},
                                                {"motion.create", "Animación"},
                                                {"motion.key", "Clave de pose"},
+                                               {"motion.ik", "Objetivo IK"},
+                                               {"motion.removeIK", "Quitar clave IK"},
                                                {"motion.seek", "Fotograma"},
                                                {"motion.remove", "Eliminar clave"},
                                                {"motion.transfer", "Trasladar claves"},

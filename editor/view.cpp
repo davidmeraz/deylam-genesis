@@ -505,6 +505,7 @@ void View::begin(QString op) {
     refresh(false);
 }
 void View::finish(bool accept) {
+    if (rigDrag) return finishRig(accept);
     if (tool.isEmpty())
         return;
     auto label = tool;
@@ -548,7 +549,7 @@ void View::mousePressEvent(QMouseEvent *e) {
     requestActivate();
     last = e->position();
     if (!tool.isEmpty()) {
-        finish(dragKnot < 0 && !stroke && e->button() == Qt::LeftButton);
+        finish(!rigDrag && dragKnot < 0 && !stroke && e->button() == Qt::LeftButton);
         return;
     }
     if (e->button() == Qt::LeftButton && e->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier)) {
@@ -568,11 +569,13 @@ void View::mousePressEvent(QMouseEvent *e) {
     }
     if (motionMode && e->button() == Qt::LeftButton) {
         if (showBones && duration(scene.motion) && motionReady(display())) {
+            if (pauseRig) pauseRig();
             auto pane = at(last);
             auto rig = skeleton(display());
             auto clip = sampleClip(rig, scene.motion);
             const auto pose = posePreview ? *posePreview
                                           : playbackPose(rig, clip, scene.motion.frame, motionFraction);
+            if (pressRig(pane, rig, pose) || ikMode) return;
             auto nearest = 14.;
             int hit = -1;
             for (int i = 0; i < JointCount; i++) {
@@ -618,6 +621,7 @@ void View::mousePressEvent(QMouseEvent *e) {
 void View::mouseMoveEvent(QMouseEvent *e) {
     auto pos = e->position(), delta = pos - last;
     last = pos;
+    if (rigDrag) return moveRig(pos);
     if (tool == "Tinta") {
         if ((pos - sample).manhattanLength() >= 5)
             inkSample(pos);

@@ -157,6 +157,11 @@ void View::inkSample(QPointF pos) {
     refresh(false);
 }
 void View::mouseReleaseEvent(QMouseEvent *e) {
+    if(rigDrag && e->button()==Qt::LeftButton){
+        moveRig(e->position());
+        finish(true);
+        return;
+    }
     if (tool == "Tinta" && e->button() == Qt::LeftButton) {
         inkSample(e->position());
         finish(true);
@@ -179,7 +184,7 @@ bool View::event(QEvent *e) {
         if (sculptMode || drawing)
             refresh(false);
     }
-    if (e->type() == QEvent::FocusOut && (stroke || dragKnot >= 0 || tool == "Tinta"))
+    if (e->type() == QEvent::FocusOut && (rigDrag || stroke || dragKnot >= 0 || tool == "Tinta"))
         finish(false);
     return QVulkanWindow::event(e);
 }
