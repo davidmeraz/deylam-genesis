@@ -95,7 +95,9 @@ class View : public QVulkanWindow {
     bool faceOverlay = false;
     int faceOpacity = 38;
     bool faceReferences() const {
-        return identityMode && !expressionMode && scene.refs.contains("face_front");
+        return identityMode && !expressionMode &&
+               (scene.refs.contains("face_front") || scene.refs.contains("face_side") ||
+                scene.refs.contains("face_sideRight"));
     }
     bool motionMode = false, showBones = false, showStrain = false, showContacts = false;
     bool anatomyRig = false, rigAxes = true, weightMap = false;
@@ -128,7 +130,8 @@ class View : public QVulkanWindow {
     bool atelierMode = false;
     void setAtelier(bool);
     bool hairReferences() const {
-        return strandsMode && scene.refs.contains("hair_front");
+        return strandsMode && (scene.refs.contains("hair_front") || scene.refs.contains("hair_side") ||
+                               scene.refs.contains("hair_back") || scene.refs.contains("hair_top"));
     }
     bool hairOverlay = false;
     int hairOpacity = 38;

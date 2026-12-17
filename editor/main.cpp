@@ -1,6 +1,8 @@
 #include "connection.h"
 #include "live.h"
 #include "intelligencepanel.h"
+#include "referencedialog.h"
+#include "references.h"
 #include "motionpanel.h"
 #include "motion.h"
 #include "celestialpanel.h"
@@ -557,6 +559,46 @@ class Studio : public QMainWindow {
             QSignalBlocker block(ref[i]);
             ref[i]->setValue(vals[i]);
             ref[i]->setEnabled(!lock->isChecked() && !r.image.isNull());
+        }
+    }
+    void generateReferences() {
+        v->finish(false);
+        motion->play(false);
+        QNetworkAccessManager network;
+        std::function<QImage()> capture;
+        if (v->isExposed() && v->isValid() && v->supportsGrab())
+            capture = [this] { return snap(); };
+        ReferenceDialog dialog(this, s, path, v->workspace(), capture, network);
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        const auto proposal = dialog.proposal();
+        const auto view = proposal.view == "sheet" ? QString("front") : proposal.view;
+        const auto old = s;
+        try {
+            workspace(proposal.target == "general" ? "preview" : proposal.target);
+            applyReference(s, proposal.target, proposal.view, proposal.image, proposal.splitY,
+                           proposal.splitX);
+            execute(s, {{"command", "camera.set"}, {"view", view}});
+            if (proposal.target == "face")
+                v->faceOverlay = true;
+            else if (proposal.target == "hair")
+                v->hairOverlay = true;
+            else {
+                if (proposal.target == "body")
+                    v->bodyOverlay = true;
+                side->setCurrentIndex(sheetViews.indexOf(view));
+                if (proposal.target == "general" && s.celestial.value("clean").toBool())
+                    tabs->setCurrentWidget(intelligence);
+                else
+                    tabs->setCurrentIndex(0);
+                studyDock->show();
+            }
+            record(old, "Aplicar referencias");
+            message("Referencias aplicadas. Guarda el proyecto para conservarlas.");
+        } catch (const std::exception &e) {
+            s = old;
+            sync();
+            message(QString::fromUtf8(e.what()));
         }
     }
     QImage snap() {
@@ -1190,6 +1232,8 @@ class Studio : public QMainWindow {
                 v->requestActivate();
             }
         });
+        tools->addAction("Generar referencias…", QKeySequence("Ctrl+Shift+G"),
+                         [this] { generateReferences(); });
         tools->addAction("IA multivista", QKeySequence("Ctrl+Shift+I"),
                          [this] { dispatch({{"command", "intelligence.mode"}}); });
         tools->addAction("Recalcular normales y validar", [this] {
@@ -1455,6 +1499,10 @@ class Studio : public QMainWindow {
         heads->setRange(2, 16);
         heads->setSuffix(" cabezas");
         gridLayout->addWidget(heads, 1, 6);
+        auto *generate = new QPushButton("Generar referencias…");
+        generate->setToolTip("GPT-Image-2.6 Sunburst · Ctrl+Shift+G");
+        connect(generate, &QPushButton::clicked, this, [this] { generateReferences(); });
+        gridLayout->addWidget(generate, 0, 7, 2, 1, Qt::AlignLeft);
         gridLayout->setColumnStretch(7, 1);
         connect(guide, &QCheckBox::clicked, this, [this](bool b) {
             s.guides = b;

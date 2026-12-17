@@ -58,3 +58,6 @@ QPushButton#follow {background:#534281;border-color:#9272d9;}
 #motionReview QScrollBar::add-line:horizontal, #motionReview QScrollBar::sub-line:horizontal {width:0;}
 #motionReview QPushButton:disabled {color:#81818f;background:#292933;}
 #motionReview QPushButton#applyRunPreset:enabled, #motionReview QPushButton#reviewSeek:enabled {background:#534281;border-color:#9272d9;}
+QPushButton#generate {background:#503e78;border-color:#8566ca;color:#efe9ff;}
+QPushButton#generate:hover {background:#634c94;}
+QPushButton#apply:disabled, QPushButton#generate:disabled {color:#81818f;background:#292933;border-color:transparent;}
