@@ -120,6 +120,7 @@ struct SkinPoint {
     Skin skin;
     V position(const Pose &) const;
 };
+struct ToeFit;
 struct Rig : std::array<V, JointCount> {
     std::array<V, 20> tips;
     CorrectiveAmounts correctives{};
@@ -128,6 +129,7 @@ struct Rig : std::array<V, JointCount> {
     bool twist = false;
     float muscle = 0;
     QList<SkinPoint> soles;
+    std::shared_ptr<const ToeFit> toeFit;
     int jointCount() const {
         return muscle           ? maxPalette
                : twist          ? muscleStart

@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "footrig.h"
 #include "master.h"
 #include "identity.h"
 
@@ -145,6 +146,8 @@ Rig skeleton(const Scene &s) {
     if (s.motion.rig.autoFit)
         fitSkeleton(rig, s);
     placeFeet(rig, body);
+    if (s.motion.rig.adaptiveFeet)
+        fitToes(rig, body);
     for (auto [j, delta] : s.motion.rig.pivots.asKeyValueRange())
         rig[j] += .001f * delta;
     if (s.motion.rig.ground || s.motion.rig.balance) {
@@ -202,7 +205,7 @@ Skin hinge(int a, int b, float t, float strength) {
 constexpr float archEnd = 1.12f; // In units of the forefoot pivot's forward reach.
 // Blend along each ray and between neighbouring rays. At a web this is
 // two pairs of joints, the maximum carried by both Vulkan and glTF.
-Skin toeSkin(const Rig &r, V p, int forefoot) {
+Skin toeSkin(const Rig &r, V p, int forefoot, int owner) {
     int first = forefoot == ForefootL ? 0 : 5;
     auto length = [&](int d) { return std::max(.0001f, r.tips[10 + d].z() - r[toeJoint(d)].z()); };
     auto fraction = [&](int d) { return (p.z() - r[toeJoint(d)].z()) / length(d); };
@@ -210,6 +213,7 @@ Skin toeSkin(const Rig &r, V p, int forefoot) {
         return std::lerp(std::abs(r[toeJoint(d)].x()), std::abs(r.tips[10 + d].x()),
                          std::clamp(fraction(d), 0.f, 1.f));
     };
+    const bool fitted = r.toeFit && r.toeFit->fitted[first / 5];
     auto chain = [&](int d) {
         int base = toeJoint(d);
         float t = fraction(d);
@@ -220,6 +224,16 @@ Skin toeSkin(const Rig &r, V p, int forefoot) {
         }
         if (t < .20f)
             return blend(forefoot, base, ramp(-.26f, .20f, t));
+        if (fitted) {
+            // Scale the bend envelope to the measured thickness. Never let
+            // adjacent hinges overlap or recruit another toe at the pad.
+            const bool big = d % 5 == 0;
+            const int k = big || t < .575f ? 1 : 2;
+            const float joint = big ? .54f : k == 1 ? .43f : .72f;
+            const float radius = r.toeFit->radius[base + k - FirstToe];
+            const float width = std::clamp(.9f * radius / length(d), .10f, big ? .24f : .145f);
+            return blend(base + k - 1, base + k, roll(joint - width, joint + width, t, .38f));
+        }
         if (d % 5 == 0)
             return blend(base, base + 1, ramp(.32f, .76f, t));
         if (t < .57f)
@@ -227,6 +241,15 @@ Skin toeSkin(const Rig &r, V p, int forefoot) {
         return blend(base + 1, base + 2, ramp(.57f, .87f, t));
     };
     float x = std::abs(p.x());
+    if (owner >= first && owner < first + 5 && fitted) {
+        // Follow the connected toe even where it leans into its neighbour's
+        // lateral band. Fade the shared web over the first part of the ray.
+        const float web = r.toeFit->web[owner];
+        const float end = std::lerp(web, r.tips[10 + owner].z(), .34f);
+        if (p.z() >= end)
+            return chain(owner);
+        x = std::lerp(x, center(owner), ramp(web, end, p.z()));
+    }
     for (int d = first; d < first + 4; d++) {
         float a = center(d), b = center(d + 1);
         if (x > b)
@@ -269,7 +292,8 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
     // the front of the throat when the chin moves towards the chest.
     auto neckWeight = [&](float y) { return ramp(-65, 0, (y - r[Neck].y()) / unit); };
     auto mat = m.transform.matrix();
-    auto sample = [&](V p) {
+    const bool segmented = r.toeFit && m.name == "Body" && r.toeFit->owner.size() == m.points.size();
+    auto sample = [&](V p, int index) {
         float y = p.y();
         if (face || m.name == "Hair.Cap")
             return blend(Head, Head, 0);
@@ -417,7 +441,7 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 skin.weights[slot] = quint8(share);
                 return skin;
             }
-            return toeSkin(r, p, fore);
+            return toeSkin(r, p, fore, segmented ? r.toeFit->owner[index] : -1);
         }
         if (y < r[Spine].y() + 70 * unit)
             return blend(Hips, Spine, ramp(-80, 70, (y - r[Spine].y()) / unit));
@@ -444,7 +468,7 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
     for (int i = 0; i < m.points.size(); ++i) {
         if (digits.empty() || digits[i].digit < 0) {
             auto p = mat.map(m.points[i]);
-            auto skin = sample(p);
+            auto skin = sample(p, i);
             if (!digits.empty()) {
                 int base = fingerJoint(p.x() > 0 ? 0 : 5);
                 // Split only the hand's share. Replacing the entire skin here
