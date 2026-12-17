@@ -30,7 +30,7 @@ class MotionPanel : public QWidget {
     QPushButton *curves;
     QWidget *gait;
     QCheckBox *footLock, *rootMotion, *contacts;
-    QCheckBox *physics, *bones, *loop, *allKeys, *volume, *strain;
+    QCheckBox *dynamics, *physics, *bones, *loop, *allKeys, *volume, *strain;
     QMap<QString, QSpinBox *> amounts;
     QFormLayout *options(QVBoxLayout *, const QString &, const QString &);
     QSpinBox *amount(QFormLayout *, const QString &, const QString &, const QString &);

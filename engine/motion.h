@@ -178,10 +178,14 @@ struct MotionAmount {
     int Motion::*field;
 };
 inline constexpr std::array motionAmounts{
+    MotionAmount{"hairSwing", &Motion::hairSwing},
+    MotionAmount{"clothSwing", &Motion::clothSwing},
+    MotionAmount{"stiffness", &Motion::stiffness},
     MotionAmount{"inertia", &Motion::inertia},
     MotionAmount{"weightShift", &Motion::weightShift},
     MotionAmount{"gazeStability", &Motion::gazeStability},
 };
+void secondaryMotion(const Rig &, const Motion &, QList<Pose> &);
 void stabilizeBody(const Rig &, const Motion &, QList<Pose> &);
 inline const QStringList armTests{"normal", "down",      "rest",        "horizontal", "raised", "spread",
                                   "grip",   "wristFlex", "wristExtend", "opposition", "pinch"};

@@ -261,6 +261,61 @@ void checkInertia(Scene s) {
     for (auto name : {"inertia", "weightShift", "gazeStability"})
         reject(s, {{"command", "motion.set"}, {"values", J{{name, -1}}}});
 }
+void checkSecondary(Scene s) {
+    auto old = motionData(s.motion);
+    old.remove("secondaryDynamics");
+    CHECK(!readMotion(old).secondaryDynamics);
+    set(s, {{"wind", 0}, {"secondaryDynamics", true}, {"frames", 12}, {"damping", 0}, {"stiffness", 0}});
+    auto r = skeleton(s);
+    auto still = sampleClip(r, s.motion);
+    for (auto &p : still)
+        CHECK(p.rotations[HairTip].isIdentity() && p.rotations[CoatTip].isIdentity());
+    set(s, {{"wind", 100}});
+    auto shortLoop = sampleClip(r, s.motion);
+    auto twice = s.motion;
+    twice.frame = 5;
+    auto again = sampleClip(r, twice);
+    for (int i = 0; i < 12; ++i) {
+        CHECK(shortLoop[i].rotations[HairTip] == again[i].rotations[HairTip]);
+        auto q = shortLoop[i].rotations[HairTip];
+        CHECK(std::abs(q.length() - 1) < 1.e-5f);
+        CHECK((q.conjugated() * shortLoop[(i + 1) % 12].rotations[HairTip]).toEulerAngles().length() <
+              4);
+    }
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    set(s, {{"secondaryDynamics", true},
+            {"wind", 0},
+            {"footLock", true},
+            {"stiffness", 75},
+            {"hairSwing", 0},
+            {"clothSwing", 0}});
+    auto rig = skeleton(s);
+    auto plain = sampleClip(rig, s.motion);
+    set(s, {{"hairSwing", 90}});
+    auto hair = sampleClip(rig, s.motion);
+    set(s, {{"clothSwing", 90}});
+    auto both = sampleClip(rig, s.motion);
+    CHECK(motionData(readMotion(motionData(s.motion))) == motionData(s.motion));
+    double hairMotion = 0, clothMotion = 0;
+    for (int i = 0; i < plain.size(); ++i) {
+        CHECK(hair[i].rotations[CoatTip] == plain[i].rotations[CoatTip]);
+        CHECK(both[i].rotations[HairTip] == hair[i].rotations[HairTip]);
+        CHECK(both[i].skin[Head] == plain[i].skin[Head]);
+        CHECK(both[i].skin[FootL] == plain[i].skin[FootL]);
+        hairMotion += (plain[i].rotations[HairTip].conjugated() * both[i].rotations[HairTip])
+                          .toEulerAngles()
+                          .length();
+        clothMotion += (plain[i].rotations[CoatTip].conjugated() * both[i].rotations[CoatTip])
+                           .toEulerAngles()
+                           .length();
+    }
+    CHECK(hairMotion > 20 && clothMotion > 5);
+    set(s, {{"physics", false}});
+    auto off = sampleClip(rig, s.motion);
+    CHECK(off.first().rotations == plain.first().rotations);
+    reject(s, {{"command", "motion.set"}, {"values", J{{"secondaryDynamics", 1}}}});
+    reject(s, {{"command", "motion.set"}, {"values", J{{"stiffness", 100.5}}}});
+}
 void checkGait(Scene s, QString gait) {
     execute(s, {{"command", "motion.create"}, {"clip", gait}});
     execute(s, {{"command", "motion.rig"},
@@ -322,6 +377,7 @@ int main() {
         execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
         reject(s, {{"command", "motion.set"}, {"values", J{{"footLock", true}}}});
         reject(s, {{"command", "motion.set"}, {"values", J{{"rootMotion", 0}}}});
+        checkSecondary(s);
         checkInertia(s);
         checkCurves(s);
         checkDual(s);

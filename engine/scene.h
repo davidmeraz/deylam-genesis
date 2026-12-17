@@ -104,7 +104,8 @@ struct Motion {
     RigOptions rig;
     QString clip;
     int frame = 0, wind = 20, damping = 52;
-    bool physics = true;
+    bool physics = true, secondaryDynamics = false;
+    int hairSwing = 75, clothSwing = 65, stiffness = 50;
     QMap<int, QMap<int, V>> keys;
     QMap<int, QMap<int, KeyTangents>> tangents;
     QString interpolation = "smooth";

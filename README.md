@@ -1,4 +1,4 @@
-# Deylam Genesis 0.45.0 · Peso e inercia corporal
+# Deylam Genesis 0.46.0 · Movimiento secundario
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -9,6 +9,10 @@ En **Animación → FK**, elige un hueso y pulsa **Curvas FK** en la línea de t
 ## Peso e inercia
 
 En **Animación → Peso e inercia** ajusta el paso de la pelvis por el despegue, el traslado del peso hacia el pie de apoyo y la estabilidad de la mirada. Activa el contacto con el suelo para usar **Transferencia**.
+
+## Cabello y faldón
+
+Activa **Animación → Física → Usar aceleración del cuerpo** para ajustar cómo siguen las puntas del pelo y la ropa al personaje. Sube **Rigidez** para que reaccionen antes y **Amortiguación** para reducir el rebote. El faldón requiere una prenda vinculada a ese hueso.
 
 ## Esqueleto anatómico
 

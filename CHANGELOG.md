@@ -1,5 +1,10 @@
 # Historial
 
+## 0.46.0 · Movimiento secundario
+
+- El cabello reacciona a la cabeza y el faldón a la pelvis después de resolver los apoyos. El cálculo periódico permite saltar a cualquier cuadro.
+- Se pueden graduar las dos influencias, la rigidez y el amortiguamiento. Se conservan las pistas de giro y la física anterior.
+
 ## 0.45.0 · Peso e inercia corporal
 
 - La pelvis conserva el arco de la zancada mientras suaviza cambios bruscos de velocidad al despegar.

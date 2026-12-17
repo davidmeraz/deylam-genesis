@@ -73,6 +73,9 @@ void settings(Motion &m, J values) {
         } else if (key == "preserveVolume") {
             require(it.value().isBool(), "preserveVolume requiere un booleano");
             m.preserveVolume = it.value().toBool();
+        } else if (key == "secondaryDynamics") {
+            require(it.value().isBool(), "secondaryDynamics requiere un booleano");
+            m.secondaryDynamics = it.value().toBool();
         } else if (key == "physics") {
             require(it.value().isBool(), "physics requiere un booleano");
             m.physics = it.value().toBool();
@@ -466,7 +469,7 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         if (m.clip == "run" && m.preserveVolume)
             rollToes(p, m);
     }
-    if (m.physics) {
+    if (m.physics && !m.secondaryDynamics) {
         secondary(result, m, HairTip);
         secondary(result, m, CoatTip);
     }
@@ -510,6 +513,8 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         stabilizeBody(rig, m, result);
     if (isGait(m) && (m.footLock || m.rootMotion))
         solveContacts(rig, m, result);
+    if (m.physics && m.secondaryDynamics)
+        secondaryMotion(rig, m, result);
     if (!m.tangents.empty())
         sampleCurves(m, result);
     return result;
@@ -534,6 +539,7 @@ J motionData(const Motion &m) {
             {"clip", m.clip},
             {"frame", m.frame},
             {"physics", m.physics},
+            {"secondaryDynamics", m.secondaryDynamics},
             {"preserveVolume", m.preserveVolume},
             {"dualQuaternion", m.dualQuaternion},
             {"shoulderShape", m.correctives[0]},
@@ -564,7 +570,7 @@ Motion readMotion(const J &j) {
     }
     m.clip = j["clip"].toString();
     require(duration(m) > 0, "Clip desconocido");
-    for (const auto key : {"frames", "interpolation", "preserveVolume", "footLock", "rootMotion", "dualQuaternion"})
+    for (const auto key : {"frames", "interpolation", "preserveVolume", "footLock", "rootMotion", "dualQuaternion", "secondaryDynamics"})
         if (j.contains(key))
             settings(m, {{key, j[key]}});
     for (const auto &[name, field] : motionAmounts)

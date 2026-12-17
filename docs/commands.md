@@ -672,6 +672,16 @@ Los tres porcentajes van de 0 a 100 y parten de cero. `inertia` suaviza el recor
 
 La IK compensa el desplazamiento en los apoyos y los objetivos manuales antes de fijar los pies. El alcance del esqueleto y los límites articulares acotan la compensación. Durante el vuelo se mantiene separación positiva del suelo.
 
+### Movimiento secundario
+
+```json
+{"command":"motion.set","values":{"physics":true,"secondaryDynamics":true,"hairSwing":75,"clothSwing":65,"stiffness":50,"wind":25,"damping":70}}
+```
+
+Con `physics` activo, `secondaryDynamics` selecciona la respuesta a la aceleración del cuerpo. Por defecto conserva el cálculo anterior. La intensidad de las puntas del cabello (`hairSwing`) y del faldón (`clothSwing`), la rigidez (`stiffness`), el viento y el amortiguamiento admiten enteros de 0 a 100. Una intensidad de cero conserva el giro de la pista original sin añadir oscilación en esa zona.
+
+El motor resuelve las condiciones iniciales periódicas del resorte a 120 Hz a partir del movimiento corregido de los puntos de anclaje. Los giros se suman a HairSwing y CoatSwing. Las sondas de la nuca y el faldón limitan la oscilación cerca del cuello y los muslos. Son aproximaciones geométricas. Los mechones y las prendas aún pueden cruzarse. El GLB guarda los giros resultantes.
+
 ### Correctores por pose
 
 `{"command":"motion.set","values":{"shoulderShape":80,"elbowShape":90,"kneeShape":100}}` regula la respuesta de cada par de articulaciones entre 0 y 100. Por defecto las tres intensidades son cero. Prueba el cuadro 2 de la carrera para comparar la rodilla de apoyo y la que se recoge. El descenso del brazo impulsa el corrector del hombro. La flexión impulsa el de rodilla o codo. Los seis pesos se evalúan por separado y respetan la pose neutra.

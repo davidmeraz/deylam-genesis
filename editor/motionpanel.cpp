@@ -515,6 +515,16 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     };
     wind = number("Viento", "wind");
     damping = number("Amortiguación", "damping");
+    dynamics = new QCheckBox("Usar aceleración del cuerpo");
+    dynamics->setObjectName("secondaryDynamics");
+    form->addRow(dynamics);
+    connect(dynamics, &QCheckBox::clicked, this, [this](bool on) {
+        if (!dispatch({{"command", "motion.set"}, {"values", J{{"secondaryDynamics", on}}}}))
+            sync();
+    });
+    amount(form, "hairSwing", "Cabello", "Movimiento adicional en las puntas. Cero conserva las claves.");
+    amount(form, "clothSwing", "Faldón", "Afecta al faldón y sus adornos en las prendas compatibles.");
+    amount(form, "stiffness", "Rigidez", "Con más rigidez el material tarda menos en seguir el cuerpo.");
     auto *fit = new QPushButton("Encuadrar cuerpo");
     layout->addWidget(fit);
     connect(fit, &QPushButton::clicked, this,
@@ -738,6 +748,10 @@ void MotionPanel::sync() {
     damping->setValue(m.damping);
     wind->setEnabled(m.physics);
     damping->setEnabled(m.physics);
+    dynamics->setChecked(m.secondaryDynamics);
+    dynamics->setEnabled(m.physics);
+    for (auto key : {"hairSwing", "clothSwing", "stiffness"})
+        amounts[key]->setEnabled(m.physics && m.secondaryDynamics);
     timeline();
 }
 } // namespace deylam
