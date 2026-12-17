@@ -607,17 +607,41 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 |---|---|
 | motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto y `strain` activa el mapa de deformación en el visor. Ambos están desactivados por defecto |
 | motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer |
-| motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, interpolation, preserveVolume, physics, wind y damping |
+| motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, ik, interpolation, preserveVolume, physics, wind y damping |
 | motion.play | Reproduce con la velocidad y el bucle elegidos en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
 | motion.seek | Pausa y muestra frame. La navegación no genera entradas de historial |
 | motion.key | Añade o sustituye una clave para bone en frame. rotation es el ajuste local [X,Y,Z] en grados de −120 a 120 por eje |
+| motion.ik | Guarda una clave IK para una muñeca o un tobillo con `bone`, `frame`, `target`, `pole`, `weight` y `radius` opcional |
+| motion.removeIK | Retira la clave IK de `bone` en `frame` y conserva sus giros FK |
 | motion.handPose | Escribe en `frame` las 15 rotaciones de los dedos de cada mano elegida. `side` admite `left`, `right` y `both`. `pose` admite `normal`, `spread`, `grip`, `opposition` y `pinch`. `strength` es un entero de 0 a 100, por defecto 100. El valor 0 escribe reposo. |
 | motion.footPose | En `frame` guarda por pie una clave de talón, 15 de antepié y dedos o 16 en reposo, según el gesto. Usa `side` con `left`, `right` o `both`. Elige `pose` entre `normal`, `toeCurl`, `toeLift`, `toeSpread`, `toePush`, `heelIn` y `heelOut`. La intensidad `strength` va de 0 a 100 y se inicia en 100. |
-| motion.transfer | Mueve las claves de `from` a `to` con `copy` en false o las duplica con true. El campo opcional `bone` limita la operación a un solo hueso. El cursor pasa al destino |
+| motion.transfer | Mueve las claves de `from` a `to` con `copy` en false o las duplica con true. El campo opcional `bone` limita la operación a un solo hueso. `layer` admite `fk`, `ik` o `all`. El valor predeterminado es `fk` si se indica hueso y `all` en caso contrario. El cursor pasa al destino |
 | motion.remove | Elimina la clave de bone en frame |
 | motion.set | Actualiza uno o más campos de values. `preserveVolume` y `physics` son booleanos, wind y damping son enteros de 0 a 100. `frames` admite de 12 a 600 fotogramas. `interpolation` admite `smooth`, `flow` y `linear` |
 | motion.clear | Retira el clip y sus claves. Conserva las mallas |
 | motion.export | Guarda las mallas visibles, el esqueleto, sus pesos y el clip completo en path con extensión .glb |
+
+### Deformación anatómica
+
+### Control Rig
+
+En **Animación → IK**, el círculo representa el objetivo de la muñeca o del tobillo y el rombo dirige el codo o la rodilla. Se mueven en el plano de la cámara. Pulsa X, Y o Z durante el arrastre para restringir los movimientos siguientes a ese eje de la escena. Puedes orbitar entre ajustes. Al soltar se registra una operación que admite deshacer. Esc cancela. Si el objetivo queda fuera de alcance, la extremidad mantiene su longitud. Los giros FK siguen definiendo la orientación de la mano o del pie.
+
+Para probar la mano derecha en una pose base, ejecuta el siguiente lote en una copia. La primera operación sustituye el clip.
+
+```json
+[
+    {"command":"motion.create","clip":"rest"},
+    {"command":"motion.ik","frame":12,"bone":"Hand.R","target":[-0.38,1.23,0.28],"pole":[-0.60,1.10,-0.18],"weight":1,"radius":5},
+    {"command":"motion.transfer","layer":"ik","bone":"Hand.R","from":12,"to":14,"copy":true},
+    {"command":"motion.seek","frame":12}
+]
+```
+
+- `Hand.L`, `Hand.R`, `Foot.L` y `Foot.R` son los cuatro extremos válidos. `target` y `pole` son posiciones XYZ en metros en la escena. `weight` va de 0 (FK) a 1 (IK). En el panel se expresa en porcentaje. Usa **Guardar IK** para registrar un cambio de influencia y **Ajustar a la pose FK** para llevar el objetivo a la posición FK del fotograma con influencia completa.
+- `radius` admite enteros de 0 a media duración del clip. En una pista vacía, un radio positivo añade dos claves con influencia cero a esa distancia, contando desde el final si se cruza el inicio del ciclo. El visor usa cinco fotogramas. Por consola el radio predeterminado es cero. Una sola clave sin límites rige todo el ciclo. Las posiciones y la influencia se interpolan linealmente en modo lineal y con aceleración y frenado suaves en los otros modos.
+- Al arrastrar la fila inferior se edita la pista seleccionada. La fila superior incluye FK e IK. Los anillos FK se activan en la pestaña **FK** y escriben la misma rotación local que `motion.key`. Los deslizadores conservan su vista previa y el botón **Guardar clave**.
+- El proyecto conserva las pistas editables en `motion.json`. El GLB contiene los giros resueltos a 30 fps. Las guías y los objetivos son controles del editor. El sistema no detecta el suelo automáticamente.
 
 ### Deformación anatómica
 

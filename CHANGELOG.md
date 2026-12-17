@@ -1,5 +1,11 @@
 # Historial
 
+## 0.32.0 · Control Rig
+
+- Objetivos IK para manos y pies, guías para codos y rodillas y anillos FK sobre los huesos editables.
+- Pistas IK con influencia animable, edición de claves en la línea de tiempo y previsualización durante el arrastre.
+- Los proyectos sin pistas IK conservan sus poses. La exportación GLB incluye el movimiento resuelto en los huesos existentes.
+
 ## 0.31.0 · Deformación anatómica
 
 - **Conservar volumen** reparte el giro mediante ocho huesos auxiliares y ajusta la transición entre tórax, axilas y brazos. El GLB incluye las rotaciones auxiliares cuando la opción está activa.

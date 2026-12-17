@@ -1,6 +1,12 @@
-# Deylam Genesis 0.31.0 · Deformación anatómica
+# Deylam Genesis 0.32.0 · Control Rig
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Control Rig
+
+En **Animación → IK**, elige una mano o un pie. Arrastra el círculo para mover la muñeca o el tobillo. El rombo dorado dirige la flexión del codo o la rodilla. Al soltar guardas una clave. Esc cancela el arrastre. El primer ajuste de cada extremidad vuelve a la pose original en cinco fotogramas a cada lado. Puedes mover esas claves en la línea de tiempo.
+
+En **FK**, activa **Anillos de giro FK**, selecciona un hueso y arrastra el anillo rojo (X), verde (Y) o azul (Z). Para que un brazo o una pierna siga únicamente sus giros FK en un fotograma, guarda una influencia IK del 0 % allí. El [manual de animación](docs/commands.md#control-rig) explica la mezcla y la exportación.
 
 ## Deformación anatómica
 
