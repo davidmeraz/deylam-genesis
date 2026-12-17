@@ -606,7 +606,7 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 | Operación | Efecto |
 |---|---|
 | motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto y `strain` activa el mapa de deformación en el visor. Ambos están desactivados por defecto |
-| motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer |
+| motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer. En `run`, el booleano opcional `stable` activa Carrera estable |
 | motion.import | Importa una toma BVH local. Admite tramo, escala, eje vertical, nombres de huesos y desplazamiento de raíz |
 | motion.blend, motion.unblend | Mezcla y retira una segunda toma del proyecto activo |
 | motion.contacts | Mide avance y deslizamiento en todos los apoyos de la carrera o caminata. Solo lectura |
@@ -905,6 +905,8 @@ Los clips y la exportación usan 30 muestras por segundo. El visor interpola las
 | rest | 0–59 | Pose base para crear una animación propia. Desactiva physics para mantener los accesorios inmóviles |
 
 En un personaje nativo, `{"command":"motion.create","clip":"run"}` genera la carrera a partir de las proporciones actuales del esqueleto. Está disponible en consola y en `genesis_edit`. Reemplaza el clip activo. Guarda una copia antes de cambiar de animación. El ciclo de dos segundos contiene tres zancadas completas. La cadera sube y baja, con desplazamiento lateral y sin avance longitudinal. El movimiento hacia delante corresponde al controlador del juego. Para revisar un apoyo usa el fotograma 2 y para el vuelo el 8. Si cambias las proporciones, puedes volver a crear la carrera para recalcular las claves de las piernas.
+
+`{"command":"motion.create","clip":"run","stable":true}` equivale a **Carrera estable**. Calcula la zancada con las proporciones base y los desplazamientos manuales de pivotes. Al reproducirla, aplica el ajuste del esqueleto y de las falanges a la malla, los límites articulares y la torsión. Activa los apoyos, la inercia y los correctores de `motion.preset` con mezcla dual al 38 %, estilo anime al 15 %, respuesta muscular al 45 % y equilibrio al 30 %. La escena guarda las claves y los ajustes normales de `run`. Para conservar claves existentes usa `motion.preset` con `name` igual a `run`.
 
 Las claves se suman como rotaciones locales a la acción del clip. Cada articulación se interpola por separado mediante cuaterniones, también entre la última y la primera clave. Una única clave aplica el mismo ajuste a todo el ciclo. Los nombres de los huesos principales son Hips, Spine, Chest, Neck y Head. Los pares Clavicle, UpperArm, Forearm, Hand, Thigh, Shin y Foot llevan sufijos .L y .R según el lado del personaje. HairSwing y CoatSwing controlan el movimiento secundario.
 

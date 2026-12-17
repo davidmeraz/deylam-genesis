@@ -1,5 +1,10 @@
 # Historial
 
+## 0.52.2 · Carrera estable
+
+- Añade **Carrera estable** al selector de Animación y `stable` a `motion.create` para el clip `run`. Calcula las claves sobre las proporciones del personaje y usa el esqueleto ajustado a la malla para reproducir la zancada.
+- Activa la fijación de pies, la inercia, la conservación de volumen y los correctores por pose en esta variante. Los clips existentes y la opción **Carrera** conservan su comportamiento.
+
 ## 0.52.1 · Articulación de la rodilla
 
 - Añade los cóndilos, la tróclea y la meseta tibial al visor anatómico para dar continuidad al fémur y la tibia en ambas rodillas.
