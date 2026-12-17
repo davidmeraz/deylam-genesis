@@ -54,6 +54,7 @@
 | 0.49.0 Movimiento anime | Ajustes de silueta, anticipación y desfase con apoyos protegidos. |
 | 0.50.0 Revisión de animación | Revisión por cuadro de apoyos, huesos y piel, con saltos a las incidencias y un ajuste de carrera reversible. |
 | 0.51.0 Pies adaptativos | Ajuste de falanges y pesos a la malla de cada pie, cortes en movimiento y medición de apoyos. |
+| 0.52.0 Despegue y ajuste de falanges | Grosor anatómico en las puntas y corrección de la piel por extensión de cada pie. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.51.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.52.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

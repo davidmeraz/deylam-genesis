@@ -1,5 +1,12 @@
 # Historial
 
+## 0.52.0 · Despegue y ajuste de falanges
+
+- Ajusta el grosor de los extremos de las falanges a la piel esculpida. El visor conserva los pivotes manuales y el grosor de referencia cuando el pie no admite el ajuste.
+- Añade **Dedos del pie** a los correctores por pose. Calcula una forma por pie al vincular la piel al rig y regula su intensidad durante la extensión de los dedos.
+- Refuerza la influencia del hueso auxiliar en el pliegue de los tobillos con ajuste adaptativo y conservación de volumen. Reduce la compresión durante el vuelo también en reproductores GLB con deformación lineal.
+- Guarda `toeShape` en el clip y exporta las dos formas con sus normales y pesos animados a GLB. El valor inicial de las escenas anteriores es cero.
+
 ## 0.51.0 · Pies adaptativos
 
 - Adapta por separado las 14 falanges de cada pie a las secciones de los dedos esculpidos. Limita la influencia de los dedos vecinos más allá de la comisura y conserva las claves y los ajustes manuales.
