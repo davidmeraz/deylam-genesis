@@ -11,7 +11,9 @@ class QComboBox;
 class QLabel;
 namespace deylam {
 class MotionTrack;
+class RigPanel;
 class MotionPanel : public QWidget {
+    RigPanel *anatomyRig;
     View &view;
     std::function<bool(J)> dispatch;
     QTimer timer;

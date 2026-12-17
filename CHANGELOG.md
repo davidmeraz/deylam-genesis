@@ -1,5 +1,9 @@
 # Historial
 
+## 0.33.0 · Esqueleto anatómico
+
+- Vista ósea 3D, piel graduable, ejes locales y mapa de pesos por articulación.
+
 ## 0.32.0 · Control Rig
 
 - Objetivos IK para manos y pies, guías para codos y rodillas y anillos FK sobre los huesos editables.

@@ -1,5 +1,7 @@
 #include "volume.h"
 #include "motion.h"
+#include "osteology.h"
+#include <numbers>
 #include "intelligence.h"
 #include "celestial.h"
 #include "identity.h"
@@ -160,6 +162,7 @@ struct Renderer : QVulkanWindowRenderer {
     Frame frames[3];
     QList<Vertex> vertices;
     QList<uint32_t> indices;
+    int boneStart = 0, boneCount = 0;
     int lineStart = 0;
     int profileCounts[2]{}, capCount = 0;
     int helpers = 0, gridCount = 0, counts[3]{}, built = 0, painted = 0;
@@ -264,6 +267,29 @@ struct Renderer : QVulkanWindowRenderer {
                            pane.rect.center().y() - a.y() * pane.rect.height() / 2);
         };
         auto project = [&](int i) { return screen(pose.skin[i].map(rig[i])); };
+        if (w->inspectRig()) {
+            const int j = w->selectedBone;
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing);
+            if (w->rigAxes) {
+                const QColor colors[] = {"#ff686e", "#6defab", "#68b9ff"};
+                for (int k = 0; k < 3; ++k) {
+                    V delta;
+                    delta[k] = .043f * rig[Head].y();
+                    p.setPen(QPen(colors[k], 2.5));
+                    p.drawLine(project(j), screen(pose.skin[j].map(rig[j] + delta)));
+                }
+            }
+            for (int k = 0; k < JointCount; ++k) {
+                p.setPen(QPen(QColor("#26243a"), 1));
+                p.setBrush(k == j ? QColor("#ffb646") : QColor("#87e6d3"));
+                const float size = k == j ? 5 : k < FirstFinger ? 3 : 1.6f;
+                p.drawEllipse(project(k), size, size);
+            }
+            p.restore();
+            w->paintRig(p, pane, rig, pose);
+            return;
+        }
         for (int d = 0; d < int(rig.tips.size()); ++d) {
             int distal = tipParent(d);
             auto tip = screen(pose.skin[distal].map(rig.tips[d]));
@@ -435,6 +461,39 @@ struct Renderer : QVulkanWindowRenderer {
         vkDestroyPipelineLayout(d, layout, nullptr);
         vkDestroyDescriptorPool(d, pool, nullptr);
         vkDestroyDescriptorSetLayout(d, desc, nullptr);
+    }
+    // Sweep a shaft with flared ends or an ellipsoid along each rest-space axis.
+    // A single rigid influence reuses the skin palette during playback.
+    void addBone(const BoneShape &b) {
+        constexpr int sides = 12;
+        constexpr float widths[] = {0, .85f, 1, .61f, .54f, .61f, 1, .85f, 0};
+        const V axis = b.end - b.start;
+        const V n = axis.normalized();
+        const V u = V::crossProduct(n, std::abs(n.x()) < .8f ? V(1,0,0) : V(0,1,0)).normalized();
+        const V v = V::crossProduct(n, u);
+        auto radius = [&](int k) {
+            return b.radius * (b.rounded ? std::sqrt(std::max(0.f, 1.f - (k-4)*(k-4)/16.f)) : widths[k]);
+        };
+        for (int k = 0; k <= 8; ++k) {
+            const uint32_t base = vertices.size();
+            const float slope = (radius(std::min(8,k+1)) - radius(std::max(0,k-1))) * 4 / axis.length();
+            for (int i = 0; i < sides; ++i) {
+                float a = 2 * std::numbers::pi_v<float> * i / sides;
+                V radial = u * std::cos(a) + v * std::sin(a);
+                Vertex point{b.start + axis * (k / 8.f) + radius(k) * radial,
+                             k == 0 ? -n : k == 8 ? n : (radial - slope*n).normalized(),
+                             V(.95f,.9f,.79f)};
+                point.skin = Skin{{quint8(b.driver)}, {255}};
+                vertices << point;
+                if (k) {
+                    uint32_t x = base+i, y = base+(i+1)%sides;
+                    if (k > 1)
+                        indices << x-sides << y-sides << x;
+                    if (k < 8)
+                        indices << x << y-sides << y;
+                }
+            }
+        }
     }
     void build() {
         const Scene &s = w->display();
@@ -666,6 +725,11 @@ struct Renderer : QVulkanWindowRenderer {
             }
             capCount = indices.size() - counts[0];
         }
+        boneStart = indices.size();
+        if (w->motionMode && !clip.empty())
+            for (const auto &bone : anatomyBones(rig))
+                addBone(bone);
+        boneCount = indices.size() - boneStart;
         lineStart = vertices.size();
         counts[1] = lines.size();
         counts[2] = points.size();
@@ -899,7 +963,7 @@ struct Renderer : QVulkanWindowRenderer {
             push.dx = 2.f / v.width;
             push.dy = 2.f / v.height;
             memcpy(push.vp, mat.constData(), 64);
-            push.width = sz.width();
+            push.width = mode == 11 || mode == 12 ? w->selectedBone : sz.width();
             push.mode = mode == 0 && lineMode() == "anatomy"                          ? 9
                         : mode == 0 && w->bodyMode                                    ? 8
                         : mode == 0 && ((w->sculptMode && w->clay) || w->anatomyMode) ? 4
@@ -909,10 +973,10 @@ struct Renderer : QVulkanWindowRenderer {
                 pipe = mode == 6 ? 4 : mode >= 5 ? 0 : mode;
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipes[pipe]);
             if (pipe == translucent) {
-                const float opacity[] = {0, 0, 0, w->xrayOpacity * .01f};
+                const float opacity[] = {0, 0, 0, (w->inspectRig() ? w->skinOpacity : w->xrayOpacity) * .01f};
                 vkCmdSetBlendConstants(cb, opacity);
             }
-            if (mode == 0 || mode == 5 || mode == 6 || mode == 10)
+            if (mode == 0 || mode == 5 || mode == 6 || mode >= 10)
                 vkCmdDrawIndexed(cb, count, 1, first, 0, 0);
             else
                 vkCmdDraw(cb, count, 1, first, 0);
@@ -936,7 +1000,14 @@ struct Renderer : QVulkanWindowRenderer {
                     skip = helpers;
                 auto mat = w->clipCorrectionMatrix() * pane.vp;
                 const bool profile = w->torso.active && !pane.subset.isEmpty();
-                if (i == 0 && w->inspectingHair() && hairStart > 0 && hairStart < counts[0]) {
+                if (i == 0 && w->inspectRig() && boneCount) {
+                    draw(dst, mat, 12, boneStart, boneCount);
+                    const int mode = w->weightMap ? 11 : w->showStrain ? 10 : celestial() ? 5 : 0;
+                    if (w->skinOpacity) {
+                        draw(dst, mat, mode, 0, counts[0], depthOnly);
+                        draw(dst, mat, mode, 0, counts[0], translucent);
+                    }
+                } else if (i == 0 && w->inspectingHair() && hairStart > 0 && hairStart < counts[0]) {
                     const bool fadeSkin = w->hairXray == "character";
                     const int opaqueFirst = fadeSkin ? hairStart : 0;
                     const int opaqueCount = fadeSkin ? counts[0] - hairStart : hairStart;

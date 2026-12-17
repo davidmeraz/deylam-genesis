@@ -1,5 +1,6 @@
 #include "motion.h"
 #include "running.h"
+#include "osteology.h"
 #include <numbers>
 namespace deylam {
 int duration(const Motion &m) {
@@ -535,6 +536,8 @@ Motion readMotion(const J &j) {
 J motionCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
     auto m = s.motion;
+    if (cmd == "motion.skeleton")
+        return skeletonData(skeleton(s));
     if (cmd == "motion.export") {
         exportMotion(s, j["path"].toString());
         return {{"clip", m.clip}, {"frames", duration(m)}};

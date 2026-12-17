@@ -623,6 +623,10 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 
 ### Deformación anatómica
 
+### Esqueleto anatómico
+
+Con un cuerpo nativo activo, `{"command":"motion.skeleton"}` devuelve los 83 pivotes de reposo y sus padres en `joints`. Cada elemento de `shapes` describe una pieza visual por nombre, índice de matriz (`driver`), extremos y radio en metros. Las piezas siguen la animación y no añaden pistas editables.
+
 ### Control Rig
 
 En **Animación → IK**, el círculo representa el objetivo de la muñeca o del tobillo y el rombo dirige el codo o la rodilla. Se mueven en el plano de la cámara. Pulsa X, Y o Z durante el arrastre para restringir los movimientos siguientes a ese eje de la escena. Puedes orbitar entre ajustes. Al soltar se registra una operación que admite deshacer. Esc cancela. Si el objetivo queda fuera de alcance, la extremidad mantiene su longitud. Los giros FK siguen definiendo la orientación de la mano o del pie.

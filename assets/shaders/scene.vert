@@ -42,6 +42,15 @@ void main() {
         if(dot(rotated,rotated)>1e-10) normal=normalize(rotated);
     }
     gl_Position=pc.vp*point;
+    if (pc.mode==11 || pc.mode==12) {
+        // The overlay width slot carries the active joint in inspection passes.
+        float influence=dot(weights, vec4(equal(joints,uvec4(pc.width))));
+        float light=.52+.55*max(0.,dot(normal,normalize(vec3(-.55,.8,.65))));
+        tint=pc.mode==12 ? mix(color,vec3(1.,.57,.12),influence)*light :
+            mix(mix(vec3(.10,.14,.30),vec3(.06,.91,.88),smoothstep(0.,.5,influence)),
+                vec3(1.,.39,.09),smoothstep(.5,1.,influence))*(.72+.28*light);
+        return;
+    }
     if (pc.mode==10) {
         // Reuse interpolants for two positions on the very same triangle.
         tint=pos;

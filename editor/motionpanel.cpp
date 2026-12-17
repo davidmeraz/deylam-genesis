@@ -1,6 +1,7 @@
 #include "motionpanel.h"
 #include "motion.h"
 #include "motiontrack.h"
+#include "rigpanel.h"
 #include <QtWidgets>
 namespace deylam {
 MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
@@ -181,6 +182,8 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         view.showBones = show;
         view.changed();
     });
+    anatomyRig = new RigPanel(view, dispatch);
+    layout->addWidget(anatomyRig);
     auto *tabs = new QTabWidget;
     layout->addWidget(tabs);
     auto *pose = new QWidget;
@@ -226,6 +229,7 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     connect(bone, &QComboBox::activated, this, [this](int index) {
         play(false);
         view.selectedBone = index;
+        anatomyRig->sync();
         track->setKeys(view.scene.motion, index);
         timeline();
         view.refresh(false);
@@ -608,6 +612,7 @@ void MotionPanel::sync() {
     volume->setChecked(m.preserveVolume);
     strain->setChecked(view.showStrain);
     bones->setChecked(view.showBones);
+    anatomyRig->sync();
     physics->setChecked(m.physics);
     QSignalBlocker a(wind), b(damping);
     wind->setValue(m.wind);

@@ -98,6 +98,9 @@ class View : public QVulkanWindow {
         return identityMode && !expressionMode && scene.refs.contains("face_front");
     }
     bool motionMode = false, showBones = false, showStrain = false;
+    bool anatomyRig = false, rigAxes = true, weightMap = false;
+    int skinOpacity = 32;
+    bool inspectRig() const { return motionMode && showBones && anatomyRig; }
     float motionFraction = 0;
     std::shared_ptr<const Pose> posePreview;
     int selectedBone = 4;

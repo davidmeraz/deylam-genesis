@@ -787,6 +787,23 @@ int main(int argc, char **argv) {
     bones->click();
     if (!v.showBones || v.grab() == startPose)
         return 66;
+    auto *anatomical = playback.findChild<QCheckBox *>("anatomicalRig");
+    if (!anatomical)
+        return 202;
+    const auto lines = v.grab();
+    anatomical->click();
+    const auto solidRig = grab();
+    if (!v.inspectRig() || solidRig == lines)
+        return 203;
+    v.skinOpacity = 0;
+    if (grab() == solidRig)
+        return 204;
+    v.skinOpacity = 32;
+    v.weightMap = true;
+    if (grab() == solidRig)
+        return 205;
+    v.weightMap = false;
+    anatomical->click();
     auto rig = skeleton(s);
     auto pose = sampleClip(rig, s.motion).first();
     auto pane = v.panes().first();

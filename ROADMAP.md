@@ -35,6 +35,7 @@
 | 0.30.0 Animación y edición de poses | Línea de tiempo de dos pistas, curvas de rotación y vista previa interactiva |
 | 0.31.0 Deformación anatómica | Soportes articulares, mapa de deformación y exportación de pesos a GLB |
 | 0.32.0 Control Rig | Objetivos IK, guías de flexión, anillos de rotación FK y mezcla por extremidad |
+| 0.33.0 Esqueleto anatómico | Vista ósea 3D, piel graduable, ejes locales y mapa de pesos por articulación. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.32.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.33.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
