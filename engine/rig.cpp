@@ -84,6 +84,7 @@ Rig skeleton(const Scene &s) {
     auto &a = s.anatomy;
     bool female = a.profile == "female";
     Rig rig;
+    rig.dualMix = s.motion.dualQuaternion * .01f;
     rig.preserveVolume = s.motion.preserveVolume;
     rig.twist = s.motion.rig.twist;
     rig.muscle = .01f * s.motion.rig.muscle;

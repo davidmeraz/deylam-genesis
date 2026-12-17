@@ -124,10 +124,7 @@ static Comparison compareUpperBody(const Scene &study, int test, const std::arra
         auto pose = armTestPose(rig, test);
         auto weights = bindSkin(rig, mesh);
         for (int i = 0; i < points.size(); ++i) {
-            V p;
-            for (int k = 0; k < 4; ++k)
-                p += pose.skin[weights[i].joints[k]].map(points[i]) * (weights[i].weights[k] / 255.f);
-            points[i] = p;
+            points[i] = SkinPoint{points[i], weights[i]}.position(pose);
         }
     }
     Comparison result;
@@ -272,10 +269,7 @@ static Comparison compareLimb(bool foot, const Scene &study, bool left, int test
             continue;
         V point = mat.map(mesh.points[i]);
         if (test) {
-            V deformed;
-            for (int j = 0; j < 4; ++j)
-                deformed += pose.skin[skin[i].joints[j]].map(point) * (skin[i].weights[j] / 255.f);
-            point = deformed;
+            point = SkinPoint{point, skin[i]}.position(pose);
         }
         indices[i] = part.points.size();
         part.points << point;
@@ -454,12 +448,7 @@ Comparison compareViews(const Scene &s, bool outfit, bool motion, Registration *
         for (int i = 0; i < m.points.size(); i++) {
             V p = mat.map(m.points.at(i));
             if (posed) {
-                const auto &binding = skin.at(i);
-                V q;
-                for (int j = 0; j < 4; j++)
-                    if (binding.weights[j])
-                        q += pose.skin[binding.joints[j]].map(p) * (binding.weights[j] / 255.f);
-                p = q;
+                p = SkinPoint{p, skin.at(i)}.position(pose);
             }
             part.points << p;
             for (int i = 0; i < 3; i++) {

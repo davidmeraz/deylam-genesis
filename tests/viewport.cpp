@@ -743,6 +743,16 @@ int main(int argc, char **argv) {
     track->setValue(0);
     if (s.motion.frame || v.grab() != startPose)
         return 65;
+    auto *dual = playback.findChild<QSpinBox *>("dualQuaternion");
+    if (!dual || dual->value())
+        return 301;
+    dual->setValue(100);
+    if (s.motion.dualQuaternion != 100 || grab() == startPose)
+        return 302;
+    dual->setValue(0);
+    if (grab() != startPose)
+        return 303;
+    geometry = v.geom;
     auto *volume = playback.findChild<QCheckBox *>("preserveVolume");
     auto *strain = playback.findChild<QCheckBox *>("strainMap");
     if (!volume || !volume->isChecked() || !strain || strain->isChecked())

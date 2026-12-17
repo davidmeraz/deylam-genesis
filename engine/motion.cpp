@@ -47,6 +47,10 @@ void settings(Motion &m, J values) {
                         "Hay claves IK después del nuevo final");
             m.frames = count;
             m.frame = std::min(m.frame, count - 1);
+        } else if (key == "dualQuaternion") {
+            const int amount = it.value().toInt(-1);
+            require(amount >= 0 && amount <= 100, "Mezcla dual fuera de 0–100");
+            m.dualQuaternion = amount;
         } else if (key == "footLock" || key == "rootMotion") {
             require(it.value().isBool(), key + " requiere un booleano");
             const bool on = it.value().toBool();
@@ -399,6 +403,7 @@ Pose legTestPose(const Rig &rig, int test) {
     ground.translate(pose.offset);
     for (auto &matrix : pose.skin)
         matrix = ground * matrix;
+    pose.updateDual();
     return pose;
 }
 V keyAngles(const Motion &m, int joint) {
@@ -418,6 +423,8 @@ static void buildSkin(Pose &p, const Rig &rig) {
         mat.rotate(p.rotations[j]);
         mat.translate(-rig[pivot]);
     }
+    p.dualMix = rig.dualMix;
+    p.updateDual();
 }
 void bakePose(Pose &p, const Rig &rig, const Motion &m) {
     if (m.rig.limits)
@@ -508,6 +515,7 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
             lift.translate(0, -lowest, 0);
             for (auto &matrix : p.skin)
                 matrix = lift * matrix;
+            p.updateDual();
         }
         bool solved = false;
         for (auto it = m.ik.cbegin(); it != m.ik.cend(); ++it) {
@@ -548,6 +556,7 @@ J motionData(const Motion &m) {
             {"frame", m.frame},
             {"physics", m.physics},
             {"preserveVolume", m.preserveVolume},
+            {"dualQuaternion", m.dualQuaternion},
             {"footLock", m.footLock},
             {"rootMotion", m.rootMotion},
             {"wind", m.wind},
@@ -570,7 +579,7 @@ Motion readMotion(const J &j) {
     }
     m.clip = j["clip"].toString();
     require(duration(m) > 0, "Clip desconocido");
-    for (const auto key : {"frames", "interpolation", "preserveVolume", "footLock", "rootMotion"})
+    for (const auto key : {"frames", "interpolation", "preserveVolume", "footLock", "rootMotion", "dualQuaternion"})
         if (j.contains(key))
             settings(m, {{key, j[key]}});
     m.frame = frameIndex(m, j["frame"]);

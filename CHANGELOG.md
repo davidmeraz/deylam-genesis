@@ -1,5 +1,10 @@
 # Historial
 
+## 0.42.0 · Cuaterniones duales
+
+- Mezcla dual conserva el radio de los miembros durante la torsión. El porcentaje se guarda con el clip.
+- Las comparaciones, apoyos y mediciones comparten la deformación del visor. La exportación GLB estándar conserva el skinning lineal.
+
 ## 0.41.0 · Apoyos y desplazamiento
 
 - La carrera y la caminata permiten fijar los apoyos con IK y exportar la distancia recorrida en el canal de la pelvis.

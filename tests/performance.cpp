@@ -20,6 +20,50 @@ void reject(Scene &s, J op) {
     CHECK(caught && motionData(s.motion) == before);
 }
 void set(Scene &s, J values) { execute(s, {{"command", "motion.set"}, {"values", values}}); }
+void checkDual(Scene s) {
+    Pose pose;
+    pose.skin[1].rotate(160, 0, 1, 0);
+    const SkinPoint p{{.1f, 0, 0}, Skin{{0, 1}, {127, 128}}};
+    auto linear = p.position(pose);
+    CHECK(linear.length() < .02f);
+    pose.dualMix = 1;
+    pose.updateDual();
+    auto dual = p.position(pose);
+    CHECK(std::abs(dual.length() - .1f) < 1.e-6f);
+    // Flipping both parts of a quaternion does not change the rotation.
+    pose.dual[1].real = -pose.dual[1].real;
+    pose.dual[1].dual = -pose.dual[1].dual;
+    CHECK((p.position(pose) - dual).length() < 1.e-6f);
+    pose.dualMix = .5f;
+    CHECK((p.position(pose) - .5f * (linear + dual)).length() < 1.e-6f);
+    pose.skin[0].translate(.4f, -.1f, .1f);
+    pose.skin[1].translate(.3f, .2f, .1f);
+    pose.updateDual();
+    CHECK(pose.transform(p.skin).map(p.point).distanceToPoint(p.position(pose)) < 1.e-6f);
+    auto moved = p.position(pose);
+    QMatrix4x4 translation;
+    const V travel(.2f, .5f, .8f);
+    translation.translate(travel);
+    for (auto &matrix : pose.skin)
+        matrix = translation * matrix;
+    pose.updateDual();
+    CHECK((p.position(pose) - moved - travel).length() < 1.e-6f);
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    set(s, {{"dualQuaternion", 80}, {"footLock", true}});
+    auto r = skeleton(s);
+    auto clip = sampleClip(r, s.motion);
+    for (int f = 0; f < clip.size(); ++f) {
+        for (float t : {0.f, .5f}) {
+            auto sample = playbackPose(r, clip, f, t);
+            CHECK(std::abs(sample.dualMix - .8f) < 1.e-6f);
+            auto feet = soleContacts(r, sample);
+            CHECK(std::abs(std::min(feet[0].y(), feet[1].y()) - sample.clearance) < .00001f);
+        }
+    }
+    const auto data = motionData(s.motion);
+    CHECK(motionData(readMotion(data)) == data);
+    reject(s, {{"command", "motion.set"}, {"values", J{{"dualQuaternion", 101}}}});
+}
 void checkTravel(const Scene &s, float distance) {
     QTemporaryDir dir;
     QFile file(dir.filePath("stride.glb"));
@@ -111,6 +155,7 @@ int main() {
         execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
         reject(s, {{"command", "motion.set"}, {"values", J{{"footLock", true}}}});
         reject(s, {{"command", "motion.set"}, {"values", J{{"rootMotion", 0}}}});
+        checkDual(s);
         checkGait(s, "run");
         checkGait(s, "walk");
     } catch (const std::exception &e) {

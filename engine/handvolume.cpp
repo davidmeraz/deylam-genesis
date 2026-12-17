@@ -75,10 +75,7 @@ HandVolume handVolume(const Scene &study, bool left, int test, bool foot) {
             }
             indices[i] = surface.points.size();
             if (test) {
-                V deformed;
-                for (int j = 0; j < 4; ++j)
-                    deformed +=
-                        pose.skin[weights[i].joints[j]].map(point) * (weights[i].weights[j] / 255.f);
+                V deformed = SkinPoint{point, weights[i]}.position(pose);
                 surface.points << local(inverse.map(deformed) - rig[joint]);
             } else
                 surface.points << neutral;

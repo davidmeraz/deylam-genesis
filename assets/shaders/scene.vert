@@ -18,7 +18,35 @@ layout(location=6) out vec3 viewUp;
 
 layout(location=5) in uvec4 joints;
 layout(location=6) in vec4 weights;
-layout(binding=1,std430) readonly buffer Palette { mat4 bones[]; };
+struct Bone { mat4 transform; vec4 realPart; vec4 dualPart; };
+layout(binding=1,std430) readonly buffer Palette { vec4 options; Bone bones[]; };
+
+vec3 rotateBy(vec4 q,vec3 v) {
+    return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);
+}
+
+// Same hemisphere selection and translation as the CPU contact/strain solver.
+void dualBlend(inout vec4 point, inout vec3 normal, inout vec3 up) {
+    int largest=0;
+    for(int k=1;k<4;++k)
+        if(weights[k]>weights[largest]) largest=k;
+    if(weights[largest]==1.) return;
+    vec4 anchor=bones[joints[largest]].realPart;
+    vec4 q=vec4(0), d=vec4(0);
+    for(int k=0;k<4;++k) {
+        vec4 r=bones[joints[k]].realPart;
+        float w=dot(anchor,r)<0. ? -weights[k] : weights[k];
+        q+=w*r;
+        d+=w*bones[joints[k]].dualPart;
+    }
+    float len=length(q);
+    if(len<1e-7) return;
+    q/=len;
+    vec3 t=(2./len)*(q.w*d.xyz-d.w*q.xyz+cross(q.xyz,d.xyz));
+    point.xyz=mix(point.xyz,rotateBy(q,pos)+t,options.x);
+    normal=mix(normal,rotateBy(q,restNormal),options.x);
+    up=mix(up,rotateBy(q,vec3(0,1,0)),options.x);
+}
 
 void main() {
     gl_PointSize=1;
@@ -34,11 +62,12 @@ void main() {
     vec3 normal=restNormal;
     vec3 headUp=vec3(0.,1.,0.);
     if(any(greaterThan(weights,vec4(0)))) {
-        mat4 skin=weights.x*bones[joints.x]+weights.y*bones[joints.y]
-                 +weights.z*bones[joints.z]+weights.w*bones[joints.w];
+        mat4 skin=weights.x*bones[joints.x].transform+weights.y*bones[joints.y].transform
+                 +weights.z*bones[joints.z].transform+weights.w*bones[joints.w].transform;
         point=skin*point;
         headUp=mat3(skin)*headUp;
         vec3 rotated=mat3(skin)*normal;
+        if(options.x>0.) dualBlend(point,rotated,headUp);
         if(dot(rotated,rotated)>1e-10) normal=normalize(rotated);
     }
     gl_Position=pc.vp*point;

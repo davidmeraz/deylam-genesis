@@ -650,6 +650,12 @@ En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar 
 
 `{"command":"motion.rig","values":{"muscle":60}}` establece la intensidad entre 0 y 100. El valor cero desactiva la capa. La flexión mueve diez auxiliares para bíceps, cuádriceps, rótulas, palmas y codos. Se combina con `motion.set` y `preserveVolume` para sostener el contorno articular. El GLB incorpora los desplazamientos locales y las rotaciones. Es una aproximación artística al volumen.
 
+### Cuaterniones duales
+
+`{"command":"motion.set","values":{"dualQuaternion":50}}` mezcla las posiciones y normales lineales con la rotación y traslación rígidas de los cuaterniones duales. Admite enteros de 0 a 100. Al abrir un clip anterior se usa 0. El campo se guarda en el proyecto. El mapa de deformación, el ajuste de silueta y la detección de apoyos usan el mismo porcentaje que Vulkan.
+
+En zonas de torsión, aumenta el valor para mantener el radio. Si una rodilla flexionada gana demasiado volumen, bájalo. GLB usa la combinación lineal estándar con los auxiliares del rig y las trayectorias calculadas por el editor. Para comparar directamente el contorno con un reproductor GLB lineal usa 0.
+
 ### Apoyos y desplazamiento
 
 En una carrera o caminata activa, usa la consola del editor.

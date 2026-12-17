@@ -1066,12 +1066,7 @@ A neckFlexion(const Scene &study, const QList<float> &mask) {
         clip.keys[Neck][0] = angle;
         auto pose = sampleClip(rig, clip).first();
         auto deform = [&](int i) {
-            V p;
-            const auto &skin = weights[i];
-            for (int k = 0; k < 4; ++k)
-                if (skin.weights[k])
-                    p += pose.skin[skin.joints[k]].map(m.points[i]) * (skin.weights[k] / 255.f);
-            return p;
+            return SkinPoint{m.points[i], weights[i]}.position(pose);
         };
         int faults = 0;
         for (auto [a, b, c] : triangles) {

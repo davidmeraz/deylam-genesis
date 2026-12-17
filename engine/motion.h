@@ -119,6 +119,7 @@ struct SkinPoint {
 };
 struct Rig : std::array<V, JointCount> {
     std::array<V, 20> tips;
+    float dualMix = 0;
     bool preserveVolume = false;
     bool twist = false;
     float muscle = 0;
@@ -130,7 +131,14 @@ struct Rig : std::array<V, JointCount> {
                                 : int(JointCount);
     }
 };
+struct DualTransform {
+    QQuaternion real, dual;
+};
 struct Pose {
+    float dualMix = 0;
+    std::array<DualTransform, maxPalette> dual;
+    void updateDual();
+    QMatrix4x4 transform(const Skin &) const;
     V offset;
     float travel = 0; // Forward metres per frame in the camera-follow preview.
     float clearance = -1; // Negative when the clip leaves ground contact unconstrained.

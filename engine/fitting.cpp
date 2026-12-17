@@ -117,12 +117,7 @@ struct Surface {
         for (int i = 0; i < body.points.size(); ++i) {
             QMatrix4x4 mat;
             if (posed) {
-                mat.fill(0);
-                for (int k = 0; k < 4; k++) {
-                    float weight = weights[i].weights[k] / 255.f;
-                    if (weight)
-                        mat += pose.skin[weights[i].joints[k]] * weight;
-                }
+                mat = pose.transform(weights[i]);
             }
             bool ok;
             inverse << mat.inverted(&ok);

@@ -165,10 +165,7 @@ Findings inspect(const Scene &study, const QList<float> &mask, int test, bool fo
         auto v = mat.map(m.points[i]);
         if (!test)
             return v;
-        V posed;
-        for (int j = 0; j < 4; j++)
-            posed += pose.skin[skin[i].joints[j]].map(v) * (skin[i].weights[j] / 255.f);
-        return posed;
+        return SkinPoint{v, skin[i]}.position(pose);
     };
     std::vector<Triangle> tris;
     for (const auto &face : m.faces) {

@@ -242,15 +242,29 @@ struct Renderer : QVulkanWindowRenderer {
         }
     }
     void uploadPose(Frame &f) {
-        std::array<float, 16 * maxPalette> data{};
+        // std430: vec4 options, then mat4 and two xyzw quaternions per joint.
+        std::array<float, 4 + 24 * maxPalette> data{};
         if (!clip.empty()) {
             if (w->motionMode && w->posePreview)
                 displayedPose = *w->posePreview;
             else
                 displayedPose = playbackPose(rig, clip, clip.size() == 1 ? 0 : w->scene.motion.frame,
                                              w->motionMode ? w->motionFraction : 0);
-            for (int i = 0; i < maxPalette; i++)
-                memcpy(data.data() + 16 * i, displayedPose.skin[i].constData(), 64);
+            data[0] = displayedPose.dualMix;
+            for (int i = 0; i < maxPalette; i++) {
+                float *joint = data.data() + 4 + 24 * i;
+                memcpy(joint, displayedPose.skin[i].constData(), 64);
+                if (displayedPose.dualMix) {
+                    auto store = [](float *out, QQuaternion q) {
+                        out[0] = q.x();
+                        out[1] = q.y();
+                        out[2] = q.z();
+                        out[3] = q.scalar();
+                    };
+                    store(joint + 16, displayedPose.dual[i].real);
+                    store(joint + 20, displayedPose.dual[i].dual);
+                }
+            }
         }
         bool init = !f.palette.handle;
         f.palette.upload(w, data.data(), sizeof(data));
@@ -738,10 +752,7 @@ struct Renderer : QVulkanWindowRenderer {
                 const auto &v = vertices.at(i);
                 if (clip.empty())
                     return v.p;
-                V p;
-                for (int k = 0; k < 4; ++k)
-                    p += clip.first().skin[v.skin.joints[k]].map(v.p) * (v.skin.weights[k] / 255.f);
-                return p;
+                return SkinPoint{v.p, v.skin}.position(clip.first());
             };
             for (int side = 0; side < 2; ++side) {
                 const auto &edges = rims[side];

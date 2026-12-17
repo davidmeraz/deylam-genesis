@@ -187,6 +187,18 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         if (!dispatch({{"command", "motion.set"}, {"values", J{{"preserveVolume", on}}}}))
             sync();
     });
+    dual = new QSpinBox;
+    dual->setObjectName("dualQuaternion");
+    dual->setRange(0, 100);
+    dual->setKeyboardTracking(false);
+    dual->setPrefix("Mezcla dual  ");
+    dual->setSuffix(" %");
+    dual->setToolTip("0 % lineal. 100 % cuaterniones duales. El GLB estándar usa pesos lineales.");
+    layout->addWidget(dual);
+    connect(dual, &QSpinBox::valueChanged, this, [this](int amount) {
+        if (!dispatch({{"command", "motion.set"}, {"values", J{{"dualQuaternion", amount}}}}))
+            sync();
+    });
     strain = new QCheckBox("Mapa de deformación");
     strain->setObjectName("strainMap");
     strain->setToolTip("Cambio de área por triángulo respecto al reposo. El color se intensifica entre "
@@ -644,6 +656,8 @@ void MotionPanel::sync() {
     rootMotion->setChecked(m.rootMotion);
     contacts->setEnabled(m.rig.ground);
     contacts->setChecked(view.showContacts);
+    QSignalBlocker dq(dual);
+    dual->setValue(m.dualQuaternion);
     volume->setChecked(m.preserveVolume);
     strain->setChecked(view.showStrain);
     bones->setChecked(view.showBones);
