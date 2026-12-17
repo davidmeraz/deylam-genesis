@@ -1,4 +1,4 @@
-# Deylam Genesis 0.48.0 · Transiciones y mezcla
+# Deylam Genesis 0.49.0 · Movimiento anime
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -21,6 +21,10 @@ En **Animación → Importar captura BVH** selecciona los cuadros de origen y el
 ## Mezclar dos animaciones
 
 En **Animación → Mezclar animaciones**, añade **Saludo** sobre una carrera, selecciona **Solo brazos** y prueba **Por tramo**. Ajusta la influencia y el desfase. Usa **Transición** para terminar en otra acción o **Quitar mezcla** para recuperar el clip base. También puedes cargar una toma desde otro proyecto.
+
+## Movimiento anime
+
+En **Animación → Movimiento anime** prueba **Sutil** para una carrera cercana al movimiento original o sube a **Acción** para separar más los brazos y acentuar el impulso. Ajusta la anticipación del torso y el desfase de las manos mientras reproduces el clip. **Original** conserva las claves y deja en cero la intensidad del estilo. El GLB incluye la interpretación que ves en las poses.
 
 ## Esqueleto anatómico
 

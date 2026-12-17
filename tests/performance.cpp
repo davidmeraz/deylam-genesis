@@ -316,6 +316,54 @@ void checkSecondary(Scene s) {
     reject(s, {{"command", "motion.set"}, {"values", J{{"secondaryDynamics", 1}}}});
     reject(s, {{"command", "motion.set"}, {"values", J{{"stiffness", 100.5}}}});
 }
+void checkStyle(Scene s) {
+    set(s, {{"anime", 100}, {"physics", false}});
+    auto rig = skeleton(s);
+    auto rest = sampleClip(rig, s.motion);
+    CHECK(rest.first().rotations[Head].isIdentity());
+    CHECK(rest.first().rotations[ArmR].isIdentity());
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    set(s, {{"footLock", true}, {"inertia", 100}, {"gazeStability", 60}, {"secondaryDynamics", true}});
+    rig = skeleton(s);
+    const auto keyCopy = s.motion.keys;
+    const auto base = sampleClip(rig, s.motion);
+    set(s, {{"anime", 80}, {"silhouette", 85}, {"overlap", 60}, {"anticipation", 50}});
+    CHECK(motionData(readMotion(motionData(s.motion))) == motionData(s.motion));
+    auto styled = sampleClip(rig, s.motion);
+    CHECK(s.motion.keys == keyCopy);
+    float maxDiff = 0, handChange = 0;
+    int contacts = 0;
+    for (int f = 0; f < styled.size(); ++f) {
+        auto b = soleContacts(rig, styled[f]);
+        CHECK(std::min(b[0].y(), b[1].y()) >= -.00001f);
+        // Coplanar heel and toe can swap which is lowest due to rounding.
+        // Follow each point on the original contact patch by identity.
+        for (const auto &point : rig.soles) {
+            const V a = point.position(base[f]);
+            if (a.y() <= .006f) {
+                maxDiff = std::max(maxDiff, a.distanceToPoint(point.position(styled[f])));
+                ++contacts;
+            }
+        }
+        handChange = std::max(
+            handChange,
+            styled[f].skin[HandR].map(rig[HandR]).distanceToPoint(base[f].skin[HandR].map(rig[HandR])));
+        for (int j = 0; j < JointCount; ++j)
+            CHECK(std::abs(styled[f].rotations[j].length() - 1) < .0001f);
+    }
+    CHECK(handChange > .02f);
+    CHECK(contacts > 0 && maxDiff < .003f);
+    CHECK(styled[10].rotations[KneeL] != base[10].rotations[KneeL]);
+    CHECK(contactData(s)["peakSlipMm"].toDouble() < .5);
+    set(s, {{"anime", 0}});
+    auto off = sampleClip(rig, s.motion);
+    for (int f = 0; f < base.size(); ++f) {
+        CHECK(off[f].rotations == base[f].rotations);
+        CHECK(off[f].offset == base[f].offset);
+    }
+    for (QString name : {"anime", "silhouette", "overlap", "anticipation"})
+        reject(s, {{"command", "motion.set"}, {"values", J{{name, 101}}}});
+}
 void checkGait(Scene s, QString gait) {
     execute(s, {{"command", "motion.create"}, {"clip", gait}});
     execute(s, {{"command", "motion.rig"},
@@ -377,6 +425,7 @@ int main() {
         execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
         reject(s, {{"command", "motion.set"}, {"values", J{{"footLock", true}}}});
         reject(s, {{"command", "motion.set"}, {"values", J{{"rootMotion", 0}}}});
+        checkStyle(s);
         checkSecondary(s);
         checkInertia(s);
         checkCurves(s);

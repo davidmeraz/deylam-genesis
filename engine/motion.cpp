@@ -485,6 +485,8 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         if (m.clip == "run" && m.preserveVolume)
             rollToes(p, m);
     }
+    if (m.anime)
+        stylizeMotion(rig, m, result);
     if (m.physics && !m.secondaryDynamics && !openTake(m)) {
         secondary(result, m, HairTip);
         secondary(result, m, CoatTip);

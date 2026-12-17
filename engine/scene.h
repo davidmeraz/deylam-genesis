@@ -130,6 +130,7 @@ struct Motion {
     int frames = 0;
     bool preserveVolume = false;
     int dualQuaternion = 0;
+    int anime = 0, silhouette = 70, anticipation = 55, overlap = 65;
     int inertia = 0, weightShift = 0, gazeStability = 0;
     std::array<int, 3> correctives{}; // shoulders, elbows, knees
     bool footLock = false, rootMotion = false;

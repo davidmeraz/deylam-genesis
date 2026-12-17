@@ -720,6 +720,16 @@ El proyecto contiene las pistas adaptadas y el desplazamiento relativo al primer
 
 La mezcla interpola rotaciones locales con cuaterniones y conserva los objetivos IK de la base. Para cambiar de velocidad en una carrera o caminata con avance, usa `full` o `lower`. La pista de raíz integra los pasos y el GLB guarda la distancia acumulada. Revisa la fase de ambas tomas con **Huellas y deslizamiento**. Si las poses de apoyo son opuestas, alinea los pies con **Desfase** antes de fundir.
 
+### Movimiento anime
+
+```json
+{"command":"motion.set","values":{"anime":30,"silhouette":70,"anticipation":55,"overlap":65}}
+```
+
+Los cuatro campos son enteros de 0 a 100. `anime` es la intensidad general, con 0 de inicio. Vuelve a 0 para comparar sin perder las claves ni los otros tres ajustes. Los accesos **Sutil**, **Acción** y **Heroica** cambian únicamente la intensidad a 30, 60 y 90.
+
+`silhouette` acentúa el arco de los brazos según la dirección del húmero. Al caminar y correr añade apertura e inclinación. En la carrera también realza la pierna en vuelo y conserva la orientación del pie. `anticipation` adelanta el pecho y los brazos hacia la pose siguiente. `overlap` retrasa codos y muñecas respecto al brazo y modula la mano durante el retorno. Los giros tienen un límite por articulación. La capa se aplica sobre las claves FK antes de resolver IK, apoyos y movimiento secundario. En una mezcla, cada toma conserva su propia intensidad.
+
 ### Correctores por pose
 
 `{"command":"motion.set","values":{"shoulderShape":80,"elbowShape":90,"kneeShape":100}}` regula la respuesta de cada par de articulaciones entre 0 y 100. Por defecto las tres intensidades son cero. Prueba el cuadro 2 de la carrera para comparar la rodilla de apoyo y la que se recoge. El descenso del brazo impulsa el corrector del hombro. La flexión impulsa el de rodilla o codo. Los seis pesos se evalúan por separado y respetan la pose neutra.

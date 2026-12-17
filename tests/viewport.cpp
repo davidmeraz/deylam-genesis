@@ -743,6 +743,18 @@ int main(int argc, char **argv) {
     track->setValue(0);
     if (s.motion.frame || v.grab() != startPose)
         return 65;
+    auto *style = playback.findChild<QComboBox *>("stylePreset");
+    auto *silhouette = playback.findChild<QSpinBox *>("silhouette");
+    if (!style || !silhouette)
+        return 311;
+    style->setCurrentIndex(style->findData(30));
+    style->activated(style->currentIndex());
+    if (s.motion.anime != 30 || !silhouette->isEnabled())
+        return 312;
+    style->setCurrentIndex(style->findData(0));
+    style->activated(style->currentIndex());
+    if (s.motion.anime != 0 || silhouette->isEnabled())
+        return 313;
     auto *addLayer = playback.findChild<QPushButton *>("addLayer");
     auto *layerWeight = playback.findChild<QSpinBox *>("layer_amount");
     auto *clearLayer = playback.findChild<QPushButton *>("clearLayer");

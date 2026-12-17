@@ -1,5 +1,10 @@
 # Historial
 
+## 0.49.0 · Movimiento anime
+
+- La carrera gana impulso en la pierna libre, separación de los brazos e inclinación del torso. Los ajustes se aplican antes de resolver las restricciones.
+- Los controles permiten graduar la anticipación del tórax y el retraso de antebrazos y manos. El valor cero recupera la interpretación original.
+
 ## 0.48.0 · Transiciones y mezcla
 
 - Combina un clip base con una toma de otro proyecto o una animación incluida. La segunda capa queda guardada sin enlace externo.

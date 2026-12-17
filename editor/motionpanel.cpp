@@ -300,6 +300,25 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     amount(weightForm, "inertia", "Inercia", "Suaviza la trayectoria de la pelvis y el balanceo del torso.");
     amount(weightForm, "weightShift", "Transferencia", "Desplaza el peso hacia el pie de apoyo con el suelo activo.");
     amount(weightForm, "gazeStability", "Mirada", "Reparte la estabilización entre la cabeza y el cuello.");
+    auto *style = options(layout, "Movimiento anime", "motionStyle");
+    auto *presets = new QComboBox;
+    presets->setObjectName("stylePreset");
+    presets->addItem("Elegir intensidad…", -1);
+    presets->addItem("Original", 0);
+    presets->addItem("Sutil · 30 %", 30);
+    presets->addItem("Acción · 60 %", 60);
+    presets->addItem("Heroica · 90 %", 90);
+    style->addRow(presets);
+    connect(presets, &QComboBox::activated, this, [this, presets] {
+        const int total = presets->currentData().toInt();
+        if (total >= 0)
+            amounts["anime"]->setValue(total);
+        presets->setCurrentIndex(0);
+    });
+    amount(style, "anime", "Intensidad", "Cero recupera la interpretación original.");
+    amount(style, "silhouette", "Silueta", "Separa los brazos y acentúa la fase libre de la carrera.");
+    amount(style, "anticipation", "Anticipación", "El torso y los brazos inician antes el gesto.");
+    amount(style, "overlap", "Desfase", "Los antebrazos y las manos siguen al hombro con retraso.");
     auto *shapeForm = options(layout, "Correctores por pose", "showCorrectives");
     const QStringList labels{"Hombros", "Codos", "Rodillas"};
     for (int i = 0; i < 3; ++i)
@@ -805,6 +824,8 @@ void MotionPanel::sync() {
             control->setValue(m.*field);
         }
     }
+    for (auto key : {"silhouette", "anticipation", "overlap"})
+        amounts[key]->setEnabled(m.anime > 0);
     amounts["weightShift"]->setEnabled(m.rig.ground);
     volume->setChecked(m.preserveVolume);
     strain->setChecked(view.showStrain);

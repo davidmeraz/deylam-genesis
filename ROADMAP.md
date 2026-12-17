@@ -51,6 +51,7 @@
 | 0.46.0 Movimiento secundario | Respuesta del pelo y la ropa a la aceleración con resortes cíclicos. |
 | 0.47.0 Captura de movimiento BVH | Importación local, adaptación de proporciones y correcciones FK e IK sobre la toma. |
 | 0.48.0 Transiciones y mezcla | Mezcla de dos clips por zona, fundido temporal y avance integrado. |
+| 0.49.0 Movimiento anime | Ajustes de silueta, anticipación y desfase con apoyos protegidos. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.48.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.49.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
