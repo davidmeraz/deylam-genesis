@@ -109,6 +109,14 @@ int main(int argc, char **argv) {
         }
         CHECK(locked);
 
+        auto keys = s.motion.keys;
+        auto weights = execute(s, {{"command", "atlas.weights"}});
+        CHECK(weights["blended"].toInt() > 0 && weights["vertices"].toInt() == s.active().points.size());
+        CHECK(s.motion.keys == keys && s.motion.preserveVolume && s.motion.rig.twist);
+        CHECK(weights["trials"].toArray().size() == 4);
+        for (auto trial : weights["trials"].toArray())
+            CHECK(weights["maxDeltaPct"].toDouble() <= trial.toObject()["maxDeltaPct"].toDouble());
+
         auto path = temp.filePath("atlas.dgen");
         save(s, path, {});
         auto restored = load(path);

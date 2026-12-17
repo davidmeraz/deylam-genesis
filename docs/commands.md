@@ -1233,3 +1233,5 @@ Abre **Herramientas → Anatomía · 31 zonas**. Con `{"command":"atlas.import",
 Con `fit:true` se prueban hasta cinco pasadas de ajuste contra las cuatro siluetas. La opción está activada en el panel y desactivada por defecto en consola.
 
 `atlas.topology` redistribuye los anillos de la jaula nativa por deslizamiento tangencial cerca de los ejes de flexión. Ejecuta en nivel base antes de añadir accesorios. `region` admite `all`, `elbows` o `knees` y `strength` acepta 1–100 (65 por defecto). Una región ajustada queda protegida frente a pasadas acumulativas. Deshaz para volver a ajustar. Los índices de vértices y cuadriláteros se mantienen.
+
+`atlas.weights` activa el ajuste de pivotes, los auxiliares de torsión y la conservación de volumen en el clip activo. Valida la suma y los índices de los pesos, evalúa cuatro mezclas de cuaterniones duales y conserva la de menor variación máxima de volumen global entre elevación de pierna, sentadilla y brazos levantados. `trials` permite comprobar la decisión. Esta medida global puede ocultar errores locales. El ajuste se guarda con el clip.

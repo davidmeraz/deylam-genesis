@@ -485,6 +485,6 @@ J atlasCommand(Scene &s, const J &j) {
         return buildBase(s, j);
     if (cmd == "atlas.topology")
         return tuneTopology(s, j);
-    throw std::runtime_error("Comando de atlas desconocido");
+    return atlasMotion(s, j);
 }
 } // namespace deylam

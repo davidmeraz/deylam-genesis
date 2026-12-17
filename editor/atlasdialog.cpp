@@ -267,6 +267,16 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
                 .arg(moved["elbows"].toInt())
                 .arg(moved["knees"].toInt()));
     });
+
+    button("Evaluar pesos y conservar volumen", [&] {
+        auto r = run({{"command", "atlas.weights"}});
+        report->setPlainText(QString("%1 de %2 vértices con pesos mixtos\nCuaterniones duales %3 "
+                                     "%\nCambio máximo del volumen global %4 %")
+                                 .arg(r["blended"].toInt())
+                                 .arg(r["vertices"].toInt())
+                                 .arg(r["dualQuaternion"].toInt())
+                                 .arg(r["maxDeltaPct"].toDouble(), 0, 'f', 2));
+    });
     panel->addStretch();
     refresh();
     d.exec();
