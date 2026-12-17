@@ -47,6 +47,11 @@ void settings(Motion &m, J values) {
                         "Hay claves IK después del nuevo final");
             m.frames = count;
             m.frame = std::min(m.frame, count - 1);
+        } else if (auto shape = std::ranges::find(correctiveRegions, key);
+                   shape != correctiveRegions.end()) {
+            const int amount = it.value().toInt(-1);
+            require(amount >= 0 && amount <= 100, "Corrector fuera de 0–100");
+            m.correctives[shape - correctiveRegions.begin()] = amount;
         } else if (key == "dualQuaternion") {
             const int amount = it.value().toInt(-1);
             require(amount >= 0 && amount <= 100, "Mezcla dual fuera de 0–100");
@@ -438,6 +443,7 @@ void bakePose(Pose &p, const Rig &rig, const Motion &m) {
             p.rotations[supportIndex(joint)] = QQuaternion::nlerp({}, p.rotations[joint], .5f);
     if (rig.twist || rig.muscle)
         driveHelpers(rig, p);
+    driveCorrectives(rig, p);
     buildSkin(p, rig);
 }
 Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fraction) {
@@ -452,6 +458,8 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
     // Blend the baked local channels as in GLB. Blending skin matrices would
     // shear the limbs and change bone lengths between frames.
     Pose p;
+    for (int j = 0; j < shapeCount; ++j)
+        p.shapeWeights[j] = std::lerp(a.shapeWeights[j], b.shapeWeights[j], fraction);
     p.travel = a.travel;
     p.offset = a.offset + (b.offset - a.offset) * fraction;
     for (int j = 0; j < maxPalette; j++)
@@ -557,6 +565,9 @@ J motionData(const Motion &m) {
             {"physics", m.physics},
             {"preserveVolume", m.preserveVolume},
             {"dualQuaternion", m.dualQuaternion},
+            {"shoulderShape", m.correctives[0]},
+            {"elbowShape", m.correctives[1]},
+            {"kneeShape", m.correctives[2]},
             {"footLock", m.footLock},
             {"rootMotion", m.rootMotion},
             {"wind", m.wind},
@@ -580,6 +591,9 @@ Motion readMotion(const J &j) {
     m.clip = j["clip"].toString();
     require(duration(m) > 0, "Clip desconocido");
     for (const auto key : {"frames", "interpolation", "preserveVolume", "footLock", "rootMotion", "dualQuaternion"})
+        if (j.contains(key))
+            settings(m, {{key, j[key]}});
+    for (const auto key : correctiveRegions)
         if (j.contains(key))
             settings(m, {{key, j[key]}});
     m.frame = frameIndex(m, j["frame"]);

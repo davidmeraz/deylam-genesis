@@ -18,15 +18,17 @@ layout(location=6) out vec3 viewUp;
 
 layout(location=5) in uvec4 joints;
 layout(location=6) in vec4 weights;
+layout(location=8) in vec4 shape;
+layout(location=9) in vec3 normalDelta;
 struct Bone { mat4 transform; vec4 realPart; vec4 dualPart; };
-layout(binding=1,std430) readonly buffer Palette { vec4 options; Bone bones[]; };
+layout(binding=1,std430) readonly buffer Palette { vec4 options; vec4 drivers[2]; Bone bones[]; };
 
 vec3 rotateBy(vec4 q,vec3 v) {
     return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);
 }
 
 // Same hemisphere selection and translation as the CPU contact/strain solver.
-void dualBlend(inout vec4 point, inout vec3 normal, inout vec3 up) {
+void dualBlend(vec3 bindPoint, vec3 bindNormal, inout vec4 point, inout vec3 normal, inout vec3 up) {
     int largest=0;
     for(int k=1;k<4;++k)
         if(weights[k]>weights[largest]) largest=k;
@@ -43,8 +45,8 @@ void dualBlend(inout vec4 point, inout vec3 normal, inout vec3 up) {
     if(len<1e-7) return;
     q/=len;
     vec3 t=(2./len)*(q.w*d.xyz-d.w*q.xyz+cross(q.xyz,d.xyz));
-    point.xyz=mix(point.xyz,rotateBy(q,pos)+t,options.x);
-    normal=mix(normal,rotateBy(q,restNormal),options.x);
+    point.xyz=mix(point.xyz,rotateBy(q,bindPoint)+t,options.x);
+    normal=mix(normal,rotateBy(q,bindNormal),options.x);
     up=mix(up,rotateBy(q,vec3(0,1,0)),options.x);
 }
 
@@ -62,12 +64,16 @@ void main() {
     vec3 normal=restNormal;
     vec3 headUp=vec3(0.,1.,0.);
     if(any(greaterThan(weights,vec4(0)))) {
+        int id=int(shape.w);
+        float weight=drivers[id/4][id%4];
+        vec3 bindPoint=pos+weight*shape.xyz;
+        vec3 bindNormal=restNormal+weight*normalDelta;
         mat4 skin=weights.x*bones[joints.x].transform+weights.y*bones[joints.y].transform
                  +weights.z*bones[joints.z].transform+weights.w*bones[joints.w].transform;
-        point=skin*point;
+        point=skin*vec4(bindPoint,1.);
         headUp=mat3(skin)*headUp;
-        vec3 rotated=mat3(skin)*normal;
-        if(options.x>0.) dualBlend(point,rotated,headUp);
+        vec3 rotated=mat3(skin)*bindNormal;
+        if(options.x>0.) dualBlend(bindPoint,bindNormal,point,rotated,headUp);
         if(dot(rotated,rotated)>1e-10) normal=normalize(rotated);
     }
     gl_Position=pc.vp*point;

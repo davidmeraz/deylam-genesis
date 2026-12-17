@@ -49,25 +49,28 @@ QMatrix4x4 Pose::transform(const Skin &w) const {
     for (int k = 0; k < 4; ++k)
         if (w.weights[k])
             result += skin[w.joints[k]] * (w.weights[k] / 255.f);
-    if (!dualMix)
-        return result;
-    auto rigid = blendDual(*this, w);
-    QMatrix4x4 dq;
-    dq.translate(rigid.translation);
-    dq.rotate(rigid.rotation);
-    return result * (1 - dualMix) + dq * dualMix;
+    if (dualMix) {
+        auto rigid = blendDual(*this, w);
+        QMatrix4x4 dq;
+        dq.translate(rigid.translation);
+        dq.rotate(rigid.rotation);
+        result = result * (1 - dualMix) + dq * dualMix;
+    }
+    result.translate(w.shape.toVector3D() * shapeWeights[int(w.shape.w())]);
+    return result;
 }
 V SkinPoint::position(const Pose &pose) const {
+    const V corrected = point + skin.shape.toVector3D() * pose.shapeWeights[int(skin.shape.w())];
     V p;
     for (int k = 0; k < 4; ++k) {
         if (skin.weights[k] == 255)
-            return pose.skin[skin.joints[k]].map(point);
+            return pose.skin[skin.joints[k]].map(corrected);
         if (skin.weights[k])
-            p += pose.skin[skin.joints[k]].map(point) * (skin.weights[k] / 255.f);
+            p += pose.skin[skin.joints[k]].map(corrected) * (skin.weights[k] / 255.f);
     }
     if (!pose.dualMix)
         return p;
     const auto rigid = blendDual(pose, skin);
-    return p + pose.dualMix * (rigid.rotation.rotatedVector(point) + rigid.translation - p);
+    return p + pose.dualMix * (rigid.rotation.rotatedVector(corrected) + rigid.translation - p);
 }
 } // namespace deylam

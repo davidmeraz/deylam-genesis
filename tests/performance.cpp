@@ -64,6 +64,79 @@ void checkDual(Scene s) {
     CHECK(motionData(readMotion(data)) == data);
     reject(s, {{"command", "motion.set"}, {"values", J{{"dualQuaternion", 101}}}});
 }
+void checkShapes(Scene s) {
+    set(s, {{"shoulderShape", 80}, {"elbowShape", 90}, {"kneeShape", 100}});
+    auto r = skeleton(s);
+    auto neutral = sampleClip(r, s.motion).first();
+    for (float w : neutral.shapeWeights)
+        CHECK(w == 0);
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    const auto keys = s.motion.keys;
+    set(s, {{"shoulderShape", 80}, {"elbowShape", 90}, {"kneeShape", 100}});
+    CHECK(s.motion.keys == keys && readMotion(motionData(s.motion)).correctives == s.motion.correctives);
+    reject(s, {{"command", "motion.set"}, {"values", J{{"shoulderShape", -1}}}});
+    auto poses = sampleClip(r, s.motion);
+    auto weights = bindSkin(r, s.meshes.first());
+    std::array<int, shapeCount> touched{};
+    const auto mat = s.meshes.first().transform.matrix();
+    for (int i = 0; i < weights.size(); ++i) {
+        const auto &w = weights[i];
+        V p = mat.map(s.meshes.first().points[i]);
+        CHECK((SkinPoint{p, w}.position(neutral) - p).length() < 1.e-5f);
+        if (w.shape.toVector3D().isNull())
+            continue;
+        int id = int(w.shape.w());
+        CHECK(id >= 0 && id < shapeCount && w.shape.toVector3D().length() < .017f);
+        ++touched[id];
+        CHECK((SkinPoint{p, w}.position(poses[2]) - poses[2].transform(w).map(p)).length() < 1.e-5f);
+    }
+    for (int id = 0; id < shapeCount; ++id) {
+        CHECK(touched[id] > 5);
+        float peak = 0;
+        for (auto &p : std::as_const(poses))
+            peak = std::max(peak, p.shapeWeights[id]);
+        CHECK(peak > .1f && peak <= 1);
+        float a = poses[0].shapeWeights[id], b = poses[1].shapeWeights[id];
+        CHECK(std::abs(playbackPose(r, poses, 0, .5f).shapeWeights[id] - .5f * (a + b)) < 1.e-6f);
+    }
+    QTemporaryDir dir;
+    QFile file(dir.filePath("pose.glb"));
+    exportMotion(s, file.fileName());
+    CHECK(file.open(QIODevice::ReadOnly));
+    auto bytes = file.readAll();
+    auto len = qFromLittleEndian<quint32>(bytes.constData() + 12);
+    auto doc = QJsonDocument::fromJson(bytes.mid(20, len)).object();
+    auto mesh = doc["meshes"].toArray().first().toObject();
+    CHECK(mesh["weights"].toArray().size() == shapeCount);
+    auto targets = mesh["primitives"].toArray().first().toObject()["targets"].toArray();
+    CHECK(targets.size() == shapeCount);
+    const auto accessors = doc["accessors"].toArray();
+    for (int id = 0; id < shapeCount; ++id) {
+        for (const char *attr : {"POSITION", "NORMAL"}) {
+            const auto a = accessors[targets[id].toObject()[attr].toInt()].toObject();
+            CHECK(a["count"].toInt() == weights.size());
+            CHECK(a["sparse"].toObject()["count"] == touched[id]);
+        }
+    }
+    const auto anim = doc["animations"].toArray().first().toObject();
+    bool found = false;
+    for (auto v : anim["channels"].toArray()) {
+        auto c = v.toObject(), target = c["target"].toObject();
+        if (target["path"] != "weights" ||
+            doc["nodes"].toArray()[target["node"].toInt()].toObject()["mesh"] != 0)
+            continue;
+        auto sampler = anim["samplers"].toArray()[c["sampler"].toInt()].toObject();
+        auto a = accessors[sampler["output"].toInt()].toObject();
+        CHECK(a["count"].toInt() == shapeCount * (poses.size() + 1));
+        auto view = doc["bufferViews"].toArray()[a["bufferView"].toInt()].toObject();
+        auto data = bytes.constData() + 28 + len + view["byteOffset"].toInt();
+        for (int i = 0; i <= poses.size(); ++i)
+            CHECK(!std::memcmp(data + 4 * shapeCount * i, poses[i % poses.size()].shapeWeights.data(),
+                               4 * shapeCount));
+        found = true;
+    }
+    CHECK(found);
+}
 void checkTravel(const Scene &s, float distance) {
     QTemporaryDir dir;
     QFile file(dir.filePath("stride.glb"));
@@ -156,6 +229,7 @@ int main() {
         reject(s, {{"command", "motion.set"}, {"values", J{{"footLock", true}}}});
         reject(s, {{"command", "motion.set"}, {"values", J{{"rootMotion", 0}}}});
         checkDual(s);
+        checkShapes(s);
         checkGait(s, "run");
         checkGait(s, "walk");
     } catch (const std::exception &e) {

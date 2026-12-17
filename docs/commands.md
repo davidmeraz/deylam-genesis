@@ -650,6 +650,12 @@ En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar 
 
 `{"command":"motion.rig","values":{"muscle":60}}` establece la intensidad entre 0 y 100. El valor cero desactiva la capa. La flexión mueve diez auxiliares para bíceps, cuádriceps, rótulas, palmas y codos. Se combina con `motion.set` y `preserveVolume` para sostener el contorno articular. El GLB incorpora los desplazamientos locales y las rotaciones. Es una aproximación artística al volumen.
 
+### Correctores por pose
+
+`{"command":"motion.set","values":{"shoulderShape":80,"elbowShape":90,"kneeShape":100}}` regula la respuesta de cada par de articulaciones entre 0 y 100. Por defecto las tres intensidades son cero. Prueba el cuadro 2 de la carrera para comparar la rodilla de apoyo y la que se recoge. El descenso del brazo impulsa el corrector del hombro. La flexión impulsa el de rodilla o codo. Los seis pesos se evalúan por separado y respetan la pose neutra.
+
+Las formas se calculan sobre el cuerpo y las prendas a partir del rig en reposo. Se aplican al vértice y su normal antes de los pesos del esqueleto. Al exportar, las mallas afectadas tienen objetivos de morph dispersos `POSITION` y `NORMAL`, con sus nombres en `extras.targetNames` y una pista `weights`. Usa un reproductor que admita estos objetivos animados.
+
 ### Cuaterniones duales
 
 `{"command":"motion.set","values":{"dualQuaternion":50}}` mezcla las posiciones y normales lineales con la rotación y traslación rígidas de los cuaterniones duales. Admite enteros de 0 a 100. Al abrir un clip anterior se usa 0. El campo se guarda en el proyecto. El mapa de deformación, el ajuste de silueta y la detección de apoyos usan el mismo porcentaje que Vulkan.

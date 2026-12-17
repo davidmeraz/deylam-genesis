@@ -12,24 +12,85 @@ namespace {
 struct Glb {
     QByteArray bin;
     A views, accessors, nodes, meshes, materials, channels, samplers, roots;
-    template <class T>
-    int stream(const QList<T> &data, QString type, int components, int componentType = 5126,
-               J extra = {}, int target = 0) {
+    int clockInput = -1;
+    QList<std::array<float, shapeCount>> factors;
+    template <class T> int view(const QList<T> &data, int target = 0) {
         static_assert(std::endian::native == std::endian::little);
         auto size = data.size() * qsizetype(sizeof(T));
         while (bin.size() % 4)
             bin.append(char(0));
-        extra["bufferView"] = views.size();
+        J item{{"buffer", 0}, {"byteOffset", bin.size()}, {"byteLength", size}};
+        if (target)
+            item["target"] = target;
+        views.append(item);
+        bin.append(reinterpret_cast<const char *>(data.constData()), size);
+        return views.size() - 1;
+    }
+    template <class T>
+    int stream(const QList<T> &data, QString type, int components, int componentType = 5126,
+               J extra = {}, int target = 0) {
+        extra["bufferView"] = view(data, target);
         extra["componentType"] = componentType;
         extra["count"] = data.size() / components;
         extra["type"] = type;
-        J view{{"buffer", 0}, {"byteOffset", bin.size()}, {"byteLength", size}};
-        if (target)
-            view["target"] = target;
-        views.append(view);
-        bin.append(reinterpret_cast<const char *>(data.constData()), size);
         accessors.append(extra);
         return accessors.size() - 1;
+    }
+    void morphs(const QList<Skin> &weights, J &mesh, J &primitive) {
+        if (factors.empty())
+            return;
+        A targets, names, rest;
+        QList<int> active;
+        for (int id = 0; id < shapeCount; ++id) {
+            QList<quint32> indices;
+            QList<float> positions, normals;
+            V lo, hi;
+            for (int i = 0; i < weights.size(); ++i) {
+                const auto &w = weights[i];
+                if (int(w.shape.w()) != id || w.shape.toVector3D().isNull())
+                    continue;
+                indices << i;
+                for (int axis = 0; axis < 3; ++axis) {
+                    positions << w.shape[axis];
+                    normals << w.normalDelta[axis];
+                    lo[axis] = std::min(lo[axis], w.shape[axis]);
+                    hi[axis] = std::max(hi[axis], w.shape[axis]);
+                }
+            }
+            if (indices.empty())
+                continue;
+            // Accessors without a base view are zero away from the joint.
+            const int ids = view(indices);
+            auto sparse = [&](const QList<float> &data, J item = J{}) {
+                item["type"] = "VEC3";
+                item["componentType"] = 5126;
+                item["count"] = weights.size();
+                item["sparse"] = J{{"count", indices.size()},
+                                   {"indices", J{{"bufferView", ids}, {"componentType", 5125}}},
+                                   {"values", J{{"bufferView", view(data)}}}};
+                accessors.append(item);
+                return int(accessors.size() - 1);
+            };
+            targets.append(J{{"POSITION", sparse(positions, {{"min", arr(lo)}, {"max", arr(hi)}})},
+                             {"NORMAL", sparse(normals)}});
+            names.append(QString(correctiveRegions[id / 2]) + (id % 2 ? ".R" : ".L"));
+            rest.append(0);
+            active << id;
+        }
+        if (active.isEmpty())
+            return;
+        mesh["weights"] = rest;
+        mesh["extras"] = J{{"targetNames", names}};
+        primitive["targets"] = targets;
+        QList<float> output;
+        for (const auto &frame : std::as_const(factors))
+            for (int i : std::as_const(active))
+                output << frame[i];
+        channels.append(
+            J{{"sampler", samplers.size()}, {"target", J{{"node", nodes.size()}, {"path", "weights"}}}});
+        samplers.append(J{{"input", clockInput},
+                          {"output", stream(output, "SCALAR", 1)},
+                          {"interpolation", "LINEAR"}});
     }
     void geometry(const Scene &s, const Mesh &m, const Rig &rig) {
         auto weights = bindSkin(rig, m);
@@ -80,9 +141,12 @@ struct Glb {
                            {"pbrMetallicRoughness", pbr},
                            {"emissiveFactor", A{r * e, g * e, b * e}},
                            {"doubleSided", true}});
+        J mesh{{"name", m.name}};
+        morphs(weights, mesh, primitive);
         roots.append(nodes.size());
         nodes.append(J{{"name", m.name}, {"mesh", meshes.size()}, {"skin", 0}});
-        meshes.append(J{{"name", m.name}, {"primitives", A{primitive}}});
+        mesh["primitives"] = A{primitive};
+        meshes.append(mesh);
     }
     J animation(const Rig &rig, const Motion &motion) {
         const auto poses = sampleClip(rig, motion);
@@ -90,12 +154,17 @@ struct Glb {
         for (int i = 0; i <= poses.size(); i++)
             times << float(i) / motionFps;
         int input = stream(times, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{times.last()}}});
+        clockInput = input;
+        if (rig.correctives != std::array<int, 3>{}) {
+            for (const auto &p : poses)
+                factors.append(p.shapeWeights);
+            factors.append(poses.first().shapeWeights);
+        }
         auto channel = [&](int bone, QString path, int output, int clock = -1) {
             channels.append(
                 J{{"sampler", samplers.size()}, {"target", J{{"node", bone}, {"path", path}}}});
-            samplers.append(J{{"input", clock < 0 ? input : clock},
-                              {"output", output},
-                              {"interpolation", "LINEAR"}});
+            samplers.append(J{
+                {"input", clock < 0 ? input : clock}, {"output", output}, {"interpolation", "LINEAR"}});
         };
         A joints;
         roots.append(Hips);
@@ -134,7 +203,8 @@ struct Glb {
                 QList<float> ticks;
                 positions.clear();
                 for (int k = 0; k <= poses.size() * rate; ++k) {
-                    auto pose = playbackPose(rig, poses, (k / rate) % poses.size(), float(k % rate) / rate);
+                    auto pose =
+                        playbackPose(rig, poses, (k / rate) % poses.size(), float(k % rate) / rate);
                     auto root = rest + pose.offset;
                     // Use elapsed time for the duplicate last key, not wrapped phase.
                     if (motion.rootMotion)

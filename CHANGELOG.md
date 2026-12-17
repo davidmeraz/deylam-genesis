@@ -1,5 +1,10 @@
 # Historial
 
+## 0.43.0 · Correctores por pose
+
+- Seis formas correctivas reaccionan al descenso de los hombros y la flexión de codos y rodillas. Cada zona tiene intensidad propia.
+- Los desplazamientos se evalúan en reposo antes de deformar la piel y se exportan como objetivos de morph animados en GLB.
+
 ## 0.42.0 · Cuaterniones duales
 
 - Mezcla dual conserva el radio de los miembros durante la torsión. El porcentaje se guarda con el clip.

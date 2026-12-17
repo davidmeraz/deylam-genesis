@@ -242,8 +242,8 @@ struct Renderer : QVulkanWindowRenderer {
         }
     }
     void uploadPose(Frame &f) {
-        // std430: vec4 options, then mat4 and two xyzw quaternions per joint.
-        std::array<float, 4 + 24 * maxPalette> data{};
+        // std430: vec4 options, two corrective vec4s, then mat4 and two xyzw quaternions per joint.
+        std::array<float, 12 + 24 * maxPalette> data{};
         if (!clip.empty()) {
             if (w->motionMode && w->posePreview)
                 displayedPose = *w->posePreview;
@@ -251,8 +251,10 @@ struct Renderer : QVulkanWindowRenderer {
                 displayedPose = playbackPose(rig, clip, clip.size() == 1 ? 0 : w->scene.motion.frame,
                                              w->motionMode ? w->motionFraction : 0);
             data[0] = displayedPose.dualMix;
+            static_assert(shapeCount <= 8);
+            std::copy_n(displayedPose.shapeWeights.begin(), shapeCount, data.data() + 4);
             for (int i = 0; i < maxPalette; i++) {
-                float *joint = data.data() + 4 + 24 * i;
+                float *joint = data.data() + 12 + 24 * i;
                 memcpy(joint, displayedPose.skin[i].constData(), 64);
                 if (displayedPose.dualMix) {
                     auto store = [](float *out, QQuaternion q) {
@@ -423,7 +425,7 @@ struct Renderer : QVulkanWindowRenderer {
             check(vkCreateShaderModule(d, &mi, nullptr, &st.module));
         }
         VkVertexInputBindingDescription bb{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
-        VkVertexInputAttributeDescription attrs[8];
+        VkVertexInputAttributeDescription attrs[10];
         for (unsigned i = 0; i < 3; i++)
             attrs[i] = {i, 0, VK_FORMAT_R32G32B32_SFLOAT, i * 12};
         attrs[3] = {3, 0, VK_FORMAT_R32_SFLOAT, offsetof(Vertex, fiber)};
@@ -435,7 +437,9 @@ struct Renderer : QVulkanWindowRenderer {
         attrs[5] = {5, 0, VK_FORMAT_R8G8B8A8_UINT, offsetof(Vertex, skin) + offsetof(Skin, joints)};
         attrs[6] = {6, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(Vertex, skin) + offsetof(Skin, weights)};
         attrs[7]={7,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(Vertex,anatomy)};
-        vi.vertexAttributeDescriptionCount = 8;
+        attrs[8] = {8, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Vertex, skin) + offsetof(Skin, shape)};
+        attrs[9] = {9, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, skin) + offsetof(Skin, normalDelta)};
+        vi.vertexAttributeDescriptionCount = std::size(attrs);
         vi.pVertexAttributeDescriptions = attrs;
         VkPipelineInputAssemblyStateCreateInfo ia{
             VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};

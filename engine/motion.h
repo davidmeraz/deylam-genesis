@@ -108,8 +108,12 @@ constexpr int pivot(int j) {
                              : int(extraDrivers[j - paletteSize]);
 }
 QString paletteName(int j);
+inline constexpr std::array correctiveRegions{"shoulderShape", "elbowShape", "kneeShape"};
+inline constexpr int shapeCount = 2 * int(correctiveRegions.size());
 struct Skin {
     std::array<quint8, 4> joints{}, weights{};
+    QVector4D shape; // Pre-skin positional delta in metres and driver index.
+    V normalDelta;
 };
 struct Pose;
 struct SkinPoint {
@@ -119,6 +123,7 @@ struct SkinPoint {
 };
 struct Rig : std::array<V, JointCount> {
     std::array<V, 20> tips;
+    std::array<int, 3> correctives{};
     float dualMix = 0;
     bool preserveVolume = false;
     bool twist = false;
@@ -135,6 +140,7 @@ struct DualTransform {
     QQuaternion real, dual;
 };
 struct Pose {
+    std::array<float, shapeCount> shapeWeights{};
     float dualMix = 0;
     std::array<DualTransform, maxPalette> dual;
     void updateDual();
@@ -152,6 +158,8 @@ struct Pose {
 V centerOfMass(const Rig &, const Pose &);
 std::array<V, 2> soleContacts(const Rig &, const Pose &);
 void supportPose(const Rig &, const Motion &, int, Pose &, const std::function<void()> &);
+void bindCorrectives(const Rig &, const Mesh &, QList<Skin> &);
+void driveCorrectives(const Rig &, Pose &);
 void bakePose(Pose &, const Rig &, const Motion &);
 void driveHelpers(const Rig &, Pose &);
 void bindHelpers(const Rig &, V, Skin &);

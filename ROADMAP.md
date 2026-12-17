@@ -45,6 +45,7 @@
 | 0.40.0 Deformación anatómica dinámica | Vuelo entre apoyos, correctores de flexión y medición de la piel por zona. |
 | 0.41.0 Apoyos y desplazamiento | Bloqueo IK, trayectoria sobre el suelo y exportación con avance. |
 | 0.42.0 Cuaterniones duales | Mezcla de piel lineal y dual en el motor y Vulkan. |
+| 0.43.0 Correctores por pose | Formas correctivas en hombros, codos y rodillas, con intensidad independiente. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.42.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.43.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

@@ -84,6 +84,7 @@ Rig skeleton(const Scene &s) {
     auto &a = s.anatomy;
     bool female = a.profile == "female";
     Rig rig;
+    rig.correctives = s.motion.correctives;
     rig.dualMix = s.motion.dualQuaternion * .01f;
     rig.preserveVolume = s.motion.preserveVolume;
     rig.twist = s.motion.rig.twist;
@@ -484,6 +485,8 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
     if (r.twist || r.muscle)
         for (int i=0;i<result.size();++i)
             bindHelpers(r,mat.map(m.points[i]),result[i]);
+    if (arms || m.name.startsWith("Wear."))
+        bindCorrectives(r,m,result);
     return result;
 }
 } // namespace deylam

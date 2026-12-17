@@ -199,6 +199,30 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         if (!dispatch({{"command", "motion.set"}, {"values", J{{"dualQuaternion", amount}}}}))
             sync();
     });
+    auto *correctives = new QPushButton("Correctores por pose");
+    correctives->setCheckable(true);
+    correctives->setObjectName("showCorrectives");
+    layout->addWidget(correctives);
+    auto *shapeControls = new QWidget;
+    layout->addWidget(shapeControls);
+    shapeControls->hide();
+    connect(correctives, &QPushButton::toggled, shapeControls, &QWidget::setVisible);
+    auto *shapeForm = new QFormLayout(shapeControls);
+    shapeForm->setContentsMargins(2, 0, 2, 2);
+    const QStringList labels{"Hombros", "Codos", "Rodillas"};
+    for (int i = 0; i < 3; ++i) {
+        auto *amount = shapes[i] = new QSpinBox;
+        amount->setRange(0, 100);
+        amount->setSuffix(" %");
+        amount->setSingleStep(5);
+        amount->setKeyboardTracking(false);
+        amount->setObjectName(correctiveRegions[i]);
+        shapeForm->addRow(labels[i], amount);
+        connect(amount, &QSpinBox::valueChanged, this, [this, i](int value) {
+            if (!dispatch({{"command", "motion.set"}, {"values", J{{correctiveRegions[i], value}}}}))
+                sync();
+        });
+    }
     strain = new QCheckBox("Mapa de deformación");
     strain->setObjectName("strainMap");
     strain->setToolTip("Cambio de área por triángulo respecto al reposo. El color se intensifica entre "
@@ -658,6 +682,10 @@ void MotionPanel::sync() {
     contacts->setChecked(view.showContacts);
     QSignalBlocker dq(dual);
     dual->setValue(m.dualQuaternion);
+    for (int i = 0; i < 3; ++i) {
+        QSignalBlocker block(shapes[i]);
+        shapes[i]->setValue(m.correctives[i]);
+    }
     volume->setChecked(m.preserveVolume);
     strain->setChecked(view.showStrain);
     bones->setChecked(view.showBones);
