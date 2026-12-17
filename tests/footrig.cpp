@@ -74,6 +74,18 @@ void checkSplit(bool splitRight) {
         for (int j = toeJoint(5); j < HeelL; ++j)
             CHECK(r[j] == original[j]);
     }
+    const auto shapes = anatomyBones(r);
+    auto tip = [&](int digit) {
+        const auto name = boneNames[tipParent(10 + digit)] + ".Tip";
+        auto it = std::ranges::find(shapes, name, &BoneShape::name);
+        CHECK(it != shapes.end());
+        return *it;
+    };
+    const float nominal = 3.f * r[Head].y() / 1574.f;
+    CHECK(tip(4).radius > 0 && tip(4).radius < nominal);
+    CHECK(tip(4).radius == r.toeFit->tipRadius[4]);
+    CHECK(tip(4).end == r.tips[14] && tip(4).start == r[toeJoint(4, 2)]);
+    CHECK(std::abs(tip(9).radius - (splitRight ? tip(4).radius : nominal)) < 1.e-6f);
     auto weights = bindSkin(r, body);
     FootProbe probe;
     probe.bind(r, body, weights);

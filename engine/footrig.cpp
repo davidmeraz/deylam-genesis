@@ -1,4 +1,5 @@
 #include "footrig.h"
+#include "osteology.h"
 #include <algorithm>
 #include <numeric>
 
@@ -188,7 +189,48 @@ bool centerSection(const Surface &s, V &point, int axis, float maxWidth, float f
     }
     return false;
 }
-bool fitSide(Rig &r, const Mesh &body, int first, ToeFit &fit) {
+// The last joint can be well centred even when the flared shaft clips
+// the toe. Slice perpendicular to the actual segment, including a manual
+// pivot offset. Bound each ring by its nearest contour, on either side.
+float tipRadius(const Surface &s, V start, V end) {
+    const V axis = end - start;
+    const float len = axis.length();
+    if (len < 1.e-5f)
+        return 0;
+    const V normal = axis / len;
+    float limit = len;
+    for (auto face : s.triangles) {
+        V a[3];
+        float depth[3];
+        for (int i = 0; i < 3; ++i) {
+            a[i] = s.nodes[face[i]].p - start;
+            depth[i] = V::dotProduct(normal, a[i]);
+        }
+        auto [lo, hi] = std::minmax({depth[0], depth[1], depth[2]});
+        for (int k = 1; k < int(shaftProfile.size()) - 1; ++k) {
+            const float t = k / float(shaftProfile.size() - 1);
+            const float z = t * len;
+            if (z <= lo || z > hi)
+                continue;
+            V ends[2];
+            int n = 0;
+            for (int i = 0; i < 3; ++i) {
+                int j = (i + 1) % 3;
+                if ((depth[i] < z) == (depth[j] < z))
+                    continue;
+                const float u = (z - depth[i]) / (depth[j] - depth[i]);
+                ends[n++] = a[i] + (a[j] - a[i]) * u - axis * t;
+            }
+            const V edge = ends[1] - ends[0];
+            const float u = std::clamp(-V::dotProduct(ends[0], edge) /
+                                           std::max(edge.lengthSquared(), 1.e-16f),
+                                       0.f, 1.f);
+            limit = std::min(limit, (ends[0] + edge * u).length() / shaftProfile[k]);
+        }
+    }
+    return .90f * limit;
+}
+bool fitSide(Rig &r, const Mesh &body, int first, ToeFit &fit, const QMap<int, V> &offsets) {
     float h = r[first ? FootR : FootL].y();
     auto s = extract(body, first ? -1 : 1, h);
     auto tips = peaks(s, h, first ? -1 : 1);
@@ -229,17 +271,20 @@ bool fitSide(Rig &r, const Mesh &body, int first, ToeFit &fit) {
     }
     for (int i = 0; i < 14; ++i)
         r[toeJoint(first) + i] = joints[i];
-    for (int i = 0; i < 5; ++i)
-        r.tips[10 + first + i] = s.nodes[tips[i]].p;
+    for (int i = 0; i < 5; ++i) {
+        int d = first + i, joint = tipParent(10 + d);
+        r.tips[10 + d] = s.nodes[tips[i]].p;
+        fit.tipRadius[d] = tipRadius(s, r[joint] + .001f * offsets.value(joint), r.tips[10 + d]);
+    }
     return true;
 }
 } // namespace
 
-void fitToes(Rig &r, const Mesh &body) {
+void fitToes(Rig &r, const Mesh &body, const QMap<int, V> &offsets) {
     auto fit = std::make_shared<ToeFit>();
     fit->owner.fill(-1, body.points.size());
     for (int side = 0; side < 2; ++side)
-        fit->fitted[side] = fitSide(r, body, side * 5, *fit);
+        fit->fitted[side] = fitSide(r, body, side * 5, *fit, offsets);
     r.toeFit = std::move(fit);
 }
 } // namespace deylam

@@ -11,6 +11,8 @@ QQuaternion limitedRotation(int, QQuaternion);
 J rigData(const RigOptions &);
 void configureRig(RigOptions &, const J &);
 void editPivot(RigOptions &, const J &);
+// Normalized radii of the seven interior rings and two caps in the viewport.
+inline constexpr std::array shaftProfile{0.f, .85f, 1.f, .61f, .54f, .61f, 1.f, .85f, 0.f};
 struct BoneShape {
     QString name;
     int driver;

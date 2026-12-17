@@ -147,7 +147,7 @@ Rig skeleton(const Scene &s) {
         fitSkeleton(rig, s);
     placeFeet(rig, body);
     if (s.motion.rig.adaptiveFeet)
-        fitToes(rig, body);
+        fitToes(rig, body, s.motion.rig.pivots);
     for (auto [j, delta] : s.motion.rig.pivots.asKeyValueRange())
         rig[j] += .001f * delta;
     if (s.motion.rig.ground || s.motion.rig.balance) {

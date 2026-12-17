@@ -615,13 +615,13 @@ struct Renderer : QVulkanWindowRenderer {
     // A single rigid influence reuses the skin palette during playback.
     void addBone(const BoneShape &b) {
         constexpr int sides = 12;
-        constexpr float widths[] = {0, .85f, 1, .61f, .54f, .61f, 1, .85f, 0};
+        static_assert(shaftProfile.size() == 9);
         const V axis = b.end - b.start;
         const V n = axis.normalized();
         const V u = V::crossProduct(n, std::abs(n.x()) < .8f ? V(1,0,0) : V(0,1,0)).normalized();
         const V v = V::crossProduct(n, u);
         auto radius = [&](int k) {
-            return b.radius * (b.rounded ? std::sqrt(std::max(0.f, 1.f - (k-4)*(k-4)/16.f)) : widths[k]);
+            return b.radius * (b.rounded ? std::sqrt(std::max(0.f, 1.f - (k-4)*(k-4)/16.f)) : shaftProfile[k]);
         };
         for (int k = 0; k <= 8; ++k) {
             const uint32_t base = vertices.size();

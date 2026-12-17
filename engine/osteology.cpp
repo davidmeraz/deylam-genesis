@@ -1,5 +1,6 @@
 #include <QtMath>
 #include "osteology.h"
+#include "footrig.h"
 namespace deylam {
 JointRange jointRange(int j) {
     const V x(1, 0, 0);
@@ -188,7 +189,10 @@ QList<BoneShape> anatomyBones(const Rig &r) {
         link(i, 3.f);
     for (int d = 0; d < int(r.tips.size()); ++d) {
         int j = tipParent(d);
-        bone(boneNames[j] + ".Tip", j, r[j], r.tips[d], 3);
+        float radius = 3.f;
+        if (d >= 10 && r.toeFit && r.toeFit->fitted[(d - 10) / 5])
+            radius = std::min(radius, r.toeFit->tipRadius[d - 10] / mm);
+        bone(boneNames[j] + ".Tip", j, r[j], r.tips[d], radius);
     }
     return out;
 }
