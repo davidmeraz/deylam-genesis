@@ -146,8 +146,46 @@ J correct(Scene &s, const J &j) {
             {"values", settings},        {"frames", duration(s.motion)}};
 }
 } // namespace
+J validateAtlas(const Scene &s, bool suite, const ReviewProgress &progress) {
+    require(motionReady(s) && duration(s.motion) > 0, "Crea una pose o animación antes de validar");
+    QList<Motion> clips{s.motion};
+    if (suite) {
+        // Exercise the same binding under standard motion on disposable clips.
+        for (QString clip : {"walk", "run"}) {
+            Scene copy = s;
+            execute(copy, {{"command", "motion.create"}, {"clip", clip}});
+            copy.motion.preserveVolume = s.motion.preserveVolume;
+            copy.motion.dualQuaternion = s.motion.dualQuaternion;
+            copy.motion.correctives = s.motion.correctives;
+            copy.motion.rig.ground = true;
+            copy.motion.footLock = true;
+            clips << copy.motion;
+        }
+    }
+    int total = 0, offset = 0, alerts = 0;
+    for (const auto &m : clips)
+        total += duration(m);
+    A reports;
+    for (const auto &m : clips) {
+        Scene copy = s;
+        copy.motion = m;
+        auto report = motionQuality(
+            copy, true, [&](int f, int) { return !progress || progress(offset + f, total); });
+        if (report.isEmpty())
+            return {};
+        report["source"] = offset ? "test" : "active";
+        reports << report;
+        offset += duration(m);
+        alerts += report["alertFrames"].toInt();
+    }
+    return {{"clips", reports}, {"frameCount", total}, {"alertFrames", alerts}};
+}
 J atlasMotion(Scene &s, const J &j) {
     const auto cmd = j["command"].toString();
+    if (cmd == "atlas.validate") {
+        require(!j.contains("suite") || j["suite"].isBool(), "suite requiere un booleano");
+        return validateAtlas(s, j["suite"].toBool());
+    }
     if (cmd == "atlas.weights")
         return bindAtlas(s);
 

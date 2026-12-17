@@ -83,8 +83,10 @@ int main(int argc, char **argv) {
         CHECK(volumes["Shin.L"].toObject()["width"].toDouble() < .2);
         CHECK(volumes["Hand.R"].toObject()["depth"].toDouble() > 0);
 
+        s.refs["front"] = s.refs["body_front"];
         auto match = execute(s, {{"command", "atlas.build"}, {"fit", true}});
         CHECK(motionReady(s) && s.motion.clip == "rest" && s.meshes.size() == 1);
+        CHECK(s.refs["front"].opacity == 0 && s.refs["body_front"].opacity > 0);
         CHECK(match["views"].toObject().size() == 4);
         if (argc > 1)
             std::cout << QJsonDocument(match).toJson(QJsonDocument::Compact).toStdString() << "\n";
@@ -129,6 +131,20 @@ int main(int argc, char **argv) {
         CHECK(fixed["after"].toObject()["affected"].toInteger() <=
               fixed["before"].toObject()["affected"].toInteger());
 
+        CHECK(validateAtlas(s, true, [](int, int) { return false; }).isEmpty());
+        auto savedMotion = motionData(s.motion);
+        auto review = execute(s, {{"command", "atlas.validate"}, {"suite", true}});
+        CHECK(savedMotion == motionData(s.motion));
+        CHECK(review["clips"].toArray().size() == 3);
+        int frames = 0;
+        for (auto value : review["clips"].toArray()) {
+            auto clip = value.toObject();
+            CHECK(clip["full"].toBool() &&
+                  clip["frameCount"].toInt() == clip["frames"].toArray().size());
+            CHECK(clip["sampleCount"].toInt() >= clip["frameCount"].toInt());
+            frames += clip["frameCount"].toInt();
+        }
+        CHECK(frames == review["frameCount"].toInt());
         auto path = temp.filePath("atlas.dgen");
         save(s, path, {});
         auto restored = load(path);

@@ -711,7 +711,9 @@ class Studio : public QMainWindow {
             motion->play(play);
             return {};
         }
-        if (c == "motion.footRig" || c == "motion.quality" || c == "motion.contacts" || c == "motion.stats" ||
+        if (c == "atlas.validate" && !automation && QApplication::activeModalWidget())
+            return runAtlasJob(QApplication::activeModalWidget(), s, j);
+        if (c == "atlas.validate" || c == "motion.footRig" || c == "motion.quality" || c == "motion.contacts" || c == "motion.stats" ||
             c == "motion.strain" || c == "motion.skeleton" || c == "motion.export")
             return execute(s, j);
         if (c == "motion.seek") {
@@ -832,7 +834,9 @@ class Studio : public QMainWindow {
             next.grid = j["grid"].toBool(s.grid);
             next.style = j["style"].toString(s.style);
             require(QStringList{"wire", "solid", "edges"}.contains(next.style), "Estilo desconocido");
-        } else
+        } else if (c.startsWith("atlas.") && !automation && QApplication::activeModalWidget())
+            result = runAtlasJob(QApplication::activeModalWidget(), next, j);
+        else
             result = execute(next, j);
         if (c == "strands.diagnose" || c == "strands.compare" || c == "strands.coverage" ||
             ((c == "strands.fill" || c == "strands.fit" || c == "strands.anchor" ||

@@ -1,3 +1,4 @@
+#include "atlasdialog.h"
 #include "referencedialog.h"
 #include "references.h"
 #include "sunburst.h"
@@ -237,6 +238,36 @@ void testKeyring(const QString &step) {
         CHECK(generate->isEnabled() && network.calls == 0);
     }
 }
+void testAtlas() {
+    QWidget parent;
+    Scene s;
+    execute(s, {{"command", "anatomy.create"}, {"profile", "male"}});
+    execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
+    const auto keys = s.motion.keys;
+    auto r = runAtlasJob(&parent, s, {{"command", "atlas.weights"}});
+    CHECK(r["vertices"].toInt() > 0 && s.motion.preserveVolume && s.motion.keys == keys);
+    bool rejected = false;
+    try {
+        runAtlasJob(&parent, s, {{"command", "atlas.build"}});
+    } catch (const std::runtime_error &) {
+        rejected = true;
+    }
+    CHECK(rejected && s.motion.preserveVolume);
+    bool found = false;
+    QTimer::singleShot(0, [&] {
+        if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+            for (auto *combo : dialog->findChildren<QComboBox *>()) {
+                if (combo->count() == 31) {
+                    combo->setCurrentIndex(30);
+                    found = combo->currentText().contains("Dedos de los pies");
+                }
+            }
+            dialog->accept();
+        }
+    });
+    openAtlas(&parent, s, {}, [&](J j) { return execute(s, j); });
+    CHECK(found);
+}
 } // namespace
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
@@ -249,6 +280,7 @@ int main(int argc, char **argv) {
             testKeyring(QString::fromLocal8Bit(argv[1]));
             return 0;
         }
+        testAtlas();
         testProtocol();
         testDialog(QDir(temp.path()));
         testScene(temp.filePath("RoundTrip.dgen"));

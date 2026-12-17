@@ -1,5 +1,22 @@
 # Historial
 
+## 0.64.0 · Validación en movimiento
+
+- Revisa el clip activo, la marcha y la carrera con informes por cuadro y por región. Permite ordenar y guardar las mediciones sin alterar la animación activa.
+- Evita que las referencias generales oculten el movimiento al crear la base.
+
+## 0.55.0 a 0.63.0 · Construcción anatómica
+
+- 0.55.0 integra 31 láminas y un explorador de vistas locales.
+- 0.56.0 registra las cuatro vistas de cuerpo y mide secciones en centímetros.
+- 0.57.0 incorpora ocho marcadores de altura ajustables.
+- 0.58.0 proyecta una guía de 19 articulaciones en pose T.
+- 0.59.0 estima diez volúmenes del tronco y las extremidades.
+- 0.60.0 genera una base nativa y compara sus cuatro proyecciones.
+- 0.61.0 ajusta los anillos de flexión de codos y rodillas.
+- 0.62.0 audita pesos y compara la variación de volumen en tres poses.
+- 0.63.0 selecciona correctores por región y verifica la combinación en el clip.
+
 ## 0.54.1 · Clave de OpenAI en el llavero
 
 - Añade los botones **Guardar en llavero**, **Reemplazar** y **Olvidar** a Generar referencias. La clave se comparte entre los proyectos del usuario en el equipo y permanece fuera del archivo de escena.

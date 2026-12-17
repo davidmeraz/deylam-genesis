@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.54.1
+# Comandos de Genesis 0.64.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -1237,3 +1237,29 @@ Con `fit:true` se prueban hasta cinco pasadas de ajuste contra las cuatro siluet
 `atlas.weights` activa el ajuste de pivotes, los auxiliares de torsión y la conservación de volumen en el clip activo. Valida la suma y los índices de los pesos, evalúa cuatro mezclas de cuaterniones duales y conserva la de menor variación máxima de volumen global entre elevación de pierna, sentadilla y brazos levantados. `trials` permite comprobar la decisión. Esta medida global puede ocultar errores locales. El ajuste se guarda con el clip.
 
 `atlas.correct` explora intensidades 0, 50 y 100 para cinco correctores del clip. Prueba la combinación en todos los cuadros enteros con los triángulos de las seis zonas de tensión. Exige reducir los casos con cambio de área superior al 30 % o los colapsos sin aumentar ninguno de los dos totales, los colapsos de cada zona de corrección ni el máximo por cuadro. `preview:true` devuelve la propuesta sin aplicarla. Las claves y los objetivos IK se conservan.
+
+Al crear la malla se desactiva la opacidad de las referencias generales de frente, espalda, perfil y arriba. Se conservan sus imágenes y las copias calibradas del modo Cuerpo. En Animación se muestra el clip sin la lámina encima.
+
+`atlas.validate` analiza el clip activo en modo completo y devuelve `clips`, `frameCount` y `alertFrames`. Con `suite:true` añade en memoria una marcha y una carrera de prueba con los pivotes, auxiliares y ajustes de piel actuales. Son movimientos estándar de diagnóstico con contacto del suelo. Pueden diferir de una carrera estable del artista. El primer informe tiene `source` igual a `active`, los otros dos indican `test`. Cada informe incluye los cuadros, submuestras, umbrales, máximos y alertas de `motion.quality`. El análisis no añade entradas al historial. El diálogo permite cancelar el análisis, ordenar por zona y guardar el informe JSON.
+
+La tensión local se mide por el cambio de área de los triángulos en hombros, codos, rodillas, tobillos, dedos del pie y caderas. Un colapso indica menos del 30 % del área original. Estas pruebas no descartan todas las intersecciones ni sustituyen la revisión visual.
+
+### Ejemplo de atlas desde una escena vacía
+
+Usa una carpeta con la estructura descrita arriba. Revisa las alturas propuestas antes de continuar. Si prefieres analizar un movimiento propio, abre su copia y ejecuta solo los pasos de pesos, corrección y validación. Crear un clip reemplaza las claves del clip anterior.
+
+```json
+[
+  {"command":"atlas.import","path":"referencia"},
+  {"command":"atlas.calibrate","height":174,"profile":"male","opacity":0.35},
+  {"command":"atlas.landmarks"},
+  {"command":"atlas.skeleton"},
+  {"command":"atlas.volumes"},
+  {"command":"atlas.build","fit":true},
+  {"command":"atlas.topology"},
+  {"command":"motion.create","clip":"run","stable":true},
+  {"command":"atlas.weights"},
+  {"command":"atlas.correct","preview":true},
+  {"command":"atlas.validate","suite":true}
+]
+```

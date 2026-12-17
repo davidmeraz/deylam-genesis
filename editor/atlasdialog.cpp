@@ -3,7 +3,127 @@
 #include "motion.h"
 #include "intelligence.h"
 #include <QtWidgets>
+#include <QtConcurrentRun>
+#include "strainlabels.h"
 namespace deylam {
+J runAtlasJob(QWidget *parent, Scene &s, J j) {
+    const bool review = j["command"] == "atlas.validate";
+    QProgressDialog progress(review ? "Validando movimiento…" : "Procesando anatomía…", "Cancelar", 0, 0,
+                             parent);
+    progress.setWindowModality(Qt::WindowModal);
+    if (!review)
+        progress.setCancelButton(nullptr);
+    progress.setMinimumDuration(200);
+    struct Reply {
+        Scene snapshot;
+        J result;
+        QString error;
+    };
+    QFutureWatcher<Reply> worker;
+    QEventLoop loop;
+    QObject::connect(&worker, &QFutureWatcher<Reply>::finished, &loop, &QEventLoop::quit);
+    QObject::connect(&progress, &QProgressDialog::canceled, &worker, &QFutureWatcher<Reply>::cancel);
+    QObject::connect(&worker, &QFutureWatcher<Reply>::progressRangeChanged, &progress,
+                     &QProgressDialog::setRange);
+    QObject::connect(&worker, &QFutureWatcher<Reply>::progressValueChanged, &progress,
+                     &QProgressDialog::setValue);
+    worker.setFuture(QtConcurrent::run([copy = s, j, review](QPromise<Reply> &promise) mutable {
+        try {
+            J result = review ? validateAtlas(copy, j["suite"].toBool(),
+                                              [&](int frame, int count) {
+                                                  if (!frame)
+                                                      promise.setProgressRange(0, count);
+                                                  promise.setProgressValue(frame);
+                                                  return !promise.isCanceled();
+                                              })
+                              : execute(copy, j);
+            promise.addResult(Reply{std::move(copy), result, {}});
+        } catch (const std::exception &e) {
+            promise.addResult(Reply{{}, {}, QString::fromUtf8(e.what())});
+        }
+    }));
+    if (!worker.isFinished())
+        loop.exec();
+    if (worker.isCanceled())
+        throw std::runtime_error("Operación cancelada");
+    auto reply = worker.result();
+    require(reply.error.isEmpty(), reply.error);
+    if (!review)
+        s = std::move(reply.snapshot);
+    return reply.result;
+}
+namespace {
+void showReview(QWidget *parent, const J &review) {
+    QDialog d(parent);
+    d.setWindowTitle("Validación en movimiento");
+    auto layout = new QVBoxLayout(&d);
+    layout->addWidget(new QLabel(QString("%1 cuadros · %2 con alertas · Porcentaje de triángulos con "
+                                         "variación de área superior al 30 %")
+                                     .arg(review["frameCount"].toInt())
+                                     .arg(review["alertFrames"].toInt())));
+    auto tabs = new QTabWidget;
+    layout->addWidget(tabs);
+    for (auto item : review["clips"].toArray()) {
+        auto clip = item.toObject();
+        auto table = new QTableWidget;
+        QStringList columns{"Cuadro", "Alertas", "Colapsos"};
+        for (auto label : strainLabels)
+            columns << label;
+        table->setColumnCount(columns.size());
+        table->setHorizontalHeaderLabels(columns);
+        table->verticalHeader()->hide();
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setRowCount(clip["frameCount"].toInt());
+        for (auto entry : clip["frames"].toArray()) {
+            auto row = entry.toObject();
+            int f = row["frame"].toInt();
+            auto number = [&](int col, QJsonValue value) {
+                auto cell = new QTableWidgetItem;
+                if (value.isDouble())
+                    cell->setData(Qt::DisplayRole, qRound(value.toDouble() * 10) * .1);
+                else
+                    cell->setText("—");
+                table->setItem(f, col, cell);
+            };
+            number(0, f);
+            auto alerts = row["alerts"].toArray();
+            number(1, alerts.size());
+            QStringList names;
+            for (auto flag : alerts)
+                names << flag.toString();
+            table->item(f, 1)->setToolTip(names.join(", "));
+            number(2, row["collapsed"]);
+            auto zones = row["regions"].toObject();
+            for (int k = 0; k < int(strainRegions.size()); k++) {
+                auto pct = zones[strainRegions[k]].toObject()["percent"];
+                number(k + 3, pct);
+                if (pct.toDouble() > clip["thresholds"].toObject()["strainPct"].toDouble())
+                    table->item(f, k + 3)->setForeground(QColor("#f38c74"));
+            }
+        }
+        table->setSortingEnabled(true);
+        table->sortItems(0, Qt::AscendingOrder);
+        table->resizeColumnsToContents();
+        tabs->addTab(table, clip["source"] == "active" ? "Clip activo"
+                            : clip["clip"] == "walk"   ? "Marcha de prueba"
+                                                       : "Carrera de prueba");
+    }
+    auto save = new QPushButton("Guardar informe completo…");
+    layout->addWidget(save);
+    QObject::connect(save, &QPushButton::clicked, &d, [&] {
+        auto path = QFileDialog::getSaveFileName(&d, "Informe", "validacion.json", "JSON (*.json)");
+        if (path.isEmpty())
+            return;
+        QSaveFile file(path);
+        auto bytes = QJsonDocument(review).toJson();
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+            QMessageBox::warning(&d, "Informe", file.errorString());
+    });
+    d.resize(990, 580);
+    d.exec();
+}
+} // namespace
 void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J(J)> run) {
     QDialog d(parent);
     d.setWindowTitle("Anatomía · 31 zonas");
@@ -16,7 +136,9 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
     scroll->setWidget(actions);
     scroll->setMinimumWidth(390);
     layout->addWidget(scroll);
-    auto root = new QLineEdit(QFileInfo(project).dir().filePath("referencia"));
+    auto root =
+        new QLineEdit(QDir(project.isEmpty() ? QDir::currentPath() : QFileInfo(project).absolutePath())
+                          .filePath("referencia"));
     panel->addWidget(root);
     auto button = [&](QString title, auto action) {
         auto b = new QPushButton(title);
@@ -45,9 +167,16 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
     panel->addWidget(zone);
     panel->addWidget(view);
     auto preview = new QLabel;
-    preview->setFixedSize(580, 580);
+    int size = std::clamp(parent->screen()->availableGeometry().height() - 260, 360, 580);
+    preview->setFixedSize(size, size);
     preview->setAlignment(Qt::AlignCenter);
-    layout->addWidget(preview);
+    auto right = new QVBoxLayout;
+    layout->addLayout(right);
+    right->addWidget(preview);
+    auto report = new QPlainTextEdit;
+    report->setReadOnly(true);
+    report->setMaximumHeight(115);
+    right->addWidget(report);
     auto refresh = [&] {
         int i = zone->currentIndex(), v = view->currentIndex();
         QImage img;
@@ -76,10 +205,15 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
     QObject::connect(root, &QLineEdit::textChanged, &d, refresh);
     button("Importar 31 láminas y 4 vistas del cuerpo", [&] {
         run({{"command", "atlas.import"}, {"path", root->text()}});
+        report->setPlainText("31 láminas importadas. Calibra la estatura para empezar.");
         view->setCurrentIndex(0);
         refresh();
     });
 
+    auto profile = new QComboBox;
+    profile->addItems({"Masculino", "Femenino"});
+    profile->setCurrentIndex(s.atlas["profile"] == "female");
+    panel->addWidget(profile);
     auto height = new QSpinBox;
     height->setRange(130, 220);
     height->setSuffix(" cm");
@@ -92,9 +226,7 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
     row->addWidget(height);
     row->addWidget(opacity);
     panel->addLayout(row);
-    auto report = new QPlainTextEdit;
-    report->setReadOnly(true);
-    report->setMaximumHeight(150);
+
     auto measurements = [&](J result) {
         QString text = QString("Envergadura %1 cm\nDesde la coronilla · Frente / Perfil / Espalda (cm)")
                            .arg(result["spanCm"].toDouble(), 0, 'f', 1);
@@ -115,9 +247,9 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
     button("Calibrar y medir en centímetros", [&] {
         measurements(run({{"command", "atlas.calibrate"},
                           {"height", height->value()},
+                          {"profile", profile->currentIndex() ? "female" : "male"},
                           {"opacity", opacity->value() * .01}}));
     });
-    panel->addWidget(report);
 
     auto markers = new QHBoxLayout;
     auto point = new QComboBox;
@@ -155,7 +287,7 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
     QObject::connect(point, &QComboBox::currentIndexChanged, &d, drawLevels);
     level->setEnabled(s.atlas.contains("levels"));
     if (level->isEnabled())
-        drawLevels();
+        level->setValue(s.atlas["levels"].toObject()["chin"].toDouble() * 100);
     button("Estimar puntos o aplicar altura seleccionada", [&] {
         J edits;
         if (s.atlas.contains("levels"))
@@ -290,6 +422,11 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
                                  .arg(a["collapsed"].toInteger())
                                  .arg(b["collapsed"].toInteger()));
     });
+    auto suite = new QCheckBox("Añadir pruebas de marcha y carrera");
+    suite->setChecked(true);
+    panel->addWidget(suite);
+    button("Validar cuadro por cuadro…",
+           [&] { showReview(&d, run({{"command", "atlas.validate"}, {"suite", suite->isChecked()}})); });
     panel->addStretch();
     refresh();
     d.exec();

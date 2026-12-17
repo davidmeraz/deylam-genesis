@@ -98,7 +98,10 @@ J importAtlas(Scene &s, const J &j) {
         refs["body_" + views[i]] = r;
     }
     s.refs = refs;
+    auto loops = s.atlas.value("loops");
     s.atlas = {};
+    if (!s.meshes.empty() && loops.isObject())
+        s.atlas["loops"] = loops;
     return {{"zones", atlasFolders.size()}, {"views", views.size()}};
 }
 
@@ -108,9 +111,11 @@ J calibrate(Scene &s, const J &j) {
     require(cm >= 130 && cm <= 220 && opacity >= 0 && opacity <= 1,
             "Estatura u opacidad fuera de rango");
     require(s.refs.contains(atlasKey(1)) && s.refs.contains("body_top"), "Importa primero las láminas");
-    auto analysis = intelligenceCommand(s, {{"command", "intelligence.analyze"},
-                                            {"body", true},
-                                            {"profile", j.value("profile").toString("male")}});
+    auto profile = j.value("profile").toString("male");
+    require(profile == "male" || profile == "female", "Perfil desconocido");
+    J analysis{{"profile", profile}}, views;
+    if (s.atlas.contains("loops"))
+        analysis["loops"] = s.atlas["loops"];
     auto refs = s.refs;
     QMap<QString, Silhouette> plates;
     const float h = cm * .01f;
@@ -123,6 +128,9 @@ J calibrate(Scene &s, const J &j) {
         r.y = .5 - (p.bounds.top() + p.bounds.height() * .5) / r.image.height();
         r.scale = 1;
         r.opacity = opacity;
+        views[key] = J{{"bounds", A{p.bounds.x(), p.bounds.y(), p.bounds.width(), p.bounds.height()}},
+                       {"neck", p.neck},
+                       {"gap", p.gap}};
         plates[key] = p;
     }
     auto f = plates["front"];
@@ -136,12 +144,23 @@ J calibrate(Scene &s, const J &j) {
     top.y = .5 - box.center().y();
     top.scale = 1;
     top.opacity = opacity;
+    double disagreement = 0;
     A sections;
     for (double t : {.25, .34, .42, .65, .92}) {
         auto width = [&](QString k) { return qRound(10 * cm * plates[k].width(t)) * .1; };
+        double front = width("front"), back = width("back");
+        disagreement = std::max(disagreement, std::abs(front - back) / std::max(front, back));
         sections << J{
             {"level", t}, {"front", width("front")}, {"depth", width("side")}, {"back", width("back")}};
     }
+    A warnings;
+    if (disagreement > .1)
+        warnings.append("El ancho de frente y espalda difiere más de un 10 % en alguna sección.");
+    if (!f.gap)
+        warnings.append("No se distingue la entrepierna. Revisa el marcador manualmente.");
+    analysis["views"] = views;
+    analysis["warnings"] = warnings;
+    analysis["disagreement"] = qRound(disagreement * 100);
     analysis["height"] = cm;
     analysis["spanCm"] = spanCm;
     analysis["sectionsCm"] = sections;
@@ -395,6 +414,11 @@ J buildBase(Scene &s, const J &j) {
         float angle = qRadiansToDegrees(std::atan2(-direction.y(), std::abs(direction.x())));
         next.motion.keys[arm][0] = V(0, 0, arm == ArmL ? angle : -angle);
     }
+    // Standard plates are painted over Motion independently of body overlays.
+    // Keep the images for editing, but show the actual mesh during playback.
+    for (QString view : {"front", "side", "back", "top"})
+        if (next.refs.contains(view))
+            next.refs[view].opacity = 0;
     next.frame();
     require(!j.contains("fit") || j["fit"].isBool(), "fit debe ser booleano");
     auto report = j["fit"].toBool() ? refineSilhouette(next, {{"body", true},
