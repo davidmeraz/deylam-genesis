@@ -3,6 +3,7 @@
 #include "running.h"
 #include "curves.h"
 #include "capture.h"
+#include "blend.h"
 #include "locomotion.h"
 #include "strain.h"
 #include "osteology.h"
@@ -56,6 +57,11 @@ void settings(Motion &m, J values) {
             for (const auto &track : std::as_const(m.ik))
                 require(track.isEmpty() || track.lastKey() < count,
                         "Hay claves IK después del nuevo final");
+            if (m.layer.source && m.layer.end >= count) {
+                require(m.layer.mode == "mix", "Acorta primero la transición de mezcla");
+                m.layer.start = 0;
+                m.layer.end = count - 1;
+            }
             m.frames = count;
             m.frame = std::min(m.frame, count - 1);
         } else if (auto shape = std::ranges::find(correctiveRegions, key);
@@ -423,6 +429,7 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
     for (int j = 0; j < shapeCount; ++j)
         p.shapeWeights[j] = std::lerp(a.shapeWeights[j], b.shapeWeights[j], fraction);
     p.travel = a.travel;
+    p.distance = a.distance + a.travel * fraction;
     p.offset = a.offset + (b.offset - a.offset) * fraction;
     for (int j = 0; j < maxPalette; j++)
         p.rotations[j] = QQuaternion::slerp(a.rotations[j], b.rotations[j], fraction);
@@ -458,6 +465,8 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
 QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
     int count = duration(m);
     require(count > 0, "Falta un clip Motion");
+    if (m.layer.source && m.layer.amount)
+        return blendClip(rig, m);
     QList<Pose> result(count);
     for (int i = 0; i < count; i++) {
         auto &p = result[i];
@@ -559,6 +568,8 @@ J motionData(const Motion &m) {
             {"keys", keys},
             {"interpolation", m.interpolation},
             {"frames", duration(m)}};
+    if (m.layer.source)
+        data["blend"] = layerData(m.layer);
     if (m.clip == "capture")
         data["capture"] = captureData(m.capture);
     for (const auto &[name, field] : motionAmounts)
@@ -609,6 +620,8 @@ Motion readMotion(const J &j) {
         for (auto key : j["ik"].toArray())
             insertIK(m, key.toObject(), false);
     }
+    if (j.contains("blend"))
+        readLayer(m, j["blend"].toObject());
     return m;
 }
 J motionCommand(Scene &s, const J &j) {
@@ -662,7 +675,11 @@ J motionCommand(Scene &s, const J &j) {
         return result;
     } else {
         require(duration(m) > 0 && motionReady(s), "Crea un clip en una base nativa activa");
-        if (cmd == "motion.rig") {
+        if (cmd == "motion.blend")
+            editLayer(s, m, j);
+        else if (cmd == "motion.unblend")
+            m.layer = {};
+        else if (cmd == "motion.rig") {
             auto values = j["values"].toObject();
             require(!values.empty(), "Faltan ajustes del rig");
             configureRig(m.rig, values);

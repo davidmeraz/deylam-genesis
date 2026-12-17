@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <cmath>
 #include <array>
+#include <memory>
 namespace deylam {
 using V = QVector3D;
 using J = QJsonObject;
@@ -108,7 +109,15 @@ struct Capture {
     QList<V> root;
     QMap<int, QList<QQuaternion>> rotations;
 };
+struct Motion;
+struct MotionLayer {
+    std::shared_ptr<const Motion> source;
+    QString mode = "mix", scope = "upper";
+    int start = 0, end = 0, offset = 0, amount = 100;
+    bool sync = true;
+};
 struct Motion {
+    MotionLayer layer;
     Capture capture;
     RigOptions rig;
     QString clip;

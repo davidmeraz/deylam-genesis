@@ -814,7 +814,7 @@ struct Renderer : QVulkanWindowRenderer {
         const auto &frames = footprints.frames;
         const int index = w->scene.motion.frame, n = frames.size();
         const float dz = footprints.step;
-        const float travel = (index + w->motionFraction) * dz;
+        const float travel = frames.at(index).distance + w->motionFraction * frames.at(index).travel;
         auto screen = [&](V point) {
             auto v = pane.vp.map(point);
             return QPointF(pane.rect.center().x() + v.x() * pane.rect.width() / 2,
@@ -840,14 +840,15 @@ struct Renderer : QVulkanWindowRenderer {
                 const int i=(index+k+n)%n;
                 if (!frames[i].count[side] || frames[(i+n-1)%n].count[side])
                     continue;
-                auto mark = frames[i].sole[side]+V(0,0,dz*(k-w->motionFraction));
+                const float lap = (index + k - i) * dz;
+                auto mark = frames[i].sole[side] + V(0,0,frames[i].distance + lap - travel);
                 if (std::abs(mark.z())<1.25f) {
                     p.drawEllipse(screen(mark),3,3);
                     p.drawLine(screen(mark),screen(mark+V(0,0,.13f)));
                 }
             }
             if (f.sole[side].y()<.001f) {
-                const auto point=screen(f.sole[side]-V(0,0,dz*w->motionFraction));
+                const auto point=screen(f.sole[side]-V(0,0,f.travel*w->motionFraction));
                 p.drawEllipse(point,6,6);
                 status += side ? "   D" : "   I";
                 if (f.count[side])

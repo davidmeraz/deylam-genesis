@@ -7,6 +7,7 @@ class MotionTrack final : public QSlider {
     QMap<int, int> poses;
     QMap<int, V> joint;
     QString label;
+    QList<float> weights;
     int source = -1, destination = -1;
     bool whole = false;
     QPoint press;

@@ -608,6 +608,7 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 | motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto y `strain` activa el mapa de deformación en el visor. Ambos están desactivados por defecto |
 | motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer |
 | motion.import | Importa una toma BVH local. Admite tramo, escala, eje vertical, nombres de huesos y desplazamiento de raíz |
+| motion.blend, motion.unblend | Mezcla y retira una segunda toma del proyecto activo |
 | motion.contacts | Mide avance y deslizamiento en todos los apoyos de la carrera o caminata. Solo lectura |
 | motion.strain | Consulta las deformaciones de la piel en `frame` o en el cuadro actual. Disponible en la consola del editor |
 | motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, ik, interpolation, preserveVolume, physics, wind y damping |
@@ -696,6 +697,28 @@ La importación local reemplaza el clip en un cuerpo nativo y permite deshacer. 
 `first` y `last` son índices inclusivos en la frecuencia original, de base cero. Por defecto se importa todo el archivo. El tramo debe caber en 600 cuadros a 30 fps. Las capturas de menos de 12 cuadros mantienen la pose final hasta alcanzar ese mínimo. La escala se estima a partir de las longitudes de los segmentos. Se puede fijar con `"scale":0.01` para centímetros. El lector reconoce nombres habituales de BVH y Mixamo. Para resolver otros nombres usa, por ejemplo, `"mapping":{"Head":"Cranium","UpperArm.L":"Arm_A"}`. Se necesitan Hips y al menos otro hueso.
 
 El proyecto contiene las pistas adaptadas y el desplazamiento relativo al primer cuadro. Abre sin el archivo BVH. `inPlace` comienza activo y oculta el desplazamiento horizontal, conservando la altura. La importación desactiva inicialmente el suelo, el balance y la física para respetar saltos. Las claves FK e IK corrigen la toma sin sobrescribir los datos importados. La última pose se mantiene hasta el final del GLB. El visor permite reiniciar la reproducción con **Bucle**.
+
+### Transiciones y mezcla
+
+```json
+{"command":"motion.blend","clip":"wave","scope":"arms","mode":"window","amount":85,"start":6,"end":46}
+{"command":"motion.blend","amount":70,"offset":3,"sync":true}
+{"command":"motion.unblend"}
+{"command":"motion.blend","path":"/datos/otra-toma.dgen","scope":"full","mode":"transition","start":12,"end":40}
+```
+
+`motion.blend` necesita un clip activo. Selecciona una segunda toma con `clip` (los mismos nombres que en `motion.create`) o con `path` para leer otro proyecto local. El editor guarda una copia de la animación de origen y usa las proporciones del personaje activo. Solo se admite una capa adicional. Si omites ambos campos, se editan los parámetros de la mezcla actual. `motion.unblend` recupera el clip base. La curva azul del indicador de tiempo muestra la influencia.
+
+| Campo | Efecto |
+|---|---|
+| `scope` | `upper` aplica desde la columna hacia arriba, `arms` desde las clavículas, `lower` la pelvis y las piernas, `full` el cuerpo entero |
+| `mode` | `mix` aplica una mezcla constante. `window` entra y sale suavemente en los cuartos inicial y final del tramo. `transition` mantiene la segunda toma después del fundido y termina sin volver al inicio |
+| `start`, `end` | Cuadros de inicio y fin dentro del clip. Una ventana requiere tres o más cuadros. El modo constante ignora el tramo |
+| `amount` | Influencia del 0 al 100 %. El valor cero permite comparar con el original |
+| `sync` | Activo por defecto, ajusta la duración de la segunda toma a la primera. Desactivado, mantiene la velocidad original e inicia al principio del tramo |
+| `offset` | Adelanta o atrasa la segunda toma de −600 a 600 cuadros |
+
+La mezcla interpola rotaciones locales con cuaterniones y conserva los objetivos IK de la base. Para cambiar de velocidad en una carrera o caminata con avance, usa `full` o `lower`. La pista de raíz integra los pasos y el GLB guarda la distancia acumulada. Revisa la fase de ambas tomas con **Huellas y deslizamiento**. Si las poses de apoyo son opuestas, alinea los pies con **Desfase** antes de fundir.
 
 ### Correctores por pose
 

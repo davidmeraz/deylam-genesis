@@ -152,6 +152,7 @@ struct Pose {
     void updateDual();
     QMatrix4x4 transform(const Skin &) const;
     V offset;
+    float distance = 0; // Integral of forward travel, in metres.
     float travel = 0; // Forward metres per frame in the camera-follow preview.
     float clearance = -1; // Negative when the clip leaves ground contact unconstrained.
     std::array<V, muscleDrivers.size()> muscleOffsets;

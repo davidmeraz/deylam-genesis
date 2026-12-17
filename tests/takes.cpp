@@ -1,9 +1,11 @@
 #include "capture.h"
+#include "blend.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <QTemporaryDir>
 #include <QtEndian>
 #include <iostream>
+#include <cstring>
 using namespace deylam;
 #define CHECK(x) require((x), QString("Take line %1: ").arg(__LINE__) + #x)
 namespace {
@@ -138,6 +140,128 @@ void checkCapture(Scene s, const QTemporaryDir &dir) {
     }
     CHECK(caught);
 }
+void checkLayerSampling(Scene s, const QTemporaryDir &dir) {
+    execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
+    for (int f : {0, 1})
+        execute(
+            s,
+            {{"command", "motion.key"}, {"bone", "Head"}, {"frame", f}, {"rotation", A{f * 20, 0, 0}}});
+    execute(s, {{"command", "motion.tangent"},
+                {"bone", "Head"},
+                {"axis", "X"},
+                {"frame", 0},
+                {"mode", "manual"},
+                {"in", 0},
+                {"out", 32}});
+    QString source = dir.filePath("head.dgen");
+    save(s, source, QImage(1, 1, QImage::Format_RGB32));
+    execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
+    execute(s, {{"command", "motion.blend"}, {"path", source}, {"scope", "upper"}, {"amount", 50}});
+    const auto r = skeleton(s);
+    const auto poses = sampleClip(r, s.motion);
+    auto mid = playbackPose(r, poses, 0, .5f);
+    CHECK(std::abs(mid.rotations[Head].toEulerAngles().x() - 7) < .002f);
+    auto doc = glb(s, dir.filePath("head.glb"));
+    auto clock =
+        doc["animations"].toArray()[0].toObject()["samplers"].toArray()[0].toObject()["input"].toInt();
+    CHECK(doc["accessors"].toArray()[clock].toObject()["count"] == 241);
+}
+void checkBlend(Scene s, const QTemporaryDir &dir) {
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    execute(s, {{"command", "motion.set"}, {"values", J{{"footLock", true}, {"rootMotion", true}}}});
+    const auto base = motionData(s.motion);
+    const auto rig = skeleton(s);
+    const auto run = sampleClip(rig, s.motion);
+    execute(s, {{"command", "motion.blend"},
+                {"clip", "wave"},
+                {"scope", "arms"},
+                {"amount", 85},
+                {"mode", "window"},
+                {"start", 6},
+                {"end", 46},
+                {"offset", 3}});
+    auto mixed = sampleClip(rig, s.motion);
+    CHECK(layerWeight(s.motion.layer, 6) == 0 && layerWeight(s.motion.layer, 46) == 0);
+    CHECK(std::abs(layerWeight(s.motion.layer, 11) - .425f) < .00001f);
+    CHECK(mixed[6].rotations == run[6].rotations && mixed[47].rotations == run[47].rotations);
+    CHECK(mixed[21].skin[HandR] != run[21].skin[HandR]);
+    for (int i = 0; i < mixed.size(); ++i) {
+        CHECK(run[i].offset == mixed[i].offset);
+        CHECK(run[i].skin[FootL] == mixed[i].skin[FootL]);
+        CHECK(run[i].skin[FootR] == mixed[i].skin[FootR]);
+        CHECK(run[i].skin[Head] == mixed[i].skin[Head]);
+        CHECK(run[i].travel == mixed[i].travel);
+    }
+    CHECK(motionData(s.motion) == motionData(readMotion(motionData(s.motion))));
+    invalid(s, {{"command", "motion.blend"}, {"amount", 105}});
+    invalid(s, {{"command", "motion.blend"}, {"scope", "legs"}});
+    invalid(s, {{"command", "motion.blend"}, {"sync", 2}});
+    invalid(s, {{"command", "motion.blend"}, {"start", 47}});
+    invalid(s, {{"command", "motion.set"}, {"values", J{{"frames", 20}}}});
+    auto nested = motionData(s.motion);
+    nested["blend"] = J{{"source", motionData(s.motion)}};
+    bool caught = false;
+    try {
+        readMotion(nested);
+    } catch (const std::runtime_error &) {
+        caught = true;
+    }
+    CHECK(caught);
+    execute(s, {{"command", "motion.blend"}, {"amount", 0}});
+    CHECK(sampleClip(rig, s.motion).at(21).rotations == run[21].rotations);
+    execute(s, {{"command", "motion.unblend"}});
+    CHECK(motionData(s.motion) == base);
+    execute(s, {{"command", "motion.blend"},
+                {"clip", "idle"},
+                {"scope", "full"},
+                {"mode", "transition"},
+                {"start", 10},
+                {"end", 48}});
+    auto transition = sampleClip(rig, s.motion);
+    CHECK(transition.last().hold && transition[0].travel > .05f && transition[50].travel == 0.f);
+    CHECK(std::abs(transition[49].distance - transition[59].distance) < 1.e-5f);
+    for (int i = 1; i < transition.size(); ++i) {
+        const auto &a = transition[i - 1], &b = transition[i];
+        CHECK(std::abs(a.distance + a.travel - b.distance) < .00001f);
+        auto soles = soleContacts(rig, b);
+        CHECK(std::abs(std::min(soles[0].y(), soles[1].y()) - b.clearance) < .00002f);
+    }
+    auto path = dir.filePath("brake.glb");
+    const auto doc = glb(s, path);
+    QFile braking(path);
+    CHECK(braking.open(QIODevice::ReadOnly));
+    const auto bytes = braking.readAll();
+    const auto binary = bytes.constData() + 28 + qFromLittleEndian<quint32>(bytes.constData() + 12);
+    const auto anim = doc["animations"].toArray().first().toObject();
+    bool checked = false;
+    for (auto channel : anim["channels"].toArray()) {
+        const auto entry = channel.toObject(), target = entry["target"].toObject();
+        if (target["node"] != Hips || target["path"] != "translation")
+            continue;
+        auto sampler = anim["samplers"].toArray()[entry["sampler"].toInt()].toObject();
+        auto a = doc["accessors"].toArray()[sampler["output"].toInt()].toObject();
+        auto view = doc["bufferViews"].toArray()[a["bufferView"].toInt()].toObject();
+        const char *data = binary + view["byteOffset"].toInt();
+        CHECK(a["count"] == 237);
+        for (int i = 0; i < 60; ++i) {
+            float z;
+            std::memcpy(&z, data + 48 * i + 8, sizeof(float));
+            CHECK(std::abs(z - rig[Hips].z() - transition[i].offset.z() - transition[i].distance) <
+                  .00001f);
+        }
+        checked = true;
+    }
+    CHECK(checked);
+    auto source = dir.filePath("take.dgen");
+    execute(s, {{"command", "motion.blend"}, {"path", source}, {"scope", "upper"}, {"sync", false}});
+    CHECK(s.motion.layer.source->clip == "capture");
+    CHECK(QFile::remove(source));
+    auto data = motionData(s.motion);
+    CHECK(motionData(readMotion(data)) == data);
+    CHECK(sampleClip(rig, s.motion)[57].rotations[Head] ==
+          sampleClip(rig, s.motion)[58].rotations[Head]);
+    invalid(s, {{"command", "motion.blend"}, {"path", source}});
+}
 } // namespace
 int main() {
     try {
@@ -147,6 +271,8 @@ int main() {
         execute(s, {{"command", "atelier.create"}, {"style", "astral"}, {"profile", "male"}});
         execute(s, {{"command", "motion.create"}, {"clip", "idle"}});
         checkCapture(s, dir);
+        checkBlend(s, dir);
+        checkLayerSampling(s, dir);
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
         return 1;

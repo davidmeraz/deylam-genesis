@@ -743,6 +743,18 @@ int main(int argc, char **argv) {
     track->setValue(0);
     if (s.motion.frame || v.grab() != startPose)
         return 65;
+    auto *addLayer = playback.findChild<QPushButton *>("addLayer");
+    auto *layerWeight = playback.findChild<QSpinBox *>("layer_amount");
+    auto *clearLayer = playback.findChild<QPushButton *>("clearLayer");
+    if (!addLayer || !clearLayer || !layerWeight)
+        return 308;
+    addLayer->click();
+    layerWeight->setValue(35);
+    if (!s.motion.layer.source || s.motion.layer.amount != 35)
+        return 309;
+    clearLayer->click();
+    if (s.motion.layer.source)
+        return 310;
     auto *curveButton = playback.findChild<QPushButton *>("showCurves");
     auto *graph = playback.findChild<QWidget *>("curveEditor");
     auto *tangent = playback.findChild<QComboBox *>("tangentMode");

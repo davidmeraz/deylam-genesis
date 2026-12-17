@@ -1,5 +1,10 @@
 # Historial
 
+## 0.48.0 · Transiciones y mezcla
+
+- Combina un clip base con una toma de otro proyecto o una animación incluida. La segunda capa queda guardada sin enlace externo.
+- Elige una zona, desplaza la fase y selecciona mezcla constante, intervención temporal o transición. La línea de tiempo dibuja la influencia.
+
 ## 0.47.0 · Captura de movimiento BVH
 
 - El lector BVH respeta el orden de canales y adapta los ejes de brazos y piernas al cuerpo. La toma se guarda en el proyecto.

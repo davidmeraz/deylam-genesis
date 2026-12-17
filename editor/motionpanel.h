@@ -14,6 +14,7 @@ class QVBoxLayout;
 namespace deylam {
 class MotionTrack;
 class CurveEditor;
+class LayerPanel;
 class RigPanel;
 class MotionPanel : public QWidget {
     RigPanel *anatomyRig;
@@ -30,6 +31,7 @@ class MotionPanel : public QWidget {
     QComboBox *bone, *clips, *speed, *curve;
     MotionTrack *track;
     CurveEditor *graph;
+    LayerPanel *layers;
     QPushButton *curves;
     QWidget *gait;
     QCheckBox *footLock, *rootMotion, *contacts;

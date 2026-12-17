@@ -16,7 +16,7 @@ Footprints measureContacts(const Rig &rig, const QList<Pose> &poses) {
         frame.sole = soleContacts(rig, a);
         // Rolling from heel to toes changes the lowest vertex. Compare the
         // same material points in the 6 mm floor band at both ends instead.
-        if (a.clearance > 0 || b.clearance > 0)
+        if (a.hold || a.clearance > 0 || b.clearance > 0)
             continue;
         for (const auto &point : rig.soles) {
             V prev = point.position(a);
@@ -40,13 +40,19 @@ Footprints measureContacts(const Rig &rig, const QList<Pose> &poses) {
         }
     }
     // Equal weight per interval, independent of tessellation and patch size.
-    out.step = poses.first().travel;
-    if (!out.step && intervals)
-        out.step = std::clamp(distance / intervals, 0.f, .45f);
-    for (auto &frame : out.frames)
+    const float estimated = intervals ? std::clamp(distance / intervals, 0.f, .45f) : 0;
+    const bool authored = std::ranges::any_of(poses, [](const Pose &p){return p.travel != 0;});
+    double total = 0;
+    for (int i = 0; i < n; ++i) {
+        auto &frame = out.frames[i];
+        frame.distance = total;
+        frame.travel = poses[i].hold ? 0 : authored ? poses[i].travel : estimated;
+        total += frame.travel;
         for (int side : {0, 1})
             if (frame.count[side])
-                frame.delta[side] += V(0, 0, out.step);
+                frame.delta[side] += V(0, 0, frame.travel);
+    }
+    out.step = total / n;
     return out;
 }
 
@@ -104,8 +110,10 @@ QList<V> corrections(const Footprints &track, int side) {
 
 void solveContacts(const Rig &r, const Motion &m, QList<Pose> &poses) {
     auto track = measureContacts(r, poses);
-    for (auto &p : poses)
-        p.travel = track.step;
+    for (int i = 0; i < poses.size(); ++i) {
+        poses[i].travel = track.frames[i].travel;
+        poses[i].distance = track.frames[i].distance;
+    }
     if (!m.footLock || !track.step)
         return;
     for (int side : {0, 1}) {

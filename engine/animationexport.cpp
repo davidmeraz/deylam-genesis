@@ -151,7 +151,9 @@ struct Glb {
     J animation(const Rig &rig, const Motion &motion) {
         auto poses = sampleClip(rig, motion);
         // Subframe tangent edits must survive export even between adjacent keys.
-        const int density = motion.tangents.empty() ? 1 : 4;
+        const bool layerCurves = motion.layer.source && motion.layer.amount &&
+                                 !motion.layer.source->tangents.empty();
+        const int density = motion.tangents.empty() && !layerCurves ? 1 : 4;
         if (density > 1) {
             QList<Pose> dense;
             dense.reserve(poses.size() * density);
@@ -218,7 +220,9 @@ struct Glb {
                     auto root = rest + pose.offset;
                     // Use elapsed time for the duplicate last key, not wrapped phase.
                     if (motion.rootMotion)
-                        root += V(0, 0, pose.travel * k / (rate * density));
+                        root += V(0, 0, k == poses.size() * rate
+                                            ? poses.last().distance + poses.last().travel / density
+                                            : pose.distance);
                     positions << root.x() << root.y() << root.z();
                     ticks << float(k) / (motionFps * rate * density);
                 }

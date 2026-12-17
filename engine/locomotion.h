@@ -4,6 +4,7 @@
 namespace deylam {
 inline bool isGait(const Motion &m) { return m.clip == "run" || m.clip == "walk"; }
 struct Contact {
+    float distance = 0, travel = 0;
     std::array<V, 2> sole;
     std::array<V, 2> delta; // Mean XZ motion of the common contact patch, including travel.
     std::array<int, 2> count{};

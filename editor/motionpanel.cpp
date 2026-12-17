@@ -4,6 +4,7 @@
 #include "locomotion.h"
 #include "motiontrack.h"
 #include "curveeditor.h"
+#include "layerpanel.h"
 #include "rigpanel.h"
 #include <QtWidgets>
 namespace deylam {
@@ -245,6 +246,8 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         if (!dispatch({{"command", "motion.set"}, {"values", J{{"frames", count}}}}))
             sync();
     });
+    layers = new LayerPanel(dispatch, [this] { play(false); });
+    layout->addWidget(layers);
     gait = new QGroupBox("Apoyos y avance");
     layout->addWidget(gait);
     auto *floor = new QVBoxLayout(gait);
@@ -783,6 +786,7 @@ void MotionPanel::sync() {
     length->setValue(duration(m));
     target->setRange(0, std::max(0, duration(m) - 1));
     bone->setCurrentIndex(view.selectedBone);
+    layers->sync(m);
     gait->setVisible(isGait(m));
     QSignalBlocker l(footLock), r(rootMotion), c(contacts);
     footLock->setChecked(m.footLock);
@@ -812,8 +816,8 @@ void MotionPanel::sync() {
     damping->setValue(m.damping);
     wind->setEnabled(m.physics);
     damping->setEnabled(m.physics);
-    dynamics->setChecked(m.secondaryDynamics || openTake(m));
-    dynamics->setEnabled(m.physics && !openTake(m));
+    dynamics->setChecked(m.secondaryDynamics || captured);
+    dynamics->setEnabled(m.physics && !captured);
     for (auto key : {"hairSwing", "clothSwing", "stiffness"})
         amounts[key]->setEnabled(m.physics && dynamics->isChecked());
     timeline();

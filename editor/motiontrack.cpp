@@ -1,4 +1,5 @@
 #include "motiontrack.h"
+#include "blend.h"
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -24,6 +25,10 @@ int MotionTrack::frameAt(int x) const {
     return QStyle::sliderValueFromPosition(0, maximum(), x - margin, width() - margin - right);
 }
 void MotionTrack::setKeys(const Motion &m, int bone, bool ik) {
+    weights.clear();
+    if (m.layer.source)
+        for (int f = 0; f < duration(m); ++f)
+            weights << layerWeight(m.layer, f);
     poses.clear();
     for (const auto &track : m.keys)
         for (auto it = track.begin(); it != track.end(); ++it)
@@ -66,7 +71,7 @@ void MotionTrack::paintEvent(QPaintEvent *) {
     p.setPen(QColor("#6ae8d7"));
     p.drawText(9, ruler + row, margin - 20, row, Qt::AlignVCenter,
                fontMetrics().elidedText(label, Qt::ElideRight, margin - 20));
-    const int space = width() - margin - right;
+    const int space = std::max(1, width() - margin - right);
     const int step = std::max(1, qCeil(maximum() * 42.0 / space / 5)) * 5;
     for (int f = 0; f <= maximum(); f += step) {
         int x = xAt(f);
@@ -77,6 +82,21 @@ void MotionTrack::paintEvent(QPaintEvent *) {
             p.drawText(x - 18, 0, 36, ruler - 4, Qt::AlignCenter, QString::number(f));
     }
     p.setRenderHint(QPainter::Antialiasing);
+    if (!weights.empty()) {
+        QColor edge("#81baec");
+        p.setPen(edge);
+        p.drawText(9, 0, margin - 20, ruler, Qt::AlignVCenter,
+                   QString("Mezcla %1 %").arg(qRound(100 * weights.value(value()))));
+        QPolygonF points;
+        for (int f = 0; f < weights.size(); ++f)
+            points << QPointF(xAt(f), ruler + row - 1 - (row - 3) * weights[f]);
+        p.drawPolyline(points);
+        points << QPointF(xAt(maximum()), ruler + row) << QPointF(margin, ruler + row);
+        edge.setAlpha(42);
+        p.setPen(Qt::NoPen);
+        p.setBrush(edge);
+        p.drawPolygon(points);
+    }
     auto diamond = [&](int f, bool all, QColor color) {
         int x = xAt(f), y = ruler + row / 2 + (all ? 0 : row);
         p.setPen(QPen(QColor("#171722"), 1));
