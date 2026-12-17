@@ -34,7 +34,13 @@ constexpr std::array columns{
     Column{"boneErrorMm", "Hueso mm", "Mayor cambio de longitud respecto al reposo.", 4},
     Column{"region", "Zona", "Región con la mayor proporción de triángulos afectados."},
     Column{"strainPct", "Área %", "Triángulos de esa región con más de un 30 % de cambio de área."},
-    Column{"collapsed", "Colapsos", "Máximo de triángulos con menos del 30 % del área original.", 0}};
+    Column{"collapsed", "Colapsos", "Máximo de triángulos con menos del 30 % del área original.", 0},
+    Column{"kneeDriftPct", "Rodilla %",
+           "Desviación transversal RMS de la piel respecto al muslo o la espinilla, en % de la longitud "
+           "del hueso."},
+    Column{"elbowDriftPct", "Codo %",
+           "Desviación transversal RMS de la piel respecto al brazo o antebrazo, en % de la longitud "
+           "del hueso."}};
 class Reading : public QTableWidgetItem {
   public:
     using QTableWidgetItem::QTableWidgetItem;
@@ -153,6 +159,8 @@ class Review : public QDialog {
                     if (key == "turnDegS" || key == "boneErrorMm")
                         hint +=
                             "  " + row.value(key == "turnDegS" ? "turnBone" : "lengthBone").toString();
+                    if (key == "kneeDriftPct" || key == "elbowDriftPct")
+                        hint += "  " + row.value(key + "Bone").toString();
                     item->setToolTip(hint);
                     if (flags.contains(key) || (j == 0 && !flags.empty()))
                         item->setBackground(QColor("#733e38"));
@@ -222,7 +230,7 @@ class Review : public QDialog {
     Review(QWidget *parent, const Scene &s) : QDialog(parent), original(s) {
         setObjectName("motionReview");
         setWindowTitle("Revisar animación");
-        resize(1130, 640);
+        resize(1260, 640);
         auto *layout = new QVBoxLayout(this);
         layout->setContentsMargins(16, 14, 16, 14);
         layout->setSpacing(10);

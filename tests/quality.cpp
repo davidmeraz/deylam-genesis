@@ -33,6 +33,8 @@ void loopSeam(Scene s) {
     CHECK(neutral["rmsSlipMm"].isNull() && neutral["points"] == 0);
     CHECK(!neutral["peaks"].toObject().contains("penetrationMm"));
     CHECK(peak(neutral, "strainPct") == 0 && neutral["alertFrames"] == 0);
+    for (auto key : {"kneeDriftPct", "elbowDriftPct"})
+        CHECK(peak(neutral, key) >= 0 && peak(neutral, key) < .01);
     CHECK(neutral["frames"].toArray().first().toObject()["support"] == "off");
     for (int f : {0, 11})
         execute(s, {{"command", "motion.key"},
@@ -94,6 +96,10 @@ void stableRun(Scene s) {
     const auto stable = motionQuality(s, true);
     CHECK(stable["sampleCount"] == 240 && peak(stable, "slipMm") < 2);
     CHECK(peak(stable, "accelerationMps2") < peak(raw, "accelerationMps2"));
+    for (auto key : {"kneeDriftPct", "elbowDriftPct"}) {
+        CHECK(peak(stable, key) > 0 && peak(stable, key) < peak(raw, key));
+        CHECK(!stable["peaks"].toObject()[key].toObject()["bone"].toString().isEmpty());
+    }
     for (auto zone : {"knees", "hips", "elbows"}) {
         auto percent = [&](const J &report) {
             return report["regions"].toObject()[zone].toObject()["percent"].toDouble();

@@ -34,7 +34,8 @@ namespace {
 // null, especially when the artist has explicitly disabled the ground plane.
 const J thresholds{{"slipMm", 2},       {"excursionMm", 5}, {"penetrationMm", .5},
                    {"boneErrorMm", .1}, {"turnDegS", 1200}, {"accelerationMps2", 25},
-                   {"strainPct", 10},   {"collapsed", 0}};
+                   {"strainPct", 10},   {"collapsed", 0},   {"kneeDriftPct", 6},
+                   {"elbowDriftPct", 6}};
 
 struct Slip {
     double sum = 0;
@@ -73,6 +74,8 @@ struct Interval {
             if (v.toDouble() <= peaks.value(key).toObject().value("value").toDouble(-1))
                 continue;
             J where{{"frame", row.value("frame")}, {"fraction", times.value(key)}, {"value", v}};
+            if (key == "kneeDriftPct" || key == "elbowDriftPct")
+                where["bone"] = row[key + "Bone"];
             if (key == "turnDegS")
                 where["bone"] = row.value("turnBone");
             if (key == "boneErrorMm")
@@ -86,6 +89,60 @@ struct Interval {
         return flags;
     }
 };
+
+// Area can stay constant while a long bone appears to bend. Compare a band
+// on each side of the hinge to the same skin carried rigidly by its shaft.
+struct ShaftBand {
+    int driver;
+    QString metric;
+    V axis;
+    float length;
+    QList<SkinPoint> points;
+
+    void inspect(Interval &out, const Pose &pose, float t) const {
+        if (points.isEmpty())
+            return;
+        const auto &rigid = pose.skin[driver];
+        const V along = rigid.mapVector(axis);
+        double sum = 0;
+        for (const auto &vertex : points) {
+            const V delta = vertex.position(pose) - rigid.map(vertex.point);
+            // Allow longitudinal sliding of the skin during flexion.
+            sum += (delta - along * V::dotProduct(delta, along)).lengthSquared();
+        }
+        if (out.peak(metric, 100 * std::sqrt(sum / points.size()) / length, t))
+            out.row[metric + "Bone"] = boneNames[driver];
+    }
+};
+
+QList<ShaftBand> shaftBands(const Rig &rig, const Mesh &body, const QList<Skin> &weights, bool full) {
+    QList<ShaftBand> bands;
+    const auto matrix = body.transform.matrix();
+    const int count = full ? body.points.size() : std::min<qsizetype>(8192, body.points.size());
+    for (int hinge : {KneeL, KneeR, ElbowL, ElbowR}) {
+        const bool knee = hinge == KneeL || hinge == KneeR;
+        for (int end : {hinge - 1, hinge + 1}) {
+            const V shaft = rig[end] - rig[hinge];
+            const float length = shaft.length();
+            if (length < 1.e-5f)
+                continue;
+            const V axis = shaft / length;
+            ShaftBand band{
+                std::min(hinge, end), knee ? "kneeDriftPct" : "elbowDriftPct", axis, length, {}};
+            for (int i = 0; i < count; ++i) {
+                const int id = (2 * i + 1) * body.points.size() / (2 * count);
+                const V p = matrix.map(body.points[id]);
+                const V d = p - rig[hinge];
+                const float along = V::dotProduct(d, axis);
+                if (along >= .25f * length && along <= .33f * length &&
+                    (d - axis * along).lengthSquared() <= .25f * .25f * length * length)
+                    band.points.append({p, weights[id]});
+            }
+            bands.append(std::move(band));
+        }
+    }
+    return bands;
+}
 
 void inspectBones(Interval &out, const Rig &r, const Pose &p, const Pose *next, float t, int hz) {
     for (int j = 0; j < JointCount; ++j) {
@@ -199,7 +256,9 @@ J motionQuality(const Scene &s, bool full, const ReviewProgress &progress) {
     const auto poses = sampleClip(rig, m);
     const auto &body = preview.meshes.first();
     StrainProbe probe;
-    probe.bind(rig, body, bindSkin(rig, body), full);
+    const auto weights = bindSkin(rig, body);
+    probe.bind(rig, body, weights, full);
+    const auto bands = shaftBands(rig, body, weights, full);
     const int n = poses.size();
     const bool loop = !poses.last().hold;
     // Measure the quarter-frame root samples written by the ground solver
@@ -240,6 +299,8 @@ J motionQuality(const Scene &s, bool full, const ReviewProgress &progress) {
             const Pose &p = interval.at(k);
             const auto *next = ticks ? &interval.at(k + 1) : nullptr;
             inspectBones(item, rig, p, next, t, hz);
+            for (const auto &band : bands)
+                band.inspect(item, p, t);
             if (next) {
                 const V step = next->offset - p.offset + V(0, 0, travel(f) / density);
                 if (loop || f || k)
