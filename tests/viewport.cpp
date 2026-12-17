@@ -747,7 +747,8 @@ int main(int argc, char **argv) {
     auto *strain = playback.findChild<QCheckBox *>("strainMap");
     if (!volume || !volume->isChecked() || !strain || strain->isChecked())
         return 191;
-    strain->click();
+    // Accessible toggle actions change the checked state without emitting clicked().
+    strain->toggle();
     if (!v.showStrain || v.grab() == startPose || v.geom != geometry)
         return 192;
     const auto strainRevision = v.revision;

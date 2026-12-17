@@ -171,7 +171,7 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     layout->addWidget(legend);
     legend->setVisible(false);
     connect(strain, &QCheckBox::toggled, legend, &QLabel::setVisible);
-    connect(strain, &QCheckBox::clicked, this, [this](bool on) {
+    connect(strain, &QCheckBox::toggled, this, [this](bool on) {
         view.showStrain = on;
         view.refresh(false);
     });
