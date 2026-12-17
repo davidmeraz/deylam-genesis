@@ -133,7 +133,47 @@ static void checkGround(Scene s) {
             CHECK(std::abs(low) < .0001f);
         else
             CHECK(low > .012f && low < .023f);
+        for (float t : {.25f, .5f, .75f}) {
+            auto sub = playbackPose(r, poses, i, t);
+            auto points = soleContacts(r, sub);
+            CHECK(std::abs(std::min(points[0].y(), points[1].y()) - sub.clearance) < .00001f);
+        }
     }
+    QTemporaryDir dir;
+    QFile file(dir.filePath("support.glb"));
+    exportMotion(s, file.fileName());
+    CHECK(file.open(QIODevice::ReadOnly));
+    auto bytes = file.readAll();
+    auto json =
+        QJsonDocument::fromJson(bytes.mid(20, qFromLittleEndian<quint32>(bytes.constData() + 12)))
+            .object();
+    auto anim = json["animations"].toArray().first().toObject();
+    auto accessors = json["accessors"].toArray();
+    int roots = 0;
+    for (auto c : anim["channels"].toArray()) {
+        auto target = c.toObject()["target"].toObject();
+        bool root = target["node"].toInt() == Hips && target["path"] == "translation";
+        roots += root;
+        auto sampler = anim["samplers"].toArray()[c.toObject()["sampler"].toInt()].toObject();
+        for (auto name : {"input", "output"})
+            CHECK(accessors[sampler[name].toInt()].toObject()["count"].toInt() ==
+                  poses.size() * (root ? 4 : 1) + 1);
+        if (root) {
+            const int binStart = 28 + qFromLittleEndian<quint32>(bytes.constData() + 12);
+            auto output = accessors[sampler["output"].toInt()].toObject();
+            auto view = json["bufferViews"].toArray()[output["bufferView"].toInt()].toObject();
+            int start = binStart + view["byteOffset"].toInt();
+            for (int tick = 0; tick <= poses.size() * 4; ++tick) {
+                float xyz[3];
+                int at = start + tick * int(sizeof(xyz));
+                CHECK(at + int(sizeof(xyz)) <= bytes.size());
+                memcpy(xyz, bytes.constData() + at, sizeof(xyz));
+                auto pose = playbackPose(r, poses, (tick / 4) % poses.size(), .25f * (tick % 4));
+                CHECK((V(xyz[0], xyz[1], xyz[2]) - r[Hips] - pose.offset).length() < 1.e-6f);
+            }
+        }
+    }
+    CHECK(roots == 1);
     auto saved = motionData(s.motion);
     CHECK(motionData(readMotion(saved)) == saved);
 }

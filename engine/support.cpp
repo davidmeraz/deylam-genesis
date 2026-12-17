@@ -60,6 +60,7 @@ void supportPose(const Rig &r, const Motion &m, int frame, Pose &p, const std::f
         bake();
     }
     if (m.rig.ground) {
+        p.clearance = gap;
         auto contact = soleContacts(r, p);
         float lift = gap - std::min(contact[0].y(), contact[1].y());
         p.offset += V(0, lift, 0);

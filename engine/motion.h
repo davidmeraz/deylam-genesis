@@ -128,6 +128,7 @@ struct Rig : std::array<V, JointCount> {
 };
 struct Pose {
     V offset;
+    float clearance = -1; // Negative when the clip leaves ground contact unconstrained.
     std::array<V, muscleDrivers.size()> muscleOffsets;
     V translation(int j) const {
         return j == Hips ? offset : j >= muscleStart ? muscleOffsets[j - muscleStart] : V{};

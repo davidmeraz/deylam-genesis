@@ -650,7 +650,7 @@ En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar 
 
 ### Equilibrio y suelo
 
-`{"command":"motion.rig","values":{"ground":true,"balance":45,"pelvis":[8,0,0]}}` sitúa la planta más baja sobre Y = 0. La carrera reserva cuatro de cada diez fotogramas de su ciclo nominal para una fase de vuelo parabólica. El apoyo usa los vértices de los pies del cuerpo nativo. Se calcula por fotograma y no considera zapatos, desniveles ni obstáculos.
+`{"command":"motion.rig","values":{"ground":true,"balance":45,"pelvis":[8,0,0]}}` sitúa la planta más baja sobre Y = 0. La carrera reserva cuatro de cada diez fotogramas de su ciclo nominal para una fase de vuelo parabólica. El apoyo usa los vértices de los pies del cuerpo nativo. Se corrige también al interpolar la pose. En GLB la posición de la raíz se muestrea a 120 Hz con esta opción y los giros se mantienen a 30 Hz. El cálculo no considera zapatos, desniveles ni obstáculos.
 
 `balance` (0 a 100) acerca lateralmente el centro de masa estimado al apoyo y usa IK para compensar el movimiento de los tobillos. `pelvis` desplaza la raíz en mm hasta 300 mm de distancia. El contacto vertical tiene prioridad sobre la altura manual y puede desplazar objetivos IK. El punto dorado marca el centro estimado y los círculos indican apoyo en verde, vuelo en azul o penetración en rojo.
 

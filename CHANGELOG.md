@@ -3,6 +3,7 @@
 ## 0.38.0 · Adaptación del esqueleto
 
 - Ajuste automático de pivotes a las proporciones y la superficie de los cuerpos nativos.
+- Corrección del apoyo entre fotogramas y muestreo de la raíz a 120 Hz en GLB cuando el contacto está activo.
 
 ## 0.37.0 · Equilibrio y apoyo
 

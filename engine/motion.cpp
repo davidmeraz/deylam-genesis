@@ -427,6 +427,14 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
     for (int i=0;i<int(p.muscleOffsets.size());++i)
         p.muscleOffsets[i]=a.muscleOffsets[i]+(b.muscleOffsets[i]-a.muscleOffsets[i])*fraction;
     buildSkin(p, rig);
+    if (a.clearance >= 0 && b.clearance >= 0) {
+        // The lowest vertex can change while toes roll. A linear root track
+        // cannot keep a slerped chain on the support plane by itself.
+        p.clearance = std::lerp(a.clearance, b.clearance, fraction);
+        auto feet = soleContacts(rig, p);
+        p.offset += V(0, p.clearance - std::min(feet[0].y(), feet[1].y()), 0);
+        buildSkin(p, rig);
+    }
     return p;
 }
 QList<Pose> sampleClip(const Rig &rig, const Motion &m) {

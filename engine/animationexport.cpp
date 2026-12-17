@@ -90,10 +90,12 @@ struct Glb {
         for (int i = 0; i <= poses.size(); i++)
             times << float(i) / motionFps;
         int input = stream(times, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{times.last()}}});
-        auto channel = [&](int bone, QString path, int output) {
+        auto channel = [&](int bone, QString path, int output, int clock = -1) {
             channels.append(
                 J{{"sampler", samplers.size()}, {"target", J{{"node", bone}, {"path", path}}}});
-            samplers.append(J{{"input", input}, {"output", output}, {"interpolation", "LINEAR"}});
+            samplers.append(J{{"input", clock < 0 ? input : clock},
+                              {"output", output},
+                              {"interpolation", "LINEAR"}});
         };
         A joints;
         roots.append(Hips);
@@ -126,7 +128,20 @@ struct Glb {
                 }
             }
             channel(i, "rotation", stream(rotations, "VEC4", 4));
-            if (i == Hips || i >= muscleStart)
+            if (i == Hips && motion.rig.ground) {
+                // Densify only the corrected root; rotations retain their original key times.
+                constexpr int rate = 4;
+                QList<float> ticks;
+                positions.clear();
+                for (int k = 0; k <= poses.size() * rate; ++k) {
+                    auto pose = playbackPose(rig, poses, (k / rate) % poses.size(), float(k % rate) / rate);
+                    auto root = rest + pose.offset;
+                    positions << root.x() << root.y() << root.z();
+                    ticks << float(k) / (motionFps * rate);
+                }
+                int clock = stream(ticks, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{ticks.last()}}});
+                channel(i, "translation", stream(positions, "VEC3", 3), clock);
+            } else if (i == Hips || i >= muscleStart)
                 channel(i, "translation", stream(positions, "VEC3", 3));
         }
         for (int d = 0; d < int(rig.tips.size()); ++d) {
