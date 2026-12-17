@@ -245,8 +245,9 @@ struct Renderer : QVulkanWindowRenderer {
         }
     }
     void uploadPose(Frame &f) {
-        // std430: vec4 options, two corrective vec4s, then mat4 and two xyzw quaternions per joint.
-        std::array<float, 12 + 24 * maxPalette> data{};
+        // std430: vec4 options, three corrective vec4s, then mat4 and two xyzw quaternions per joint.
+        constexpr int header = 4 + 3 * 4;
+        std::array<float, header + 24 * maxPalette> data{};
         if (!clip.empty()) {
             if (w->motionMode && w->posePreview)
                 displayedPose = *w->posePreview;
@@ -254,10 +255,10 @@ struct Renderer : QVulkanWindowRenderer {
                 displayedPose = playbackPose(rig, clip, clip.size() == 1 ? 0 : w->scene.motion.frame,
                                              w->motionMode ? w->motionFraction : 0);
             data[0] = displayedPose.dualMix;
-            static_assert(shapeCount <= 8);
+            static_assert(shapeCount <= header - 4);
             std::copy_n(displayedPose.shapeWeights.begin(), shapeCount, data.data() + 4);
             for (int i = 0; i < maxPalette; i++) {
-                float *joint = data.data() + 12 + 24 * i;
+                float *joint = data.data() + header + 24 * i;
                 memcpy(joint, displayedPose.skin[i].constData(), 64);
                 if (displayedPose.dualMix) {
                     auto store = [](float *out, QQuaternion q) {

@@ -116,7 +116,8 @@ struct MotionLayer {
     int start = 0, end = 0, offset = 0, amount = 100;
     bool sync = true;
 };
-inline constexpr std::array correctiveRegions{"shoulderShape", "elbowShape", "kneeShape", "hipShape"};
+inline constexpr std::array correctiveRegions{"shoulderShape", "elbowShape", "kneeShape", "hipShape",
+                                               "toeShape"};
 using CorrectiveAmounts = std::array<int, correctiveRegions.size()>;
 struct Motion {
     MotionLayer layer;

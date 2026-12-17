@@ -1021,7 +1021,8 @@ int main(int argc, char **argv) {
         playback.sync();
         auto *review = playback.findChild<QPushButton *>("reviewMotion");
         auto *hip = playback.findChild<QSpinBox *>("hipShape");
-        if (!review || !hip)
+        auto *toe = playback.findChild<QSpinBox *>("toeShape");
+        if (!review || !hip || !toe || toe->value() != 0)
             return 314;
         const auto initial = motionData(s.motion);
         // Exercise worker cancellation, a seek after sorting, and a single
@@ -1078,6 +1079,11 @@ int main(int argc, char **argv) {
         hip->setValue(0);
         if (s.motion.correctives[3] || corrected.isNull() || corrected == grab())
             return 317;
+        track->setValue(6);
+        toe->setValue(100);
+        if (s.motion.correctives[4] != 100 || motionData(s.motion)["keys"] != initial["keys"] ||
+            grab().isNull())
+            return 318;
         s.motion = previousMotion;
         playback.sync();
         v.refresh();

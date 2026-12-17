@@ -330,7 +330,7 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     amount(style, "anticipation", "Anticipación", "El torso y los brazos inician antes el gesto.");
     amount(style, "overlap", "Desfase", "Los antebrazos y las manos siguen al hombro con retraso.");
     auto *shapeForm = options(layout, "Correctores por pose", "showCorrectives");
-    constexpr std::array labels{"Hombros", "Codos", "Rodillas", "Caderas"};
+    constexpr std::array labels{"Hombros", "Codos", "Rodillas", "Caderas", "Dedos del pie"};
     static_assert(labels.size() == correctiveRegions.size());
     for (size_t i = 0; i < labels.size(); ++i)
         amount(shapeForm, correctiveRegions[i], labels[i], "Intensidad del corrector por pose");

@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "running.h"
 #include <QtMath>
 
 namespace deylam {
@@ -80,6 +81,104 @@ QVector4D correction(const Rig &r, V p) {
     }
     return {};
 }
+// Bake a small pre-skin correction per foot at bind time. Use a rolled
+// extension pose so all three phalanges contribute, independently of the
+// current clip, speed or frame. The live driver needs just two scalars.
+constexpr int toeRegion = 4;
+constexpr float toeExtension = 28.f, extensionFalloff = .07f;
+constexpr float meanExtension = toeExtension * (1 - 2 * extensionFalloff);
+void fitToeShape(const Rig &r, const Mesh &mesh, QList<Skin> &skin) {
+    Motion reference;
+    Pose push;
+    for (int side : {0, 1}) {
+        push.rotations[side ? ForefootR : ForefootL] = QQuaternion::fromAxisAndAngle(1, 0, 0, -8);
+        for (int d = 0; d < 5; ++d)
+            push.rotations[toeJoint(5 * side + d)] =
+                QQuaternion::fromAxisAndAngle(1, 0, 0, -toeExtension * (1 - extensionFalloff * d));
+    }
+    rollToes(push, reference);
+    bakePose(push, r, reference);
+    struct Node {
+        int source;
+        V rest, bent, delta, step;
+        QMatrix4x4 linear;
+        int count;
+    };
+    struct Patch {
+        std::array<int, 3> ids;
+        float area;
+    };
+    const auto mat = mesh.transform.matrix();
+    QList<int> ids(mesh.points.size(), -1);
+    QList<Node> nodes;
+    QList<Patch> patches;
+    for (int i = 0; i < mesh.points.size(); ++i) {
+        const V rest = mat.map(mesh.points[i]);
+        const float h = r[rest.x() < 0 ? FootR : FootL].y();
+        if (rest.y() > h || rest.z() < .5f * h)
+            continue;
+        ids[i] = nodes.size();
+        nodes.append({i, rest, {}, {}, {}, push.transform(skin[i]), 0});
+    }
+    for (const auto &f : mesh.faces) {
+        if (f.size() < 3 || ids[f[0]] < 0)
+            continue;
+        for (int k = 2; k < f.size(); ++k) {
+            int a = ids[f[0]], b = ids[f[k - 1]], c = ids[f[k]];
+            if (b < 0 || c < 0)
+                continue;
+            float area =
+                V::crossProduct(nodes[b].rest - nodes[a].rest, nodes[c].rest - nodes[a].rest).length();
+            if (area > 1.e-10f)
+                patches.append({{a, b, c}, area});
+        }
+    }
+    // Project triangle areas into a soft tolerance band. Pull the gradients
+    // through each vertex's actual blend matrix to solve in bind space.
+    const float limit = .0008f * r[Head].y() / 1.574f;
+    for (int pass = 0; pass < 6; ++pass) {
+        for (auto &v : nodes) {
+            v.bent = v.linear.map(v.rest + v.delta);
+            v.step = {};
+            v.count = 0;
+        }
+        for (const auto &patch : std::as_const(patches)) {
+            const auto [a, b, c] = patch.ids;
+            const V x = nodes[a].bent, y = nodes[b].bent, z = nodes[c].bent;
+            V n = V::crossProduct(y - x, z - x);
+            float area = n.length();
+            float error = std::clamp(area, .84f * patch.area, 1.16f * patch.area) - area;
+            if (!error || area <= 1.e-10f)
+                continue;
+            n /= area;
+            const V opposite[] = {y - z, z - x, x - y};
+            V gradient[3];
+            float norm = 0;
+            for (int j = 0; j < 3; ++j) {
+                auto &v = nodes[patch.ids[j]];
+                gradient[j] = v.linear.transposed().mapVector(V::crossProduct(opposite[j], n));
+                norm += gradient[j].lengthSquared();
+            }
+            if (norm < 1.e-12f)
+                continue;
+            for (int j = 0; j < 3; ++j) {
+                auto &v = nodes[patch.ids[j]];
+                v.step += gradient[j] * (error / norm);
+                ++v.count;
+            }
+        }
+        for (auto &v : nodes) {
+            if (!v.count)
+                continue;
+            v.delta += v.step * (.8f / v.count);
+            if (v.delta.lengthSquared() > limit * limit)
+                v.delta = v.delta.normalized() * limit;
+        }
+    }
+    for (const auto &v : std::as_const(nodes))
+        if (!v.delta.isNull())
+            skin[v.source].shape = QVector4D(v.delta, 2 * toeRegion + (v.rest.x() < 0));
+}
 } // namespace
 
 void bindCorrectives(const Rig &r, const Mesh &m, QList<Skin> &skin) {
@@ -91,6 +190,10 @@ void bindCorrectives(const Rig &r, const Mesh &m, QList<Skin> &skin) {
         auto delta = correction(r, mat.map(m.points[i]));
         skin[i].shape = delta;
         changed |= !delta.toVector3D().isNull();
+    }
+    if (r.correctives[toeRegion] && m.name == "Body") {
+        fitToeShape(r, m, skin);
+        changed = true;
     }
     if (!changed)
         return;
@@ -123,13 +226,28 @@ void driveCorrectives(const Rig &r, Pose &p) {
         V axis = (r[arm + 1] - r[arm]).normalized();
         float down = axis.y() - p.rotations[arm].rotatedVector(axis).y();
         p.shapeWeights[side] = smooth(down / .30f) * r.correctives[0] * .01f;
+        if (r.correctives[toeRegion]) {
+            // Measure combined extension across the toe chain relative to
+            // the forefoot. Lifting the entire leg must not trigger this.
+            float extension = 0;
+            for (int d = side * 5; d < side * 5 + 5; ++d) {
+                QQuaternion rotation;
+                for (int k = 0; k < toeSegments(d); ++k)
+                    rotation *= p.rotations[toeJoint(d, k)];
+                V tip = rotation.rotatedVector(V(0, 0, 1));
+                extension += std::max(0.f, qRadiansToDegrees(std::atan2(tip.y(), tip.z())));
+            }
+            const float mean = extension / 5;
+            p.shapeWeights[2 * toeRegion + side] =
+                smooth((mean - 4) / (meanExtension - 4)) * r.correctives[toeRegion] * .01f;
+        }
         // A high knee folds the front and stretches the back. Measure signed
         // sagittal flexion relative to the bind leg, excluding axial twist.
         if (r.correctives[3]) {
             const V leg = (r[knee] - r[knee - 1]).normalized();
             const V to = p.rotations[knee - 1].rotatedVector(leg);
-            const float angle = qRadiansToDegrees(std::atan2(leg.z() * to.y() - leg.y() * to.z(),
-                                                             leg.y() * to.y() + leg.z() * to.z()));
+            const float angle = qRadiansToDegrees(
+                std::atan2(leg.z() * to.y() - leg.y() * to.z(), leg.y() * to.y() + leg.z() * to.z()));
             p.shapeWeights[6 + side] = smooth((angle - 8) / 42) * r.correctives[3] * .01f;
         }
         for (int j : {arm + 1, knee}) {

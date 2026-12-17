@@ -762,7 +762,9 @@ Activa suelo, fijación de pies, conservación de volumen, física y movimiento 
 
 ### Correctores por pose
 
-`{"command":"motion.set","values":{"shoulderShape":80,"elbowShape":90,"kneeShape":100,"hipShape":85}}` regula la respuesta de cada par de articulaciones entre 0 y 100. Por defecto las cuatro intensidades son cero. Prueba el cuadro 2 de la carrera para comparar la rodilla de apoyo y la que se recoge. El descenso del brazo impulsa el corrector del hombro. La flexión impulsa los de rodilla y codo. La cadera responde al avance del muslo. Los ocho pesos se evalúan por separado y respetan la pose neutra.
+`{"command":"motion.set","values":{"shoulderShape":80,"elbowShape":90,"kneeShape":100,"hipShape":85,"toeShape":100}}` regula la respuesta de cada par de articulaciones entre 0 y 100. Por defecto las cinco intensidades son cero. Prueba el cuadro 2 de la carrera para comparar la rodilla de apoyo y la que se recoge. El descenso del brazo impulsa el corrector del hombro. La flexión impulsa los de rodilla y codo. La cadera responde al avance del muslo. Los diez pesos se evalúan por separado y respetan la pose neutra.
+
+`{"command":"motion.set","values":{"toeShape":100}}` activa la corrección del despegue sobre la malla `Body`. La extensión media de las cinco cadenas de dedos de cada pie controla su propia forma. El giro del tobillo por sí solo no la activa. El ajuste reduce los cambios de área de la piel en la base de los dedos sin alterar las claves. Compara el cuadro 6 de la carrera con `toeShape` a 0 y a 100 usando el mapa de deformación. Los proyectos anteriores se abren con este valor a 0. El ajuste de grosor de las puntas del rig depende de `adaptiveFeet` y funciona por separado.
 
 Las formas se calculan sobre el cuerpo y las prendas a partir del rig en reposo. Se aplican al vértice y su normal antes de los pesos del esqueleto. Al exportar, las mallas afectadas tienen objetivos de morph dispersos `POSITION` y `NORMAL`, con sus nombres en `extras.targetNames` y una pista `weights`. Usa un reproductor que admita estos objetivos animados.
 

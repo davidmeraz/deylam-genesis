@@ -65,16 +65,24 @@ void checkDual(Scene s) {
     reject(s, {{"command", "motion.set"}, {"values", J{{"dualQuaternion", 101}}}});
 }
 void checkShapes(Scene s) {
-    set(s, {{"shoulderShape", 80}, {"elbowShape", 90}, {"kneeShape", 100}, {"hipShape", 100}});
+    const J amounts{{"shoulderShape", 80},
+                    {"elbowShape", 90},
+                    {"kneeShape", 100},
+                    {"hipShape", 100},
+                    {"toeShape", 100}};
+    set(s, amounts);
     auto r = skeleton(s);
     auto neutral = sampleClip(r, s.motion).first();
     for (float w : neutral.shapeWeights)
         CHECK(w == 0);
     execute(s, {{"command", "motion.create"}, {"clip", "run"}});
     const auto keys = s.motion.keys;
-    set(s, {{"shoulderShape", 80}, {"elbowShape", 90}, {"kneeShape", 100}, {"hipShape", 100}});
+    set(s, amounts);
     CHECK(s.motion.keys == keys && readMotion(motionData(s.motion)).correctives == s.motion.correctives);
     reject(s, {{"command", "motion.set"}, {"values", J{{"shoulderShape", -1}}}});
+    reject(s, {{"command", "motion.set"}, {"values", J{{"toeShape", 101}}}});
+    // The run enables volume preservation, which changes the bind weights.
+    r = skeleton(s);
     auto poses = sampleClip(r, s.motion);
     auto weights = bindSkin(r, s.meshes.first());
     std::array<int, shapeCount> touched{};

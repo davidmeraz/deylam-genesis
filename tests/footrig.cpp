@@ -126,11 +126,59 @@ void checkSplit(bool splitRight) {
         CHECK(count >= 4);
     }
 }
+void checkToeOff() {
+    Scene s;
+    execute(s, {{"command", "anatomy.create"}, {"profile", "male"}});
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    auto r = skeleton(s);
+    const auto &body = s.meshes.first();
+    const auto off = bindSkin(r, body);
+    r.correctives[4] = 100;
+    const auto on = bindSkin(r, body);
+    Pose push;
+    push.rotations[FootL] = QQuaternion::fromAxisAndAngle(1, 0, 0, -35);
+    push.rotations[ForefootL] = QQuaternion::fromAxisAndAngle(1, 0, 0, -8);
+    driveCorrectives(r, push);
+    CHECK(!push.shapeWeights[8] && !push.shapeWeights[9]);
+    for (int d = 0; d < 5; ++d) {
+        push.rotations[toeJoint(d)] = QQuaternion::fromAxisAndAngle(1, 0, 0, -18);
+        push.rotations[toeJoint(d, 1)] = QQuaternion::fromAxisAndAngle(1, 0, 0, -8);
+        push.rotations[toeJoint(5 + d)] = QQuaternion::fromAxisAndAngle(1, 0, 0, 20);
+    }
+    bakePose(push, r, s.motion);
+    CHECK(push.shapeWeights[8] == 1 && push.shapeWeights[9] == 0);
+    auto loss = [&](const QList<Skin> &skin) {
+        auto pos = [&](int i) { return SkinPoint{body.points[i], skin[i]}.position(push); };
+        auto area = [](V a, V b, V c) { return V::crossProduct(b - a, c - a).length(); };
+        double sum = 0;
+        for (const auto &face : std::as_const(body.faces))
+            for (int k = 2; k < face.size(); ++k) {
+                int a = face[0], b = face[k - 1], c = face[k];
+                if (body.points[a].x() < 0 || body.points[a].y() > r[FootL].y())
+                    continue;
+                float rest = area(body.points[a], body.points[b], body.points[c]);
+                if (rest < 1.e-10f)
+                    continue;
+                float error = area(pos(a), pos(b), pos(c)) / rest - 1;
+                sum += error * error;
+            }
+        return sum;
+    };
+    CHECK(loss(on) < .95 * loss(off));
+    for (int i = 0; i < on.size(); ++i) {
+        CHECK(on[i].shape.toVector3D().length() <= .000801f * r[Head].y() / 1.574f);
+        if (body.points[i].x() < 0)
+            CHECK((SkinPoint{body.points[i], on[i]}.position(push) ==
+                   SkinPoint{body.points[i], off[i]}.position(push)));
+    }
+}
 void compatibility() {
     Scene s;
     execute(s, {{"command", "anatomy.create"}, {"profile", "female"}});
     execute(s, {{"command", "motion.create"}, {"clip", "run"}});
     auto data = motionData(s.motion), rig = data["rig"].toObject();
+    data.remove("toeShape");
+    CHECK(!readMotion(data).correctives[4]);
     rig.remove("adaptiveFeet");
     data["rig"] = rig;
     CHECK(!readMotion(data).rig.adaptiveFeet);
@@ -165,6 +213,7 @@ int main() {
     try {
         checkSplit(true);
         checkSplit(false);
+        checkToeOff();
         compatibility();
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

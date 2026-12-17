@@ -21,7 +21,7 @@ layout(location=6) in vec4 weights;
 layout(location=8) in vec4 shape;
 layout(location=9) in vec3 normalDelta;
 struct Bone { mat4 transform; vec4 realPart; vec4 dualPart; };
-layout(binding=1,std430) readonly buffer Palette { vec4 options; vec4 drivers[2]; Bone bones[]; };
+layout(binding=1,std430) readonly buffer Palette { vec4 options; vec4 drivers[3]; Bone bones[]; };
 
 vec3 rotateBy(vec4 q,vec3 v) {
     return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);
