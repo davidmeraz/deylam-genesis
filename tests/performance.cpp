@@ -65,14 +65,14 @@ void checkDual(Scene s) {
     reject(s, {{"command", "motion.set"}, {"values", J{{"dualQuaternion", 101}}}});
 }
 void checkShapes(Scene s) {
-    set(s, {{"shoulderShape", 80}, {"elbowShape", 90}, {"kneeShape", 100}});
+    set(s, {{"shoulderShape", 80}, {"elbowShape", 90}, {"kneeShape", 100}, {"hipShape", 100}});
     auto r = skeleton(s);
     auto neutral = sampleClip(r, s.motion).first();
     for (float w : neutral.shapeWeights)
         CHECK(w == 0);
     execute(s, {{"command", "motion.create"}, {"clip", "run"}});
     const auto keys = s.motion.keys;
-    set(s, {{"shoulderShape", 80}, {"elbowShape", 90}, {"kneeShape", 100}});
+    set(s, {{"shoulderShape", 80}, {"elbowShape", 90}, {"kneeShape", 100}, {"hipShape", 100}});
     CHECK(s.motion.keys == keys && readMotion(motionData(s.motion)).correctives == s.motion.correctives);
     reject(s, {{"command", "motion.set"}, {"values", J{{"shoulderShape", -1}}}});
     auto poses = sampleClip(r, s.motion);
@@ -137,7 +137,7 @@ void checkShapes(Scene s) {
     }
     CHECK(found);
 }
-void checkTravel(const Scene &s, float distance) {
+void checkTravel(const Scene &s, float distance, bool compareContact = false) {
     QTemporaryDir dir;
     QFile file(dir.filePath("stride.glb"));
     exportMotion(s, file.fileName());
@@ -146,9 +146,11 @@ void checkTravel(const Scene &s, float distance) {
     auto len = qFromLittleEndian<quint32>(bytes.constData() + 12);
     auto doc = QJsonDocument::fromJson(bytes.mid(20, len)).object();
     auto anim = doc["animations"].toArray().first().toObject();
+    bool foundRoot = false, foundKnee = false;
     for (auto v : anim["channels"].toArray()) {
         auto c = v.toObject(), target = c["target"].toObject();
-        if (target["node"] != Hips || target["path"] != "translation")
+        const bool knee = compareContact && target["node"] == KneeL && target["path"] == "rotation";
+        if (!knee && (target["node"] != Hips || target["path"] != "translation"))
             continue;
         auto sampler = anim["samplers"].toArray()[c["sampler"].toInt()].toObject();
         auto a = doc["accessors"].toArray()[sampler["output"].toInt()].toObject();
@@ -156,6 +158,22 @@ void checkTravel(const Scene &s, float distance) {
         int count = a["count"].toInt();
         CHECK(count == 4 * duration(s.motion) + 1);
         const char *data = bytes.constData() + 28 + len + view["byteOffset"].toInt();
+        if (knee) {
+            // A dense root channel alone would put the interpolated foot
+            // through the ground in a viewer using the original leg keys.
+            const auto rig = skeleton(s);
+            const auto poses = sampleClip(rig, s.motion);
+            for (int i : {0, 1, 2, 3, 4, count - 1}) {
+                float xyzw[4];
+                std::memcpy(xyzw, data + 16 * i, sizeof(xyzw));
+                const QQuaternion actual(xyzw[3], xyzw[0], xyzw[1], xyzw[2]);
+                const auto p = playbackPose(rig, poses, (i / 4) % poses.size(), (i % 4) * .25f);
+                CHECK(std::abs(QQuaternion::dotProduct(actual, p.rotations[KneeL])) > .999999f);
+            }
+            foundKnee = true;
+            continue;
+        }
+        foundRoot = true;
         auto z = [&](int i) {
             float value;
             std::memcpy(&value, data + 12 * i + 8, 4);
@@ -163,9 +181,8 @@ void checkTravel(const Scene &s, float distance) {
         };
         for (int i = 1; i < count; ++i)
             CHECK(std::abs(z(i) - z(0) - distance * i / (count - 1)) < 1.e-5f);
-        return;
     }
-    CHECK(false);
+    CHECK(foundRoot && (!compareContact || foundKnee));
 }
 void checkCurves(Scene s) {
     auto key = [&](int frame, float angle) {
@@ -258,6 +275,8 @@ void checkInertia(Scene s) {
     CHECK(energy(after).first < energy(before).first * .8);
     CHECK(energy(steady).second < energy(before).second * .7);
     CHECK(contactData(s)["peakSlipMm"].toDouble() < .5);
+    set(s, {{"rootMotion", true}});
+    checkTravel(s, after.first().travel * after.size(), true);
     for (auto name : {"inertia", "weightShift", "gazeStability"})
         reject(s, {{"command", "motion.set"}, {"values", J{{name, -1}}}});
 }
@@ -413,6 +432,10 @@ void checkGait(Scene s, QString gait) {
     s.motion.ik[FootL][2] = goal;
     auto keyed = sampleClip(rig, s.motion);
     CHECK(std::abs(keyed[2].skin[FootL].map(rig[FootL]).z() - goal.target.z()) < .0001f);
+    set(s, {{"inertia", 100}});
+    const auto controlled = sampleClip(rig, s.motion);
+    CHECK(controlled[1].supportInertia == 0 && controlled[2].supportInertia == 0);
+    CHECK(std::abs(controlled[2].skin[FootL].map(rig[FootL]).z() - goal.target.z()) < .0001f);
     execute(s, {{"command", "motion.rig"}, {"values", J{{"ground", false}}}});
     CHECK(!s.motion.footLock && !s.motion.rootMotion);
 }

@@ -39,7 +39,7 @@ class MotionPanel : public QWidget {
     QMap<QString, QSpinBox *> amounts;
     QFormLayout *options(QVBoxLayout *, const QString &, const QString &);
     QSpinBox *amount(QFormLayout *, const QString &, const QString &, const QString &);
-    QSpinBox *dual, *shapes[3];
+    QSpinBox *dual;
     QSpinBox *frame, *length, *target, *wind, *damping, *angle[3];
     QSlider *rotation[3];
     QPushButton *cancelPreview;

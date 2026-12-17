@@ -18,6 +18,7 @@ struct Profile {
 constexpr Profile shoulder{92, 7, .12f, {0, -2, 8}, {-2, 2, -2}};
 constexpr Profile elbow{140, 11, .20f, {0, -3, 1}, {-3, -2, -3}};
 constexpr Profile kneeBend{159, 13, .30f, {-1, -4, -2}, {-3, 2, -3}};
+constexpr Profile hipFlexion{184, 13, -.10f, {0, -4, -7.5f}, {-1.75f, 2.5f, 2.5f}};
 
 V shape(const Profile &profile, V d, V axis, V face) {
     V across = V::crossProduct(axis, face).normalized();
@@ -50,6 +51,18 @@ QVector4D correction(const Rig &r, V p) {
             return bounded(shape(kneeBend, d, {0, 1, 0}, {0, 0, 1}), 4 + side, mask);
         }
     }
+    if (r.correctives[3]) {
+        const int hip = knee - 1;
+        const V d = (p - r[hip]) / mm;
+        // Keep the groin on the pelvis. Fade out before the knee profile,
+        // including on characters with shorter thigh proportions.
+        const float reach = std::min(194.f, (r[hip].y() - r[knee].y()) / mm - 230);
+        if (std::abs(d.y()) < reach && std::abs(d.x()) < 130 && std::abs(d.z()) < 180) {
+            float mask = smooth((130 - std::abs(d.x())) / 45) * smooth((180 - std::abs(d.z())) / 55) *
+                         smooth((reach - std::abs(d.y())) / 80) * smooth(std::abs(p.x()) / (mm * 53));
+            return bounded(shape(hipFlexion, d, {0, 1, 0}, {0, 0, 1}), 6 + side, mask);
+        }
+    }
     if (r.correctives[1]) {
         V d = (p - r[arm + 1]) / mm;
         if (d.length() < 156 * armScale)
@@ -70,7 +83,7 @@ QVector4D correction(const Rig &r, V p) {
 } // namespace
 
 void bindCorrectives(const Rig &r, const Mesh &m, QList<Skin> &skin) {
-    if (r.correctives == std::array<int, 3>{})
+    if (r.correctives == CorrectiveAmounts{})
         return;
     const auto mat = m.transform.matrix();
     bool changed = false;
@@ -110,6 +123,15 @@ void driveCorrectives(const Rig &r, Pose &p) {
         V axis = (r[arm + 1] - r[arm]).normalized();
         float down = axis.y() - p.rotations[arm].rotatedVector(axis).y();
         p.shapeWeights[side] = smooth(down / .30f) * r.correctives[0] * .01f;
+        // A high knee folds the front and stretches the back. Measure signed
+        // sagittal flexion relative to the bind leg, excluding axial twist.
+        if (r.correctives[3]) {
+            const V leg = (r[knee] - r[knee - 1]).normalized();
+            const V to = p.rotations[knee - 1].rotatedVector(leg);
+            const float angle = qRadiansToDegrees(std::atan2(leg.z() * to.y() - leg.y() * to.z(),
+                                                             leg.y() * to.y() + leg.z() * to.z()));
+            p.shapeWeights[6 + side] = smooth((angle - 8) / 42) * r.correctives[3] * .01f;
+        }
         for (int j : {arm + 1, knee}) {
             const int region = j == knee ? 2 : 1;
             V dir = (r[j + 1] - r[j]).normalized();

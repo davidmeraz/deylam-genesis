@@ -86,6 +86,16 @@ void checkCapture(Scene s, const QTemporaryDir &dir) {
     CHECK(std::abs(clip[4].rotations[Head].toEulerAngles().x() - 10) < .001f);
     CHECK(clip.last().hold);
     CHECK(playbackPose(r, clip, 24, .8f).rotations == clip.last().rotations);
+    const auto review = execute(s, {{"command", "motion.quality"}});
+    CHECK(review["loop"] == false && review["sampleCount"] == 49);
+    const auto rows = review["frames"].toArray();
+    // No acceleration through the restart. The first valid second
+    // difference belongs to the first subframe inside the take.
+    CHECK(rows.first().toObject().value("frameAccelerationMps2").isNull());
+    CHECK(rows.first().toObject()["fractions"].toObject()["accelerationMps2"].toDouble() > 0);
+    CHECK(rows.last().toObject()["turnDegS"].isNull() && rows.last().toObject()["accelerationMps2"].isNull());
+    CHECK(rows.last().toObject().value("frameAccelerationMps2").isNull());
+    CHECK(rows[12].toObject()["accelerationMps2"].isDouble());
     auto take = s.motion.capture;
     execute(s, {{"command", "motion.set"}, {"values", J{{"inPlace", false}}}});
     execute(s, {{"command", "motion.key"}, {"bone", "Head"}, {"frame", 4}, {"rotation", A{5, 0, 0}}});
@@ -161,6 +171,8 @@ void checkLayerSampling(Scene s, const QTemporaryDir &dir) {
     const auto poses = sampleClip(r, s.motion);
     auto mid = playbackPose(r, poses, 0, .5f);
     CHECK(std::abs(mid.rotations[Head].toEulerAngles().x() - 7) < .002f);
+    const auto review = execute(s, {{"command", "motion.quality"}});
+    CHECK(review["sampleHz"] == 120 && review["sampleCount"] == 240);
     auto doc = glb(s, dir.filePath("head.glb"));
     auto clock =
         doc["animations"].toArray()[0].toObject()["samplers"].toArray()[0].toObject()["input"].toInt();
@@ -220,6 +232,10 @@ void checkBlend(Scene s, const QTemporaryDir &dir) {
     auto transition = sampleClip(rig, s.motion);
     CHECK(transition.last().hold && transition[0].travel > .05f && transition[50].travel == 0.f);
     CHECK(std::abs(transition[49].distance - transition[59].distance) < 1.e-5f);
+    const auto review = execute(s, {{"command", "motion.quality"}});
+    CHECK(review["sampleCount"] == 237 && review["loop"] == false);
+    CHECK(std::abs(review["distanceM"].toDouble() - transition.last().distance) < .0001);
+    CHECK(review["frames"].toArray().last().toObject()["slipMm"].isNull());
     for (int i = 1; i < transition.size(); ++i) {
         const auto &a = transition[i - 1], &b = transition[i];
         CHECK(std::abs(a.distance + a.travel - b.distance) < .00001f);

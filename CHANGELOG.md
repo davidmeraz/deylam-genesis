@@ -1,5 +1,12 @@
 # Historial
 
+## 0.50.0 · Revisión de animación
+
+- Revisa cada cuadro y sus poses intermedias. El informe mide el apoyo de los mismos puntos de la planta, los giros, la aceleración de la pelvis y la longitud de los huesos.
+- Suaviza la trayectoria entre cuadros al combinar inercia y fijación de pies. La rodilla absorbe el aterrizaje y el GLB incluye las poses intermedias.
+- Unifica los pesos del omóplato compartidos por el tórax y la clavícula. Evita referencias duplicadas a un mismo hueso al exportar.
+- Añade correctores de flexión para ambas caderas y amplía el mapa de deformación a esa región. Permite revisar todas las caras de las seis zonas, probar un ajuste de carrera y guardar un informe JSON.
+
 ## 0.49.0 · Movimiento anime
 
 - La carrera gana impulso en la pierna libre, separación de los brazos e inclinación del torso. Los ajustes se aplican antes de resolver las restricciones.

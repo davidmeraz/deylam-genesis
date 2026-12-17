@@ -1,7 +1,7 @@
 #include "volume.h"
 #include "motion.h"
 #include "osteology.h"
-#include "strain.h"
+#include "strainlabels.h"
 #include "locomotion.h"
 #include <numbers>
 #include "intelligence.h"
@@ -870,8 +870,7 @@ struct Renderer : QVulkanWindowRenderer {
         if (w->width() < 340 || w->height() < 210)
             return;
         const auto report = strain.evaluate(displayedPose);
-        static constexpr std::array labels{"Hombros", "Codos", "Rodillas", "Tobillos", "Dedos del pie"};
-        static_assert(labels.size() == strainRegions.size());
+        const auto &labels = strainLabels;
         p.save();
         p.setClipping(false);
         p.translate(w->width() - 264, 12);
@@ -880,7 +879,7 @@ struct Renderer : QVulkanWindowRenderer {
         p.setFont(font);
         p.setPen(QColor("#444960"));
         p.setBrush(QColor(22, 24, 36, 235));
-        p.drawRoundedRect(QRectF(0, 0, 250, 164), 7, 7);
+        p.drawRoundedRect(QRectF(0, 0, 250, 54 + labels.size() * 22), 7, 7);
         p.setPen(QColor("#e5e3ec"));
         p.drawText(12, 21, QString("Área ±30 %   ·   Cuadro %1").arg(w->scene.motion.frame));
         auto column = [&](int x, QColor color, QString title, int StrainCount::*field) {

@@ -50,3 +50,11 @@ QPushButton#follow {background:#534281;border-color:#9272d9;}
 #handTools QLabel#handTitle {color:#c5b1fa;font-weight:600;padding-top:5px;}
 #handGuide QPushButton, #handTools QPushButton {padding:5px 6px;}
 #handTools QPushButton:disabled {color:#81818f;background:#292933;}
+#motionReview QLabel#reviewSummary {font-size:14px;color:#e6defe;padding:8px;background:#2b293a;border-radius:5px;}
+#motionReview QTableWidget {background:#1a1a23;alternate-background-color:#23232f;selection-background-color:#504078;border:1px solid #393746;}
+#motionReview QHeaderView::section {background:#302d41;color:#e7e1fa;border:0;padding:6px 3px;}
+#motionReview QScrollBar:horizontal {background:#21212b;height:10px;}
+#motionReview QScrollBar::handle:horizontal {background:#524f68;min-width:24px;border-radius:4px;}
+#motionReview QScrollBar::add-line:horizontal, #motionReview QScrollBar::sub-line:horizontal {width:0;}
+#motionReview QPushButton:disabled {color:#81818f;background:#292933;}
+#motionReview QPushButton#applyRunPreset:enabled, #motionReview QPushButton#reviewSeek:enabled {background:#534281;border-color:#9272d9;}

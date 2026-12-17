@@ -2,6 +2,7 @@
 #include "motion.h"
 
 namespace deylam {
+inline constexpr float contactBand = .006f; // Ground tolerance in metres.
 inline bool isGait(const Motion &m) { return m.clip == "run" || m.clip == "walk"; }
 struct Contact {
     float distance = 0, travel = 0;
@@ -15,5 +16,7 @@ struct Footprints {
 };
 Footprints measureContacts(const Rig &, const QList<Pose> &);
 void solveContacts(const Rig &, const Motion &, QList<Pose> &);
+void interpolateSupport(const Rig &, const QList<Pose> &, int frame, float fraction, Pose &,
+                        std::array<V, 2> &feet);
 J contactData(const Scene &);
 } // namespace deylam

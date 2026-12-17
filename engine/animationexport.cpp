@@ -153,7 +153,9 @@ struct Glb {
         // Subframe tangent edits must survive export even between adjacent keys.
         const bool layerCurves = motion.layer.source && motion.layer.amount &&
                                  !motion.layer.source->tangents.empty();
-        const int density = motion.tangents.empty() && !layerCurves ? 1 : 4;
+        const bool smoothContact =
+            std::ranges::any_of(poses, [](const Pose &p) { return p.supportInertia > 0; });
+        const int density = motion.tangents.empty() && !layerCurves && !smoothContact ? 1 : 4;
         if (density > 1) {
             QList<Pose> dense;
             dense.reserve(poses.size() * density);
@@ -168,7 +170,7 @@ struct Glb {
             times << float(i) / (motionFps * density);
         int input = stream(times, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{times.last()}}});
         clockInput = input;
-        if (rig.correctives != std::array<int, 3>{}) {
+        if (rig.correctives != CorrectiveAmounts{}) {
             for (int i = 0; i <= end; i++)
                 factors.append(poses.at(i % poses.size()).shapeWeights);
         }

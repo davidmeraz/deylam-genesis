@@ -5,6 +5,7 @@
 #include "motiontrack.h"
 #include "curveeditor.h"
 #include "layerpanel.h"
+#include "qualitydialog.h"
 #include "rigpanel.h"
 #include <QtWidgets>
 namespace deylam {
@@ -222,6 +223,15 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     };
     connect(track, &QSlider::valueChanged, this, seek);
     connect(frame, &QSpinBox::valueChanged, this, seek);
+    auto *review = new QPushButton("Revisar animación…");
+    review->setObjectName("reviewMotion");
+    layout->addWidget(review);
+    connect(review, &QPushButton::clicked, this, [this] {
+        play(false);
+        const auto action = reviewMotion(this, view.scene);
+        if (!action.empty())
+            dispatch(action);
+    });
     auto *timing = new QFormLayout;
     layout->addLayout(timing);
     curve = new QComboBox;
@@ -320,9 +330,10 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     amount(style, "anticipation", "Anticipación", "El torso y los brazos inician antes el gesto.");
     amount(style, "overlap", "Desfase", "Los antebrazos y las manos siguen al hombro con retraso.");
     auto *shapeForm = options(layout, "Correctores por pose", "showCorrectives");
-    const QStringList labels{"Hombros", "Codos", "Rodillas"};
-    for (int i = 0; i < 3; ++i)
-        shapes[i] = amount(shapeForm, correctiveRegions[i], labels[i], "Intensidad del corrector por pose");
+    constexpr std::array labels{"Hombros", "Codos", "Rodillas", "Caderas"};
+    static_assert(labels.size() == correctiveRegions.size());
+    for (size_t i = 0; i < labels.size(); ++i)
+        amount(shapeForm, correctiveRegions[i], labels[i], "Intensidad del corrector por pose");
     strain = new QCheckBox("Mapa de deformación");
     strain->setObjectName("strainMap");
     strain->setToolTip("Cambio de área por triángulo respecto al reposo. El color se intensifica entre "
@@ -814,9 +825,10 @@ void MotionPanel::sync() {
     contacts->setChecked(view.showContacts);
     QSignalBlocker dq(dual);
     dual->setValue(m.dualQuaternion);
-    for (int i = 0; i < 3; ++i) {
-        QSignalBlocker block(shapes[i]);
-        shapes[i]->setValue(m.correctives[i]);
+    for (size_t i = 0; i < correctiveRegions.size(); ++i) {
+        auto *spin = amounts[correctiveRegions[i]];
+        QSignalBlocker block(spin);
+        spin->setValue(m.correctives[i]);
     }
     for (const auto &[name, field] : motionAmounts) {
         if (auto *control = amounts.value(name)) {

@@ -28,11 +28,19 @@ float fade(float a, float b, float x) {
     float t = std::clamp((x - a) / (b - a), 0.f, 1.f);
     return t * t * (3 - 2 * t);
 }
-// Split a weight only when a channel is available. Preserve four-way webs and seams.
+// A vertex shared by the chest and clavicle can reach the same scapula
+// through both drivers. Keep its contributions together in a single slot
+// so Vulkan, the CPU and glTF agree on all four influences.
 void share(Skin &skin, int source, int target, float fraction) {
     int amount = qRound(skin.weights[source] * std::clamp(fraction, 0.f, 1.f));
-    if (!amount)
+    if (!amount || skin.joints[source] == target)
         return;
+    for (int k = 0; k < 4; ++k)
+        if (skin.weights[k] && skin.joints[k] == target) {
+            skin.weights[source] -= amount;
+            skin.weights[k] += amount;
+            return;
+        }
     for (int k = 0; k < 4; ++k)
         if (!skin.weights[k]) {
             skin.weights[source] -= amount;

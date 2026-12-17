@@ -108,7 +108,6 @@ constexpr int pivot(int j) {
                              : int(extraDrivers[j - paletteSize]);
 }
 QString paletteName(int j);
-inline constexpr std::array correctiveRegions{"shoulderShape", "elbowShape", "kneeShape"};
 inline constexpr int shapeCount = 2 * int(correctiveRegions.size());
 struct Skin {
     std::array<quint8, 4> joints{}, weights{};
@@ -123,7 +122,7 @@ struct SkinPoint {
 };
 struct Rig : std::array<V, JointCount> {
     std::array<V, 20> tips;
-    std::array<int, 3> correctives{};
+    CorrectiveAmounts correctives{};
     float dualMix = 0;
     bool preserveVolume = false;
     bool twist = false;
@@ -155,6 +154,8 @@ struct Pose {
     float distance = 0; // Integral of forward travel, in metres.
     float travel = 0; // Forward metres per frame in the camera-follow preview.
     float clearance = -1; // Negative when the clip leaves ground contact unconstrained.
+    float supportInertia = 0; // Root interpolation strength over the next contact interval.
+    bool supportLimits = false;
     std::array<V, muscleDrivers.size()> muscleOffsets;
     V translation(int j) const {
         return j == Hips ? offset : j >= muscleStart ? muscleOffsets[j - muscleStart] : V{};

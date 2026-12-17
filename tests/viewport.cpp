@@ -1,6 +1,7 @@
 #include <QDialog>
 #include <QTimer>
 #include <QTabWidget>
+#include <QTableWidget>
 #include "live.h"
 #include "identity.h"
 #include "intelligencepanel.h"
@@ -998,6 +999,74 @@ int main(int argc, char **argv) {
     drag(32, 42, Qt::ControlModifier);
     if (s.motion.frame != 42 || !s.motion.keys[HeelR].contains(32) || !s.motion.keys[HeelR].contains(42))
         return 187;
+    {
+        const auto previousMotion = s.motion;
+        execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+        playback.sync();
+        auto *review = playback.findChild<QPushButton *>("reviewMotion");
+        auto *hip = playback.findChild<QSpinBox *>("hipShape");
+        if (!review || !hip)
+            return 314;
+        const auto initial = motionData(s.motion);
+        // Exercise worker cancellation, a seek after sorting, and a single
+        // preset application. The comparison itself must remain read-only.
+        for (int step = 0; step < 3; ++step) {
+            const auto before = motionData(s.motion);
+            bool completed = false;
+            QTimer::singleShot(0, &playback, [&] {
+                auto *dialog = playback.findChild<QDialog *>("motionReview");
+                if (!dialog)
+                    return;
+                auto guard = qScopeGuard([&] { if (dialog->isVisible()) dialog->reject(); });
+                if (!step) {
+                    completed = true;
+                    return;
+                }
+                auto *table = dialog->findChild<QTableWidget *>("reviewTable");
+                auto *preview = dialog->findChild<QCheckBox *>("reviewPreset");
+                auto *alerts = dialog->findChild<QCheckBox *>("reviewAlerts");
+                auto *apply = dialog->findChild<QPushButton *>("applyRunPreset");
+                auto *jump = dialog->findChild<QPushButton *>("reviewSeek");
+                if (!table || !preview || !alerts || !apply || !jump ||
+                    !QTest::qWaitFor([&] { return table->rowCount() == 60 && jump->isEnabled(); }, 15000))
+                    return;
+                if (step == 1) {
+                    alerts->click();
+                    table->sortItems(6, Qt::DescendingOrder);
+                    for (int row = 0; row < table->rowCount(); ++row)
+                        if (table->isRowHidden(row) ==
+                            table->item(row, 0)->data(Qt::BackgroundRole).isValid())
+                            return;
+                    alerts->click();
+                    table->sortItems(0, Qt::DescendingOrder);
+                    table->setCurrentCell(2, 0);
+                    jump->click();
+                } else {
+                    table->setCurrentCell(4, 0);
+                    preview->click();
+                    if (!QTest::qWaitFor([&] { return apply->isVisible() && apply->isEnabled(); }, 15000)
+                        || motionData(s.motion) != before || jump->isEnabled() || table->currentRow() != 4)
+                        return;
+                    apply->click();
+                }
+                completed = true;
+            });
+            review->click();
+            if (!completed || (!step && motionData(s.motion) != initial) || (step && s.motion.frame != 57))
+                return 315;
+        }
+        if (!s.motion.footLock || hip->value() != 100 || motionData(s.motion)["keys"] != initial["keys"])
+            return 316;
+        track->setValue(5);
+        auto corrected = grab();
+        hip->setValue(0);
+        if (s.motion.correctives[3] || corrected.isNull() || corrected == grab())
+            return 317;
+        s.motion = previousMotion;
+        playback.sync();
+        v.refresh();
+        std::cout << "OK Motion review, cancel, sorted seek, preview, apply and hip skinning\n";
+    }
     QTest::keyClick(&v, Qt::Key_Escape);
     if (v.motionMode || s.meshes.at(0).points != originalBody)
         return 68;

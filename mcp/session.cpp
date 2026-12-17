@@ -21,7 +21,7 @@ const QStringList edits{"anatomy.detail", "anatomy.sculpt",  "anatomy.create", "
                         "strands.edit", "strands.comb", "strands.profile", "strands.align",
                         "strands.fit", "strands.anchor", "strands.hairline", "strands.fill",
                         "atelier.set",    "celestial.apply", "celestial.set",  "celestial.material",
-                        "motion.ik", "motion.removeIK", "motion.rig", "motion.pivot",
+                        "motion.ik", "motion.removeIK", "motion.rig", "motion.pivot", "motion.preset",
                         "motion.create",  "motion.key", "motion.tangent",      "motion.set",     "motion.seek",
                         "motion.remove",  "motion.transfer", "motion.handPose", "motion.footPose"};
 A tools(bool attached) {
@@ -47,6 +47,10 @@ A tools(bool attached) {
          {"coverage", J{{"type", "integer"}}},
          {"adhesion", J{{"type", "integer"}}}});
     add("genesis_inspect", "Consulta las mallas, referencias, anatomía y animación de esta sesión.");
+    add("genesis_motion_quality",
+        "Revisa el clip sin editar. Mide apoyos, giros, pelvis, huesos y piel. Por defecto devuelve "
+        "un resumen. Activa frames para ver cada cuadro.",
+        {{"frames", J{{"type", "boolean"}}}});
     add("genesis_views",
         "Carga frente, perfil, espalda y opcionalmente vista superior (top). Rutas relativas a la "
         "carpeta de "
@@ -248,6 +252,8 @@ class Session {
         return QDir(parent).filePath(file.fileName());
     }
     J call(QString name, J args) {
+        if (name == "genesis_motion_quality")
+            return execute(scene, {{"command", "motion.quality"}, {"summary", !args["frames"].toBool()}});
         if (name == "genesis_hair_roots") {
             args["command"] = "strands." + args.take("operation").toString("diagnose");
             args["preview"] = true;

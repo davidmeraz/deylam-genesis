@@ -610,6 +610,8 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 | motion.import | Importa una toma BVH local. Admite tramo, escala, eje vertical, nombres de huesos y desplazamiento de raíz |
 | motion.blend, motion.unblend | Mezcla y retira una segunda toma del proyecto activo |
 | motion.contacts | Mide avance y deslizamiento en todos los apoyos de la carrera o caminata. Solo lectura |
+| motion.quality | Revisa un clip completo. Admite `full` y `summary`. Solo lectura |
+| motion.preset | `name` igual a `run` aplica el ajuste de carrera y conserva las claves |
 | motion.strain | Consulta las deformaciones de la piel en `frame` o en el cuadro actual. Disponible en la consola del editor |
 | motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, ik, interpolation, preserveVolume, physics, wind y damping |
 | motion.play | Reproduce con la velocidad y el bucle elegidos en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
@@ -673,6 +675,8 @@ Elige X, Y o Z. En modo `manual`, `in` y `out` son grados por fotograma entre �
 
 Los tres porcentajes van de 0 a 100 y parten de cero. `inertia` suaviza el recorrido de la pelvis con un filtro cuadrático cíclico y produce un pequeño retraso en la inclinación del tórax. `weightShift` desplaza el peso hacia la pierna que recibe la carga cuando hay contacto con el suelo. Se suma al equilibrio del rig. `gazeStability` amortigua giros rápidos en coordenadas globales y reparte la corrección entre la cabeza y el cuello. Las tres operaciones conservan las claves editables.
 
+Al combinar `inertia` y `footLock`, la pelvis sigue una curva cúbica entre los cuadros resueltos y la rodilla del pie apoyado absorbe la diferencia. Se respeta la interpolación previa en intervalos con objetivos IK manuales activos. En carrera se reserva flexión al aterrizar según la longitud de la pierna para que la rodilla empiece a ceder antes del impacto.
+
 La IK compensa el desplazamiento en los apoyos y los objetivos manuales antes de fijar los pies. El alcance del esqueleto y los límites articulares acotan la compensación. Durante el vuelo se mantiene separación positiva del suelo.
 
 ### Movimiento secundario
@@ -730,9 +734,34 @@ Los cuatro campos son enteros de 0 a 100. `anime` es la intensidad general, con 
 
 `silhouette` acentúa el arco de los brazos según la dirección del húmero. Al caminar y correr añade apertura e inclinación. En la carrera también realza la pierna en vuelo y conserva la orientación del pie. `anticipation` adelanta el pecho y los brazos hacia la pose siguiente. `overlap` retrasa codos y muñecas respecto al brazo y modula la mano durante el retorno. Los giros tienen un límite por articulación. La capa se aplica sobre las claves FK antes de resolver IK, apoyos y movimiento secundario. En una mezcla, cada toma conserva su propia intensidad.
 
+### Revisión de animación
+
+Desde la consola de Genesis, con un clip guardado en el personaje, puedes evaluar la animación sin mover el cursor ni crear un paso de edición.
+
+```json
+{"command":"motion.quality","summary":true}
+{"command":"motion.quality","full":true}
+```
+
+- `summary` omite la lista `frames`. Con `full` se estudian todos los triángulos de área válida dentro de las seis regiones del cuerpo. El muestreo habitual parte de un máximo de 8192 caras repartidas por la malla. Ambos parámetros son booleanos y empiezan desactivados. Desde MCP, `genesis_motion_quality` usa el muestreo y devuelve el resumen. Pasa `{"frames":true}` para incluir los cuadros.
+- `frameCount` cuenta fotogramas a 30 Hz. `sampleCount` incluye poses intermedias a `sampleHz` (60 Hz o 120 Hz si hay contacto con el suelo activado o tramos de curva de alta resolución). En un ciclo se comprueba la unión del último cuadro y el primero. Una toma abierta se detiene en su última pose. Los máximos de `peaks` indican el cuadro inicial y la fracción del intervalo. Una fracción de 1 corresponde al extremo siguiente.
+- `support` identifica el apoyo inicial (`left`, `right`, `both`, `flight`, `off`). `slipMm` mide la raíz cuadrática media de las distancias horizontales de los mismos puntos de la planta entre los extremos del intervalo. Se conservan los puntos que se mantienen a 6 mm o menos del suelo en todas las muestras. `excursionMm` es el mayor desplazamiento individual respecto al inicio, incluso entre cuadros. `rmsSlipMm` pondera todos los puntos e intervalos válidos. Sin medición se devuelve `null`.
+- `travel` indica si se compensó la trayectoria calculada (`track`), se estimó el avance de una marcha en el sitio (`estimated`) o se usó solo el desplazamiento propio de la pose (`none`). `rootMotion` controla la exportación. `distanceM` acumula el avance adicional empleado en la medición.
+- `penetrationMm` mide la profundidad de la planta bajo el suelo. `boneErrorMm` compara las longitudes de hueso con el reposo. `turnDegS` identifica el mayor giro local por segundo y `accelerationMps2` toma el máximo de aceleración de la pelvis entre muestras consecutivas. `frameAccelerationMps2` mide la aceleración entre cuadros completos para distinguir los cambios breves. Una toma abierta carece de esta segunda medida en los dos extremos.
+- `regions` agrega las muestras de triángulos de todo el clip. En cada cuadro, el detalle por región corresponde a la pose de mayor porcentaje afectado en ese intervalo. `strainPct` es el mayor de esos porcentajes y `collapsed` el máximo simultáneo de triángulos que conservan menos del 30 % del área inicial. La medición se limita a la piel del cuerpo. Para valorar el contorno, los pliegues y los cruces con la ropa conviene revisar también el visor.
+- `thresholds` enumera los límites de revisión. Cada elemento de `alerts` identifica un valor superior a su límite y `alertFrames` cuenta cuadros afectados. En **Animación → Revisar animación…**, ordena por una columna, filtra con **Solo avisos** o haz doble clic para ir a un cuadro. **Guardar JSON…** escribe el informe que aparece en pantalla.
+
+En una carrera activa puedes marcar **Probar ajuste de carrera** para comparar el resultado sin modificar el clip. **Aplicar ajuste** equivale a ejecutar una vez el siguiente comando.
+
+```json
+{"command":"motion.preset","name":"run"}
+```
+
+Activa suelo, fijación de pies, conservación de volumen, física y movimiento secundario. Ajusta la mezcla dual al 32 %, los cuatro correctores al 100 %, inercia al 100 %, transferencia al 55 %, mirada al 70 %, rigidez al 56 %, pelo al 82 % y ropa al 62 %. El estilo anime usa 30 % con silueta 70, anticipación 55 y desfase 65. Conserva la duración, el cuadro, las claves FK e IK, la opción de avance, el viento y la amortiguación. La aplicación se puede deshacer en un paso.
+
 ### Correctores por pose
 
-`{"command":"motion.set","values":{"shoulderShape":80,"elbowShape":90,"kneeShape":100}}` regula la respuesta de cada par de articulaciones entre 0 y 100. Por defecto las tres intensidades son cero. Prueba el cuadro 2 de la carrera para comparar la rodilla de apoyo y la que se recoge. El descenso del brazo impulsa el corrector del hombro. La flexión impulsa el de rodilla o codo. Los seis pesos se evalúan por separado y respetan la pose neutra.
+`{"command":"motion.set","values":{"shoulderShape":80,"elbowShape":90,"kneeShape":100,"hipShape":85}}` regula la respuesta de cada par de articulaciones entre 0 y 100. Por defecto las cuatro intensidades son cero. Prueba el cuadro 2 de la carrera para comparar la rodilla de apoyo y la que se recoge. El descenso del brazo impulsa el corrector del hombro. La flexión impulsa los de rodilla y codo. La cadera responde al avance del muslo. Los ocho pesos se evalúan por separado y respetan la pose neutra.
 
 Las formas se calculan sobre el cuerpo y las prendas a partir del rig en reposo. Se aplican al vértice y su normal antes de los pesos del esqueleto. Al exportar, las mallas afectadas tienen objetivos de morph dispersos `POSITION` y `NORMAL`, con sus nombres en `extras.targetNames` y una pista `weights`. Usa un reproductor que admita estos objetivos animados.
 
@@ -761,7 +790,7 @@ Cada opción se guarda con el clip y activa el contacto vertical. Si desactivas 
 
 ### Equilibrio y suelo
 
-`{"command":"motion.rig","values":{"ground":true,"balance":45,"pelvis":[8,0,0]}}` sitúa la planta más baja sobre Y = 0 durante el apoyo. En la carrera de 60 cuadros hay un último apoyo en el 6 y un aterrizaje en el 10, repetidos cada diez cuadros. En vuelo, la altura del centro de masa estimado sigue una parábola entre ambos apoyos. Si un pie queda demasiado bajo se eleva la raíz para conservar la separación mínima. El apoyo usa los vértices de los pies del cuerpo nativo. Se corrige también al interpolar la pose. En GLB la posición de la raíz se muestrea a 120 Hz con esta opción y los giros se mantienen a 30 Hz. El cálculo no considera zapatos, desniveles ni obstáculos.
+`{"command":"motion.rig","values":{"ground":true,"balance":45,"pelvis":[8,0,0]}}` sitúa la planta más baja sobre Y = 0 durante el apoyo. En la carrera de 60 cuadros hay un último apoyo en el 6 y un aterrizaje en el 10, repetidos cada diez cuadros. En vuelo, la altura del centro de masa estimado sigue una parábola entre ambos apoyos. Si un pie queda demasiado bajo se eleva la raíz para conservar la separación mínima. El apoyo usa los vértices de los pies del cuerpo nativo. Se corrige también al interpolar la pose. Con esta opción el GLB recibe la posición de la raíz a 120 Hz. Los giros y correctores se exportan a 30 Hz o a 120 Hz si hay tangentes editadas o interpolación de apoyos con inercia. El cálculo no considera zapatos, desniveles ni obstáculos.
 
 `balance` (0 a 100) acerca lateralmente el centro de masa estimado al apoyo y usa IK para compensar el movimiento de los tobillos. `pelvis` desplaza la raíz en mm hasta 300 mm de distancia. El contacto vertical tiene prioridad sobre la altura manual y puede desplazar objetivos IK. El punto dorado marca el centro estimado y los círculos indican apoyo en verde, vuelo en azul o penetración en rojo.
 
@@ -813,9 +842,9 @@ En `run` con `preserveVolume`, el motor distribuye hasta el 32 % de la extensió
 
 El mapa compara el área de cada triángulo en la pose con su área de reposo. La intensidad sube entre el 10 % y el 50 % de variación, en azul para compresión y naranja para estiramiento. Es una ayuda visual que no se guarda ni se exporta. Usa `{"command":"motion.mode","strain":false}` para volver al sombreado normal.
 
-La tabla del mapa cuenta los triángulos que pierden o ganan más del 30 % de su área en cinco regiones del cuerpo. Usa una muestra fija de hasta 8192 caras de la malla corporal al nivel de detalle activo, con ambos lados agrupados. El porcentaje corresponde al número de triángulos medidos en cada región. Una flexión natural también puede superar el umbral. En el rig, el mapa de pesos tiene prioridad.
+La tabla del mapa cuenta los triángulos que pierden o ganan más del 30 % de su área en seis regiones del cuerpo. Usa una muestra fija de hasta 8192 caras de la malla corporal al nivel de detalle activo, con ambos lados agrupados. El porcentaje corresponde al número de triángulos medidos en cada región. Una flexión natural también puede superar el umbral. En el rig, el mapa de pesos tiene prioridad.
 
-En la consola, `{"command":"motion.strain","frame":12}` devuelve `frame`, `threshold` y `regions` sin cambiar la pose ni el historial. Cada región (`shoulders`, `elbows`, `knees`, `ankles`, `toes`) devuelve los recuentos `samples`, `compressed` y `stretched`. Si omites `frame`, se usa el cuadro actual. La tabla del visor también evalúa las poses intermedias durante la reproducción.
+En la consola, `{"command":"motion.strain","frame":12}` devuelve `frame`, `threshold` y `regions` sin cambiar la pose ni el historial. Cada región (`shoulders`, `elbows`, `knees`, `ankles`, `toes`, `hips`) devuelve los recuentos `samples`, `compressed`, `stretched` y `collapsed`. Este último cuenta los triángulos comprimidos que conservan menos del 30 % del área original. Si omites `frame`, se usa el cuadro actual. La tabla del visor también evalúa las poses intermedias durante la reproducción.
 
 [Ejemplo de pinza y oposición](../examples/hand-gestures.json) para una escena vacía. Con un clip activo puedes enviar por consola o en `genesis_edit` una operación como `{"command":"motion.handPose","side":"right","pose":"pinch","strength":90,"frame":18}`. Reemplaza solo las claves de los dedos elegidos en ese fotograma. El control de intensidad interpola desde la rotación neutra. La pinza estima la flexión del índice a partir del alcance del pulgar. Revisa el contacto después de esculpir o cambiar proporciones.
 

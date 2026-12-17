@@ -18,6 +18,40 @@ QList<V> filter(const Motion &m, const QList<V> &input) {
     }
     return out;
 }
+struct Landing {
+    float drop = 0;
+    int incoming = -1;
+};
+// A nearly straight leg is singular for IK. Reserve a small amount of
+// flexion across the impact, based on the actual available leg length.
+// The incoming ankle retains its height while the pelvis starts to yield.
+QList<Landing> landings(const Rig &r, const Motion &m, const QList<Pose> &poses) {
+    const int n = poses.size();
+    QList<Landing> result(n);
+    if (m.clip != "run" || !m.footLock || !m.inertia)
+        return result;
+    const float width = std::min(.07f * motionFps, n / 28.f);
+    for (int f = 0; f < n; ++f) {
+        const auto &p = poses[f];
+        if (p.clearance != 0 || poses[clipIndex(m, f - 1, n)].clearance <= 0)
+            continue;
+        const auto sole = soleContacts(r, p);
+        const int end = sole[0].y() < sole[1].y() ? FootL : FootR;
+        if (m.ik.contains(end) && controlAt(m, end, f).weight > 0)
+            continue;
+        const float length = (r[end] - r[end - 1]).length() + (r[end - 1] - r[end - 2]).length();
+        const float reach = p.skin[end].map(r[end]).distanceToPoint(p.skin[end - 2].map(r[end - 2]));
+        const float slack = std::clamp(reach - .974f * length, 0.f, .014f * length);
+        for (int d = -4; d <= 4; ++d) {
+            const int i = clipIndex(m, f + d, n);
+            const float t = d / width;
+            const float drop = slack * std::exp(-t * t);
+            if (drop > result[i].drop)
+                result[i] = {drop, d < 0 && poses[i].clearance > 0 ? end : -1};
+        }
+    }
+    return result;
+}
 } // namespace
 
 void stabilizeBody(const Rig &r, const Motion &m, QList<Pose> &poses) {
@@ -41,6 +75,7 @@ void stabilizeBody(const Rig &r, const Motion &m, QList<Pose> &poses) {
         feet << support;
     }
     const auto smooth = filter(m, filter(m, trajectory));
+    const auto landing = landings(r, m, poses);
     for (int i = 0; i < n; ++i) {
         auto &p = poses[i];
         auto at = [&](int d) { return clipIndex(m, i + d, n); };
@@ -50,7 +85,7 @@ void stabilizeBody(const Rig &r, const Motion &m, QList<Pose> &poses) {
         for (int k = -2; k <= 3; ++k)
             transfer += feet[at(k)].x() * std::array{1, 5, 10, 10, 5, 1}[k + 2];
         transfer *= m.weightShift * (.0055f / 32);
-        V delta = smooth[i] - trajectory[i];
+        V delta = smooth[i] - trajectory[i] - V(0, landing[i].drop, 0);
         if (delta.length() > .014f * scale)
             delta = delta.normalized() * (.014f * scale);
         delta = delta * (.01f * m.inertia) + V(transfer, 0, 0);
@@ -60,7 +95,10 @@ void stabilizeBody(const Rig &r, const Motion &m, QList<Pose> &poses) {
             const bool manual = m.ik.contains(end) && controlAt(m, end, i).weight > 0;
             if ((m.inertia || transfer != 0) && (manual || (e >= 2 && p.clearance == 0)))
                 goals[e] = matchIK(r, p, end);
-            else
+            else if (end == landing[i].incoming) {
+                goals[e] = matchIK(r, p, end);
+                goals[e].target += delta + V(0, landing[i].drop * .01f * m.inertia, 0);
+            } else
                 goals[e].weight = 0;
         }
         p.offset += delta;

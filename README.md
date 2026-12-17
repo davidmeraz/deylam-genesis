@@ -1,4 +1,4 @@
-# Deylam Genesis 0.49.0 · Movimiento anime
+# Deylam Genesis 0.50.0 · Revisión de animación
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -26,6 +26,12 @@ En **Animación → Mezclar animaciones**, añade **Saludo** sobre una carrera, 
 
 En **Animación → Movimiento anime** prueba **Sutil** para una carrera cercana al movimiento original o sube a **Acción** para separar más los brazos y acentuar el impulso. Ajusta la anticipación del torso y el desfase de las manos mientras reproduces el clip. **Original** conserva las claves y deja en cero la intensidad del estilo. El GLB incluye la interpretación que ves en las poses.
 
+## Revisión de animación
+
+Abre **Animación → Revisar animación…** para localizar deslizamientos, giros rápidos o compresión de la piel. Ordena por una columna y haz doble clic para saltar al cuadro en el visor. Marca **Todas las caras de las seis zonas** para comprobar la malla corporal con más detalle. Puedes seguir la medición y cerrar la ventana para cancelarla.
+
+En **Carrera**, **Probar ajuste de carrera** compara los apoyos, el peso y los correctores sobre una copia temporal. **Aplicar ajuste** conserva las claves y permite deshacer el cambio. Usa **Guardar JSON…** para comparar informes. Los [criterios de revisión](docs/commands.md#revisión-de-animación) orientan la inspección visual del resultado.
+
 ## Esqueleto anatómico
 
 Con un clip activo entra en **Rig → Anatomía del rig**. Baja **Piel** a cero para aislar la estructura o súbela para ver el contorno del cuerpo. Selecciona un pivote en el visor. **Pesos del hueso activo** colorea la piel desde azul oscuro (sin influencia) hasta naranja (influencia máxima). Los ejes rojo, verde y azul corresponden a X, Y y Z locales.
@@ -48,7 +54,7 @@ En **Rig → Anatomía del rig**, ajusta **Respuesta muscular** para dar relieve
 
 Activa **Mapa de deformación** y revisa el ciclo a 0,25×. El azul marca compresión y el naranja, estiramiento. La tabla indica qué porcentaje de los triángulos muestreados por zona pierde o gana más del 30 % de su área. También puedes consultar un cuadro desde la consola con `{"command":"motion.strain","frame":12}`. Una articulación puede cambiar de área durante una flexión natural. Revisa también la silueta al apagar el mapa.
 
-En **Animación → Correctores por pose** prueba los tres ajustes por separado. Los cambios de forma responden a los giros sin modificar la malla de reposo ni las claves de rotación. Se incluyen en el GLB como formas animadas.
+En **Animación → Correctores por pose** prueba los cuatro ajustes por separado. Los cambios de forma responden a los giros sin modificar la malla de reposo ni las claves de rotación. Se incluyen en el GLB como formas animadas.
 
 **Mezcla dual** regula la conservación del radio en torsiones. Compara 0, 50 y 100 % con el mapa activo. Las rodillas en flexión pueden requerir menos mezcla. El GLB estándar mantiene los pesos lineales.
 

@@ -116,6 +116,8 @@ struct MotionLayer {
     int start = 0, end = 0, offset = 0, amount = 100;
     bool sync = true;
 };
+inline constexpr std::array correctiveRegions{"shoulderShape", "elbowShape", "kneeShape", "hipShape"};
+using CorrectiveAmounts = std::array<int, correctiveRegions.size()>;
 struct Motion {
     MotionLayer layer;
     Capture capture;
@@ -132,7 +134,7 @@ struct Motion {
     int dualQuaternion = 0;
     int anime = 0, silhouette = 70, anticipation = 55, overlap = 65;
     int inertia = 0, weightShift = 0, gazeStability = 0;
-    std::array<int, 3> correctives{}; // shoulders, elbows, knees
+    CorrectiveAmounts correctives{};
     bool footLock = false, rootMotion = false;
     QMap<int, QMap<int, IKKey>> ik; // End joint -> frame -> scene-space goal
 };

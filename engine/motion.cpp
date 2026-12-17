@@ -6,6 +6,7 @@
 #include "blend.h"
 #include "locomotion.h"
 #include "strain.h"
+#include "quality.h"
 #include "osteology.h"
 #include <numbers>
 namespace deylam {
@@ -453,6 +454,8 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
         // cannot keep a slerped chain on the support plane by itself.
         p.clearance = std::lerp(a.clearance, b.clearance, fraction);
         auto feet = soleContacts(rig, p);
+        if (a.supportInertia > 0)
+            interpolateSupport(rig, poses, frame, fraction, p, feet);
         float lowest = std::min(feet[0].y(), feet[1].y());
         // A change of lowest foot in flight must not yank the pelvis down.
         if (p.clearance > 0)
@@ -560,9 +563,6 @@ J motionData(const Motion &m) {
             {"secondaryDynamics", m.secondaryDynamics},
             {"preserveVolume", m.preserveVolume},
             {"dualQuaternion", m.dualQuaternion},
-            {"shoulderShape", m.correctives[0]},
-            {"elbowShape", m.correctives[1]},
-            {"kneeShape", m.correctives[2]},
             {"footLock", m.footLock},
             {"rootMotion", m.rootMotion},
             {"wind", m.wind},
@@ -570,6 +570,8 @@ J motionData(const Motion &m) {
             {"keys", keys},
             {"interpolation", m.interpolation},
             {"frames", duration(m)}};
+    for (size_t i = 0; i < correctiveRegions.size(); ++i)
+        data[correctiveRegions[i]] = m.correctives[i];
     if (m.layer.source)
         data["blend"] = layerData(m.layer);
     if (m.clip == "capture")
@@ -629,6 +631,14 @@ Motion readMotion(const J &j) {
 J motionCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
     auto m = s.motion;
+    if (cmd == "motion.quality") {
+        for (auto k : {"full", "summary"})
+            require(!j.contains(k) || j[k].isBool(), QString(k) + " requiere un booleano");
+        auto report = motionQuality(s, j["full"].toBool());
+        if (j["summary"].toBool())
+            report.remove("frames");
+        return report;
+    }
     if (cmd == "motion.contacts")
         return contactData(s);
     if (cmd == "motion.strain")
@@ -677,7 +687,10 @@ J motionCommand(Scene &s, const J &j) {
         return result;
     } else {
         require(duration(m) > 0 && motionReady(s), "Crea un clip en una base nativa activa");
-        if (cmd == "motion.blend")
+        if (cmd == "motion.preset") {
+            require(j["name"] == "run" && m.clip == "run", "El ajuste run necesita una carrera");
+            settings(m, runPreset());
+        } else if (cmd == "motion.blend")
             editLayer(s, m, j);
         else if (cmd == "motion.unblend")
             m.layer = {};

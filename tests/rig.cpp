@@ -33,6 +33,12 @@ static void checkLimits(Scene s) {
     execute(s, {{"command", "motion.create"}, {"clip", "run"}});
     CHECK(s.motion.rig.limits && s.motion.rig.pivots.size() == 2);
 }
+static void checkInfluences(const Skin &skin) {
+    CHECK(std::accumulate(skin.weights.begin(), skin.weights.end(), 0) == 255);
+    for (int a = 0; a < 4; ++a)
+        for (int b = a + 1; b < 4; ++b)
+            CHECK(!skin.weights[a] || !skin.weights[b] || skin.joints[a] != skin.joints[b]);
+}
 static void checkTwist(Scene s) {
     execute(s, {{"command", "motion.create"}, {"clip", "run"}});
     auto legacy = sampleClip(skeleton(s), s.motion);
@@ -40,10 +46,20 @@ static void checkTwist(Scene s) {
     auto r = skeleton(s);
     auto poses = sampleClip(r, s.motion);
     CHECK(r.jointCount() == 103);
+    // Chest and clavicle can both transfer mass to the same scapula. glTF
+    // readers may discard the second entry even when all bytes sum to 255.
+    for (int side : {0, 1}) {
+        const auto p = r[side ? ArmR : ArmL] + V(side ? .13f : -.13f, -.042f, -.068f);
+        Skin seam{{Chest, quint8(side ? ClavicleR : ClavicleL)}, {122, 133}};
+        bindHelpers(r, p, seam);
+        checkInfluences(seam);
+        CHECK(seam.weights[0] < 122 && seam.weights[1] < 133);
+        CHECK(seam.joints[2] == paletteSize + side && seam.weights[2] && !seam.weights[3]);
+    }
     auto weights = bindSkin(r, s.meshes.first());
     std::array<int, maxPalette> used{};
     for (const auto &w : weights) {
-        CHECK(std::accumulate(w.weights.begin(), w.weights.end(), 0) == 255);
+        checkInfluences(w);
         for (int i = 0; i < 4; ++i)
             used.at(w.joints[i]) += w.weights[i];
     }
@@ -92,7 +108,7 @@ static void checkMuscle(Scene s) {
         if (w.name != "Body")
             continue;
         for (auto skin : bindSkin(r, w)) {
-            CHECK(std::accumulate(skin.weights.begin(), skin.weights.end(), 0) == 255);
+            checkInfluences(skin);
             for (int k = 0; k < 4; ++k)
                 used.at(skin.joints[k]) += skin.weights[k];
         }
@@ -266,7 +282,7 @@ static void checkRunningSkin(Scene s) {
 }
 static void checkStrain(Scene s) {
     const auto rest = execute(s, {{"command", "motion.strain"}})["regions"].toObject();
-    CHECK(rest.size() == 5);
+    CHECK(rest.size() == 6 && rest.contains("hips"));
     for (const auto &region : rest) {
         auto stats = region.toObject();
         CHECK(stats["samples"].toInt() > 0);
