@@ -220,7 +220,7 @@ Skin toeSkin(const Rig &r, V p, int forefoot, int owner) {
         if (r.preserveVolume && t < .26f) {
             // Spread flexion over the ball, keeping the shaft of each toe rigid.
             float start = std::clamp((archEnd * r[forefoot].z() - r[base].z()) / length(d), -.70f, 0.f);
-            return blend(forefoot, base, roll(start, .26f, t, .5f));
+            return blend(forefoot, base, roll(start, .26f, t, fitted ? .57f : .5f));
         }
         if (t < .20f)
             return blend(forefoot, base, ramp(-.26f, .20f, t));
@@ -232,7 +232,7 @@ Skin toeSkin(const Rig &r, V p, int forefoot, int owner) {
             const float joint = big ? .54f : k == 1 ? .43f : .72f;
             const float radius = r.toeFit->radius[base + k - FirstToe];
             const float width = std::clamp(.9f * radius / length(d), .10f, big ? .24f : .145f);
-            return blend(base + k - 1, base + k, roll(joint - width, joint + width, t, .38f));
+            return blend(base + k - 1, base + k, roll(joint - width, joint + width, t, .6f));
         }
         if (d % 5 == 0)
             return blend(base, base + 1, ramp(.32f, .76f, t));
