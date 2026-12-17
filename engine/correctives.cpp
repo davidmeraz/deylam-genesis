@@ -20,6 +20,11 @@ constexpr Profile shoulder{92, 7, .12f, {0, -2, 8}, {-2, 2, -2}};
 constexpr Profile elbow{140, 11, .20f, {0, -3, 1}, {-3, -2, -3}};
 constexpr Profile kneeBend{159, 13, .30f, {-1, -4, -2}, {-3, 2, -3}};
 constexpr Profile hipFlexion{184, 13, -.10f, {0, -4, -7.5f}, {-1.75f, 2.5f, 2.5f}};
+// Match the shorter support bands in bindSkin. Feed skin towards the
+// outside of each hinge and release the inner fold along the shaft.
+constexpr Profile elbowFold{143, 19, .965f, {3, -4, 4.75f}, {-6.25f, -6.5f, -7.5f}};
+constexpr Profile kneeFold{126, 12.5f, .61f, {.25f, -4.5f, -1}, {-4, -.75f, -12}};
+constexpr Profile hipFold{218, 10, -.28f, {.25f, -1.5f, -5.25f}, {-.5f, 5, 4.5f}};
 
 V shape(const Profile &profile, V d, V axis, V face) {
     V across = V::crossProduct(axis, face).normalized();
@@ -49,7 +54,8 @@ QVector4D correction(const Rig &r, V p) {
         if (std::abs(d.y()) < 230 && std::abs(d.x()) < 90 && std::abs(d.z()) < 155) {
             float mask = smooth((90 - std::abs(d.x())) / 25) * smooth((155 - std::abs(d.z())) / 30) *
                          smooth((230 - std::abs(d.y())) / 90) * smooth(std::abs(p.x()) / (mm * 32));
-            return bounded(shape(kneeBend, d, {0, 1, 0}, {0, 0, 1}), 4 + side, mask);
+            return bounded(shape(r.preserveVolume ? kneeFold : kneeBend, d, {0, 1, 0}, {0, 0, 1}),
+                           4 + side, mask);
         }
     }
     if (r.correctives[3]) {
@@ -61,13 +67,14 @@ QVector4D correction(const Rig &r, V p) {
         if (std::abs(d.y()) < reach && std::abs(d.x()) < 130 && std::abs(d.z()) < 180) {
             float mask = smooth((130 - std::abs(d.x())) / 45) * smooth((180 - std::abs(d.z())) / 55) *
                          smooth((reach - std::abs(d.y())) / 80) * smooth(std::abs(p.x()) / (mm * 53));
-            return bounded(shape(hipFlexion, d, {0, 1, 0}, {0, 0, 1}), 6 + side, mask);
+            return bounded(shape(r.preserveVolume ? hipFold : hipFlexion, d, {0, 1, 0}, {0, 0, 1}),
+                           6 + side, mask);
         }
     }
     if (r.correctives[1]) {
         V d = (p - r[arm + 1]) / mm;
         if (d.length() < 156 * armScale)
-            return bounded(shape(elbow, d, along, {0, 0, -1}), 2 + side,
+            return bounded(shape(r.preserveVolume ? elbowFold : elbow, d, along, {0, 0, -1}), 2 + side,
                            smooth((156 * armScale - d.length()) / 65));
     }
     if (r.correctives[0]) {

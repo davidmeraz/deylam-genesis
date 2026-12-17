@@ -293,6 +293,11 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
     auto neckWeight = [&](float y) { return ramp(-65, 0, (y - r[Neck].y()) / unit); };
     auto mat = m.transform.matrix();
     const bool segmented = r.toeFit && m.name == "Body" && r.toeFit->owner.size() == m.points.size();
+    // Pair a shorter half-angle band with the sliding corrective. Without
+    // that extra skin travel a narrow band overstretches the outside fold.
+    const float elbowFit = .01f * r.correctives[1];
+    const float kneeFit = .01f * r.correctives[2];
+    const float hipFit = .01f * r.correctives[3];
     auto sample = [&](V p, int index) {
         float y = p.y();
         if (face || m.name == "Hair.Cap")
@@ -363,7 +368,7 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                                 {quint8(255 - a - c - n), quint8(c), quint8(a), quint8(n)}};
                 }
                 if (t < 1.4f)
-                    return r.preserveVolume ? guidedHinge(arm + 1, t, .39f)
+                    return r.preserveVolume ? guidedHinge(arm + 1, t, std::lerp(.39f, .23f, elbowFit))
                                             : blend(arm, arm + 1, ramp(.78f, 1.22f, t));
                 return hinge(arm + 1, arm + 2, ramp(.79f, 1.13f, along(arm + 1, arm + 2)),
                              r.preserveVolume ? .9f : 0.f);
@@ -392,14 +397,14 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 float start = r.preserveVolume ? (r[leg].y() - r[Hips].y() - 60 * unit) /
                                                      (r[leg].y() - r[leg + 1].y())
                                                : -.2f;
-                float flexion = ramp(start, r.preserveVolume ? .53f : .44f, t);
+                float flexion = ramp(start, r.preserveVolume ? std::lerp(.53f, .45f, hipFit) : .44f, t);
                 return blend(Hips, leg, flexion * std::lerp(inside, 1.f, release));
             }
             if (t < 1.45f) {
                 // Spread stretch on both sides. The patella has its own
                 // localized response on top of the central support.
                 if (r.preserveVolume)
-                    return guidedHinge(leg + 1, t, .44f);
+                    return guidedHinge(leg + 1, t, std::lerp(.44f, .26f, kneeFit));
                 float width = std::lerp(.42f, .26f, ramp(-30, 50, p.z() / unit));
                 return blend(leg, leg + 1, ramp(1 - width, 1 + width, t));
             }
@@ -414,11 +419,15 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 float dorsal = ramp(0, h, p.z() - r[foot].z());
                 // End the transition before entering the knee band, even on short legs.
                 float limit = std::lerp(r[leg].y(), r[leg + 1].y(), 1.45f) / h - 1;
+                const bool fitted = r.toeFit && r.toeFit->fitted[foot == FootR];
                 float top = std::clamp(limit - .43f * dorsal, 0.f, 1.58f);
                 float ankle = roll(top, -.48f, height - .43f * dorsal, .6f);
+                // Release the shin sooner without moving the centre of the
+                // ankle blend or altering the heel and sole weights.
+                if (fitted && ankle < .5f)
+                    ankle *= std::lerp(.85f, 1.f, ramp(0, .5f, ankle));
                 // On a fitted foot, carry 70% at the crease with the half-angle
                 // joint. This limits pinching even under linear glTF skinning.
-                const bool fitted = r.toeFit && r.toeFit->fitted[foot == FootR];
                 skin = hinge(leg + 1, foot, ankle, 1.f, fitted ? .6f : 1.f);
             } else {
                 float instep = ramp(0, 80, (p.z() - r[foot].z()) / unit);
