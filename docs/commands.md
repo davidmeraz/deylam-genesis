@@ -642,7 +642,7 @@ En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar 
 
 ### Escápulas y torsión
 
-`{"command":"motion.rig","values":{"twist":true}}` activa dos escápulas y ocho soportes de torsión. La rotación escapular sigue la elevación y el avance del brazo. El giro de cada extremidad se distribuye según la distancia a la articulación. Los auxiliares son derivados, sin claves propias. Con esta opción la paleta GLB contiene 101 matrices, incluidas las ocho ranuras de volumen.
+`{"command":"motion.rig","values":{"twist":true}}` activa dos escápulas y ocho soportes de torsión. La rotación escapular sigue la elevación y el avance del brazo. El giro de cada extremidad se distribuye según la distancia a la articulación. Los auxiliares son derivados, sin claves propias. Con esta opción la paleta GLB contiene 103 matrices, incluidas las diez ranuras de volumen. Con respuesta muscular, la paleta contiene 111 matrices. Identifica los auxiliares por nombre si reutilizas un GLB anterior.
 
 ### Respuesta muscular
 
@@ -696,7 +696,7 @@ Para comparar el mismo fotograma de una carrera existente en la consola del edit
 ]
 ```
 
-Con `preserveVolume` activo, la clavícula desciende hasta 6° cuando el brazo baja desde la postura de reposo. El húmero compensa ese giro. Los ocho soportes reciben la mitad del giro local alrededor de sus respectivos pivotes. El visor y el GLB combinan hasta cuatro influencias por vértice. Al exportar, los nodos `Volume.` siguen a los 83 huesos editables. Se generan a partir de la pose, así que no aceptan claves propias. Si desactivas `preserveVolume`, recuperas los pesos anteriores y el GLB de 83 huesos. El ajuste está activo en los clips nuevos salvo `rest`. El lector lo deja desactivado si falta en el proyecto.
+Con `preserveVolume` activo, la clavícula desciende hasta 6° cuando el brazo baja desde la postura de reposo. El húmero compensa ese giro. Los diez soportes reciben la mitad del giro local alrededor de sus respectivos pivotes. Una franja central guía la piel de cada rodilla y codo. El talón se separa de la influencia de la tibia en la planta y los auxiliares `Volume.Foot.L` y `Volume.Foot.R` guían el tobillo. En cada dedo se estima la punta sobre la superficie para iniciar la flexión a partir del antepié. El visor y el GLB combinan hasta cuatro influencias por vértice. Al exportar, los nodos `Volume.` siguen a los 83 huesos editables. Se generan a partir de la pose, así que no aceptan claves propias. Si desactivas `preserveVolume`, recuperas la distribución clásica. El GLB tiene 83 huesos cuando también están desactivadas la torsión y la respuesta muscular. El ajuste está activo en los clips nuevos salvo `rest`. El lector lo deja desactivado si falta en el proyecto.
 
 El mapa compara el área de cada triángulo en la pose con su área de reposo. La intensidad sube entre el 10 % y el 50 % de variación, en azul para compresión y naranja para estiramiento. Es una ayuda visual que no se guarda ni se exporta. Usa `{"command":"motion.mode","strain":false}` para volver al sombreado normal.
 

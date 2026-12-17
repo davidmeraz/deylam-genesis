@@ -41,6 +41,7 @@
 | 0.36.0 Deformación muscular | Respuesta graduable de bíceps, muslos, rótulas y arco de la palma según la flexión. |
 | 0.37.0 Equilibrio y apoyo | Contacto de las plantas, vuelo de la carrera y equilibrio lateral con control de pelvis. |
 | 0.38.0 Adaptación del esqueleto | Ajuste automático de pivotes a las proporciones y la superficie de los cuerpos nativos. |
+| 0.39.0 Piel guiada por el esqueleto | Soportes de tobillo, flexión de los dedos y conservación del volumen en codos y rodillas. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.38.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.39.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

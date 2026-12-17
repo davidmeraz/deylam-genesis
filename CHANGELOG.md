@@ -1,5 +1,11 @@
 # Historial
 
+## 0.39.0 · Piel guiada por el esqueleto
+
+- **Conservar volumen** incorpora soportes en ambos tobillos, mantiene el talón ligado al pie y distribuye la flexión de los dedos desde el antepié.
+- La piel de codos y rodillas sigue el giro intermedio. Se suaviza la transición hacia la pelvis, la axila y la base del cuello.
+- El visor y el GLB usan los mismos pesos. Se mantienen los 83 huesos editables y las claves guardadas.
+
 ## 0.38.0 · Adaptación del esqueleto
 
 - Ajuste automático de pivotes a las proporciones y la superficie de los cuerpos nativos.

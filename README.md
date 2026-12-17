@@ -1,4 +1,4 @@
-# Deylam Genesis 0.38.0 · Adaptación del esqueleto
+# Deylam Genesis 0.39.0 · Piel guiada por el esqueleto
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -18,7 +18,7 @@ En **FK**, activa **Anillos de giro FK**, selecciona un hueso y arrastra el anil
 
 ## Deformación anatómica
 
-En **Animación**, pausa en una flexión y alterna **Conservar volumen**. La corrección distribuye la rotación entre los hombros, los codos, las muñecas y las rodillas. Las clavículas acompañan el descenso de los brazos. La opción queda guardada con el clip y admite deshacer. Está activa de entrada en los clips nuevos salvo **Pose base**. Las escenas anteriores mantienen sus pesos originales hasta que la actives.
+En **Animación**, pausa en una flexión y alterna **Conservar volumen**. El talón sigue al pie y el giro se reparte desde el tobillo hacia el empeine. El antepié y los dedos se flexionan por separado durante el despegue. Las rodillas y los codos mantienen una franja central que gira con la articulación. Las clavículas acompañan el descenso de los brazos. La opción queda guardada con el clip y admite deshacer. Está activa de entrada en los clips nuevos salvo **Pose base**. Los clips que ya tenían la opción activada reciben la corrección al abrirlos. Para revisar la carrera, compara de perfil los cuadros 6 (despegue) y 12 (recogida) con **Mapa de deformación**.
 
 Activa **Mapa de deformación** y revisa el ciclo a 0,25×. El azul marca compresión y el naranja, estiramiento. El color mide cambios de área en la superficie. Una articulación puede cambiar de área durante una flexión natural. Revisa también la silueta al apagar el mapa.
 
@@ -290,7 +290,7 @@ Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y u
 2. Pulsa **Espacio** en el visor para reproducir o pausar. Arrastra la línea de tiempo para revisar un fotograma.
 3. Activa **Mostrar esqueleto** y haz clic en una articulación. También puedes seleccionarla en la lista de **Claves**. Introduce los giros locales X, Y y Z en grados y pulsa **Guardar clave**. Añade otra en un fotograma distinto para ver la interpolación en bucle.
 4. Ajusta el viento y la amortiguación del cabello y del faldón en **Física**. **Esc** vuelve a la geometría de trabajo y conserva el clip. Pulsa **M** para recuperarlo.
-5. Guarda el .dgen para seguir editando. **Exportar GLB animado** incluye las piezas visibles con el detalle activo, 83 huesos editables, ocho auxiliares si activas **Conservar volumen** y el ciclo completo con movimiento secundario a 30 fps. **Archivo → Exportar escena** conserva la geometría estática.
+5. Guarda el .dgen para seguir editando. **Exportar GLB animado** incluye las piezas visibles con el detalle activo, 83 huesos editables, diez auxiliares de volumen y hasta dieciocho de torsión, escápulas y músculos según los ajustes y el ciclo completo con movimiento secundario a 30 fps. **Archivo → Exportar escena** conserva la geometría estática.
 
 **Carrera** genera seis pasos en dos segundos con claves para el torso, las piernas, los brazos y los dedos. El personaje corre en el sitio para que el juego controle la velocidad de avance. Revisa el apoyo y el impulso de los pies de perfil a 0,25×.
 
