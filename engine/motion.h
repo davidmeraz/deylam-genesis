@@ -106,20 +106,25 @@ constexpr int pivot(int j) {
                              : int(extraDrivers[j - paletteSize]);
 }
 QString paletteName(int j);
+struct Skin {
+    std::array<quint8, 4> joints{}, weights{};
+};
+struct SolePoint {
+    V point;
+    Skin skin;
+};
 struct Rig : std::array<V, JointCount> {
     std::array<V, 20> tips;
     bool preserveVolume = false;
     bool twist = false;
     float muscle = 0;
+    QList<SolePoint> soles;
     int jointCount() const {
         return muscle           ? maxPalette
                : twist          ? muscleStart
                : preserveVolume ? paletteSize
                                 : int(JointCount);
     }
-};
-struct Skin {
-    std::array<quint8, 4> joints{}, weights{};
 };
 struct Pose {
     V offset;
@@ -130,6 +135,9 @@ struct Pose {
     std::array<QQuaternion, maxPalette> rotations;
     std::array<QMatrix4x4, maxPalette> skin;
 };
+V centerOfMass(const Rig &, const Pose &);
+std::array<V, 2> soleContacts(const Rig &, const Pose &);
+void supportPose(const Rig &, const Motion &, int, Pose &, const std::function<void()> &);
 void driveHelpers(const Rig &, Pose &);
 void bindHelpers(const Rig &, V, Skin &);
 bool motionReady(const Scene &);

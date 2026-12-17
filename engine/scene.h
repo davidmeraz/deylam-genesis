@@ -89,6 +89,9 @@ struct IKKey {
 struct RigOptions {
     bool limits = false, twist = false;
     int muscle = 0;
+    bool ground = false;
+    int balance = 0;
+    V pelvis; // Manual root adjustment in mm
     QMap<int,V> pivots; // Absolute rest offsets in millimetres
 };
 struct Motion {

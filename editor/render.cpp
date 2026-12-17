@@ -271,6 +271,20 @@ struct Renderer : QVulkanWindowRenderer {
             const int j = w->selectedBone;
             p.save();
             p.setRenderHint(QPainter::Antialiasing);
+            if (w->scene.motion.rig.ground || w->scene.motion.rig.balance) {
+                auto center = centerOfMass(rig,pose);
+                auto foot = V(center.x(),0,center.z());
+                p.setPen(QPen(QColor("#f5bf5d"),1.5,Qt::DashLine));
+                p.drawLine(screen(center), screen(foot));
+                p.setBrush(QColor("#f5bf5d"));
+                p.drawEllipse(screen(center),5,5);
+                p.setBrush(Qt::NoBrush);
+                for (auto point : soleContacts(rig,pose)) {
+                    p.setPen(QPen(QColor(point.y() < -.002f ? "#ff645b" :
+                                         point.y() < .002f ? "#59e8b2" : "#93afff"),2));
+                    p.drawEllipse(screen(point),6,6);
+                }
+            }
             if (w->scene.motion.rig.limits) {
                 const auto range = jointRange(j);
                 V spoke = V::crossProduct(range.axis, V(0, 0, 1)).normalized();

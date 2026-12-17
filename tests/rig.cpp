@@ -116,6 +116,27 @@ static void checkMuscle(Scene s) {
     CHECK(channels.size() == maxPalette + 1 + int(muscleDrivers.size()));
     CHECK(motionData(readMotion(motionData(s.motion))) == motionData(s.motion));
 }
+static void checkGround(Scene s) {
+    execute(s, {{"command", "motion.rig"}, {"values", J{{"pelvis", A{12, 20, 0}}}}});
+    CHECK((sampleClip(skeleton(s), s.motion).first().offset - V(.012f, .020f, 0)).length() < .00001f);
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    execute(s, {{"command", "motion.rig"},
+                {"values", J{{"ground", true}, {"balance", 60}, {"muscle", 50}, {"twist", true}}}});
+    auto r = skeleton(s);
+    CHECK(!r.soles.empty());
+    auto poses = sampleClip(r, s.motion);
+    for (int i = 0; i < poses.size(); ++i) {
+        auto feet = soleContacts(r, poses.at(i));
+        float low = std::min(feet[0].y(), feet[1].y());
+        CHECK(std::isfinite(centerOfMass(r, poses.at(i)).x()));
+        if (i % 10 <= 6)
+            CHECK(std::abs(low) < .0001f);
+        else
+            CHECK(low > .012f && low < .023f);
+    }
+    auto saved = motionData(s.motion);
+    CHECK(motionData(readMotion(saved)) == saved);
+}
 int main() {
     try {
         for (QString profile : {"male", "female"}) {
@@ -125,6 +146,7 @@ int main() {
             checkLimits(s);
             checkTwist(s);
             checkMuscle(s);
+            checkGround(s);
             auto r = skeleton(s);
             auto data = execute(s, {{"command", "motion.skeleton"}});
             CHECK(data["joints"].toArray().size() == 83);

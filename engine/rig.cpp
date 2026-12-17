@@ -140,6 +140,15 @@ Rig skeleton(const Scene &s) {
     placeFeet(rig, body);
     for (auto [j, delta] : s.motion.rig.pivots.asKeyValueRange())
         rig[j] += .001f * delta;
+    if (s.motion.rig.ground || s.motion.rig.balance) {
+        const auto weights = bindSkin(rig, body);
+        const float ankle = std::max(rig[FootL].y(),rig[FootR].y());
+        for (int i=0;i<body.points.size();++i) {
+            V p=mat.map(body.points[i]);
+            if (p.y() < ankle*1.12f)
+                rig.soles.append({p,weights[i]});
+        }
+    }
     return rig;
 }
 namespace {

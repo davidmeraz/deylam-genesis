@@ -440,6 +440,7 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
             p.offset = runOffset(rig, phase);
         else
             animate(p, m, phase, rig[Head].y());
+        p.offset += .001f*m.rig.pelvis;
         for (auto it = m.keys.constBegin(); it != m.keys.constEnd(); ++it)
             p.rotations[it.key()] *= interpolate(it.value(), i, m);
     }
@@ -490,6 +491,8 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         }
         if (solved)
             bake();
+        if (m.rig.ground || m.rig.balance)
+            supportPose(rig,m,frame,p,bake);
     }
     return result;
 }

@@ -1,5 +1,9 @@
 # Historial
 
+## 0.37.0 · Equilibrio y apoyo
+
+- Contacto de las plantas, vuelo de la carrera y equilibrio lateral con control de pelvis.
+
 ## 0.36.0 · Deformación muscular
 
 - Respuesta graduable de bíceps, muslos, rótulas y arco de la palma según la flexión.

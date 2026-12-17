@@ -65,6 +65,32 @@ RigPanel::RigPanel(View &v, std::function<bool(J)> dispatch) : view(v) {
         if (!dispatch({{"command", "motion.rig"}, {"values", J{{"muscle", value}}}}))
             sync();
     });
+    setting("ground", "Contacto con el suelo");
+    balance = new QSpinBox;
+    balance->setRange(0, 100);
+    balance->setPrefix("Equilibrio lateral ");
+    balance->setSuffix(" %");
+    balance->setKeyboardTracking(false);
+    layout->addWidget(balance);
+    connect(balance, &QSpinBox::valueChanged, this, [this, dispatch](int value) {
+        if (!dispatch({{"command", "motion.rig"}, {"values", J{{"balance", value}}}}))
+            sync();
+    });
+    auto *root = new QHBoxLayout;
+    layout->addLayout(root);
+    for (int k = 0; k < 3; ++k) {
+        pelvis[k] = new QSpinBox;
+        pelvis[k]->setPrefix(QString("XYZ").mid(k, 1) + " ");
+        pelvis[k]->setRange(-300, 300);
+        root->addWidget(pelvis[k]);
+    }
+    auto *move = new QPushButton("Desplazar pelvis (mm)");
+    layout->addWidget(move);
+    connect(move, &QPushButton::clicked, this, [this, dispatch] {
+        dispatch(
+            {{"command", "motion.rig"},
+             {"values", J{{"pelvis", A{pelvis[0]->value(), pelvis[1]->value(), pelvis[2]->value()}}}}});
+    });
     selected = new QLabel;
     selected->setWordWrap(true);
     layout->addWidget(selected);
@@ -123,6 +149,10 @@ void RigPanel::sync() {
     const auto &rig = view.scene.motion.rig;
     QSignalBlocker block(muscle);
     muscle->setValue(rig.muscle);
+    QSignalBlocker balanceBlock(balance);
+    balance->setValue(rig.balance);
+    for (int k = 0; k < 3; ++k)
+        pelvis[k]->setValue(qRound(rig.pelvis[k]));
     auto values = rigData(rig);
     for (auto [key, check] : switches.asKeyValueRange())
         check->setChecked(values[key].toBool());

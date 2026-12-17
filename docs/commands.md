@@ -648,6 +648,12 @@ En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar 
 
 `{"command":"motion.rig","values":{"muscle":60}}` establece la intensidad entre 0 y 100. El valor cero desactiva la capa. La flexión mueve ocho auxiliares para bíceps, cuádriceps, rótulas y palmas. Se combina con `motion.set` y `preserveVolume` para sostener el contorno articular. El GLB incorpora los desplazamientos locales y las rotaciones. Es una aproximación artística al volumen.
 
+### Equilibrio y suelo
+
+`{"command":"motion.rig","values":{"ground":true,"balance":45,"pelvis":[8,0,0]}}` sitúa la planta más baja sobre Y = 0. La carrera reserva cuatro de cada diez fotogramas de su ciclo nominal para una fase de vuelo parabólica. El apoyo usa los vértices de los pies del cuerpo nativo. Se calcula por fotograma y no considera zapatos, desniveles ni obstáculos.
+
+`balance` (0 a 100) acerca lateralmente el centro de masa estimado al apoyo y usa IK para compensar el movimiento de los tobillos. `pelvis` desplaza la raíz en mm hasta 300 mm de distancia. El contacto vertical tiene prioridad sobre la altura manual y puede desplazar objetivos IK. El punto dorado marca el centro estimado y los círculos indican apoyo en verde, vuelo en azul o penetración en rojo.
+
 ### Control Rig
 
 En **Animación → IK**, el círculo representa el objetivo de la muñeca o del tobillo y el rombo dirige el codo o la rodilla. Se mueven en el plano de la cámara. Pulsa X, Y o Z durante el arrastre para restringir los movimientos siguientes a ese eje de la escena. Puedes orbitar entre ajustes. Al soltar se registra una operación que admite deshacer. Esc cancela. Si el objetivo queda fuera de alcance, la extremidad mantiene su longitud. Los giros FK siguen definiendo la orientación de la mano o del pie.
@@ -666,7 +672,7 @@ Para probar la mano derecha en una pose base, ejecuta el siguiente lote en una c
 - `Hand.L`, `Hand.R`, `Foot.L` y `Foot.R` son los cuatro extremos válidos. `target` y `pole` son posiciones XYZ en metros en la escena. `weight` va de 0 (FK) a 1 (IK). En el panel se expresa en porcentaje. Usa **Guardar IK** para registrar un cambio de influencia y **Ajustar a la pose FK** para llevar el objetivo a la posición FK del fotograma con influencia completa.
 - `radius` admite enteros de 0 a media duración del clip. En una pista vacía, un radio positivo añade dos claves con influencia cero a esa distancia, contando desde el final si se cruza el inicio del ciclo. El visor usa cinco fotogramas. Por consola el radio predeterminado es cero. Una sola clave sin límites rige todo el ciclo. Las posiciones y la influencia se interpolan linealmente en modo lineal y con aceleración y frenado suaves en los otros modos.
 - Al arrastrar la fila inferior se edita la pista seleccionada. La fila superior incluye FK e IK. Los anillos FK se activan en la pestaña **FK** y escriben la misma rotación local que `motion.key`. Los deslizadores conservan su vista previa y el botón **Guardar clave**.
-- El proyecto conserva las pistas editables en `motion.json`. El GLB contiene los giros resueltos a 30 fps. Las guías y los objetivos son controles del editor. El sistema no detecta el suelo automáticamente.
+- El proyecto conserva las pistas editables en `motion.json`. El GLB contiene los giros resueltos a 30 fps. Las guías y los objetivos son controles del editor. Con **Contacto con el suelo** activo, el ajuste vertical se aplica después de IK.
 
 ### Deformación anatómica
 

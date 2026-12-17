@@ -70,7 +70,9 @@ J rigData(const RigOptions &o) {
     J pivots;
     for (auto [joint, delta] : o.pivots.asKeyValueRange())
         pivots[boneNames[joint]] = arr(delta);
-    return {{"muscle", o.muscle}, {"twist", o.twist}, {"limits", o.limits}, {"pivots", pivots}};
+    return {{"ground", o.ground}, {"balance", o.balance}, {"pelvis", arr(o.pelvis)},
+            {"muscle", o.muscle}, {"twist", o.twist},     {"limits", o.limits},
+            {"pivots", pivots}};
 }
 void configureRig(RigOptions &o, const J &values) {
     for (auto it = values.begin(); it != values.end(); ++it) {
@@ -82,7 +84,15 @@ void configureRig(RigOptions &o, const J &values) {
             o.twist = v.toBool();
         else if (key == "muscle" && v.toInt(-1) >= 0 && v.toInt() <= 100)
             o.muscle = v.toInt();
-        else
+        else if (key == "ground" && v.isBool())
+            o.ground = v.toBool();
+        else if (key == "balance" && v.toInt(-1) >= 0 && v.toInt() <= 100)
+            o.balance = v.toInt();
+        else if (key == "pelvis") {
+            auto offset = vec(v);
+            require(offset.length() <= 300, "Pelvis fuera de rango");
+            o.pelvis = offset;
+        } else
             require(false, "Ajuste de rig inválido: " + key);
     }
 }

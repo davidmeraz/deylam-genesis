@@ -39,6 +39,7 @@
 | 0.34.0 Límites articulares | Prueba de flexión, límites de giro y pivotes simétricos en milímetros. |
 | 0.35.0 Escápulas y torsión | Rotación escapular y reparto progresivo del giro de brazos y piernas en el visor y en GLB. |
 | 0.36.0 Deformación muscular | Respuesta graduable de bíceps, muslos, rótulas y arco de la palma según la flexión. |
+| 0.37.0 Equilibrio y apoyo | Contacto de las plantas, vuelo de la carrera y equilibrio lateral con control de pelvis. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.36.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.37.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
