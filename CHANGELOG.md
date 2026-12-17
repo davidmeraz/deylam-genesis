@@ -1,5 +1,10 @@
 # Historial
 
+## 0.52.1 · Articulación de la rodilla
+
+- Añade los cóndilos, la tróclea y la meseta tibial al visor anatómico para dar continuidad al fémur y la tibia en ambas rodillas.
+- Separa la posición de la guía de la rótula del desplazamiento muscular de la piel. Con **Conservar volumen** activo, la rótula sigue la mitad de la flexión. Los pivotes, las claves y los pesos de la animación se conservan.
+
 ## 0.52.0 · Despegue y ajuste de falanges
 
 - Ajusta el grosor de los extremos de las falanges a la piel esculpida. El visor conserva los pivotes manuales y el grosor de referencia cuando el pie no admite el ajuste.

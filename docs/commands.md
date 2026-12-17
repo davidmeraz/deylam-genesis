@@ -633,7 +633,7 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 
 ### Esqueleto anatómico
 
-Con un cuerpo nativo activo, `{"command":"motion.skeleton"}` devuelve los 83 pivotes de reposo y sus padres en `joints`. Cada elemento de `shapes` describe una pieza visual por nombre, índice de matriz (`driver`), extremos y radio en metros. Las piezas siguen la animación y no añaden pistas editables.
+Con un cuerpo nativo activo, `{"command":"motion.skeleton"}` devuelve los 83 pivotes de reposo y sus padres en `joints`. Cada elemento de `shapes` describe una pieza visual por nombre, índice de matriz (`driver`), extremos y radio en metros. Las piezas siguen la animación y no añaden pistas editables. En las guías curvas del fémur y la tibia, `rings` contiene los siete centros interiores en metros, ordenados desde `start` hasta `end`. Si falta, los centros se interpolan en línea recta. En la rodilla, `Patella.L` y `Patella.R` siguen la mitad del giro cuando está activo `preserveVolume` y siguen la tibia al desactivarlo.
 
 ### Pivotes y límites
 

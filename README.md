@@ -1,4 +1,4 @@
-# Deylam Genesis 0.52.0 · Despegue y ajuste de falanges
+# Deylam Genesis 0.52.1 · Articulación de la rodilla
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -47,6 +47,8 @@ En **Carrera**, **Probar ajuste de carrera** compara los apoyos, el peso y los c
 ## Esqueleto anatómico
 
 Con un clip activo entra en **Rig → Anatomía del rig**. Baja **Piel** a cero para aislar la estructura o súbela para ver el contorno del cuerpo. Selecciona un pivote en el visor. **Pesos del hueso activo** colorea la piel desde azul oscuro (sin influencia) hasta naranja (influencia máxima). Los ejes rojo, verde y azul corresponden a X, Y y Z locales.
+
+Para revisar la rodilla, mírala de perfil y activa **Conservar volumen**. La rótula acompaña la mitad del giro de la tibia y se apoya en la tróclea del fémur. El punto de giro queda detrás de la rótula. Las superficies de la articulación son guías visuales y conservan los pivotes del clip.
 
 **Adaptar al cuerpo** coloca las articulaciones sobre la malla nativa. Para afinar un lado, selecciona un pivote, ajusta XYZ en milímetros y pulsa **Aplicar pivote**. La simetría refleja el cambio. Mantén pulsado **Mínimo** o **Máximo** para previsualizar una flexión.
 
