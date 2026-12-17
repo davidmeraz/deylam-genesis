@@ -1,3 +1,4 @@
+#include "references.h"
 #include "identity.h"
 #include "strands.h"
 #include "intelligence.h"
@@ -79,17 +80,10 @@ J identityCommand(Scene &s, const J &j) {
         if (cmd == "identity.references") {
             require(!a.identity.isEmpty(), "Crea el rostro primero");
             // Keep the portrait close-ups independent of the full-body fitting plates.
-            auto refs = s.refs;
-            const float height = a.params["height"].toDouble() * .01f;
-            const float head = height / a.params["heads"].toDouble();
-            for (const auto &side : portraitViews) {
-                Reference r;
-                r.image = readPlate(j[side].toString());
-                r.anchor = {0, height - .69f * head, 0};
-                r.height = 1.53f * head;
-                refs["face_" + side] = r;
-            }
-            s.refs = std::move(refs);
+            Scene next = s;
+            for (const auto &side : portraitViews)
+                applyReference(next, "face", side, readPlate(j[side].toString()));
+            s.refs = std::move(next.refs);
         } else if (cmd == "identity.frame")
             portrait(s, j.value("view").toString("front"));
         else {
