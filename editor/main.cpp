@@ -668,7 +668,7 @@ class Studio : public QMainWindow {
             motion->play(play);
             return {};
         }
-        if (c == "motion.quality" || c == "motion.contacts" || c == "motion.stats" ||
+        if (c == "motion.footRig" || c == "motion.quality" || c == "motion.contacts" || c == "motion.stats" ||
             c == "motion.strain" || c == "motion.skeleton" || c == "motion.export")
             return execute(s, j);
         if (c == "motion.seek") {

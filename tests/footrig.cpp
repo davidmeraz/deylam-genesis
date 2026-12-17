@@ -1,4 +1,5 @@
 #include "footrig.h"
+#include "footprobe.h"
 #include "osteology.h"
 #include <iostream>
 #include <numeric>
@@ -74,6 +75,16 @@ void checkSplit(bool splitRight) {
             CHECK(r[j] == original[j]);
     }
     auto weights = bindSkin(r, body);
+    FootProbe probe;
+    probe.bind(r, body, weights);
+    const auto cut = probe.read(r, Pose{}, 0, 16);
+    CHECK(!cut.section.empty());
+    CHECK(cut.joints[16].inside && cut.joints[16].lateralMm.value_or(0) > 1);
+    auto shifted = r;
+    shifted[toeJoint(4, 2)] += V(.03f, 0, 0);
+    CHECK(!probe.read(shifted, Pose{}, 0).joints[16].inside);
+    if (splitRight)
+        CHECK(probe.read(r, Pose{}, 1).joints[16].inside);
     for (int d = 0; d < (splitRight ? 10 : 5); ++d) {
         int root = toeJoint(d);
         CHECK(r.toeFit->owner.count(d) > 4);
@@ -111,6 +122,11 @@ void compatibility() {
     rig.remove("adaptiveFeet");
     data["rig"] = rig;
     CHECK(!readMotion(data).rig.adaptiveFeet);
+    auto before = motionData(s.motion);
+    const auto report = execute(s, {{"command", "motion.footRig"}, {"frame", 0}, {"fraction", .25}});
+    CHECK(report["frame"].toDouble() == .25 && report["outside"].isArray());
+    CHECK(report["right"].toObject()["joints"].toObject().size() == footPivots);
+    CHECK(motionData(s.motion) == before);
     auto old = skeleton(s);
     const auto keys = s.motion.keys;
     execute(s, {{"command", "motion.rig"}, {"values", J{{"adaptiveFeet", true}}}});

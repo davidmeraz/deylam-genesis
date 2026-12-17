@@ -47,6 +47,9 @@ A tools(bool attached) {
          {"coverage", J{{"type", "integer"}}},
          {"adhesion", J{{"type", "integer"}}}});
     add("genesis_inspect", "Consulta las mallas, referencias, anatomía y animación de esta sesión.");
+    add("genesis_foot_rig", "Comprueba los pivotes y las alturas de apoyo en ambos pies sin editar.",
+        {{"rest", J{{"type", "boolean"}}}, {"frame", J{{"type", "integer"}, {"minimum", 0}}},
+         {"fraction", J{{"type", "number"}, {"minimum", 0}, {"exclusiveMaximum", 1}}}});
     add("genesis_motion_quality",
         "Revisa el clip sin editar. Mide apoyos, giros, pelvis, huesos y piel. Por defecto devuelve "
         "un resumen. Activa frames para ver cada cuadro.",
@@ -252,6 +255,11 @@ class Session {
         return QDir(parent).filePath(file.fileName());
     }
     J call(QString name, J args) {
+        if (name == "genesis_foot_rig") {
+            auto query = args;
+            query["command"] = "motion.footRig";
+            return execute(scene, query);
+        }
         if (name == "genesis_motion_quality")
             return execute(scene, {{"command", "motion.quality"}, {"summary", !args["frames"].toBool()}});
         if (name == "genesis_hair_roots") {

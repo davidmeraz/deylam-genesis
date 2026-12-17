@@ -310,7 +310,7 @@ int main(int argc, char **argv) {
         CHECK(hello["result"].toObject()["serverInfo"].toObject()["version"] == GENESIS_VERSION);
         child.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
         CHECK(rpc("ping").contains("result"));
-        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 17);
+        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 18);
         auto call = [&](QString name, J args = J{}, bool fail = false) {
             auto r = rpc("tools/call", {{"name", "genesis_" + name}, {"arguments", args}})["result"]
                          .toObject();
@@ -326,6 +326,12 @@ int main(int argc, char **argv) {
         call("motion_quality", {}, true);
         call("fit", {{"height", 170}, {"pose", true}});
         const auto motionBefore = call("inspect")["motion"].toObject();
+        const auto cut = call("foot_rig", {{"rest", true}});
+        CHECK(cut["left"].toObject()["joints"].toObject().size() == 17);
+        CHECK(cut["right"].toObject()["heightMm"].toObject().size() == 3);
+        CHECK(call("foot_rig", {{"fraction", .5}, {"frame", 0}})["frame"].toDouble() == .5);
+        call("foot_rig", {{"rest", true}, {"frame", 1}}, true);
+        call("foot_rig", {{"fraction", 1}}, true);
         const auto quality = call("motion_quality");
         CHECK(quality["frameCount"].toInt() > 0 && !quality.contains("frames"));
         CHECK(call("motion_quality", {{"frames", true}})["frames"].toArray().size() ==

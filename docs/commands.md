@@ -612,6 +612,7 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 | motion.contacts | Mide avance y deslizamiento en todos los apoyos de la carrera o caminata. Solo lectura |
 | motion.quality | Revisa un clip completo. Admite `full` y `summary`. Solo lectura |
 | motion.preset | `name` igual a `run` aplica el ajuste de carrera y conserva las claves |
+| motion.footRig | Mide los 34 pivotes de los pies y las alturas de apoyo en reposo o en un instante del clip |
 | motion.strain | Consulta las deformaciones de la piel en `frame` o en el cuadro actual. Disponible en la consola del editor |
 | motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, ik, interpolation, preserveVolume, physics, wind y damping |
 | motion.play | Reproduce con la velocidad y el bucle elegidos en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
@@ -803,6 +804,25 @@ Ejemplo para una carrera con corrección moderada en un clip existente
 ```json
 {"command":"motion.rig","values":{"autoFit":true,"limits":true,"twist":true,"muscle":55,"balance":30,"ground":true}}
 ```
+
+### Pies adaptativos
+
+Activa el ajuste sobre un cuerpo nativo con un clip. Después puedes consultar el reposo o una pose intermedia. Ejecuta cada línea por separado.
+
+```jsonl
+{"command":"motion.rig","values":{"adaptiveFeet":true}}
+{"command":"motion.footRig","rest":true}
+{"command":"motion.footRig","frame":5,"fraction":0.5}
+```
+
+`adaptiveFeet` se guarda con el rig. Empieza desactivado y funciona independientemente de `autoFit`. El motor busca cinco puntas separadas en cada pie de la malla evaluada. Usa las comisuras y secciones de los dedos para colocar las falanges y repartir sus pesos. Si la forma de un pie impide identificar las cinco cadenas, ese lado conserva el rig base. Los desplazamientos manuales se aplican después. Desactiva la opción para recuperar el reparto anterior.
+
+`motion.footRig` y `genesis_foot_rig` conservan las claves y el cursor. Sin argumentos se mide el cuadro actual. `frame` es un cuadro entero del clip y `fraction` va de 0 incluido a 1 excluido, interpolando hacia el siguiente. Usa `rest:true` sin argumentos de tiempo para consultar la pose de reposo.
+
+- `outside` enumera los pivotes fuera de la piel. En `left` y `right`, `fitted` indica si se pudo ajustar el pie. Cada entrada de `joints` incluye `inside` y `lateralMm`, la distancia al cruce más cercano con la piel a lo largo del eje lateral del pie. Es una medida direccional. Puede ser `null` si la recta no corta la malla.
+- `heightMm` indica la altura mínima de la piel del talón (`heel`), antepié (`ball`) y dedos (`toes`) respecto al suelo Y = 0. Los valores negativos indican penetración. Una zona sin muestras devuelve `null`.
+
+En **Rig → Anatomía del rig → Corte y apoyos del pie**, elige un lado y un pivote. El visor dibuja el corte de la piel animada, resalta el pivote seleccionado en dorado y marca en rojo los que quedan fuera de la piel en ambos pies.
 
 ### Control Rig
 
@@ -996,6 +1016,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 
 | Herramienta | Argumentos |
 |---|---|
+| genesis_foot_rig | Consulta de ambos pies con los mismos argumentos opcionales que `motion.footRig` |
 | genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía, rostro y clip. La conexión al editor incluye archivo, PID, cámara, workspace, bodyPose, número de pasos de deshacer, estado de cambios, dispositivo Vulkan en `editor.device` y FPS medidos en `editor.viewportFps` |
 | genesis_views | front, side y back en PNG o JPEG. top es opcional |
 | genesis_head_sheet | path de la lámina 2×2 sin cabello, relativo a la carpeta de trabajo |

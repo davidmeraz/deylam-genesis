@@ -7,6 +7,8 @@
 #include "locomotion.h"
 #include "strain.h"
 #include "quality.h"
+#include "footprobe.h"
+#include "anatomy.h"
 #include "osteology.h"
 #include <numbers>
 namespace deylam {
@@ -639,12 +641,21 @@ J motionCommand(Scene &s, const J &j) {
             report.remove("frames");
         return report;
     }
+    if (cmd == "motion.footRig") {
+        require(!j.contains("rest") || j["rest"].isBool(), "rest requiere un booleano");
+        bool rest = j["rest"].toBool();
+        require(!rest || (!j.contains("frame") && !j.contains("fraction")),
+                "Elige reposo o una pose del clip");
+        double t = j.value("fraction").toDouble(j.contains("fraction") ? -1 : 0);
+        require(t >= 0 && t < 1, "fraction debe estar entre 0 y 1, sin incluir 1");
+        return footRigData(s, j.contains("frame") ? frameIndex(m, j["frame"]) : m.frame, t, rest);
+    }
     if (cmd == "motion.contacts")
         return contactData(s);
     if (cmd == "motion.strain")
         return motionStrain(s, frameIndex(m, j.contains("frame") ? j.value("frame") : m.frame));
     if (cmd == "motion.skeleton")
-        return skeletonData(skeleton(s));
+        return skeletonData(skeleton(m.rig.adaptiveFeet ? characterPreview(s) : s));
     if (cmd == "motion.export") {
         exportMotion(s, j["path"].toString());
         return {{"clip", m.clip}, {"frames", duration(m)}};
