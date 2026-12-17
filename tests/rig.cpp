@@ -131,8 +131,15 @@ static void checkGround(Scene s) {
         CHECK(std::isfinite(centerOfMass(r, poses.at(i)).x()));
         if (i % 10 <= 6)
             CHECK(std::abs(low) < .0001f);
-        else
-            CHECK(low > .012f && low < .023f);
+        else {
+            // A freely retracting foot may rise higher than the ballistic arc.
+            int launch = i - i % 10 + 6;
+            float t = (i - launch) / 4.f;
+            auto height = [&](int f) { return centerOfMass(r, poses[f % poses.size()]).y(); };
+            float rise = 4.905f * t * (1 - t) * 16 / (motionFps * motionFps);
+            CHECK(low >= rise - .0001f && low < .12f);
+            CHECK(height(i) >= std::lerp(height(launch), height(launch + 4), t) + rise - .0001f);
+        }
         for (float t : {.25f, .5f, .75f}) {
             auto sub = playbackPose(r, poses, i, t);
             auto points = soleContacts(r, sub);

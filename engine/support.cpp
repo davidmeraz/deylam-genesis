@@ -67,4 +67,35 @@ void supportPose(const Rig &r, const Motion &m, int frame, Pose &p, const std::f
         bake();
     }
 }
+// At take-off the trailing toes and the incoming heel can both retract.
+// Snapping the lower one back down to the minimum gap pulls the entire body
+// down for one frame. Fly the centre of mass between actual support poses.
+void arcRunFlight(const Rig &r, QList<Pose> &poses) {
+    const int count = poses.size();
+    // Frame zero is always a contact. The last flight lands at frame zero.
+    for (int start = 0; start < count;) {
+        int end = start + 1;
+        while (end < count && poses[end].clearance > 0)
+            ++end;
+        if (end > start + 1) {
+            float from = centerOfMass(r, poses[start]).y();
+            float to = centerOfMass(r, poses[end % count]).y();
+            for (int i = start + 1; i < end; ++i) {
+                auto &pose = poses[i];
+                float t = float(i - start) / (end - start);
+                float target = std::lerp(from, to, t) + pose.clearance;
+                float lift = target - centerOfMass(r, pose).y();
+                if (lift <= 0)
+                    continue; // Preserve minimum clearance for low or edited feet.
+                pose.offset += V(0, lift, 0);
+                pose.clearance += lift;
+                QMatrix4x4 shift;
+                shift.translate(0, lift, 0);
+                for (auto &matrix : pose.skin)
+                    matrix = shift * matrix;
+            }
+        }
+        start = end;
+    }
+}
 } // namespace deylam

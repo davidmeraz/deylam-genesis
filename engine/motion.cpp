@@ -432,7 +432,11 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
         // cannot keep a slerped chain on the support plane by itself.
         p.clearance = std::lerp(a.clearance, b.clearance, fraction);
         auto feet = soleContacts(rig, p);
-        p.offset += V(0, p.clearance - std::min(feet[0].y(), feet[1].y()), 0);
+        float lowest = std::min(feet[0].y(), feet[1].y());
+        // A change of lowest foot in flight must not yank the pelvis down.
+        if (p.clearance > 0)
+            p.clearance = std::max(p.clearance, lowest);
+        p.offset += V(0, p.clearance - lowest, 0);
         buildSkin(p, rig);
     }
     return p;
@@ -502,6 +506,8 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         if (m.rig.ground || m.rig.balance)
             supportPose(rig,m,frame,p,bake);
     }
+    if (m.clip == "run" && m.rig.ground)
+        arcRunFlight(rig, result);
     return result;
 }
 J motionData(const Motion &m) {
