@@ -2,6 +2,7 @@
 #include "motion.h"
 #include "osteology.h"
 #include "strain.h"
+#include "locomotion.h"
 #include <numbers>
 #include "intelligence.h"
 #include "celestial.h"
@@ -172,6 +173,7 @@ struct Renderer : QVulkanWindowRenderer {
     QList<Pose> clip;
     Pose displayedPose;
     StrainProbe strain;
+    Footprints footprints;
     bool measuring() const {
         return w->motionMode && w->showStrain && !clip.empty() &&
                !(w->inspectRig() && (w->weightMap || !w->skinOpacity));
@@ -541,12 +543,15 @@ struct Renderer : QVulkanWindowRenderer {
         hairStart = -1;
         clip.clear();
         strain = {};
+        footprints = {};
         if ((w->armTest || w->legTest) && motionReady(s)) {
             rig = skeleton(s);
             clip.append(w->legTest ? legTestPose(rig, w->legTest) : armTestPose(rig, w->armTest));
         } else if ((w->motionMode || w->posedBody()) && duration(s.motion) && motionReady(s)) {
             rig = skeleton(s);
             clip = sampleClip(rig, s.motion);
+            if (w->motionMode && w->showContacts && s.motion.rig.ground && isGait(s.motion))
+                footprints = measureContacts(rig, clip);
         }
         auto line = [&](V a, V b, V c) {
             lines.append({a, {}, c});
@@ -790,6 +795,60 @@ struct Renderer : QVulkanWindowRenderer {
         return !w->bodyMode && !w->comparePlates && !(w->faceReferences() && w->faceOverlay) && celestial() && w->scene.celestial.value("clean").toBool() &&
                !w->strandsMode && w->tool.isEmpty();
     }
+    void paintContacts(QPainter &p, const Pane &pane) const {
+        const auto &frames = footprints.frames;
+        const int index = w->scene.motion.frame, n = frames.size();
+        const float dz = footprints.step;
+        const float travel = (index + w->motionFraction) * dz;
+        auto screen = [&](V point) {
+            auto v = pane.vp.map(point);
+            return QPointF(pane.rect.center().x() + v.x() * pane.rect.width() / 2,
+                           pane.rect.center().y() - v.y() * pane.rect.height() / 2);
+        };
+        p.save();
+        // Choose an integer number of grid cells per period so the ground
+        // remains continuous while the editor follows the root across the loop.
+        const float cell = dz > 0 ? dz * n / std::max(1, qRound(dz * n / .25f)) : .25f;
+        p.setPen(QPen(QColor(140,180,212,72), 1));
+        for (int i=-5; i<=5; ++i) {
+            float z = i*cell - std::fmod(travel,cell);
+            p.drawLine(screen({-.4f,0,z}),screen({.4f,0,z}));
+        }
+        for (float x : {-.4f,0.f,.4f})
+            p.drawLine(screen({x,0,-1.25f}),screen({x,0,1.25f}));
+        const auto &f = frames.at(index);
+        QString status;
+        for (int side : {0,1}) {
+            QColor color(side ? "#e7b46d" : "#59dfcf");
+            p.setPen(QPen(color,1.5));
+            for (int k=-n/2;k<=n/2;++k) {
+                const int i=(index+k+n)%n;
+                if (!frames[i].count[side] || frames[(i+n-1)%n].count[side])
+                    continue;
+                auto mark = frames[i].sole[side]+V(0,0,dz*(k-w->motionFraction));
+                if (std::abs(mark.z())<1.25f) {
+                    p.drawEllipse(screen(mark),3,3);
+                    p.drawLine(screen(mark),screen(mark+V(0,0,.13f)));
+                }
+            }
+            if (f.sole[side].y()<.001f) {
+                const auto point=screen(f.sole[side]-V(0,0,dz*w->motionFraction));
+                p.drawEllipse(point,6,6);
+                status += side ? "   D" : "   I";
+                if (f.count[side])
+                    status += QString("  %1 mm").arg(f.delta[side].length()*1000,0,'f',1);
+            }
+        }
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(24,25,35,210));
+        QRect label(pane.rect.left()+14,pane.rect.bottom()-48,295,32);
+        p.drawRoundedRect(label,5,5);
+        p.setPen(QColor("#f5f2ff"));
+        p.drawText(label.adjusted(10,0,0,0),Qt::AlignVCenter,
+                   QString("%1 m/s  ·  %2 m%3").arg(dz*motionFps,0,'f',2).arg(n*dz,0,'f',2)
+                       .arg(status.isEmpty()?"   Vuelo":status));
+        p.restore();
+    }
     void paintStrain(QPainter &p) const {
         // One readout per viewport, including quad view and clean cel shading.
         if (w->width() < 340 || w->height() < 210)
@@ -836,6 +895,8 @@ struct Renderer : QVulkanWindowRenderer {
         for (auto pane : w->panes()) {
             auto rect = pane.rect;
             p.setClipRect(rect);
+            if (w->motionMode && w->showContacts && !footprints.frames.empty() && !w->posePreview)
+                paintContacts(p, pane);
             joints(p, pane);
             if (clean())
                 continue;

@@ -23,6 +23,8 @@ class MotionPanel : public QWidget {
     QPushButton *create, *playback, *remove, *savePose, *saveFoot;
     QComboBox *bone, *clips, *speed, *curve;
     MotionTrack *track;
+    QWidget *gait;
+    QCheckBox *footLock, *rootMotion, *contacts;
     QCheckBox *physics, *bones, *loop, *allKeys, *volume, *strain;
     QSpinBox *frame, *length, *target, *wind, *damping, *angle[3];
     QSlider *rotation[3];

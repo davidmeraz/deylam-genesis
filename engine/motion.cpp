@@ -1,5 +1,6 @@
 #include "motion.h"
 #include "running.h"
+#include "locomotion.h"
 #include "strain.h"
 #include "osteology.h"
 #include <numbers>
@@ -46,6 +47,14 @@ void settings(Motion &m, J values) {
                         "Hay claves IK después del nuevo final");
             m.frames = count;
             m.frame = std::min(m.frame, count - 1);
+        } else if (key == "footLock" || key == "rootMotion") {
+            require(it.value().isBool(), key + " requiere un booleano");
+            const bool on = it.value().toBool();
+            if (on) {
+                require(isGait(m), "Usa una caminata o carrera para los apoyos");
+                m.rig.ground = true;
+            }
+            (key == "footLock" ? m.footLock : m.rootMotion) = on;
         } else if (key == "preserveVolume") {
             require(it.value().isBool(), "preserveVolume requiere un booleano");
             m.preserveVolume = it.value().toBool();
@@ -410,6 +419,20 @@ static void buildSkin(Pose &p, const Rig &rig) {
         mat.translate(-rig[pivot]);
     }
 }
+void bakePose(Pose &p, const Rig &rig, const Motion &m) {
+    if (m.rig.limits)
+        for (int j = 0; j < JointCount; ++j)
+            p.rotations[j] = limitedRotation(j, p.rotations[j]);
+    // With a common pivot the midpoint of a normalized dual-quaternion
+    // blend is exactly a half rotation at that pivot. Bake it as a joint
+    // so standard four-weight glTF players can reproduce the correction.
+    if (rig.preserveVolume || m.preserveVolume)
+        for (int joint : supports)
+            p.rotations[supportIndex(joint)] = QQuaternion::nlerp({}, p.rotations[joint], .5f);
+    if (rig.twist || rig.muscle)
+        driveHelpers(rig, p);
+    buildSkin(p, rig);
+}
 Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fraction) {
     require(frame >= 0 && frame < poses.size() && fraction >= 0 && fraction <= 1,
             "Tiempo de reproducción inválido");
@@ -422,6 +445,7 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
     // Blend the baked local channels as in GLB. Blending skin matrices would
     // shear the limbs and change bone lengths between frames.
     Pose p;
+    p.travel = a.travel;
     p.offset = a.offset + (b.offset - a.offset) * fraction;
     for (int j = 0; j < maxPalette; j++)
         p.rotations[j] = QQuaternion::slerp(a.rotations[j], b.rotations[j], fraction);
@@ -453,6 +477,8 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
             p.offset = runOffset(rig, phase);
         else
             animate(p, m, phase, rig[Head].y());
+        if (m.clip == "walk" && (m.footLock || m.rootMotion))
+            walkSteps(rig, p, phase);
         p.offset += .001f*m.rig.pelvis;
         for (auto it = m.keys.constBegin(); it != m.keys.constEnd(); ++it)
             p.rotations[it.key()] *= interpolate(it.value(), i, m);
@@ -466,20 +492,7 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
     for (int frame = 0; frame < count; ++frame) {
         auto &p = result[frame];
         liftShoulders(p, rig, rig.preserveVolume || m.preserveVolume);
-        auto bake = [&] {
-            if (m.rig.limits)
-                for (int j = 0; j < JointCount; ++j)
-                    p.rotations[j] = limitedRotation(j, p.rotations[j]);
-            // With a common pivot the midpoint of a normalized dual-quaternion
-            // blend is exactly a half rotation at that pivot. Bake it as a joint
-            // so standard four-weight glTF players can reproduce the correction.
-            if (rig.preserveVolume || m.preserveVolume)
-                for (int joint : supports)
-                    p.rotations[supportIndex(joint)] = QQuaternion::nlerp({}, p.rotations[joint], .5f);
-            if (rig.twist || rig.muscle)
-                driveHelpers(rig, p);
-            buildSkin(p, rig);
-        };
+        auto bake = [&] { bakePose(p,rig,m); };
         bake();
         if (m.clip == "walk") {
             // Align the lower sole with the ground without changing the bind pose.
@@ -511,6 +524,8 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
     }
     if (m.clip == "run" && m.rig.ground)
         arcRunFlight(rig, result);
+    if (isGait(m) && (m.footLock || m.rootMotion))
+        solveContacts(rig, m, result);
     return result;
 }
 J motionData(const Motion &m) {
@@ -533,6 +548,8 @@ J motionData(const Motion &m) {
             {"frame", m.frame},
             {"physics", m.physics},
             {"preserveVolume", m.preserveVolume},
+            {"footLock", m.footLock},
+            {"rootMotion", m.rootMotion},
             {"wind", m.wind},
             {"damping", m.damping},
             {"keys", keys},
@@ -553,7 +570,7 @@ Motion readMotion(const J &j) {
     }
     m.clip = j["clip"].toString();
     require(duration(m) > 0, "Clip desconocido");
-    for (const auto key : {"frames", "interpolation", "preserveVolume"})
+    for (const auto key : {"frames", "interpolation", "preserveVolume", "footLock", "rootMotion"})
         if (j.contains(key))
             settings(m, {{key, j[key]}});
     m.frame = frameIndex(m, j["frame"]);
@@ -572,6 +589,8 @@ Motion readMotion(const J &j) {
 J motionCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
     auto m = s.motion;
+    if (cmd == "motion.contacts")
+        return contactData(s);
     if (cmd == "motion.strain")
         return motionStrain(s, frameIndex(m, j.contains("frame") ? j.value("frame") : m.frame));
     if (cmd == "motion.skeleton")
@@ -618,6 +637,8 @@ J motionCommand(Scene &s, const J &j) {
             auto values = j["values"].toObject();
             require(!values.empty(), "Faltan ajustes del rig");
             configureRig(m.rig, values);
+            if (!m.rig.ground)
+                m.footLock = m.rootMotion = false;
         } else if (cmd == "motion.pivot")
             editPivot(m.rig, j);
         else if (cmd == "motion.seek")

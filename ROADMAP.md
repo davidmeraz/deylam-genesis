@@ -43,6 +43,7 @@
 | 0.38.0 Adaptación del esqueleto | Ajuste automático de pivotes a las proporciones y la superficie de los cuerpos nativos. |
 | 0.39.0 Piel guiada por el esqueleto | Soportes de tobillo, flexión de los dedos y conservación del volumen en codos y rodillas. |
 | 0.40.0 Deformación anatómica dinámica | Vuelo entre apoyos, correctores de flexión y medición de la piel por zona. |
+| 0.41.0 Apoyos y desplazamiento | Bloqueo IK, trayectoria sobre el suelo y exportación con avance. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.40.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.41.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

@@ -132,6 +132,7 @@ struct Rig : std::array<V, JointCount> {
 };
 struct Pose {
     V offset;
+    float travel = 0; // Forward metres per frame in the camera-follow preview.
     float clearance = -1; // Negative when the clip leaves ground contact unconstrained.
     std::array<V, muscleDrivers.size()> muscleOffsets;
     V translation(int j) const {
@@ -143,6 +144,7 @@ struct Pose {
 V centerOfMass(const Rig &, const Pose &);
 std::array<V, 2> soleContacts(const Rig &, const Pose &);
 void supportPose(const Rig &, const Motion &, int, Pose &, const std::function<void()> &);
+void bakePose(Pose &, const Rig &, const Motion &);
 void driveHelpers(const Rig &, Pose &);
 void bindHelpers(const Rig &, V, Skin &);
 bool motionReady(const Scene &);

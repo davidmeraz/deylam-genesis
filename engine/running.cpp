@@ -20,15 +20,14 @@ constexpr std::array<Step, strideFrames> steps{
 QQuaternion pitch(float angle) { return QQuaternion::fromAxisAndAngle(1, 0, 0, angle); }
 float scale(const Rig &r) { return (r[ThighL].y() - r[FootL].y()) / 817.f; }
 
-void legKeys(Motion &m, const Rig &r, int f, int side, QQuaternion pelvis, V offset) {
+struct LegAngles {
+    QQuaternion thigh;
+    float flexion;
+    QQuaternion ankle;
+};
+LegAngles legAngles(const Rig &r, int side, QQuaternion pelvis, V offset, V target, float angle) {
     int leg = side > 0 ? ThighL : ThighR, foot = leg + 2;
-    int index = (f + (side > 0 ? 0 : strideFrames / 2)) % strideFrames;
-    const auto &step = steps[index];
-    float unit = scale(r);
     auto hip = r[Hips] + offset + pelvis.rotatedVector(r[leg] - r[Hips]);
-    float swing = std::max(0.f, std::sin((index - 6) * pi / 14));
-    V target(side * (54 + 42 * swing) * unit, r[foot].y() + (step.height - 94) * unit,
-             step.reach * unit);
     // Solve the hinge in the sagittal plane, preserving the bind pose's
     // lateral displacement and its small initial extension.
     V a = r[leg + 1] - r[leg], b = r[foot] - r[leg + 1];
@@ -40,10 +39,23 @@ void legKeys(Motion &m, const Rig &r, int f, int side, QQuaternion pelvis, V off
     float knee = std::clamp((std::acos(std::clamp(cosine, -1.f, 1.f)) - rest) * 180 / pi, 4.f, 120.f);
     auto shin = pitch(knee);
     auto thigh = QQuaternion::rotationTo(a + shin.rotatedVector(b), delta);
-    auto ankle = QQuaternion::fromEulerAngles(step.pitch, 3.f * side, 0);
-    m.keys[leg][f] = (pelvis.conjugated() * thigh).toEulerAngles();
-    m.keys[leg + 1][f] = V(knee, 0, 0);
-    m.keys[foot][f] = ((thigh * shin).conjugated() * ankle).toEulerAngles();
+    auto ankle = QQuaternion::fromEulerAngles(angle, 3.f * side, 0);
+    return {pelvis.conjugated() * thigh, knee, (thigh * shin).conjugated() * ankle};
+}
+void legKeys(Motion &m, const Rig &r, int f, int side, QQuaternion pelvis, V offset) {
+    int leg = side > 0 ? ThighL : ThighR, foot = leg + 2;
+    int index = (f + (side > 0 ? 0 : strideFrames / 2)) % strideFrames;
+    const auto &step = steps[index];
+    float unit = scale(r);
+    float swing = std::max(0.f, std::sin((index - 6) * pi / 14));
+    V target(side * (54 + 42 * swing) * unit, r[foot].y() + (step.height - 94) * unit,
+             step.reach * unit);
+    auto angles = legAngles(r, side, pelvis, offset, target, step.pitch);
+    // Keep the scalar hinge angle. Euler decomposition past 90° also adds
+    // 180° on Y and Z, outside the editable range of legacy clips.
+    m.keys[leg][f] = angles.thigh.toEulerAngles();
+    m.keys[leg + 1][f] = V(angles.flexion, 0, 0);
+    m.keys[foot][f] = angles.ankle.toEulerAngles();
     m.keys[side > 0 ? ForefootL : ForefootR][f] = V(step.arch, 0, 0);
     if (index <= 9 || index == 11 || index == 14 || index == 18) {
         for (int d = 0; d < 5; ++d) {
@@ -53,6 +65,33 @@ void legKeys(Motion &m, const Rig &r, int f, int side, QQuaternion pelvis, V off
     }
 }
 } // namespace
+
+void walkSteps(const Rig &r, Pose &p, float phase) {
+    // Traverse a half-step at constant speed. The recovery polynomial
+    // matches this speed at both boundaries of the planted half-cycle.
+    const float unit = scale(r);
+    p.offset = unit * V(-21 * std::cos(phase), -35 + 21 * std::cos(2 * phase), 0);
+    auto ease = [](float t) {
+        t = std::clamp(t, 0.f, 1.f);
+        return t * t * (3 - 2 * t);
+    };
+    for (int side : {-1, 1}) {
+        const int leg = side > 0 ? ThighL : ThighR, foot = leg + 2;
+        float t = std::fmod(phase / (2 * pi) + (side > 0 ? .75f : .25f), 1.f);
+        float recovery = std::max(0.f, 2 * t - 1);
+        float lift = std::sin(pi * recovery);
+        float reach = 245 - 980 * t + 980 * ease(recovery);
+        float angle =
+            -8 + 8 * ease(t / .09f) + 24 * ease((t - .38f) / .19f) - 32 * ease((t - .57f) / .31f);
+        float height = (angle > 0 ? 158.f : -45.f) * std::sin(angle * pi / 180) + lift * 52;
+        V target(64 * side * unit, r[foot].y() + height * unit, reach * unit);
+        auto rotations = legAngles(r, side, p.rotations[Hips], p.offset, target, angle);
+        p.rotations[leg] = rotations.thigh;
+        p.rotations[leg + 1] = pitch(rotations.flexion);
+        p.rotations[foot] = rotations.ankle;
+        p.rotations[side > 0 ? ForefootL : ForefootR] = pitch(-.35f * std::max(0.f, angle));
+    }
+}
 
 V runOffset(const Rig &r, float phase) {
     float stride = phase * (runFrames / strideFrames);

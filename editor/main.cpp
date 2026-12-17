@@ -652,6 +652,8 @@ class Studio : public QMainWindow {
         }
         if (c == "motion.mode") {
             require(!j.contains("strain") || j["strain"].isBool(), "strain requiere un booleano");
+            require(!j.contains("contacts") || j["contacts"].isBool(), "contacts requiere un booleano");
+            v->showContacts = j.value("contacts").toBool();
             v->showStrain = j.value("strain").toBool(false);
             v->showBones = j.value("bones").toBool(false);
             v->setMotion(j.value("enabled").toBool(true));
@@ -666,7 +668,7 @@ class Studio : public QMainWindow {
             motion->play(play);
             return {};
         }
-        if (c == "motion.stats" || c == "motion.strain" || c == "motion.skeleton" || c == "motion.export")
+        if (c == "motion.contacts" || c == "motion.stats" || c == "motion.strain" || c == "motion.skeleton" || c == "motion.export")
             return execute(s, j);
         if (c == "motion.seek") {
             auto result = execute(s, j);

@@ -1,4 +1,4 @@
-# Deylam Genesis 0.40.0 · Deformación anatómica dinámica
+# Deylam Genesis 0.41.0 · Apoyos y desplazamiento
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -23,6 +23,8 @@ En **Animación**, pausa en una flexión y alterna **Conservar volumen**. El tal
 En **Rig → Anatomía del rig**, ajusta **Respuesta muscular** para dar relieve a las rótulas y los codos al doblarse. En **Carrera**, activa **Contacto con el suelo** para que el centro de masa describa un arco entre apoyos. Revisa los cuadros 6 a 10 de perfil. **Conservar volumen** reparte el impulso entre las falanges de cada dedo del pie. Añadir una clave en una falange posterior a la base devuelve el control de ese dedo a la animación manual.
 
 Activa **Mapa de deformación** y revisa el ciclo a 0,25×. El azul marca compresión y el naranja, estiramiento. La tabla indica qué porcentaje de los triángulos muestreados por zona pierde o gana más del 30 % de su área. También puedes consultar un cuadro desde la consola con `{"command":"motion.strain","frame":12}`. Una articulación puede cambiar de área durante una flexión natural. Revisa también la silueta al apagar el mapa.
+
+En **Animación → Apoyos y avance**, usa **Fijar pies con IK** y **Huellas y deslizamiento** para comprobar la carrera o caminata. El visor mantiene al personaje centrado. Activa **Exportar avance en GLB** para desplazarlo por el eje Z a la velocidad calculada a partir de los apoyos.
 
 ## Animación y edición de poses
 

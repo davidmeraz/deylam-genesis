@@ -97,7 +97,7 @@ class View : public QVulkanWindow {
     bool faceReferences() const {
         return identityMode && !expressionMode && scene.refs.contains("face_front");
     }
-    bool motionMode = false, showBones = false, showStrain = false;
+    bool motionMode = false, showBones = false, showStrain = false, showContacts = false;
     bool anatomyRig = false, rigAxes = true, weightMap = false;
     int skinOpacity = 32;
     bool inspectRig() const { return motionMode && showBones && anatomyRig; }
@@ -116,7 +116,7 @@ class View : public QVulkanWindow {
     void setMotion(bool);
     std::function<void()> togglePlay;
     void updatePose() {
-        if (showBones || showStrain)
+        if (showBones || showStrain || showContacts)
             refresh(false);
         else
             requestUpdate();

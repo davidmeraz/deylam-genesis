@@ -103,6 +103,7 @@ struct Motion {
     QString interpolation = "smooth";
     int frames = 0;
     bool preserveVolume = false;
+    bool footLock = false, rootMotion = false;
     QMap<int, QMap<int, IKKey>> ik; // End joint -> frame -> scene-space goal
 };
 struct Scene {

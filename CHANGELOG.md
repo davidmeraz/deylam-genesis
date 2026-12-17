@@ -1,5 +1,10 @@
 # Historial
 
+## 0.41.0 · Apoyos y desplazamiento
+
+- La carrera y la caminata permiten fijar los apoyos con IK y exportar la distancia recorrida en el canal de la pelvis.
+- El visor dibuja el recorrido y señala el deslizamiento medido entre cuadros sobre la planta.
+
 ## 0.40.0 · Deformación anatómica dinámica
 
 - La carrera con contacto de suelo mantiene la trayectoria del centro de masa durante el vuelo al cambiar de pie.

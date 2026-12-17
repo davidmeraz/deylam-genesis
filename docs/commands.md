@@ -607,6 +607,7 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 |---|---|
 | motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto y `strain` activa el mapa de deformación en el visor. Ambos están desactivados por defecto |
 | motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer |
+| motion.contacts | Mide avance y deslizamiento en todos los apoyos de la carrera o caminata. Solo lectura |
 | motion.strain | Consulta las deformaciones de la piel en `frame` o en el cuadro actual. Disponible en la consola del editor |
 | motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, ik, interpolation, preserveVolume, physics, wind y damping |
 | motion.play | Reproduce con la velocidad y el bucle elegidos en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
@@ -648,6 +649,23 @@ En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar 
 ### Respuesta muscular
 
 `{"command":"motion.rig","values":{"muscle":60}}` establece la intensidad entre 0 y 100. El valor cero desactiva la capa. La flexión mueve diez auxiliares para bíceps, cuádriceps, rótulas, palmas y codos. Se combina con `motion.set` y `preserveVolume` para sostener el contorno articular. El GLB incorpora los desplazamientos locales y las rotaciones. Es una aproximación artística al volumen.
+
+### Apoyos y desplazamiento
+
+En una carrera o caminata activa, usa la consola del editor.
+
+```json
+{"command":"motion.set","values":{"footLock":true,"rootMotion":true}}
+{"command":"motion.mode","contacts":true}
+{"command":"motion.contacts"}
+```
+
+Cada opción se guarda con el clip y activa el contacto vertical. Si desactivas `ground` desde `motion.rig`, se apagan ambas opciones. Las escenas anteriores conservan el movimiento original. Con cualquiera de las dos opciones la caminata usa una trayectoria de recuperación y giro del tobillo que admite avance. Las claves del usuario se aplican encima.
+
+- `footLock` calcula el retroceso medio por intervalo siguiendo puntos de la planta a 6 mm o menos del suelo en ambos cuadros. Corrige la deriva horizontal con IK hasta 6 cm por cuadro de apoyo y enlaza la corrección durante el vuelo. Las pistas IK con peso positivo conservan el control.
+- `rootMotion` añade avance uniforme en +Z al canal de traslación de Hips en el GLB, incluida la última clave. El visor sigue al personaje. Con la opción apagada, el GLB corre en el sitio.
+- `contacts` en `motion.mode` muestra la cuadrícula móvil, el inicio de las huellas, el lado de apoyo, la velocidad y la distancia por ciclo. Es una ayuda temporal para clips con suelo activo.
+- `motion.contacts` simula el suelo y devuelve `speedMps`, `distanceM`, `intervals`, `meanSlipMm`, `peakSlipMm` y `frames`. Cada lado de cada cuadro incluye la posición más baja en metros y el número de puntos comunes con el cuadro siguiente. `slipMm` es la longitud del desplazamiento medio horizontal de esos puntos tras compensar el avance, solo cuando hay puntos comunes. Un giro sobre el antepié puede mover puntos individuales aunque el promedio sea pequeño.
 
 ### Equilibrio y suelo
 

@@ -1,0 +1,18 @@
+#pragma once
+#include "motion.h"
+
+namespace deylam {
+inline bool isGait(const Motion &m) { return m.clip == "run" || m.clip == "walk"; }
+struct Contact {
+    std::array<V, 2> sole;
+    std::array<V, 2> delta; // Mean XZ motion of the common contact patch, including travel.
+    std::array<int, 2> count{};
+};
+struct Footprints {
+    QList<Contact> frames;
+    float step = 0;
+};
+Footprints measureContacts(const Rig &, const QList<Pose> &);
+void solveContacts(const Rig &, const Motion &, QList<Pose> &);
+J contactData(const Scene &);
+} // namespace deylam

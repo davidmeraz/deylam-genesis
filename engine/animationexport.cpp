@@ -128,7 +128,7 @@ struct Glb {
                 }
             }
             channel(i, "rotation", stream(rotations, "VEC4", 4));
-            if (i == Hips && motion.rig.ground) {
+            if (i == Hips && (motion.rig.ground || motion.rootMotion)) {
                 // Densify only the corrected root; rotations retain their original key times.
                 constexpr int rate = 4;
                 QList<float> ticks;
@@ -136,6 +136,9 @@ struct Glb {
                 for (int k = 0; k <= poses.size() * rate; ++k) {
                     auto pose = playbackPose(rig, poses, (k / rate) % poses.size(), float(k % rate) / rate);
                     auto root = rest + pose.offset;
+                    // Use elapsed time for the duplicate last key, not wrapped phase.
+                    if (motion.rootMotion)
+                        root += V(0, 0, pose.travel * k / rate);
                     positions << root.x() << root.y() << root.z();
                     ticks << float(k) / (motionFps * rate);
                 }

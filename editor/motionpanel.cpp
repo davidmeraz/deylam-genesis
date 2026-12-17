@@ -1,5 +1,6 @@
 #include "motionpanel.h"
 #include "motion.h"
+#include "locomotion.h"
 #include "motiontrack.h"
 #include "rigpanel.h"
 #include <QtWidgets>
@@ -149,6 +150,33 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     connect(length, &QSpinBox::valueChanged, this, [this](int count) {
         if (!dispatch({{"command", "motion.set"}, {"values", J{{"frames", count}}}}))
             sync();
+    });
+    gait = new QGroupBox("Apoyos y avance");
+    layout->addWidget(gait);
+    auto *floor = new QVBoxLayout(gait);
+    floor->setContentsMargins(8, 6, 8, 6);
+    auto movement = [this, floor](QString text, QString key, QString hint) {
+        auto *box = new QCheckBox(text);
+        box->setObjectName(key);
+        box->setToolTip(hint);
+        floor->addWidget(box);
+        connect(box, &QCheckBox::toggled, this, [this, key](bool on) {
+            if (!dispatch({{"command", "motion.set"}, {"values", J{{key, on}}}}))
+                sync();
+        });
+        return box;
+    };
+    footLock = movement("Fijar pies con IK", "footLock",
+                        "Estabiliza los apoyos sobre el suelo. Las pistas IK manuales tienen prioridad.");
+    rootMotion = movement("Exportar avance en GLB", "rootMotion",
+                          "El visor sigue al personaje. El GLB avanza por el eje Z durante todo el ciclo.");
+    contacts = new QCheckBox("Huellas y deslizamiento");
+    contacts->setObjectName("contacts");
+    contacts->setToolTip("Activa el contacto con el suelo en Anatomía del rig o fija los pies.");
+    floor->addWidget(contacts);
+    connect(contacts, &QCheckBox::toggled, this, [this](bool on) {
+        view.showContacts = on;
+        view.refresh();
     });
     volume = new QCheckBox("Conservar volumen");
     volume->setObjectName("preserveVolume");
@@ -610,6 +638,12 @@ void MotionPanel::sync() {
     length->setValue(duration(m));
     target->setRange(0, std::max(0, duration(m) - 1));
     bone->setCurrentIndex(view.selectedBone);
+    gait->setVisible(isGait(m));
+    QSignalBlocker l(footLock), r(rootMotion), c(contacts);
+    footLock->setChecked(m.footLock);
+    rootMotion->setChecked(m.rootMotion);
+    contacts->setEnabled(m.rig.ground);
+    contacts->setChecked(view.showContacts);
     volume->setChecked(m.preserveVolume);
     strain->setChecked(view.showStrain);
     bones->setChecked(view.showBones);
