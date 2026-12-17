@@ -185,6 +185,12 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
         painter.setRenderHint(QPainter::Antialiasing);
         for (int i = 1; i <= FootR; i++) {
             auto a = projectPoint(parentJoint[i]), b = projectPoint(i);
+            auto capsule = s.atlas["volumes"].toObject()[boneNames[i]].toObject();
+            if (!capsule.isEmpty()) {
+                auto width = std::clamp(capsule["width"].toDouble(), 0., .5);
+                painter.setPen(QPen(QColor(62, 195, 220, 65), width * px, Qt::SolidLine, Qt::RoundCap));
+                painter.drawLine(a, b);
+            }
             painter.setPen(QPen(QColor("#21384a"), px * .005));
             painter.drawLine(a, b);
             painter.setPen(QPen(QColor("#54ead7"), px * .0025));
@@ -201,6 +207,26 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
         drawRig();
         report->setPlainText(
             "19 puntos en pose T. Comprueba hombros, codos, caderas y rodillas antes de generar.");
+    });
+
+    auto muscle = new QSpinBox;
+    muscle->setRange(85, 115);
+    muscle->setValue(100);
+    muscle->setSuffix(" % de volumen muscular");
+    panel->addWidget(muscle);
+    button("Medir y dibujar volúmenes", [&] {
+        auto sections =
+            run({{"command", "atlas.volumes"}, {"muscle", muscle->value()}})["volumes"].toObject();
+        drawRig();
+        QString text = "Ancho × profundidad estimada (cm)";
+        for (auto k : sections.keys()) {
+            auto r = sections[k].toObject();
+            text += QString("\n%1   %2 × %3")
+                        .arg(k)
+                        .arg(100 * r["width"].toDouble(), 0, 'f', 1)
+                        .arg(100 * r["depth"].toDouble(), 0, 'f', 1);
+        }
+        report->setPlainText(text);
     });
     panel->addStretch();
     refresh();

@@ -258,6 +258,62 @@ J planSkeleton(Scene &s) {
     s.atlas.remove("volumes");
     return {{"joints", joints}, {"unit", "m"}};
 }
+
+J volumes(Scene &s, const J &j) {
+    auto joints = s.atlas["joints"].toObject();
+    require(joints.size() == 19, "Proyecta primero el esqueleto");
+    double h = s.atlas["height"].toDouble() * .01;
+    double gain = j.contains("muscle") ? j["muscle"].toDouble(-1) * .01 : 1;
+    require(h >= 1.29 && h <= 2.21 && gain >= .85 && gain <= 1.15,
+            "Musculatura fuera del rango 85–115 %");
+    QImage mask;
+    auto img = s.refs.value("body_front").image;
+    auto f = silhouette(img, &mask), p = silhouette(s.refs.value("body_side").image);
+    double scale = double(mask.height()) / img.height();
+    auto joint = [&](int i) {
+        auto pos = vec(joints[boneNames[i]]);
+        require(pos.length() < 2 * h, "Pivote inválido");
+        return pos;
+    };
+    // Measure perpendicular to each segment. Use the connected span through
+    // the pivot line, so the other leg cannot inflate a thigh measurement.
+    auto diameter = [&](V center, bool arm) {
+        int x = qRound((f.center * img.width() + f.bounds.height() * center.x() / h) * scale);
+        int y = qRound((f.bounds.top() + f.bounds.height() * (1 - center.y() / h)) * scale);
+        auto inside = [&](int d) {
+            int u = x + (arm ? 0 : d), v = y + (arm ? d : 0);
+            return mask.valid(u, v) && mask.constScanLine(v)[u] != 0;
+        };
+        int count = 0;
+        if (inside(0)) {
+            for (int d = 0; inside(d); d++)
+                count++;
+            for (int d = -1; inside(d); d--)
+                count++;
+        }
+        return count / (scale * f.bounds.height());
+    };
+    J result;
+    for (int id : {Spine, Chest, ElbowL, HandL, KneeL, FootL, ElbowR, HandR, KneeR, FootR}) {
+        auto a = joint(parentJoint[id]), b = joint(id);
+        bool arm = id == ElbowL || id == HandL || id == ElbowR || id == HandR;
+        bool torso = id == Spine || id == Chest;
+        auto mid = a * .55f + b * .45f;
+        double t = std::clamp(1 - mid.y() / h, .05, .95);
+        double w = diameter(mid, arm);
+        double maxWidth = arm ? .085 : torso ? .31 : .115;
+        require(w > .009 && w < maxWidth, "Revisa la sección de " + boneNames[id] + " y los marcadores");
+        double depth = arm ? w : p.width(t);
+        require(depth > .01 && depth < .4, "Revisa el perfil de " + boneNames[id]);
+        result[boneNames[id]] = J{{"width", w * h * gain},
+                                  {"depth", depth * h * gain},
+                                  {"length", (a - b).length()},
+                                  {"jointWidth", h * diameter(b, arm)},
+                                  {"level", t}};
+    }
+    s.atlas["volumes"] = result;
+    return {{"volumes", result}, {"unit", "m"}};
+}
 } // namespace
 J atlasCommand(Scene &s, const J &j) {
     const auto cmd = j["command"].toString();
@@ -269,6 +325,8 @@ J atlasCommand(Scene &s, const J &j) {
         return landmarks(s, j);
     if (cmd == "atlas.skeleton")
         return planSkeleton(s);
+    if (cmd == "atlas.volumes")
+        return volumes(s, j);
     throw std::runtime_error("Comando de atlas desconocido");
 }
 } // namespace deylam

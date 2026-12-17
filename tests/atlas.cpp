@@ -76,6 +76,12 @@ int main(int argc, char **argv) {
         CHECK(joints.size() == 19 && s.meshes.empty());
         CHECK(vec(joints["Shin.L"]).x() == -vec(joints["Shin.R"]).x());
         CHECK(std::abs(vec(joints["Shin.L"]).y() - 1.74 * .33) < .001);
+
+        auto volumes = execute(s, {{"command", "atlas.volumes"}})["volumes"].toObject();
+        CHECK(volumes.size() == 10);
+        CHECK(volumes["Shin.L"].toObject()["width"].toDouble() < .2);
+        CHECK(volumes["Hand.R"].toObject()["depth"].toDouble() > 0);
+
         auto path = temp.filePath("atlas.dgen");
         save(s, path, {});
         auto restored = load(path);
