@@ -72,6 +72,46 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
         view->setCurrentIndex(0);
         refresh();
     });
+
+    auto height = new QSpinBox;
+    height->setRange(130, 220);
+    height->setSuffix(" cm");
+    height->setValue(s.atlas["height"].toInt(174));
+    auto opacity = new QSpinBox;
+    opacity->setRange(0, 100);
+    opacity->setValue(qRound(100 * s.refs.value("body_front").opacity));
+    opacity->setSuffix(" % de opacidad");
+    auto row = new QHBoxLayout;
+    row->addWidget(height);
+    row->addWidget(opacity);
+    panel->addLayout(row);
+    auto report = new QPlainTextEdit;
+    report->setReadOnly(true);
+    report->setMaximumHeight(150);
+    auto measurements = [&](J result) {
+        QString text = QString("Envergadura %1 cm\nDesde la coronilla · Frente / Perfil / Espalda (cm)")
+                           .arg(result["spanCm"].toDouble(), 0, 'f', 1);
+        for (auto item : result["sectionsCm"].toArray()) {
+            auto r = item.toObject();
+            text += QString("\n%1 %    %2 / %3 / %4")
+                        .arg(qRound(r["level"].toDouble() * 100))
+                        .arg(r["front"].toDouble())
+                        .arg(r["depth"].toDouble())
+                        .arg(r["back"].toDouble());
+        }
+        for (auto w : result["warnings"].toArray())
+            text += "\n" + w.toString();
+        report->setPlainText(text);
+    };
+    if (s.atlas.contains("sectionsCm"))
+        measurements(s.atlas);
+    button("Calibrar y medir en centímetros", [&] {
+        measurements(run({{"command", "atlas.calibrate"},
+                          {"height", height->value()},
+                          {"opacity", opacity->value() * .01}}));
+    });
+    panel->addWidget(report);
+
     panel->addStretch();
     refresh();
     d.exec();

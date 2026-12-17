@@ -97,11 +97,61 @@ J importAtlas(Scene &s, const J &j) {
     s.atlas = {};
     return {{"zones", atlasFolders.size()}, {"views", views.size()}};
 }
+
+J calibrate(Scene &s, const J &j) {
+    int cm = j.value("height").toInt(-1);
+    double opacity = j.value("opacity").toDouble(j.contains("opacity") ? -1 : .35);
+    require(cm >= 130 && cm <= 220 && opacity >= 0 && opacity <= 1,
+            "Estatura u opacidad fuera de rango");
+    require(s.refs.contains(atlasKey(1)) && s.refs.contains("body_top"), "Importa primero las láminas");
+    auto analysis = intelligenceCommand(s, {{"command", "intelligence.analyze"},
+                                            {"body", true},
+                                            {"profile", j.value("profile").toString("male")}});
+    auto refs = s.refs;
+    QMap<QString, Silhouette> plates;
+    const float h = cm * .01f;
+    for (auto key : plateNames) {
+        auto &r = refs["body_" + key];
+        auto p = silhouette(r.image);
+        r.anchor = {0, h * .5f, 0};
+        r.height = h * r.image.height() / p.bounds.height();
+        r.x = (.5 - p.center) * r.image.width() / r.image.height();
+        r.y = .5 - (p.bounds.top() + p.bounds.height() * .5) / r.image.height();
+        r.scale = 1;
+        r.opacity = opacity;
+        plates[key] = p;
+    }
+    auto f = plates["front"];
+    double spanCm = double(f.bounds.width()) * cm / f.bounds.height();
+    auto &top = refs["body_top"];
+    QRectF box;
+    overheadMask(top.image, nullptr, &box);
+    top.anchor = {0, h * .5f, 0};
+    top.height = .01 * spanCm * top.image.height() / (top.image.width() * box.width());
+    top.x = (.5 - box.center().x()) * top.image.width() / top.image.height();
+    top.y = .5 - box.center().y();
+    top.scale = 1;
+    top.opacity = opacity;
+    A sections;
+    for (double t : {.25, .34, .42, .65, .92}) {
+        auto width = [&](QString k) { return qRound(10 * cm * plates[k].width(t)) * .1; };
+        sections << J{
+            {"level", t}, {"front", width("front")}, {"depth", width("side")}, {"back", width("back")}};
+    }
+    analysis["height"] = cm;
+    analysis["spanCm"] = spanCm;
+    analysis["sectionsCm"] = sections;
+    s.refs = refs;
+    s.atlas = analysis;
+    return analysis;
+}
 } // namespace
 J atlasCommand(Scene &s, const J &j) {
     const auto cmd = j["command"].toString();
     if (cmd == "atlas.import")
         return importAtlas(s, j);
+    if (cmd == "atlas.calibrate")
+        return calibrate(s, j);
     throw std::runtime_error("Comando de atlas desconocido");
 }
 } // namespace deylam

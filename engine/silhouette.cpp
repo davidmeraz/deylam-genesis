@@ -205,9 +205,12 @@ static Silhouette extract(const QImage &source, QImage *mask, bool overhead, QIm
     return out;
 }
 Silhouette silhouette(const QImage &source, QImage *mask) { return extract(source, mask, false); }
-QImage overheadMask(const QImage &source, QImage *plate) {
+QImage overheadMask(const QImage &source, QImage *plate, QRectF *normalizedBounds) {
     QImage mask;
     auto bounds = extract(source, &mask, true, plate).bounds;
+    if (normalizedBounds)
+        *normalizedBounds = QRectF(double(bounds.left()) / mask.width(), double(bounds.top()) / mask.height(),
+                                   double(bounds.width()) / mask.width(), double(bounds.height()) / mask.height());
     return mask.copy(bounds);
 }
 } // namespace deylam

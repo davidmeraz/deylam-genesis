@@ -14,7 +14,7 @@ struct Comparison {
     J report;
     QMap<QString, QImage> images;
 };
-QImage overheadMask(const QImage &, QImage *plate = nullptr);
+QImage overheadMask(const QImage &, QImage *plate = nullptr, QRectF *normalizedBounds = nullptr);
 inline const QStringList bandNames{"head", "arms", "torso", "thighs", "calves", "feet"};
 inline constexpr std::array<int, 7> bandEdges{0, 77, 125, 258, 383, 480, 512};
 // Registered masks and true extents for solving residuals in the same frame as the score.

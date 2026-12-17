@@ -28,6 +28,24 @@ int main(int argc, char **argv) {
             }
             CHECK(s.refs.empty());
             for (int n = 1; n <= 4; n++) {
+                img.fill(Qt::black);
+                QPainter p(&img);
+                auto rect = [&](int x, int y, int w, int h) { p.fillRect(x, y, w, h, Qt::white); };
+                if (n == 4) {
+                    rect(30, 143, 240, 14);
+                    rect(123, 132, 54, 36);
+                } else {
+                    rect(135, 20, 30, 33);
+                    rect(141, 52, 18, 15);
+                    rect(124, 63, 52, 85);
+                    rect(128, 145, 18, 135);
+                    rect(154, 145, 18, 135);
+                    if (n != 2)
+                        rect(30, 63, 240, 12);
+                    else
+                        rect(140, 130, 20, 150);
+                }
+                p.end();
                 CHECK(img.save(root.filePath(atlasFolders.first() + QString("/Vista-0%1.png").arg(n))));
             }
         }
@@ -35,10 +53,19 @@ int main(int argc, char **argv) {
         CHECK(s.refs.size() == 35);
         for (int n = 1; n <= 31; n++)
             CHECK(!s.refs.value(atlasKey(n)).image.isNull());
+
+        auto metrics = execute(s, {{"command", "atlas.calibrate"}, {"height", 174}});
+        CHECK(metrics["sectionsCm"].toArray().size() == 5);
+        CHECK(s.refs["body_front"].height > 1.74f && s.refs["body_top"].height > 0);
+        CHECK(metrics["spanCm"].toDouble() > 100);
+        if (argc > 1)
+            std::cout << QJsonDocument(metrics).toJson(QJsonDocument::Compact).toStdString() << "\n";
+
         auto path = temp.filePath("atlas.dgen");
         save(s, path, {});
         auto restored = load(path);
         CHECK(restored.refs.size() == s.refs.size());
+        CHECK(restored.atlas == s.atlas);
         std::cout << "OK atlas\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << "\n";

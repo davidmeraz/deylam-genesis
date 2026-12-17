@@ -1220,3 +1220,5 @@ Para MCP utiliza `genesis_section` y `genesis_volume` respectivamente, omitiendo
 ## Atlas anatómico
 
 Abre **Herramientas → Anatomía · 31 zonas**. Con `{"command":"atlas.import","path":"/ruta/referencia"}` se leen las 31 carpetas numeradas del atlas, de `01_Cuerpo_completo` a `31_Dedos_de_los_pies`. Cada `Lamina.png` queda en el proyecto con hasta 1600 px por lado. Las cuatro primeras vistas de cuerpo se guardan a su resolución original en `body_front`, `body_side`, `body_back` y `body_top`. Las vistas individuales, el recorte y la escala se consultan en disco. La reimportación sustituye el atlas y reinicia su calibración en un paso de historial. Un error de lectura conserva el estado anterior.
+
+`atlas.calibrate` recibe `height` entero en cm (130–220), `profile` (`male` predeterminado o `female`) y `opacity` de 0 a 1. Registra frente, perfil y espalda por estatura y la planta superior por envergadura. `sectionsCm` mide el ancho total visible, incluyendo ambas piernas, y la profundidad a cinco alturas. Revisa `warnings` y `disagreement` antes de modelar. Recalibrar reemplaza las medidas y puntos del atlas.
