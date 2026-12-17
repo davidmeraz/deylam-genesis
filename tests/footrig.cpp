@@ -74,6 +74,22 @@ void checkSplit(bool splitRight) {
         for (int j = toeJoint(5); j < HeelL; ++j)
             CHECK(r[j] == original[j]);
     }
+    // At the centre of the ankle blend, the half-angle bone should
+    // carry more of the fitted side without moving the original pivot.
+    Mesh band;
+    band.name = "Body";
+    for (int foot : {FootL, FootR}) {
+        V point = r[foot];
+        point.setY(1.55f * point.y());
+        band.points << point;
+    }
+    const auto ankles = bindSkin(r, band);
+    for (int side : {0, 1}) {
+        const auto &w = ankles[side];
+        CHECK(w.joints[2] == supportIndex(side ? FootR : FootL));
+        CHECK(std::accumulate(w.weights.begin(), w.weights.end(), 0) == 255);
+        CHECK(w.weights[2] == (side && !splitRight ? 128 : 178));
+    }
     const auto shapes = anatomyBones(r);
     auto tip = [&](int digit) {
         const auto name = boneNames[tipParent(10 + digit)] + ".Tip";

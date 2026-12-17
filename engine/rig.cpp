@@ -188,14 +188,14 @@ Skin guidedHinge(int joint, float t, float width) {
 }
 // Transfer equal shares from each half to the intermediate rotation.
 // Quantize only the transferred mass to keep the original byte sum exact.
-Skin hinge(int a, int b, float t, float strength) {
+Skin hinge(int a, int b, float t, float strength, float taper = 1.f) {
     Skin s = blend(a, b, t);
     if (strength <= 0)
         return s;
     // Smooth the peak of the auxiliary influence at the crease.
     const int available = std::min(s.weights[0], s.weights[1]);
     const float u = available / 255.f;
-    const int share = qRound(available * strength * (1.f - u));
+    const int share = qRound(available * strength * (1.f - taper * u));
     s.weights[0] -= share;
     s.weights[1] -= share;
     s.joints[2] = quint8(supportIndex(b));
@@ -416,7 +416,10 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 float limit = std::lerp(r[leg].y(), r[leg + 1].y(), 1.45f) / h - 1;
                 float top = std::clamp(limit - .43f * dorsal, 0.f, 1.58f);
                 float ankle = roll(top, -.48f, height - .43f * dorsal, .6f);
-                skin = hinge(leg + 1, foot, ankle, 1.f);
+                // On a fitted foot, carry 70% at the crease with the half-angle
+                // joint. This limits pinching even under linear glTF skinning.
+                const bool fitted = r.toeFit && r.toeFit->fitted[foot == FootR];
+                skin = hinge(leg + 1, foot, ankle, 1.f, fitted ? .6f : 1.f);
             } else {
                 float instep = ramp(0, 80, (p.z() - r[foot].z()) / unit);
                 skin = blend(leg + 1, foot, ramp(.81f, 1.10f, along(leg + 1, foot) + .08f * instep));
