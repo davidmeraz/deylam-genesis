@@ -122,6 +122,11 @@ inline const QStringList legTests =
                 "liftRight", "squat",      "ankleFlex",   "ankleExtend"} +
     footGestures.mid(1);
 Pose legTestPose(const Rig &, int test);
+inline constexpr std::array effectors{HandL, HandR, FootL, FootR};
+bool isEffector(int);
+IKKey matchIK(const Rig &, const Pose &, int);
+IKKey controlAt(const Motion &, int end, int frame);
+void solveIK(Pose &, const Rig &, int end, const IKKey &);
 int duration(const Motion &);
 V keyAngles(const Motion &, int);
 QList<Pose> sampleClip(const Rig &, const Motion &);

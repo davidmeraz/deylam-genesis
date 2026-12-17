@@ -81,6 +81,11 @@ struct Anatomy {
     QList<QList<V>> rest, evaluated;
     QList<QMatrix4x4> transforms;
 };
+struct IKKey {
+    V target, pole;
+    float weight = 1;
+    bool operator==(const IKKey &) const = default;
+};
 struct Motion {
     QString clip;
     int frame = 0, wind = 20, damping = 52;
@@ -89,6 +94,7 @@ struct Motion {
     QString interpolation = "smooth";
     int frames = 0;
     bool preserveVolume = false;
+    QMap<int, QMap<int, IKKey>> ik; // End joint -> frame -> scene-space goal
 };
 struct Scene {
     Anatomy anatomy;

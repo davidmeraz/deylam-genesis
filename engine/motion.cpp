@@ -39,6 +39,9 @@ void settings(Motion &m, J values) {
             for (const auto &track : std::as_const(m.keys))
                 require(track.isEmpty() || track.lastKey() < count,
                         "Hay claves después del nuevo final del clip");
+            for (const auto &track : std::as_const(m.ik))
+                require(track.isEmpty() || track.lastKey() < count,
+                        "Hay claves IK después del nuevo final");
             m.frames = count;
             m.frame = std::min(m.frame, count - 1);
         } else if (key == "preserveVolume") {
@@ -62,6 +65,27 @@ void insertKey(Motion &m, const J &key, bool replace) {
         require(std::abs(rotation[i]) <= 120, "Giro fuera de ±120 grados");
     require(replace || !m.keys[bone].contains(frame), "Clave repetida");
     m.keys[bone][frame] = rotation;
+}
+void insertIK(Motion &m, const J &key, bool replace) {
+    const int end = boneIndex(key), frame = frameIndex(m, key["frame"]);
+    require(isEffector(end), "Usa Hand.L, Hand.R, Foot.L o Foot.R");
+    float w = key.value("weight").toDouble(-1);
+    require(w >= 0 && w <= 1, "Influencia IK fuera de 0–1");
+    IKKey goal{vec(key["target"]), vec(key["pole"]), w};
+    auto &track = m.ik[end];
+    require(replace || !track.contains(frame), "Clave IK repetida");
+    // Optional boundary keys ease the first edit back to FK on either side.
+    if (replace && key.contains("radius")) {
+        int radius = key["radius"].toInt(-1), n = duration(m);
+        require(radius >= 0 && radius <= n / 2, "Radio de influencia inválido");
+        if (radius && track.empty()) {
+            auto off = goal;
+            off.weight = 0;
+            track[(frame + n - radius) % n] = off;
+            track[(frame + radius) % n] = off;
+        }
+    }
+    track[frame] = goal;
 }
 // Cyclic spherical Bezier. Match incoming and outgoing angular velocities in
 // the key's local space, even for uneven spacing. Stop at direction reversals.
@@ -376,6 +400,7 @@ static void buildSkin(Pose &p, const Rig &rig) {
     for (int j = 0; j < paletteSize; j++) {
         const int pivot = j < JointCount ? j : supports[j - JointCount];
         auto &mat = p.skin[j];
+        mat.setToIdentity();
         if (parentJoint[pivot] >= 0)
             mat = p.skin[parentJoint[pivot]];
         else
@@ -421,15 +446,19 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         secondary(result, m, HairTip);
         secondary(result, m, CoatTip);
     }
-    for (auto &p : result) {
+    for (int frame = 0; frame < count; ++frame) {
+        auto &p = result[frame];
         liftShoulders(p, rig, rig.preserveVolume || m.preserveVolume);
-        // With a common pivot the midpoint of a normalized dual-quaternion
-        // blend is exactly a half rotation at that pivot. Bake it as a joint
-        // so standard four-weight glTF players can reproduce the correction.
-        if (rig.preserveVolume || m.preserveVolume)
-            for (int joint : supports)
-                p.rotations[supportIndex(joint)] = QQuaternion::nlerp({}, p.rotations[joint], .5f);
-        buildSkin(p, rig);
+        auto bake = [&] {
+            // With a common pivot the midpoint of a normalized dual-quaternion
+            // blend is exactly a half rotation at that pivot. Bake it as a joint
+            // so standard four-weight glTF players can reproduce the correction.
+            if (rig.preserveVolume || m.preserveVolume)
+                for (int joint : supports)
+                    p.rotations[supportIndex(joint)] = QQuaternion::nlerp({}, p.rotations[joint], .5f);
+            buildSkin(p, rig);
+        };
+        bake();
         if (m.clip == "walk") {
             // Align the lower sole with the ground without changing the bind pose.
             float lowest = 1e6f;
@@ -445,6 +474,16 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
             for (auto &matrix : p.skin)
                 matrix = lift * matrix;
         }
+        bool solved = false;
+        for (auto it = m.ik.cbegin(); it != m.ik.cend(); ++it) {
+            auto goal = controlAt(m, it.key(), frame);
+            if (goal.weight > 0) {
+                solveIK(p, rig, it.key(), goal);
+                solved = true;
+            }
+        }
+        if (solved)
+            bake();
     }
     return result;
 }
@@ -454,10 +493,23 @@ J motionData(const Motion &m) {
         for (auto k = it->constBegin(); k != it->constEnd(); ++k)
             keys.append(
                 J{{"bone", boneNames.at(it.key())}, {"frame", k.key()}, {"rotation", arr(k.value())}});
-    return {{"clip", m.clip},       {"frame", m.frame},
-            {"physics", m.physics}, {"preserveVolume", m.preserveVolume},
-            {"wind", m.wind},       {"damping", m.damping},
-            {"keys", keys},         {"interpolation", m.interpolation},
+    A ik;
+    for (auto it = m.ik.cbegin(); it != m.ik.cend(); ++it)
+        for (auto k = it->cbegin(); k != it->cend(); ++k)
+            ik.append(J{{"bone", boneNames.at(it.key())},
+                        {"frame", k.key()},
+                        {"target", arr(k->target)},
+                        {"pole", arr(k->pole)},
+                        {"weight", k->weight}});
+    return {{"ik", ik},
+            {"clip", m.clip},
+            {"frame", m.frame},
+            {"physics", m.physics},
+            {"preserveVolume", m.preserveVolume},
+            {"wind", m.wind},
+            {"damping", m.damping},
+            {"keys", keys},
+            {"interpolation", m.interpolation},
             {"frames", duration(m)}};
 }
 Motion readMotion(const J &j) {
@@ -473,6 +525,11 @@ Motion readMotion(const J &j) {
             "Claves inválidas");
     for (auto key : j["keys"].toArray())
         insertKey(m, key.toObject(), false);
+    if (j.contains("ik")) {
+        require(j["ik"].isArray() && j["ik"].toArray().size() <= 4 * duration(m), "Pistas IK inválidas");
+        for (auto key : j["ik"].toArray())
+            insertIK(m, key.toObject(), false);
+    }
     return m;
 }
 J motionCommand(Scene &s, const J &j) {
@@ -519,7 +576,14 @@ J motionCommand(Scene &s, const J &j) {
             m.frame = frameIndex(m, j["frame"]);
         else if (cmd == "motion.key")
             insertKey(m, j, true);
-        else if (cmd == "motion.handPose" || cmd == "motion.footPose") {
+        else if (cmd == "motion.ik")
+            insertIK(m, j, true);
+        else if (cmd == "motion.removeIK") {
+            int end = boneIndex(j);
+            require(m.ik[end].remove(frameIndex(m, j["frame"])), "No hay clave IK aquí");
+            if (m.ik[end].empty())
+                m.ik.remove(end);
+        } else if (cmd == "motion.handPose" || cmd == "motion.footPose") {
             const auto side = j["side"].toString(), name = j["pose"].toString();
             int strength = j.value("strength").toInt(-1);
             if (!j.contains("strength"))
@@ -558,16 +622,26 @@ J motionCommand(Scene &s, const J &j) {
             const int bone = j.contains("bone") ? boneIndex(j) : -1;
             require(j["copy"].isBool(), "copy requiere un booleano");
             bool found = false;
-            for (auto it = m.keys.begin(); it != m.keys.end(); ++it) {
-                if ((bone >= 0 && it.key() != bone) || !it->contains(from))
-                    continue;
-                require(!it->contains(to),
-                        "Ya hay una clave de " + boneNames[it.key()] + " en el destino");
-                it->insert(to, it->value(from));
-                if (!j["copy"].toBool())
-                    it->remove(from);
-                found = true;
-            }
+            auto layer = j.value("layer").toString(bone < 0 ? "all" : "fk");
+            require(!j.contains("layer") ||
+                        (j["layer"].isString() && (layer == "fk" || layer == "ik" || layer == "all")),
+                    "Capa desconocida");
+            auto transfer = [&](auto &tracks) {
+                for (auto it = tracks.begin(); it != tracks.end(); ++it) {
+                    if ((bone >= 0 && it.key() != bone) || !it->contains(from))
+                        continue;
+                    require(!it->contains(to),
+                            "Ya hay una clave de " + boneNames[it.key()] + " en el destino");
+                    it->insert(to, it->value(from));
+                    if (!j["copy"].toBool())
+                        it->remove(from);
+                    found = true;
+                }
+            };
+            if (layer != "ik")
+                transfer(m.keys);
+            if (layer != "fk")
+                transfer(m.ik);
             require(found, "No hay claves en el origen");
             m.frame = to;
         } else if (cmd == "motion.remove") {

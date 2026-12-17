@@ -69,6 +69,68 @@ static void checkExport(const Scene &s, QString file) {
     auto read = loadModel(file, animated);
     CHECK(animated && read.size() == s.meshes.size());
 }
+static void checkControls(Scene s, QString path) {
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    auto r = skeleton(s);
+    auto original = s.motion;
+    auto baseline = sampleClip(r, original);
+    auto legacy = motionData(original);
+    legacy.remove("ik");
+    CHECK(readMotion(legacy).ik.empty());
+    for (int end : effectors) {
+        const auto &p = baseline[2];
+        auto goal = matchIK(r, p, end);
+        V a = p.skin[end - 2].map(r[end - 2]);
+        goal.target = a + .76f * (goal.target - a) + V(.02f, 0, 0);
+        J key{{"command", "motion.ik"},     {"bone", boneNames[end]}, {"frame", 2}, {"weight", 1},
+              {"target", arr(goal.target)}, {"pole", arr(goal.pole)}, {"radius", 5}};
+        execute(s, key);
+        auto m = readMotion(motionData(s.motion));
+        CHECK(m.ik == s.motion.ik && m.keys == original.keys);
+        CHECK(m.ik[end].size() == 3 && controlAt(m, end, 57).weight == 0 &&
+              controlAt(m, end, 59).weight > 0);
+        auto poses = sampleClip(r, m);
+        CHECK(poses[12].skin == baseline[12].skin);
+        const auto &q = poses[2];
+        CHECK(q.skin[end].map(r[end]).distanceToPoint(goal.target) < 1e-4f);
+        CHECK((q.skin[end].mapVector(V(0, 0, 1)) - p.skin[end].mapVector(V(0, 0, 1))).length() < 1e-4f);
+        for (auto &pose : poses)
+            for (int j : {end - 1, end}) {
+                CHECK(std::abs(pose.skin[j].determinant() - 1) < .0001);
+                CHECK((pose.skin[j].map(r[j]) - pose.skin[j - 1].map(r[j])).length() < 1e-5f);
+            }
+        // Singular poles and goals at or beyond the pivot stay finite.
+        for (auto dest : {a, a + V(0, 3, 0)}) {
+            m.ik[end][2] = {dest, a, 1};
+            auto q = sampleClip(r, m).at(2);
+            float len = (q.skin[end].map(r[end]) - a).length();
+            float u = (r[end - 1] - r[end - 2]).length(), v = (r[end] - r[end - 1]).length();
+            CHECK(std::abs(len - (dest == a ? std::abs(u - v) : u + v)) < .0003);
+        }
+        key["weight"] = 1.1;
+        reject(s, key);
+        key["weight"] = .5;
+        key["bone"] = "Head";
+        reject(s, key);
+    }
+    CHECK(s.motion.keys == original.keys);
+    save(s, path + ".dgen", {});
+    CHECK(load(path + ".dgen").motion.ik == s.motion.ik);
+    checkExport(s, path + ".glb");
+    J op{{"command", "motion.transfer"},
+         {"bone", "Hand.R"},
+         {"layer", "ik"},
+         {"from", 2},
+         {"to", 5},
+         {"copy", true}};
+    execute(s, op);
+    reject(s, op);
+    CHECK(s.motion.keys == original.keys);
+    execute(s, {{"command", "motion.removeIK"}, {"bone", "Hand.R"}, {"frame", 5}});
+    CHECK(!s.motion.ik[HandR].contains(5));
+    s.motion.keys.clear();
+    reject(s, {{"command", "motion.set"}, {"values", J{{"frames", 50}}}});
+}
 static void checkRun(Scene scene, const Rig &rig, const QString &path) {
     execute(scene, {{"command", "motion.create"}, {"clip", "run"}});
     const auto &m = scene.motion;
@@ -425,6 +487,7 @@ int main() {
             execute(s, {{"command", "atelier.create"}, {"profile", profile}, {"style", "astral"}});
             auto original = s.meshes.first().points;
             auto rig = skeleton(s);
+            checkControls(s, dir.filePath("control"));
             checkRun(s, rig, dir.filePath("run.glb"));
             checkSupports(s);
             checkShoulders(rig);
