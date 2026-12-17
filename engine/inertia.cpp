@@ -1,3 +1,4 @@
+#include "cliptime.h"
 #include "motion.h"
 #include <cmath>
 
@@ -8,11 +9,11 @@ QQuaternion world(const Pose &p, int j) {
 }
 // Symmetric least-squares quadratic filter. Preserve the apex and velocity
 // of a ballistic arc while suppressing isolated changes of support vertex.
-QList<V> filter(const QList<V> &input) {
+QList<V> filter(const Motion &m, const QList<V> &input) {
     int n = input.size();
     QList<V> out(n);
     for (int i = 0; i < n; ++i) {
-        auto at = [&](int d) { return input[(i + d + n) % n]; };
+        auto at = [&](int d) { return input[clipIndex(m, i + d, n)]; };
         out[i] = (17 * at(0) + 12 * (at(-1) + at(1)) - 3 * (at(-2) + at(2))) / 35;
     }
     return out;
@@ -39,10 +40,10 @@ void stabilizeBody(const Rig &r, const Motion &m, QList<Pose> &poses) {
         }
         feet << support;
     }
-    const auto smooth = filter(filter(trajectory));
+    const auto smooth = filter(m, filter(m, trajectory));
     for (int i = 0; i < n; ++i) {
         auto &p = poses[i];
-        auto at = [i, n](int d) { return (i + d + n) % n; };
+        auto at = [&](int d) { return clipIndex(m, i + d, n); };
         // Lead the support change by half a frame. Spread the transfer
         // over the surrounding contacts to avoid a sideways snap in flight.
         float transfer = 0;

@@ -885,7 +885,7 @@ class Studio : public QMainWindow {
                 v->anatomyMode = true;
             v->corners = {};
         }
-        if (c == "motion.create") {
+        if (c == "motion.create" || c == "motion.import") {
             execute(s, {{"command", "celestial.frame"}, {"region", "full"}});
             s.edit = false;
             v->motionMode = true;

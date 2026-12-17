@@ -49,6 +49,7 @@
 | 0.44.0 Curvas de animación | Editor de curvas FK con tangentes independientes y muestreo entre claves. |
 | 0.45.0 Peso e inercia corporal | Control de inercia, transferencia de peso lateral y estabilización de la mirada. |
 | 0.46.0 Movimiento secundario | Respuesta del pelo y la ropa a la aceleración con resortes cíclicos. |
+| 0.47.0 Captura de movimiento BVH | Importación local, adaptación de proporciones y correcciones FK e IK sobre la toma. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
-Las versiones posteriores a 0.46.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.
+Las versiones posteriores a 0.47.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

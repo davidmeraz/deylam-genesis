@@ -1,3 +1,4 @@
+#include "cliptime.h"
 #include "curves.h"
 #include "osteology.h"
 namespace deylam {
@@ -44,6 +45,8 @@ float slope(const Motion &m, const QMap<int, V> &keys, Key k, const Tangent &tan
         return 0;
     if (tangent.mode == "linear" || m.interpolation == "linear")
         return secant;
+    if (openTake(m) && (k == keys.cbegin() || k.key() == keys.lastKey()))
+        return 0;
     if (m.interpolation != "flow" || keys.size() < 3)
         return 0;
     const auto left = k == keys.begin() ? std::prev(keys.end()) : std::prev(k);
@@ -58,10 +61,14 @@ QQuaternion evaluate(const Motion &m, int joint, float frame, V *display) {
     const int length = duration(m);
     if (track == m.keys.cend() || track->empty() || !length)
         return {};
-    frame = std::fmod(frame, float(length));
-    if (frame < 0)
-        frame += length;
     const auto &keys = *track;
+    if (openTake(m))
+        frame = std::clamp(frame, float(keys.firstKey()), float(keys.lastKey()));
+    else {
+        frame = std::fmod(frame, float(length));
+        if (frame < 0)
+            frame += length;
+    }
     auto next = keys.upperBound(int(frame));
     auto prev = next == keys.begin() ? std::prev(keys.end()) : std::prev(next);
     if (next == keys.end())
@@ -78,8 +85,8 @@ QQuaternion evaluate(const Motion &m, int joint, float frame, V *display) {
     const float t = elapsed / span;
     QQuaternion rotation;
     if (m.interpolation == "flow" && keys.size() >= 3) {
-        auto c = handle(keys, prev, length, span);
-        auto d = handle(keys, next, length, -span);
+        auto c = openTake(m) && prev == keys.cbegin() ? a : handle(keys, prev, length, span);
+        auto d = openTake(m) && next.key() == keys.lastKey() ? b : handle(keys, next, length, -span);
         auto mix = [t](auto x, auto y) { return QQuaternion::slerp(x, y, t); };
         auto mid = mix(c, d);
         rotation = mix(mix(mix(a, c), mid), mix(mid, mix(d, b)));
@@ -171,6 +178,8 @@ void sampleCurves(const Motion &m, QList<Pose> &poses) {
         if (keys.size() < 2)
             continue;
         for (int f = 0; f < poses.size(); ++f) {
+            if (openTake(m) && (f < keys.firstKey() || f >= keys.lastKey()))
+                continue;
             auto right = keys.upperBound(f);
             const auto left = right == keys.begin() ? std::prev(keys.end()) : std::prev(right);
             if (right == keys.end())

@@ -1,6 +1,7 @@
 #pragma once
 #include <QImage>
 #include <QMatrix4x4>
+#include <QQuaternion>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSet>
@@ -100,7 +101,15 @@ struct Tangent {
     bool operator==(const Tangent &) const = default;
 };
 using KeyTangents = std::array<Tangent, 3>;
+struct Capture {
+    QString name;
+    double sourceFps = 0;
+    bool inPlace = true;
+    QList<V> root;
+    QMap<int, QList<QQuaternion>> rotations;
+};
 struct Motion {
+    Capture capture;
     RigOptions rig;
     QString clip;
     int frame = 0, wind = 20, damping = 52;

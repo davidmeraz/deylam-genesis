@@ -1,5 +1,10 @@
 # Historial
 
+## 0.47.0 · Captura de movimiento BVH
+
+- El lector BVH respeta el orden de canales y adapta los ejes de brazos y piernas al cuerpo. La toma se guarda en el proyecto.
+- La pista de desplazamiento puede reproducirse sobre el sitio o en el espacio. El exportador finaliza en el último fotograma de la toma.
+
 ## 0.46.0 · Movimiento secundario
 
 - El cabello reacciona a la cabeza y el faldón a la pelvis después de resolver los apoyos. El cálculo periódico permite saltar a cualquier cuadro.

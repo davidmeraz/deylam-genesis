@@ -145,6 +145,7 @@ struct CurveSamples {
 };
 struct Pose {
     QList<CurveSamples> curves;
+    bool hold = false; // A non-looping take holds the final sample.
     std::array<float, shapeCount> shapeWeights{};
     float dualMix = 0;
     std::array<DualTransform, maxPalette> dual;

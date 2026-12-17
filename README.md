@@ -1,4 +1,4 @@
-# Deylam Genesis 0.46.0 · Movimiento secundario
+# Deylam Genesis 0.47.0 · Captura de movimiento BVH
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -13,6 +13,10 @@ En **Animación → Peso e inercia** ajusta el paso de la pelvis por el despegue
 ## Cabello y faldón
 
 Activa **Animación → Física → Usar aceleración del cuerpo** para ajustar cómo siguen las puntas del pelo y la ropa al personaje. Sube **Rigidez** para que reaccionen antes y **Amortiguación** para reducir el rebote. El faldón requiere una prenda vinculada a ese hueso.
+
+## Captura de movimiento
+
+En **Animación → Importar captura BVH** selecciona los cuadros de origen y el eje vertical. **Captura en el sitio** permite practicar poses sobre la toma. Desmárcalo para recuperar el recorrido. Guarda el proyecto para conservar las pistas junto al personaje. Consulta las [opciones de importación y asignación de huesos](docs/commands.md#captura-de-movimiento-bvh).
 
 ## Esqueleto anatómico
 

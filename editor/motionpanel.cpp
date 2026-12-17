@@ -1,5 +1,6 @@
 #include "motionpanel.h"
 #include "motion.h"
+#include "cliptime.h"
 #include "locomotion.h"
 #include "motiontrack.h"
 #include "curveeditor.h"
@@ -58,6 +59,56 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     row->addWidget(create);
     connect(create, &QPushButton::clicked, this, [this] {
         dispatch({{"command", "motion.create"}, {"clip", clips->currentData().toString()}});
+    });
+    importTake = new QPushButton("Importar captura BVH…");
+    importTake->setObjectName("importBvh");
+    box->addWidget(importTake);
+    connect(importTake, &QPushButton::clicked, this, [this] {
+        play(false);
+        auto path = QFileDialog::getOpenFileName(this, "Captura de movimiento", {}, "Biovision (*.bvh *.BVH)");
+        if (path.isEmpty())
+            return;
+        QDialog dialog(this);
+        dialog.setWindowTitle("Adaptar captura al esqueleto");
+        QFormLayout form(&dialog);
+        auto *title = new QLabel(QFileInfo(path).fileName());
+        title->setTextFormat(Qt::PlainText);
+        form.addRow(title);
+        auto *up = new QComboBox;
+        up->addItems({"Y", "Z"});
+        form.addRow("Eje vertical", up);
+        auto *first = new QSpinBox;
+        first->setRange(0, 99999);
+        auto *last = new QSpinBox;
+        last->setRange(-1, 99999);
+        last->setSpecialValueText("Hasta el final");
+        last->setValue(-1);
+        form.addRow("Primer cuadro de origen", first);
+        form.addRow("Último cuadro de origen", last);
+        auto *stay = new QCheckBox("Mantener en el sitio");
+        stay->setChecked(true);
+        form.addRow(stay);
+        form.addRow(new QLabel("El tramo reemplaza el clip activo. Se puede deshacer.\n"
+                                "Hasta 600 cuadros a 30 fps. El primer cuadro es el 0."));
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        form.addRow(buttons);
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        J op{{"command","motion.import"}, {"path",path}, {"first",first->value()},
+             {"up",up->currentText()}, {"inPlace",stay->isChecked()}};
+        if (last->value() >= 0)
+            op["last"] = last->value();
+        dispatch(op);
+    });
+    inPlace = new QCheckBox("Captura en el sitio");
+    inPlace->setObjectName("captureInPlace");
+    inPlace->setToolTip("Conserva el movimiento vertical y oculta el recorrido horizontal de la pelvis.");
+    box->addWidget(inPlace);
+    connect(inPlace, &QCheckBox::clicked, this, [this](bool on) {
+        if (!dispatch({{"command","motion.set"},{"values",J{{"inPlace",on}}}}))
+            sync();
     });
     controls = new QWidget;
     box->addWidget(controls);
@@ -703,14 +754,27 @@ void MotionPanel::sync() {
     const auto &m = view.scene.motion;
     bool ready = motionReady(view.scene), active = ready && duration(m);
     create->setEnabled(ready);
+    importTake->setEnabled(ready);
+    const bool captured = active && m.clip == "capture";
+    inPlace->setVisible(captured);
+    inPlace->setChecked(m.capture.inPlace);
+    if (lastOpen != openTake(m)) {
+        lastOpen = openTake(m);
+        loop->setChecked(!lastOpen);
+    }
     create->setText(active ? "Reemplazar" : "Crear clip");
-    if (active)
+    if (active && !captured)
         clips->setCurrentIndex(clips->findData(m.clip));
     status->setText(
         !ready ? "Crea un cuerpo nativo en Anatomía o Vestuario."
         : active
             ? QString("%1 · %2 huesos · %3 fps").arg(clips->currentText()).arg(JointCount).arg(motionFps)
             : "Elige una animación para el cuerpo.");
+    status->setTextFormat(Qt::PlainText);
+    if (captured)
+        status->setText(QString("%1 · %2 pistas BVH · %3 → %4 fps")
+                            .arg(m.capture.name).arg(m.capture.rotations.size())
+                            .arg(m.capture.sourceFps, 0, 'f', 1).arg(motionFps));
     controls->setVisible(active);
     sheet->setEnabled(active);
     refreshTrack();
@@ -748,10 +812,10 @@ void MotionPanel::sync() {
     damping->setValue(m.damping);
     wind->setEnabled(m.physics);
     damping->setEnabled(m.physics);
-    dynamics->setChecked(m.secondaryDynamics);
-    dynamics->setEnabled(m.physics);
+    dynamics->setChecked(m.secondaryDynamics || openTake(m));
+    dynamics->setEnabled(m.physics && !openTake(m));
     for (auto key : {"hairSwing", "clothSwing", "stiffness"})
-        amounts[key]->setEnabled(m.physics && m.secondaryDynamics);
+        amounts[key]->setEnabled(m.physics && dynamics->isChecked());
     timeline();
 }
 } // namespace deylam

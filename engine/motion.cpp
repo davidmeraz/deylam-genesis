@@ -1,6 +1,8 @@
+#include "cliptime.h"
 #include "motion.h"
 #include "running.h"
 #include "curves.h"
+#include "capture.h"
 #include "locomotion.h"
 #include "strain.h"
 #include "osteology.h"
@@ -38,6 +40,9 @@ void settings(Motion &m, J values) {
             const int value = it.value().toInt(-1);
             require(value >= 0 && value <= 100, key + " fuera de 0–100");
             m.*(option->field) = value;
+        } else if (key == "inPlace") {
+            require(m.clip == "capture" && it.value().isBool(), "inPlace requiere una toma BVH y un booleano");
+            m.capture.inPlace = it.value().toBool();
         } else if (key == "interpolation") {
             const auto mode = it.value().toString();
             require(mode == "smooth" || mode == "flow" || mode == "linear", "Interpolación desconocida");
@@ -110,8 +115,8 @@ void insertIK(Motion &m, const J &key, bool replace) {
         if (radius && track.empty()) {
             auto off = goal;
             off.weight = 0;
-            track[(frame + n - radius) % n] = off;
-            track[(frame + radius) % n] = off;
+            track[clipIndex(m, frame - radius, n)] = off;
+            track[clipIndex(m, frame + radius, n)] = off;
         }
     }
     track[frame] = goal;
@@ -407,7 +412,7 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
     require(frame >= 0 && frame < poses.size() && fraction >= 0 && fraction <= 1,
             "Tiempo de reproducción inválido");
     const auto &a = poses.at(frame);
-    if (!fraction || poses.size() == 1)
+    if (!fraction || poses.size() == 1 || a.hold)
         return a;
     const auto &b = poses.at((frame + 1) % poses.size());
     if (fraction == 1)
@@ -457,7 +462,9 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
     for (int i = 0; i < count; i++) {
         auto &p = result[i];
         const auto phase = 2 * std::numbers::pi_v<float> * i / count;
-        if (m.clip == "run")
+        if (m.clip == "capture")
+            sampleCapture(p, m, i);
+        else if (m.clip == "run")
             p.offset = runOffset(rig, phase);
         else
             animate(p, m, phase, rig[Head].y());
@@ -469,7 +476,7 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         if (m.clip == "run" && m.preserveVolume)
             rollToes(p, m);
     }
-    if (m.physics && !m.secondaryDynamics) {
+    if (m.physics && !m.secondaryDynamics && !openTake(m)) {
         secondary(result, m, HairTip);
         secondary(result, m, CoatTip);
     }
@@ -513,7 +520,7 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         stabilizeBody(rig, m, result);
     if (isGait(m) && (m.footLock || m.rootMotion))
         solveContacts(rig, m, result);
-    if (m.physics && m.secondaryDynamics)
+    if (m.physics && (m.secondaryDynamics || openTake(m)))
         secondaryMotion(rig, m, result);
     if (!m.tangents.empty())
         sampleCurves(m, result);
@@ -552,6 +559,8 @@ J motionData(const Motion &m) {
             {"keys", keys},
             {"interpolation", m.interpolation},
             {"frames", duration(m)}};
+    if (m.clip == "capture")
+        data["capture"] = captureData(m.capture);
     for (const auto &[name, field] : motionAmounts)
         data[name] = m.*field;
     return data;
@@ -569,6 +578,10 @@ Motion readMotion(const J &j) {
         configureRig(m.rig, rig);
     }
     m.clip = j["clip"].toString();
+    if (m.clip == "capture") {
+        m.capture = readCapture(j["capture"].toObject());
+        m.frames = m.capture.root.size();
+    }
     require(duration(m) > 0, "Clip desconocido");
     for (const auto key : {"frames", "interpolation", "preserveVolume", "footLock", "rootMotion", "dualQuaternion", "secondaryDynamics"})
         if (j.contains(key))
@@ -610,6 +623,10 @@ J motionCommand(Scene &s, const J &j) {
     if (cmd == "motion.export") {
         exportMotion(s, j["path"].toString());
         return {{"clip", m.clip}, {"frames", duration(m)}};
+    }
+    if (cmd == "motion.import") {
+        require(motionReady(s), "Motion requiere una base nativa activa");
+        return importBvh(s, j);
     }
     if (cmd == "motion.create") {
         require(motionReady(s), "Motion requiere una base nativa activa");

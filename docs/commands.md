@@ -607,12 +607,14 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 |---|---|
 | motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto y `strain` activa el mapa de deformación en el visor. Ambos están desactivados por defecto |
 | motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer |
+| motion.import | Importa una toma BVH local. Admite tramo, escala, eje vertical, nombres de huesos y desplazamiento de raíz |
 | motion.contacts | Mide avance y deslizamiento en todos los apoyos de la carrera o caminata. Solo lectura |
 | motion.strain | Consulta las deformaciones de la piel en `frame` o en el cuadro actual. Disponible en la consola del editor |
 | motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, ik, interpolation, preserveVolume, physics, wind y damping |
 | motion.play | Reproduce con la velocidad y el bucle elegidos en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
 | motion.seek | Pausa y muestra frame. La navegación no genera entradas de historial |
 | motion.key | Añade o sustituye una clave para bone en frame. rotation es el ajuste local [X,Y,Z] en grados de −120 a 120 por eje |
+| motion.tangent | Asigna una pendiente de entrada y salida a un eje de una clave FK |
 | motion.ik | Guarda una clave IK para una muñeca o un tobillo con `bone`, `frame`, `target`, `pole`, `weight` y `radius` opcional |
 | motion.removeIK | Retira la clave IK de `bone` en `frame` y conserva sus giros FK |
 | motion.handPose | Escribe en `frame` las 15 rotaciones de los dedos de cada mano elegida. `side` admite `left`, `right` y `both`. `pose` admite `normal`, `spread`, `grip`, `opposition` y `pinch`. `strength` es un entero de 0 a 100, por defecto 100. El valor 0 escribe reposo. |
@@ -681,6 +683,19 @@ La IK compensa el desplazamiento en los apoyos y los objetivos manuales antes de
 Con `physics` activo, `secondaryDynamics` selecciona la respuesta a la aceleración del cuerpo. Por defecto conserva el cálculo anterior. La intensidad de las puntas del cabello (`hairSwing`) y del faldón (`clothSwing`), la rigidez (`stiffness`), el viento y el amortiguamiento admiten enteros de 0 a 100. Una intensidad de cero conserva el giro de la pista original sin añadir oscilación en esa zona.
 
 El motor resuelve las condiciones iniciales periódicas del resorte a 120 Hz a partir del movimiento corregido de los puntos de anclaje. Los giros se suman a HairSwing y CoatSwing. Las sondas de la nuca y el faldón limitan la oscilación cerca del cuello y los muslos. Son aproximaciones geométricas. Los mechones y las prendas aún pueden cruzarse. El GLB guarda los giros resultantes.
+
+### Captura de movimiento BVH
+
+```json
+{"command":"motion.import","path":"/datos/toma.bvh","first":0,"last":119,"up":"Y","inPlace":true}
+{"command":"motion.set","values":{"inPlace":false}}
+```
+
+La importación local reemplaza el clip en un cuerpo nativo y permite deshacer. Valida toda la jerarquía y las muestras antes de sustituir la animación. El resultado incluye la correspondencia entre nombres en `mapping`, la escala en metros por unidad, `sourceFps` y `frames`. El lector acepta una raíz con traslación, huesos con rotaciones en el orden declarado y ejes verticales Y o Z. La traslación animada de huesos secundarios se rechaza. Se admiten 32 MiB, 256 huesos y 64 niveles de jerarquía.
+
+`first` y `last` son índices inclusivos en la frecuencia original, de base cero. Por defecto se importa todo el archivo. El tramo debe caber en 600 cuadros a 30 fps. Las capturas de menos de 12 cuadros mantienen la pose final hasta alcanzar ese mínimo. La escala se estima a partir de las longitudes de los segmentos. Se puede fijar con `"scale":0.01` para centímetros. El lector reconoce nombres habituales de BVH y Mixamo. Para resolver otros nombres usa, por ejemplo, `"mapping":{"Head":"Cranium","UpperArm.L":"Arm_A"}`. Se necesitan Hips y al menos otro hueso.
+
+El proyecto contiene las pistas adaptadas y el desplazamiento relativo al primer cuadro. Abre sin el archivo BVH. `inPlace` comienza activo y oculta el desplazamiento horizontal, conservando la altura. La importación desactiva inicialmente el suelo, el balance y la física para respetar saltos. Las claves FK e IK corrigen la toma sin sobrescribir los datos importados. La última pose se mantiene hasta el final del GLB. El visor permite reiniciar la reproducción con **Bucle**.
 
 ### Correctores por pose
 

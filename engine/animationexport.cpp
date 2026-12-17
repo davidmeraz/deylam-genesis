@@ -160,15 +160,15 @@ struct Glb {
                     dense << playbackPose(rig, poses, i, float(k) / density);
             poses.swap(dense);
         }
+        const int end = poses.size() - (poses.last().hold ? density : 0);
         QList<float> times, matrices;
-        for (int i = 0; i <= poses.size(); i++)
+        for (int i = 0; i <= end; i++)
             times << float(i) / (motionFps * density);
         int input = stream(times, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{times.last()}}});
         clockInput = input;
         if (rig.correctives != std::array<int, 3>{}) {
-            for (const auto &p : poses)
-                factors.append(p.shapeWeights);
-            factors.append(poses.first().shapeWeights);
+            for (int i = 0; i <= end; i++)
+                factors.append(poses.at(i % poses.size()).shapeWeights);
         }
         auto channel = [&](int bone, QString path, int output, int clock = -1) {
             channels.append(
@@ -197,7 +197,7 @@ struct Glb {
             for (int k = 0; k < 16; k++)
                 matrices << inverse.constData()[k];
             QList<float> rotations, positions;
-            for (int k = 0; k <= poses.size(); k++) {
+            for (int k = 0; k <= end; k++) {
                 auto &pose = poses.at(k % poses.size());
                 auto q = pose.rotations[i].normalized();
                 rotations << q.x() << q.y() << q.z() << q.scalar();
@@ -212,7 +212,7 @@ struct Glb {
                 const int rate = 4 / density;
                 QList<float> ticks;
                 positions.clear();
-                for (int k = 0; k <= poses.size() * rate; ++k) {
+                for (int k = 0; k <= end * rate; ++k) {
                     auto pose =
                         playbackPose(rig, poses, (k / rate) % poses.size(), float(k % rate) / rate);
                     auto root = rest + pose.offset;

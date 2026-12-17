@@ -1,3 +1,4 @@
+#include "cliptime.h"
 #include "motion.h"
 #include <algorithm>
 
@@ -30,6 +31,8 @@ IKKey controlAt(const Motion &m, int end, int frame) {
     auto track = m.ik.constFind(end);
     require(track != m.ik.cend() && !track->empty(), "Falta la pista IK");
     const auto &keys = track.value();
+    if (openTake(m))
+        frame = std::clamp(frame, keys.firstKey(), keys.lastKey());
     auto next = keys.upperBound(frame);
     auto prev = next == keys.cbegin() ? std::prev(keys.cend()) : std::prev(next);
     if (next == keys.cend())

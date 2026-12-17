@@ -1,3 +1,4 @@
+#include "cliptime.h"
 #include "motion.h"
 #include <cmath>
 #include <numbers>
@@ -84,7 +85,7 @@ void follow(const Rig &r, const Motion &m, QList<Pose> &poses, int bone, int str
     const float size = std::max(.1f, r[Hips].y() / .93f);
     for (int i = 0; i < n; ++i) {
         const auto &p = poses.at(i);
-        const auto &a = poses.at((i + n - 1) % n), &b = poses.at((i + 1) % n);
+        const auto &a = poses.at(clipIndex(m, i - 1, n)), &b = poses.at(clipIndex(m, i + 1, n));
         auto pivot = [&](const Pose &x) { return x.skin[parent].map(r[bone]); };
         auto rotation = [&](const Pose &x) {
             return QQuaternion::fromRotationMatrix(x.skin[parent].normalMatrix()).normalized();
@@ -93,6 +94,8 @@ void follow(const Rig &r, const Motion &m, QList<Pose> &poses, int bone, int str
         // cancels in this second difference, including at the loop boundary.
         V accel = rotation(p).conjugated().rotatedVector(pivot(a) + pivot(b) - 2 * pivot(p)) *
                   (motionFps * motionFps / size);
+        if (openTake(m) && (i == 0 || i == n - 1))
+            accel = {};
         auto angular = (rotation(a).conjugated() * rotation(b)).toEulerAngles() * .5f;
         V response =
             V(accel.z() + accel.y() * (hair ? .28f : -.15f), 0, -accel.x()) * (hair ? 1.3f : .85f) -
@@ -110,7 +113,17 @@ void follow(const Rig &r, const Motion &m, QList<Pose> &poses, int bone, int str
         targets << response;
     }
     float omega = (hair ? 13.f : 9.f) + m.stiffness * (hair ? .17f : .13f);
-    auto result = periodic(targets, omega, .32f + .008f * m.damping);
+    const float damping = .32f + .008f * m.damping;
+    QList<V> result;
+    if (openTake(m)) {
+        Spring initial{targets.first(), {}};
+        result << initial.angle;
+        for (int i = 1; i < n; ++i) {
+            integrate(initial, targets[i - 1], targets[i], omega, damping);
+            result << initial.angle;
+        }
+    } else
+        result = periodic(targets, omega, damping);
     QList<float> allowed;
     for (int i = 0; i < n; ++i) {
         auto &swing = result[i];
@@ -127,7 +140,7 @@ void follow(const Rig &r, const Motion &m, QList<Pose> &poses, int bone, int str
         float fraction = allowed[i];
         for (int k : {-3, -2, -1, 1, 2, 3}) {
             float t = .25f * std::abs(k);
-            fraction = std::min(fraction, allowed[(i + k + n) % n] + t * t * (3 - 2 * t));
+            fraction = std::min(fraction, allowed[clipIndex(m, i + k, n)] + t * t * (3 - 2 * t));
         }
         poses[i].rotations[bone] *= QQuaternion::fromEulerAngles(result[i] * fraction);
     }
