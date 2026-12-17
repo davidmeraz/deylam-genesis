@@ -112,6 +112,55 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
     });
     panel->addWidget(report);
 
+    auto markers = new QHBoxLayout;
+    auto point = new QComboBox;
+    point->addItems(
+        {"Mentón", "Hombros", "Pecho", "Cintura", "Cadera", "Entrepierna", "Rodillas", "Tobillos"});
+    auto level = new QDoubleSpinBox;
+    level->setRange(0, 98);
+    level->setSuffix(" % desde arriba");
+    level->setSingleStep(.1);
+    markers->addWidget(point);
+    markers->addWidget(level);
+    panel->addLayout(markers);
+    auto drawLevels = [&] {
+        auto levels = s.atlas["levels"].toObject();
+        level->setEnabled(!levels.isEmpty());
+        if (levels.isEmpty())
+            return;
+        auto key = atlasLevels[point->currentIndex()];
+        level->setValue(levels[key].toDouble() * 100);
+        auto img = s.refs.value("body_front").image.convertToFormat(QImage::Format_RGB32);
+        if (img.isNull())
+            return;
+        auto box = s.atlas["views"].toObject()["front"].toObject()["bounds"].toArray();
+        QPainter p(&img);
+        for (auto name : atlasLevels) {
+            p.setPen(QPen(name == key ? QColor("#fbaf53") : QColor("#47dacc"),
+                          std::max(1, img.height() / 500)));
+            int y = qRound(box.at(1).toDouble() + levels[name].toDouble() * box.at(3).toDouble());
+            p.drawLine(0, y, img.width(), y);
+        }
+        p.end();
+        preview->setPixmap(QPixmap::fromImage(
+            img.scaled(preview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    };
+    QObject::connect(point, &QComboBox::currentIndexChanged, &d, drawLevels);
+    level->setEnabled(s.atlas.contains("levels"));
+    if (level->isEnabled())
+        drawLevels();
+    button("Estimar puntos o aplicar altura seleccionada", [&] {
+        J edits;
+        if (s.atlas.contains("levels"))
+            edits[atlasLevels[point->currentIndex()]] = level->value() * .01;
+        auto r = run({{"command", "atlas.landmarks"}, {"levels", edits}});
+        drawLevels();
+        auto params = r["proportions"].toObject();
+        report->setPlainText(
+            QString("%1 cabezas · Piernas %2 %\nAjusta cada línea como porcentaje de la estatura.")
+                .arg(params["heads"].toDouble(), 0, 'f', 2)
+                .arg(params["legs"].toDouble(), 0, 'f', 1));
+    });
     panel->addStretch();
     refresh();
     d.exec();

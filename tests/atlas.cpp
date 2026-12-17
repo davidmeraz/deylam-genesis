@@ -61,6 +61,16 @@ int main(int argc, char **argv) {
         if (argc > 1)
             std::cout << QJsonDocument(metrics).toJson(QJsonDocument::Compact).toStdString() << "\n";
 
+        auto marks = execute(s, {{"command", "atlas.landmarks"}});
+        CHECK(marks["levels"].toObject().size() == 8);
+        auto old = s.atlas;
+        try {
+            execute(s, {{"command", "atlas.landmarks"}, {"levels", J{{"knee", .1}}}});
+        } catch (const std::runtime_error &) {
+        }
+        CHECK(s.atlas == old);
+        CHECK(execute(s, {{"command", "atlas.landmarks"}, {"levels", J{{"knee", .67}}}})["levels"]
+                  .toObject()["knee"] == .67);
         auto path = temp.filePath("atlas.dgen");
         save(s, path, {});
         auto restored = load(path);

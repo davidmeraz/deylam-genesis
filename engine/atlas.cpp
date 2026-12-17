@@ -1,4 +1,5 @@
 #include "atlas.h"
+#include "anatomy.h"
 #include "intelligence.h"
 #include <QDir>
 namespace deylam {
@@ -145,6 +146,71 @@ J calibrate(Scene &s, const J &j) {
     s.atlas = analysis;
     return analysis;
 }
+
+J landmarks(Scene &s, const J &j) {
+    auto data = s.atlas;
+    int cm = data["height"].toInt();
+    require(cm >= 130 && cm <= 220, "Calibra primero la estatura");
+    auto front = silhouette(s.refs.value("body_front").image);
+    auto side = silhouette(s.refs.value("body_side").image);
+    // Infer the top and bottom of the arm band in a spread-arm plate.
+    int first = -1, last = -1;
+    for (int i = 140; i <= 240; i += 2)
+        if (front.width(i * .001) > .5) {
+            if (first < 0)
+                first = i;
+            last = i;
+        }
+    double gap = std::clamp(front.gap ? front.gap : .50, .44, .56);
+    double shoulder = first < 0 ? .19 : std::clamp(.0005 * (first + last), .166, .207);
+    J levels{{"chin", std::clamp(front.neck + .019, .115, .15)},
+             {"shoulder", shoulder},
+             {"chest", .254},
+             {"waist", .34},
+             {"hip", gap - .046},
+             {"crotch", gap},
+             {"knee", gap + .45 * (1 - gap)},
+             {"ankle", .935}};
+    if (data["levels"].isObject())
+        levels = data["levels"].toObject();
+    require(!j.contains("levels") || j["levels"].isObject(), "Se esperaba un mapa de alturas");
+    for (auto [key, value] : j["levels"].toObject().asKeyValueRange()) {
+        require(atlasLevels.contains(key.toString()), "Marcador desconocido");
+        levels[key.toString()] = value;
+    }
+    double prev = 0;
+    for (auto key : atlasLevels) {
+        double t = levels[key].toDouble(-1);
+        require(t > prev + .012 && t < .98, "Orden incorrecto en " + key);
+        prev = t;
+    }
+    auto level = [&](QString key) { return levels[key].toDouble(); };
+    double chin = level("chin"), hip = level("hip"), chest = level("chest"), waist = level("waist");
+    require(chin >= 1. / 9 && chin <= 1. / 6 && level("crotch") >= .44 && level("crotch") <= .56,
+            "Cabeza o piernas fuera del rango de la base");
+    // In a T pose the silhouette at the shoulder spans both hands. Estimate
+    // breadth from the rib cage below the axilla instead of fitting to the arms.
+    double width = front.width(chest);
+    require(width < .36, "Baja la guía del pecho por debajo de las axilas");
+    double breadth = front.width(level("shoulder"));
+    if (breadth > .36)
+        breadth = width * 1.14;
+    Measurements inputs{chin + .015,        level("crotch"),  breadth,           width,
+                        front.width(waist), front.width(hip), side.width(chest), side.width(waist),
+                        side.width(hip)};
+    auto params = estimateBody(data["profile"] == "female", inputs);
+    params["height"] = cm;
+    params["heads"] = 1 / chin;
+    params["legs"] = std::clamp(100 * (1 - level("crotch")), 44., 56.);
+    params["arms"] = std::clamp(100 * (data["spanCm"].toDouble() / cm - breadth) / .8, 85., 115.);
+    checkProportions(params);
+    data["levels"] = levels;
+    data["proportions"] = params;
+    data.remove("joints");
+    data.remove("volumes");
+    s.atlas = data;
+    return {{"levels", levels}, {"proportions", params}};
+}
 } // namespace
 J atlasCommand(Scene &s, const J &j) {
     const auto cmd = j["command"].toString();
@@ -152,6 +218,8 @@ J atlasCommand(Scene &s, const J &j) {
         return importAtlas(s, j);
     if (cmd == "atlas.calibrate")
         return calibrate(s, j);
+    if (cmd == "atlas.landmarks")
+        return landmarks(s, j);
     throw std::runtime_error("Comando de atlas desconocido");
 }
 } // namespace deylam
