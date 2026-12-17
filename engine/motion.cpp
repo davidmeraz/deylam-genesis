@@ -101,6 +101,16 @@ void settings(Motion &m, J values) {
         }
     }
 }
+// A fitted knee can sit well behind the leg axis. Feeding this offset into
+// the stride solver adds flexion before the skin bends. Generate the keys on
+// the proportional stance, keeping manual pivots, and fit only for playback.
+Rig strideReference(Scene reference) {
+    const auto pivots = reference.motion.rig.pivots;
+    reference.motion = {};
+    reference.motion.preserveVolume = true;
+    reference.motion.rig.pivots = pivots;
+    return skeleton(reference);
+}
 void insertKey(Motion &m, const J &key, bool replace) {
     int frame = frameIndex(m, key["frame"]), bone = boneIndex(key);
     V rotation = vec(key["rotation"]);
@@ -673,8 +683,11 @@ J motionCommand(Scene &s, const J &j) {
         // silhouette. Keep that construction pose on the original weights.
         m.preserveVolume = m.clip != "rest";
         require(duration(m) > 0, "Clip desconocido");
+        require(!j.contains("stable") || (j["stable"].isBool() && m.clip == "run"),
+                "stable requiere un booleano y el clip run");
         if (m.clip == "run") {
-            auto rig = skeleton(s);
+            const bool stable = j["stable"].toBool();
+            auto rig = stable ? strideReference(s) : skeleton(s);
             keyRun(m, rig);
             for (int first : {0, 5}) {
                 const auto grip = gesture(rig, first, "grip");
@@ -685,6 +698,15 @@ J motionCommand(Scene &s, const J &j) {
                         m.keys[fingerJoint(first) + k][f] =
                             QQuaternion::slerp(QQuaternion(), grip[k], amount).toEulerAngles();
                 }
+            }
+            if (stable) {
+                settings(m, runPreset());
+                m.dualQuaternion = 38;
+                m.anime = 15;
+                m.rig.autoFit = m.rig.adaptiveFeet = true;
+                m.rig.limits = m.rig.twist = true;
+                m.rig.muscle = 45;
+                m.rig.balance = 30;
             }
         }
     } else if (cmd == "motion.clear")

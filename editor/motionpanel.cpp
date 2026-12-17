@@ -53,6 +53,10 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     clips->addItem("Caminata", "walk");
     clips->addItem("Carrera", "run");
     clips->addItem("Pose base", "rest");
+    clips->addItem("Carrera estable", "stableRun");
+    clips->setItemData(clips->count() - 1,
+                       "Genera una carrera con apoyos fijos y correctores de piel. Reemplaza las claves.",
+                       Qt::ToolTipRole);
     create = new QPushButton("Crear clip");
     create->setObjectName("createClip");
     auto *row = new QHBoxLayout;
@@ -60,7 +64,11 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     row->addWidget(clips, 1);
     row->addWidget(create);
     connect(create, &QPushButton::clicked, this, [this] {
-        dispatch({{"command", "motion.create"}, {"clip", clips->currentData().toString()}});
+        const auto clip = clips->currentData().toString();
+        if (clip == "stableRun")
+            dispatch({{"command", "motion.create"}, {"clip", "run"}, {"stable", true}});
+        else
+            dispatch({{"command", "motion.create"}, {"clip", clip}});
     });
     importTake = new QPushButton("Importar captura BVH…");
     importTake->setObjectName("importBvh");
