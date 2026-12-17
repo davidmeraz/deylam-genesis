@@ -97,12 +97,11 @@ struct Glb {
         };
         A joints;
         roots.append(Hips);
-        const int count = rig.preserveVolume ? paletteSize : int(JointCount);
-        auto pivot = [](int j) { return j < JointCount ? j : int(supports[j - JointCount]); };
+        const int count = rig.jointCount();
         for (int i = 0; i < count; i++) {
             const int driver = pivot(i);
             V rest = rig[driver] - (i == Hips ? V() : rig[parentJoint[driver]]);
-            const QString name = i < JointCount ? boneNames[i] : "Volume." + boneNames[driver];
+            const QString name = paletteName(i);
             J joint{{"name", name}, {"translation", arr(rest)}};
             A children;
             for (int k = 0; k < count; k++)

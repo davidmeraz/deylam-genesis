@@ -1,4 +1,4 @@
-# Deylam Genesis 0.34.0 · Límites articulares
+# Deylam Genesis 0.35.0 · Escápulas y torsión
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 

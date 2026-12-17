@@ -54,6 +54,7 @@ RigPanel::RigPanel(View &v, std::function<bool(J)> dispatch) : view(v) {
         });
     };
     setting("limits", "Límites articulares");
+    setting("twist", "Escápulas y torsión");
     selected = new QLabel;
     selected->setWordWrap(true);
     layout->addWidget(selected);

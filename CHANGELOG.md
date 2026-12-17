@@ -1,5 +1,9 @@
 # Historial
 
+## 0.35.0 · Escápulas y torsión
+
+- Rotación escapular y reparto progresivo del giro de brazos y piernas en el visor y en GLB.
+
 ## 0.34.0 · Límites articulares
 
 - Prueba de flexión, límites de giro y pivotes simétricos en milímetros.

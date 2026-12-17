@@ -70,7 +70,7 @@ J rigData(const RigOptions &o) {
     J pivots;
     for (auto [joint, delta] : o.pivots.asKeyValueRange())
         pivots[boneNames[joint]] = arr(delta);
-    return {{"limits", o.limits}, {"pivots", pivots}};
+    return {{"twist", o.twist}, {"limits", o.limits}, {"pivots", pivots}};
 }
 void configureRig(RigOptions &o, const J &values) {
     for (auto it = values.begin(); it != values.end(); ++it) {
@@ -78,6 +78,8 @@ void configureRig(RigOptions &o, const J &values) {
         auto v = it.value();
         if (key == "limits" && v.isBool())
             o.limits = v.toBool();
+        else if (key == "twist" && v.isBool())
+            o.twist = v.toBool();
         else
             require(false, "Ajuste de rig inválido: " + key);
     }
@@ -139,8 +141,9 @@ QList<BoneShape> anatomyBones(const Rig &r) {
         }
         bone("Clavicle" + suffix, c, r[c], r[a], 11);
         V blade = r[a] + local(-54, -106, -49);
-        bone("Scapula" + suffix, c, r[a], blade, 20, true);
-        bone("Scapula" + suffix, c, r[a] + local(-88, 0, -44), blade, 18, true);
+        bone("Scapula" + suffix, r.twist ? paletteSize + (side < 0) : c, r[a], blade, 20, true);
+        bone("Scapula" + suffix, r.twist ? paletteSize + (side < 0) : c, r[a] + local(-88, 0, -44),
+             blade, 18, true);
         link(a + 1, 14);
         for (int sign : {-1, 1}) {
             V delta = local(7, 8, 0) * sign;

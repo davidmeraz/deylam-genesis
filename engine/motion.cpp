@@ -398,8 +398,8 @@ V keyAngles(const Motion &m, int joint) {
     return interpolate(keys, m.frame, m).toEulerAngles();
 }
 static void buildSkin(Pose &p, const Rig &rig) {
-    for (int j = 0; j < paletteSize; j++) {
-        const int pivot = j < JointCount ? j : supports[j - JointCount];
+    for (int j = 0; j < maxPalette; j++) {
+        const int pivot = deylam::pivot(j);
         auto &mat = p.skin[j];
         mat.setToIdentity();
         if (parentJoint[pivot] >= 0)
@@ -424,7 +424,7 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
     // shear the limbs and change bone lengths between frames.
     Pose p;
     p.offset = a.offset + (b.offset - a.offset) * fraction;
-    for (int j = 0; j < paletteSize; j++)
+    for (int j = 0; j < maxPalette; j++)
         p.rotations[j] = QQuaternion::slerp(a.rotations[j], b.rotations[j], fraction);
     buildSkin(p, rig);
     return p;
@@ -460,6 +460,8 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
             if (rig.preserveVolume || m.preserveVolume)
                 for (int joint : supports)
                     p.rotations[supportIndex(joint)] = QQuaternion::nlerp({}, p.rotations[joint], .5f);
+            if (rig.twist)
+                driveHelpers(rig, p);
             buildSkin(p, rig);
         };
         bake();

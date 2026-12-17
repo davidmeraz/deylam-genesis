@@ -640,6 +640,10 @@ El desplazamiento XYZ absoluto se mide en mm desde la base del personaje. El má
 
 En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar el giro principal desde reposo. El arco dorado representa su intervalo. Los rangos son guías estilizadas.
 
+### Escápulas y torsión
+
+`{"command":"motion.rig","values":{"twist":true}}` activa dos escápulas y ocho soportes de torsión. La rotación escapular sigue la elevación y el avance del brazo. El giro de cada extremidad se distribuye según la distancia a la articulación. Los auxiliares son derivados, sin claves propias. Con esta opción la paleta GLB contiene 101 matrices, incluidas las ocho ranuras de volumen.
+
 ### Control Rig
 
 En **Animación → IK**, el círculo representa el objetivo de la muñeca o del tobillo y el rombo dirige el codo o la rodilla. Se mueven en el plano de la cámara. Pulsa X, Y o Z durante el arrastre para restringir los movimientos siguientes a ese eje de la escena. Puedes orbitar entre ajustes. Al soltar se registra una operación que admite deshacer. Esc cancela. Si el objetivo queda fuera de alcance, la extremidad mantiene su longitud. Los giros FK siguen definiendo la orientación de la mano o del pie.

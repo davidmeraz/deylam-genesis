@@ -1,3 +1,7 @@
+#include <QTemporaryDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QtEndian>
 #include "osteology.h"
 #include <numeric>
 #include <iostream>
@@ -29,6 +33,47 @@ static void checkLimits(Scene s) {
     execute(s, {{"command", "motion.create"}, {"clip", "run"}});
     CHECK(s.motion.rig.limits && s.motion.rig.pivots.size() == 2);
 }
+static void checkTwist(Scene s) {
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    auto legacy = sampleClip(skeleton(s), s.motion);
+    execute(s, {{"command", "motion.rig"}, {"values", J{{"twist", true}}}});
+    auto r = skeleton(s);
+    auto poses = sampleClip(r, s.motion);
+    CHECK(r.jointCount() == 101);
+    auto weights = bindSkin(r, s.meshes.first());
+    std::array<int, maxPalette> used{};
+    for (const auto &w : weights) {
+        CHECK(std::accumulate(w.weights.begin(), w.weights.end(), 0) == 255);
+        for (int i = 0; i < 4; ++i)
+            used.at(w.joints[i]) += w.weights[i];
+    }
+    for (int j = paletteSize; j < r.jointCount(); ++j)
+        CHECK(used[j] > 0);
+    for (int f = 0; f < poses.size(); ++f) {
+        auto &p = poses.at(f);
+        for (int j = 0; j < JointCount; ++j)
+            CHECK(p.skin[j] == legacy.at(f).skin[j]);
+        for (int j = paletteSize; j < r.jointCount(); ++j) {
+            auto d = pivot(j);
+            CHECK((p.skin[j].map(r[d]) - p.skin[d].map(r[d])).length() < 1.e-5f);
+        }
+    }
+    CHECK(poses.first().rotations[paletteSize] != poses.first().rotations[ClavicleL]);
+    CHECK(poses.first().rotations[paletteSize + 4] != poses.first().rotations[ElbowL]);
+    QTemporaryDir dir;
+    QFile file(dir.filePath("twist.glb"));
+    exportMotion(s, file.fileName());
+    CHECK(file.open(QIODevice::ReadOnly));
+    auto bytes = file.readAll();
+    auto json =
+        QJsonDocument::fromJson(bytes.mid(20, qFromLittleEndian<quint32>(bytes.constData() + 12)))
+            .object();
+    auto nodes = json["nodes"].toArray();
+    for (int i = paletteSize; i < r.jointCount(); ++i) {
+        CHECK(nodes[i].toObject()["name"] == paletteName(i));
+        CHECK(nodes[parentJoint[pivot(i)]].toObject()["children"].toArray().contains(i));
+    }
+}
 int main() {
     try {
         for (QString profile : {"male", "female"}) {
@@ -36,6 +81,7 @@ int main() {
             execute(s, {{"command", "atelier.create"}, {"profile", profile}, {"style", "astral"}});
             execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
             checkLimits(s);
+            checkTwist(s);
             auto r = skeleton(s);
             auto data = execute(s, {{"command", "motion.skeleton"}});
             CHECK(data["joints"].toArray().size() == 83);

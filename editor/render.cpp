@@ -234,14 +234,14 @@ struct Renderer : QVulkanWindowRenderer {
         }
     }
     void uploadPose(Frame &f) {
-        std::array<float, 16 * paletteSize> data{};
+        std::array<float, 16 * maxPalette> data{};
         if (!clip.empty()) {
             if (w->motionMode && w->posePreview)
                 displayedPose = *w->posePreview;
             else
                 displayedPose = playbackPose(rig, clip, clip.size() == 1 ? 0 : w->scene.motion.frame,
                                              w->motionMode ? w->motionFraction : 0);
-            for (int i = 0; i < paletteSize; i++)
+            for (int i = 0; i < maxPalette; i++)
                 memcpy(data.data() + 16 * i, displayedPose.skin[i].constData(), 64);
         }
         bool init = !f.palette.handle;

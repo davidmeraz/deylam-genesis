@@ -92,18 +92,34 @@ constexpr int supportIndex(int joint) {
             return JointCount + i;
     return -1;
 }
+// Appended after legacy support IDs. Helpers use the pivot and parent of their driver.
+inline constexpr std::array extraDrivers{ClavicleL, ClavicleR, ArmL,   ArmR,  ElbowL,
+                                         ElbowR,    ThighL,    ThighR, KneeL, KneeR};
+inline constexpr int maxPalette = paletteSize + int(extraDrivers.size());
+constexpr int pivot(int j) {
+    return j < JointCount    ? j
+           : j < paletteSize ? int(supports[j - JointCount])
+                             : int(extraDrivers[j - paletteSize]);
+}
+QString paletteName(int j);
 struct Rig : std::array<V, JointCount> {
     std::array<V, 20> tips;
     bool preserveVolume = false;
+    bool twist = false;
+    int jointCount() const {
+        return twist ? maxPalette : preserveVolume ? paletteSize : int(JointCount);
+    }
 };
 struct Skin {
     std::array<quint8, 4> joints{}, weights{};
 };
 struct Pose {
     V offset;
-    std::array<QQuaternion, paletteSize> rotations;
-    std::array<QMatrix4x4, paletteSize> skin;
+    std::array<QQuaternion, maxPalette> rotations;
+    std::array<QMatrix4x4, maxPalette> skin;
 };
+void driveHelpers(const Rig &, Pose &);
+void bindHelpers(const Rig &, V, Skin &);
 bool motionReady(const Scene &);
 Rig skeleton(const Scene &);
 QList<Skin> bindSkin(const Rig &, const Mesh &);

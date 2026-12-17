@@ -87,7 +87,7 @@ struct IKKey {
     bool operator==(const IKKey &) const = default;
 };
 struct RigOptions {
-    bool limits = false;
+    bool limits = false, twist = false;
     QMap<int,V> pivots; // Absolute rest offsets in millimetres
 };
 struct Motion {
