@@ -91,6 +91,7 @@ void run(Scene s) {
     execute(s, preset);
     auto applied = motionData(s.motion);
     CHECK(s.motion.keys == keys && s.motion.frame == 13 && !s.motion.rootMotion && s.motion.footLock);
+    CHECK(s.motion.correctives[4] == 100);
     CHECK(s.motion.correctives[3] == 100 && readMotion(applied).correctives == s.motion.correctives);
     execute(s, preset);
     CHECK(motionData(s.motion) == applied);

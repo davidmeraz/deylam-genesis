@@ -235,7 +235,7 @@ class Review : public QDialog {
         preview->setVisible(s.motion.clip == "run");
         preview->setObjectName("reviewPreset");
         preview->setToolTip(
-            "Compara el clip con pies fijos, mezcla dual, cuatro correctores, inercia, "
+            "Compara el clip con pies fijos, mezcla dual, cinco correctores, inercia, "
             "mirada, movimiento secundario y estilo sutil. Conserva las claves y la opción de avance.");
         full->setObjectName("reviewFull");
         alerts->setObjectName("reviewAlerts");

@@ -8,12 +8,25 @@
 namespace deylam {
 J runPreset() {
     // Preserve the artist's root export policy, duration, wind, keys and IK tracks.
-    return {{"footLock", true},     {"preserveVolume", true}, {"dualQuaternion", 32},
-            {"shoulderShape", 100}, {"elbowShape", 100},      {"kneeShape", 100},
-            {"hipShape", 100},      {"inertia", 100},         {"weightShift", 55},
-            {"gazeStability", 70},  {"physics", true},        {"secondaryDynamics", true},
-            {"stiffness", 56},      {"hairSwing", 82},        {"clothSwing", 62},
-            {"anime", 30},          {"silhouette", 70},       {"anticipation", 55},
+    return {{"footLock", true},
+            {"preserveVolume", true},
+            {"dualQuaternion", 32},
+            {"shoulderShape", 100},
+            {"elbowShape", 100},
+            {"kneeShape", 100},
+            {"hipShape", 100},
+            {"toeShape", 100},
+            {"inertia", 100},
+            {"weightShift", 55},
+            {"gazeStability", 70},
+            {"physics", true},
+            {"secondaryDynamics", true},
+            {"stiffness", 56},
+            {"hairSwing", 82},
+            {"clothSwing", 62},
+            {"anime", 30},
+            {"silhouette", 70},
+            {"anticipation", 55},
             {"overlap", 65}};
 }
 namespace {

@@ -1080,10 +1080,11 @@ int main(int argc, char **argv) {
         if (s.motion.correctives[3] || corrected.isNull() || corrected == grab())
             return 317;
         track->setValue(6);
-        toe->setValue(100);
-        if (s.motion.correctives[4] != 100 || motionData(s.motion)["keys"] != initial["keys"] ||
-            grab().isNull())
+        if (toe->value() != 100 || s.motion.correctives[4] != 100)
             return 318;
+        toe->setValue(0);
+        if (s.motion.correctives[4] || motionData(s.motion)["keys"] != initial["keys"] || grab().isNull())
+            return 319;
         s.motion = previousMotion;
         playback.sync();
         v.refresh();

@@ -758,7 +758,7 @@ En una carrera activa puedes marcar **Probar ajuste de carrera** para comparar e
 {"command":"motion.preset","name":"run"}
 ```
 
-Activa suelo, fijación de pies, conservación de volumen, física y movimiento secundario. Ajusta la mezcla dual al 32 %, los cuatro correctores al 100 %, inercia al 100 %, transferencia al 55 %, mirada al 70 %, rigidez al 56 %, pelo al 82 % y ropa al 62 %. El estilo anime usa 30 % con silueta 70, anticipación 55 y desfase 65. Conserva la duración, el cuadro, las claves FK e IK, la opción de avance, el viento y la amortiguación. La aplicación se puede deshacer en un paso.
+Activa suelo, fijación de pies, conservación de volumen, física y movimiento secundario. Ajusta la mezcla dual al 32 %, los cinco correctores al 100 %, inercia al 100 %, transferencia al 55 %, mirada al 70 %, rigidez al 56 %, pelo al 82 % y ropa al 62 %. El estilo anime usa 30 % con silueta 70, anticipación 55 y desfase 65. Conserva la duración, el cuadro, las claves FK e IK, la opción de avance, el viento y la amortiguación. La aplicación se puede deshacer en un paso.
 
 ### Correctores por pose
 
