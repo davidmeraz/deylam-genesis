@@ -41,6 +41,9 @@ void settings(Motion &m, J values) {
                         "Hay claves después del nuevo final del clip");
             m.frames = count;
             m.frame = std::min(m.frame, count - 1);
+        } else if (key == "preserveVolume") {
+            require(it.value().isBool(), "preserveVolume requiere un booleano");
+            m.preserveVolume = it.value().toBool();
         } else if (key == "physics") {
             require(it.value().isBool(), "physics requiere un booleano");
             m.physics = it.value().toBool();
@@ -109,15 +112,22 @@ QQuaternion interpolate(const QMap<int, V> &keys, int frame, const Motion &m) {
 // Split elevation above horizontal between the clavicle and humerus.
 // Measure the rotated bone axis so axial twist never drives shoulder lift.
 // User keys on the clavicle remain an independent local rotation.
-void liftShoulders(Pose &pose, const Rig &rig) {
+void liftShoulders(Pose &pose, const Rig &rig, bool preserveVolume) {
     for (int side : {-1, 1}) {
         int arm = side > 0 ? ArmL : ArmR, clavicle = side > 0 ? ClavicleL : ClavicleR;
         const auto axis = (rig[arm + 1] - rig[arm]).normalized();
         float up = pose.rotations[arm].rotatedVector(axis).y();
         float elevation = std::asin(std::clamp(up, -1.f, 1.f)) * 180 / std::numbers::pi_v<float>;
-        if (elevation <= 4)
+        float lift = std::clamp((elevation - 4) * .4f, 0.f, 24.f);
+        if (preserveVolume) {
+            // Depress the collar as the arm leaves its diagonal rest axis.
+            // Use the vertical projection, which stays smooth at the bottom
+            // of the swing. Counter-rotate the arm to retain its direction.
+            float drop = std::clamp((axis.y() - up) / std::max(.1f, 1 + axis.y()), 0.f, 1.f);
+            lift -= 6.f * drop * drop * (3 - 2 * drop);
+        }
+        if (lift == 0)
             continue;
-        float lift = std::min(24.f, (elevation - 4) * .4f);
         auto swing = QQuaternion::fromAxisAndAngle(0, 0, 1, side * lift);
         pose.rotations[clavicle] *= swing;
         pose.rotations[arm] = swing.conjugated() * pose.rotations[arm];
@@ -363,15 +373,16 @@ V keyAngles(const Motion &m, int joint) {
     return interpolate(keys, m.frame, m).toEulerAngles();
 }
 static void buildSkin(Pose &p, const Rig &rig) {
-    for (int j = 0; j < JointCount; j++) {
+    for (int j = 0; j < paletteSize; j++) {
+        const int pivot = j < JointCount ? j : supports[j - JointCount];
         auto &mat = p.skin[j];
-        if (parentJoint[j] >= 0)
-            mat = p.skin[parentJoint[j]];
+        if (parentJoint[pivot] >= 0)
+            mat = p.skin[parentJoint[pivot]];
         else
             mat.translate(p.offset);
-        mat.translate(rig[j]);
+        mat.translate(rig[pivot]);
         mat.rotate(p.rotations[j]);
-        mat.translate(-rig[j]);
+        mat.translate(-rig[pivot]);
     }
 }
 Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fraction) {
@@ -387,7 +398,7 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
     // shear the limbs and change bone lengths between frames.
     Pose p;
     p.offset = a.offset + (b.offset - a.offset) * fraction;
-    for (int j = 0; j < JointCount; j++)
+    for (int j = 0; j < paletteSize; j++)
         p.rotations[j] = QQuaternion::slerp(a.rotations[j], b.rotations[j], fraction);
     buildSkin(p, rig);
     return p;
@@ -411,7 +422,13 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         secondary(result, m, CoatTip);
     }
     for (auto &p : result) {
-        liftShoulders(p, rig);
+        liftShoulders(p, rig, rig.preserveVolume || m.preserveVolume);
+        // With a common pivot the midpoint of a normalized dual-quaternion
+        // blend is exactly a half rotation at that pivot. Bake it as a joint
+        // so standard four-weight glTF players can reproduce the correction.
+        if (rig.preserveVolume || m.preserveVolume)
+            for (int joint : supports)
+                p.rotations[supportIndex(joint)] = QQuaternion::nlerp({}, p.rotations[joint], .5f);
         buildSkin(p, rig);
         if (m.clip == "walk") {
             // Align the lower sole with the ground without changing the bind pose.
@@ -437,20 +454,17 @@ J motionData(const Motion &m) {
         for (auto k = it->constBegin(); k != it->constEnd(); ++k)
             keys.append(
                 J{{"bone", boneNames.at(it.key())}, {"frame", k.key()}, {"rotation", arr(k.value())}});
-    return {{"clip", m.clip},
-            {"frame", m.frame},
-            {"physics", m.physics},
-            {"wind", m.wind},
-            {"damping", m.damping},
-            {"keys", keys},
-            {"interpolation", m.interpolation},
+    return {{"clip", m.clip},       {"frame", m.frame},
+            {"physics", m.physics}, {"preserveVolume", m.preserveVolume},
+            {"wind", m.wind},       {"damping", m.damping},
+            {"keys", keys},         {"interpolation", m.interpolation},
             {"frames", duration(m)}};
 }
 Motion readMotion(const J &j) {
     Motion m;
     m.clip = j["clip"].toString();
     require(duration(m) > 0, "Clip desconocido");
-    for (const auto key : {"frames", "interpolation"})
+    for (const auto key : {"frames", "interpolation", "preserveVolume"})
         if (j.contains(key))
             settings(m, {{key, j[key]}});
     m.frame = frameIndex(m, j["frame"]);
@@ -472,6 +486,9 @@ J motionCommand(Scene &s, const J &j) {
         require(motionReady(s), "Motion requiere una base nativa activa");
         m = {};
         m.clip = j.contains("clip") ? j["clip"].toString() : QString("idle");
+        // The multiview fitter uses rest clips to register its reference
+        // silhouette. Keep that construction pose on the original weights.
+        m.preserveVolume = m.clip != "rest";
         require(duration(m) > 0, "Clip desconocido");
         if (m.clip == "run") {
             auto rig = skeleton(s);

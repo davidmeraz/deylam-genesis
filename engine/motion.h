@@ -82,16 +82,27 @@ inline constexpr auto parentJoint = [] {
 }();
 // Finger and toe tips follow the distal joints. Keep them out of the skin palette
 // and the keyframe indices of existing projects.
+// Auxiliary palette entries are derived, never keyed or selectable. Their
+// pivot and parent match the driven joint, keeping all editable IDs stable.
+inline constexpr std::array supports{ArmL, ArmR, ElbowL, ElbowR, HandL, HandR, KneeL, KneeR};
+inline constexpr int paletteSize = JointCount + int(supports.size());
+constexpr int supportIndex(int joint) {
+    for (int i = 0; i < int(supports.size()); ++i)
+        if (supports[i] == joint)
+            return JointCount + i;
+    return -1;
+}
 struct Rig : std::array<V, JointCount> {
     std::array<V, 20> tips;
+    bool preserveVolume = false;
 };
 struct Skin {
     std::array<quint8, 4> joints{}, weights{};
 };
 struct Pose {
     V offset;
-    std::array<QQuaternion, JointCount> rotations;
-    std::array<QMatrix4x4, JointCount> skin;
+    std::array<QQuaternion, paletteSize> rotations;
+    std::array<QMatrix4x4, paletteSize> skin;
 };
 bool motionReady(const Scene &);
 Rig skeleton(const Scene &);

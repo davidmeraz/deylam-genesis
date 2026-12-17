@@ -88,6 +88,7 @@ struct Motion {
     QMap<int, QMap<int, V>> keys;
     QString interpolation = "smooth";
     int frames = 0;
+    bool preserveVolume = false;
 };
 struct Scene {
     Anatomy anatomy;

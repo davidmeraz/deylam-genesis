@@ -81,6 +81,7 @@ Rig skeleton(const Scene &s) {
     auto &a = s.anatomy;
     bool female = a.profile == "female";
     Rig rig;
+    rig.preserveVolume = s.motion.preserveVolume;
     auto mark = [&](int id, float x, float y, float z = 0) { rig[id] = bodyLandmark(a, V(x, y, z)); };
     mark(Hips, 0, 930);
     mark(Spine, 0, 1080);
@@ -145,6 +146,22 @@ float ramp(float a, float b, float x) {
 Skin blend(int a, int b, float t) {
     int w = qRound(255 * t);
     return {{quint8(a), quint8(b)}, {quint8(255 - w), quint8(w)}};
+}
+// Transfer equal shares from each half to the intermediate rotation.
+// Quantize only the transferred mass to keep the original byte sum exact.
+Skin hinge(int a, int b, float t, float strength) {
+    Skin s = blend(a, b, t);
+    if (strength <= 0)
+        return s;
+    // Smooth the peak of the auxiliary influence at the crease.
+    const int available = std::min(s.weights[0], s.weights[1]);
+    const float u = available / 255.f;
+    const int share = qRound(available * strength * (1.f - u));
+    s.weights[0] -= share;
+    s.weights[1] -= share;
+    s.joints[2] = quint8(supportIndex(b));
+    s.weights[2] = 2 * share;
+    return s;
 }
 // Blend along each ray and between neighbouring rays. At a web this is
 // two pairs of joints, the maximum carried by both Vulkan and glTF.
@@ -236,6 +253,13 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
             float cap = ramp(-15, 58, .656f * lateral + .755f * above);
             float rounded = ramp(-.34f, .37f, t);
             float shoulder = std::lerp(root, rounded, cap);
+            if (r.preserveVolume) {
+                // Give the axillary fold more room on the rib cage. Keep the
+                // crown closer to the humerus as the arm swings behind it.
+                float axilla =
+                    ramp(-85, 45, lateral) * ramp(-.29f, .30f, t) * (1 - ramp(83, 174, inner));
+                shoulder = std::lerp(axilla, ramp(-.46f, .48f, t), cap);
+            }
             float collar = ramp(48, 162, std::abs(p.x()) / unit) * ramp(-160, -8, above) *
                            (1 - ramp(-12, 21, (y - r[Neck].y()) / unit));
             if (shoulder > 0 || collar > 0) {
@@ -243,12 +267,33 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                     int clavicle = arm == ArmL ? ClavicleL : ClavicleR;
                     int a = qRound(255 * shoulder), c = qRound((255 - a) * collar);
                     int n = qRound((255 - a - c) * neckWeight(y));
+                    if (r.preserveVolume && y < r[Chest].y() + 120 * unit && !n) {
+                        // Match the trunk field at the edge of the sleeve.
+                        int spine =
+                            qRound((255 - a - c) * (1 - ramp(-120, 120, (y - r[Chest].y()) / unit)));
+                        return Skin{{Chest, quint8(clavicle), quint8(arm), Spine},
+                                    {quint8(255 - a - c - spine), quint8(c), quint8(a), quint8(spine)}};
+                    }
+                    if (r.preserveVolume && !n && c && a) {
+                        // Fade before the fourth slot is needed by spine or neck.
+                        float lower = ramp(120, 155, (y - r[Chest].y()) / unit);
+                        float outer = ramp(-56, -28, lateral);
+                        float upper = ramp(-65, -92, (y - r[Neck].y()) / unit);
+                        int share = qRound(.55f * std::min(a, c) * lower * std::max(outer, upper) *
+                                           (1 - neckWeight(y)));
+                        return Skin{{Chest, quint8(clavicle), quint8(arm), quint8(supportIndex(arm))},
+                                    {quint8(255 - a - c), quint8(c - share), quint8(a - share),
+                                     quint8(2 * share)}};
+                    }
                     return Skin{{Chest, quint8(clavicle), quint8(arm), Neck},
                                 {quint8(255 - a - c - n), quint8(c), quint8(a), quint8(n)}};
                 }
                 if (t < 1.4f)
-                    return blend(arm, arm + 1, ramp(.78f, 1.22f, t));
-                return blend(arm + 1, arm + 2, ramp(.79f, 1.13f, along(arm + 1, arm + 2)));
+                    return hinge(arm, arm + 1,
+                                 r.preserveVolume ? ramp(.64f, 1.36f, t) : ramp(.78f, 1.22f, t),
+                                 r.preserveVolume ? .95f : 0.f);
+                return hinge(arm + 1, arm + 2, ramp(.79f, 1.13f, along(arm + 1, arm + 2)),
+                             r.preserveVolume ? .9f : 0.f);
             }
         }
         if (coat || panel) {
@@ -278,8 +323,10 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 // A wider transition on the compressed side avoids a hard
                 // crease. Keep the front tighter to retain the kneecap.
                 float front = ramp(-30, 50, p.z() / unit);
-                float width = std::lerp(.42f, .26f, front);
-                return blend(leg, leg + 1, ramp(1 - width, 1 + width, t));
+                float width =
+                    r.preserveVolume ? std::lerp(.435f, .31f, front) : std::lerp(.42f, .26f, front);
+                return hinge(leg, leg + 1, ramp(1 - width, 1 + width, t),
+                             r.preserveVolume ? std::lerp(.64f, 1.f, front) : 0.f);
             }
             // Carry the instep with the foot and gradually release the Achilles tendon.
             float instep = ramp(0, 80, (p.z() - r[leg + 2].z()) / unit);
@@ -339,8 +386,9 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 if (skin.joints[1] == parentJoint[base]) {
                     int share = qRound(skin.weights[1] * thenar(base, p));
                     skin.weights[1] -= share;
-                    skin.joints[2] = quint8(base);
-                    skin.weights[2] = quint8(share);
+                    int slot = skin.weights[2] ? 3 : 2;
+                    skin.joints[slot] = quint8(base);
+                    skin.weights[slot] = quint8(share);
                 }
             }
             result.append(skin);

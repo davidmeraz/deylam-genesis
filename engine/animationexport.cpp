@@ -97,19 +97,23 @@ struct Glb {
         };
         A joints;
         roots.append(Hips);
-        for (int i = 0; i < JointCount; i++) {
-            V rest = rig[i] - (i == Hips ? V() : rig[parentJoint[i]]);
-            J joint{{"name", boneNames[i]}, {"translation", arr(rest)}};
+        const int count = rig.preserveVolume ? paletteSize : int(JointCount);
+        auto pivot = [](int j) { return j < JointCount ? j : int(supports[j - JointCount]); };
+        for (int i = 0; i < count; i++) {
+            const int driver = pivot(i);
+            V rest = rig[driver] - (i == Hips ? V() : rig[parentJoint[driver]]);
+            const QString name = i < JointCount ? boneNames[i] : "Volume." + boneNames[driver];
+            J joint{{"name", name}, {"translation", arr(rest)}};
             A children;
-            for (int k = 0; k < JointCount; k++)
-                if (parentJoint[k] == i)
+            for (int k = 0; k < count; k++)
+                if (parentJoint[pivot(k)] == i)
                     children.append(k);
             if (!children.empty())
                 joint["children"] = children;
             nodes.append(joint);
             joints.append(i);
             QMatrix4x4 inverse;
-            inverse.translate(-rig[i]);
+            inverse.translate(-rig[driver]);
             for (int k = 0; k < 16; k++)
                 matrices << inverse.constData()[k];
             QList<float> rotations, positions;

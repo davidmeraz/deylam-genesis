@@ -29,14 +29,22 @@ static void checkExport(const Scene &s, QString file) {
     auto len = qFromLittleEndian<quint32>(bytes.constData() + 12);
     auto doc = QJsonDocument::fromJson(bytes.mid(20, len)).object();
     auto anim = doc["animations"].toArray().at(0).toObject();
-    CHECK(anim["name"] == s.motion.clip && anim["channels"].toArray().size() == JointCount + 1);
+    const int count = s.motion.preserveVolume ? paletteSize : int(JointCount);
+    CHECK(anim["name"] == s.motion.clip && anim["channels"].toArray().size() == count + 1);
     auto skin = doc["skins"].toArray().at(0).toObject();
-    CHECK(skin["joints"].toArray().size() == JointCount);
+    CHECK(skin["joints"].toArray().size() == count);
     auto nodes = doc["nodes"].toArray();
+    for (int j = JointCount; j < count; ++j) {
+        int driver = supports[j - JointCount];
+        auto node = nodes[j].toObject();
+        CHECK(node["name"] == "Volume." + boneNames[driver]);
+        CHECK(node["translation"] == nodes[driver].toObject()["translation"]);
+        CHECK(nodes[parentJoint[driver]].toObject()["children"].toArray().contains(j));
+    }
     for (int digit = 0; digit < 20; ++digit) {
         int parent = tipParent(digit);
         int child = nodes[parent].toObject()["children"].toArray().first().toInt();
-        CHECK(child == JointCount + digit);
+        CHECK(child == count + digit);
         CHECK(nodes[child].toObject()["name"] == boneNames[parent] + ".Tip");
         CHECK(vec(nodes[child].toObject()["translation"]).length() > .005f);
     }
@@ -86,7 +94,65 @@ static void checkRun(Scene scene, const Rig &rig, const QString &path) {
             const auto &b = poses.at((i + 1) % poses.size()).rotations[j];
             CHECK(std::abs(QQuaternion::dotProduct(a, b)) > .95f);
         }
+    CHECK(m.preserveVolume);
     checkExport(scene, path);
+    auto legacy = motionData(m);
+    legacy.remove("preserveVolume");
+    CHECK(!readMotion(legacy).preserveVolume);
+    reject(scene, {{"command", "motion.set"}, {"values", J{{"preserveVolume", 2}}}});
+    execute(scene, {{"command", "motion.set"}, {"values", J{{"preserveVolume", false}}}});
+    CHECK(!skeleton(scene).preserveVolume && motionData(m)["keys"] == legacy["keys"]);
+    checkExport(scene, path);
+    execute(scene, {{"command", "motion.create"}, {"clip", "rest"}});
+    CHECK(!m.preserveVolume);
+    execute(scene, {{"command", "motion.set"}, {"values", J{{"preserveVolume", true}}}});
+    CHECK(skeleton(scene).preserveVolume);
+}
+static void checkSupports(Scene scene) {
+    execute(scene, {{"command", "motion.create"}, {"clip", "run"}});
+    auto rig = skeleton(scene);
+    const auto &body = scene.meshes.first();
+    auto weights = bindSkin(rig, body);
+    auto clip = sampleClip(rig, scene.motion);
+    std::array<int, paletteSize> hits{};
+    for (auto w : weights) {
+        CHECK(std::accumulate(w.weights.begin(), w.weights.end(), 0) == 255);
+        for (int i = 0; i < 4; ++i) {
+            CHECK(w.joints[i] < paletteSize);
+            if (w.weights[i])
+                ++hits[w.joints[i]];
+        }
+    }
+    for (int j : supports) {
+        int aux = supportIndex(j);
+        CHECK(hits[aux] > 0);
+        for (const auto &pose : clip) {
+            CHECK(pose.skin[aux].map(rig[j]).distanceToPoint(pose.skin[j].map(rig[j])) < .00001f);
+            CHECK(std::abs(pose.skin[aux].determinant() - 1) < .0001f);
+            auto half = pose.rotations[aux];
+            CHECK(std::abs(QQuaternion::dotProduct(half * half, pose.rotations[j])) > .9999f);
+        }
+    }
+    // Preserve the kneecap radius in flexion without changing the foot path.
+    auto sample = body;
+    sample.points = {rig[KneeL] + V(0, 0, .06f)};
+    sample.faces.clear();
+    auto radius = [&](const Rig &r) {
+        auto w = bindSkin(r, sample).first();
+        V p;
+        for (int k = 0; k < 4; k++)
+            p += clip[12].skin[w.joints[k]].map(sample.points.first()) * (w.weights[k] / 255.f);
+        return (p - clip[12].skin[KneeL].map(r[KneeL])).length();
+    };
+    auto classic = rig;
+    classic.preserveVolume = false;
+    CHECK(radius(rig) > radius(classic) + .005f);
+    CHECK(radius(rig) <= .0601f);
+    auto old = bindSkin(classic, body);
+    for (int i = 0; i < weights.size(); ++i)
+        if (body.points[i].y() < .2f) {
+            CHECK(old[i].weights == weights[i].weights && old[i].joints == weights[i].joints);
+        }
 }
 static void checkTimeline(Scene scene, const Rig &rig) {
     auto &m = scene.motion;
@@ -360,8 +426,12 @@ int main() {
             auto original = s.meshes.first().points;
             auto rig = skeleton(s);
             checkRun(s, rig, dir.filePath("run.glb"));
+            checkSupports(s);
             checkShoulders(rig);
             checkLegs(s, rig);
+            auto supported = rig;
+            supported.preserveVolume = true;
+            checkLegs(s, supported);
             checkToes(s, rig);
             checkHeels(s, rig);
             checkFingers(s, rig);
@@ -413,8 +483,8 @@ int main() {
                 CHECK(mid.offset.distanceToPoint((a.last().offset + a.first().offset) * .5f) < 1e-5);
                 for (int j = 1; j < JointCount; ++j) {
                     CHECK(std::abs(mid.skin[j].determinant() - 1) < .0001);
-                    CHECK(mid.skin[j].map(rig[j]).distanceToPoint(
-                              mid.skin[parentJoint[j]].map(rig[j])) < 1e-5);
+                    CHECK(mid.skin[j].map(rig[j]).distanceToPoint(mid.skin[parentJoint[j]].map(rig[j])) <
+                          1e-5);
                 }
                 for (int i = 0; i < a.size(); i++)
                     for (int j = 0; j < JointCount; j++) {
