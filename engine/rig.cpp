@@ -137,6 +137,8 @@ Rig skeleton(const Scene &s) {
         auto wrist = rig[digit ? HandR : HandL];
         rig[base] = wrist + .41f * (rig[base + 1] - wrist);
     }
+    if (s.motion.rig.autoFit)
+        fitSkeleton(rig, s);
     placeFeet(rig, body);
     for (auto [j, delta] : s.motion.rig.pivots.asKeyValueRange())
         rig[j] += .001f * delta;

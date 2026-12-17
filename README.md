@@ -1,10 +1,14 @@
-# Deylam Genesis 0.37.0 · Equilibrio y apoyo
+# Deylam Genesis 0.38.0 · Adaptación del esqueleto
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
 ## Esqueleto anatómico
 
 Con un clip activo entra en **Rig → Anatomía del rig**. Baja **Piel** a cero para aislar la estructura o súbela para ver el contorno del cuerpo. Selecciona un pivote en el visor. **Pesos del hueso activo** colorea la piel desde azul oscuro (sin influencia) hasta naranja (influencia máxima). Los ejes rojo, verde y azul corresponden a X, Y y Z locales.
+
+**Adaptar al cuerpo** coloca las articulaciones sobre la malla nativa. Para afinar un lado, selecciona un pivote, ajusta XYZ en milímetros y pulsa **Aplicar pivote**. La simetría refleja el cambio. Mantén pulsado **Mínimo** o **Máximo** para previsualizar una flexión.
+
+Durante una carrera puedes combinar **Escápulas y torsión**, **Respuesta muscular** y **Contacto con el suelo**. El punto dorado indica el centro de masa aproximado. Los círculos de los pies cambian de verde a azul durante el vuelo. Consulta el [manual de ajustes del rig](docs/commands.md#esqueleto-anatómico) para la configuración por comandos, las prioridades de IK y los límites del sistema.
 
 ## Control Rig
 

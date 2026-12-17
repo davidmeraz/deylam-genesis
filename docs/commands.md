@@ -654,6 +654,16 @@ En **Anatomía del rig**, mantén pulsado **Mínimo** o **Máximo** para probar 
 
 `balance` (0 a 100) acerca lateralmente el centro de masa estimado al apoyo y usa IK para compensar el movimiento de los tobillos. `pelvis` desplaza la raíz en mm hasta 300 mm de distancia. El contacto vertical tiene prioridad sobre la altura manual y puede desplazar objetivos IK. El punto dorado marca el centro estimado y los círculos indican apoyo en verde, vuelo en azul o penetración en rojo.
 
+### Adaptación al cuerpo
+
+`{"command":"motion.rig","values":{"autoFit":true}}` vuelve a estimar los centros del torso, del cuello y de las extremidades sobre las bandas de la malla nativa. Cada lado se mide por separado. Los desplazamientos de **Aplicar pivote** se suman al final. Para desactivar el ajuste usa `false`. La adaptación conserva las claves y el orden de los huesos. Funciona con los dos perfiles de Genesis y los tres niveles de detalle de su topología. Las mallas importadas con otra topología quedan fuera de este flujo.
+
+Ejemplo para una carrera con corrección moderada en un clip existente
+
+```json
+{"command":"motion.rig","values":{"autoFit":true,"limits":true,"twist":true,"muscle":55,"balance":30,"ground":true}}
+```
+
 ### Control Rig
 
 En **Animación → IK**, el círculo representa el objetivo de la muñeca o del tobillo y el rombo dirige el codo o la rodilla. Se mueven en el plano de la cámara. Pulsa X, Y o Z durante el arrastre para restringir los movimientos siguientes a ese eje de la escena. Puedes orbitar entre ajustes. Al soltar se registra una operación que admite deshacer. Esc cancela. Si el objetivo queda fuera de alcance, la extremidad mantiene su longitud. Los giros FK siguen definiendo la orientación de la mano o del pie.

@@ -70,9 +70,9 @@ J rigData(const RigOptions &o) {
     J pivots;
     for (auto [joint, delta] : o.pivots.asKeyValueRange())
         pivots[boneNames[joint]] = arr(delta);
-    return {{"ground", o.ground}, {"balance", o.balance}, {"pelvis", arr(o.pelvis)},
-            {"muscle", o.muscle}, {"twist", o.twist},     {"limits", o.limits},
-            {"pivots", pivots}};
+    return {{"autoFit", o.autoFit},    {"ground", o.ground}, {"balance", o.balance},
+            {"pelvis", arr(o.pelvis)}, {"muscle", o.muscle}, {"twist", o.twist},
+            {"limits", o.limits},      {"pivots", pivots}};
 }
 void configureRig(RigOptions &o, const J &values) {
     for (auto it = values.begin(); it != values.end(); ++it) {
@@ -86,6 +86,8 @@ void configureRig(RigOptions &o, const J &values) {
             o.muscle = v.toInt();
         else if (key == "ground" && v.isBool())
             o.ground = v.toBool();
+        else if (key == "autoFit" && v.isBool())
+            o.autoFit = v.toBool();
         else if (key == "balance" && v.toInt(-1) >= 0 && v.toInt() <= 100)
             o.balance = v.toInt();
         else if (key == "pelvis") {

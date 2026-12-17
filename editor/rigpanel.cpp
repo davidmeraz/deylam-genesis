@@ -53,6 +53,7 @@ RigPanel::RigPanel(View &v, std::function<bool(J)> dispatch) : view(v) {
                 sync();
         });
     };
+    setting("autoFit", "Adaptar al cuerpo");
     setting("limits", "Límites articulares");
     setting("twist", "Escápulas y torsión");
     muscle = new QSpinBox;

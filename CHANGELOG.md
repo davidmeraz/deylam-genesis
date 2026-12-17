@@ -1,5 +1,9 @@
 # Historial
 
+## 0.38.0 · Adaptación del esqueleto
+
+- Ajuste automático de pivotes a las proporciones y la superficie de los cuerpos nativos.
+
 ## 0.37.0 · Equilibrio y apoyo
 
 - Contacto de las plantas, vuelo de la carrera y equilibrio lateral con control de pelvis.

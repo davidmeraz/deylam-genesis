@@ -137,6 +137,43 @@ static void checkGround(Scene s) {
     auto saved = motionData(s.motion);
     CHECK(motionData(readMotion(saved)) == saved);
 }
+static void checkFit(Scene s) {
+    auto legacy = motionData(s.motion);
+    legacy.remove("rig");
+    CHECK(!readMotion(legacy).rig.autoFit);
+    auto base = skeleton(s);
+    auto &body = s.meshes[0];
+    for (auto &v : body.points)
+        if ((v - base[ElbowL]).length() < .115f)
+            v += V(0, 0, .018f);
+    s.anatomy.evaluated[0] = body.points;
+    execute(s, {{"command", "motion.rig"}, {"values", J{{"autoFit", true}}}});
+    auto r = skeleton(s);
+    CHECK((r[ElbowL] - base[ElbowL]).z() > .014f);
+    CHECK((r[ElbowR] - base[ElbowR]).length() < .001f);
+    execute(s, {{"command", "motion.pivot"}, {"bone", "Forearm.L"}, {"offset", A{1, 0, 0}}});
+    CHECK((skeleton(s)[ElbowL] - r[ElbowL] - V(.001f, 0, 0)).length() < 1.e-6f);
+    execute(s,
+            {{"command", "motion.rig"},
+             {"values",
+              J{{"limits", true}, {"ground", true}, {"balance", 30}, {"twist", true}, {"muscle", 65}}}});
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    QTemporaryDir dir;
+    auto file = dir.filePath("anatomy.dgen");
+    QImage thumb(32, 32, QImage::Format_RGB32);
+    thumb.fill(Qt::black);
+    save(s, file, thumb);
+    auto restored = load(file);
+    CHECK(motionData(restored.motion) == motionData(s.motion));
+    CHECK((skeleton(restored)[ElbowL] - skeleton(s)[ElbowL]).length() < 1.e-5f);
+    for (int height : {145, 205}) {
+        execute(s, {{"command", "anatomy.set"}, {"values", J{{"height", height}, {"arms", 110}}}});
+        auto fit = skeleton(s);
+        CHECK(fit[Head].y() > height * .008f && fit[Head].y() < height * .01f);
+        for (int j = 1; j < JointCount; ++j)
+            CHECK((fit[j] - fit[parentJoint[j]]).length() > 1.e-5f);
+    }
+}
 int main() {
     try {
         for (QString profile : {"male", "female"}) {
@@ -147,6 +184,7 @@ int main() {
             checkTwist(s);
             checkMuscle(s);
             checkGround(s);
+            checkFit(s);
             auto r = skeleton(s);
             auto data = execute(s, {{"command", "motion.skeleton"}});
             CHECK(data["joints"].toArray().size() == 83);

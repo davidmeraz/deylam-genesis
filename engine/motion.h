@@ -142,6 +142,7 @@ void driveHelpers(const Rig &, Pose &);
 void bindHelpers(const Rig &, V, Skin &);
 bool motionReady(const Scene &);
 Rig skeleton(const Scene &);
+void fitSkeleton(Rig &, const Scene &);
 QList<Skin> bindSkin(const Rig &, const Mesh &);
 inline constexpr int motionFps = 30;
 inline const QStringList armTests{"normal", "down",      "rest",        "horizontal", "raised", "spread",
