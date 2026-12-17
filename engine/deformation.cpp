@@ -8,8 +8,9 @@ QString paletteName(int j) {
     if (j < paletteSize + 2)
         return j == paletteSize ? "Scapula.L" : "Scapula.R";
     if (j >= muscleStart) {
-        static const QStringList names{"Biceps.L",  "Biceps.R",  "Quadriceps.L", "Quadriceps.R",
-                                       "Patella.L", "Patella.R", "Palm.L",       "Palm.R"};
+        static const QStringList names{"Biceps.L",    "Biceps.R",   "Quadriceps.L", "Quadriceps.R",
+                                       "Patella.L",   "Patella.R",  "Palm.L",       "Palm.R",
+                                       "Olecranon.L", "Olecranon.R"};
         return names.at(j - muscleStart);
     }
     return "Twist." + boneNames[pivot(j)];
@@ -57,9 +58,12 @@ void driveMuscles(const Rig &r, Pose &p) {
         V delta;
         if (k < 4) {
             delta = V(0, 0, k < 2 ? 12 : 9) * flexion(r, p, j + 1);
-        } else if (k < 6) {
-            q = QQuaternion::slerp({}, q, .52f);
-            delta = V(0, 6, 5) * flexion(r, p, j);
+        } else if (j != HandL && j != HandR) {
+            // The bony cap follows the bisector. Only swing, not axial twist,
+            // projects the patella forward or the olecranon backward.
+            bool elbow = j == ElbowL || j == ElbowR;
+            q = QQuaternion::slerp({}, q, .5f);
+            delta = (elbow ? V(0, 0, -13) : V(0, 4, 14)) * flexion(r, p, j);
         } else {
             int first = j == HandL ? 0 : 5;
             V palm = r[fingerJoint(first + 2)] - r[j];
@@ -79,11 +83,15 @@ void driveMuscles(const Rig &r, Pose &p) {
 }
 void muscleWeight(const Rig &r, V point, Skin &s, int slot) {
     int j = s.joints[slot];
-    if (r.preserveVolume && (pivot(j) == KneeL || pivot(j) == KneeR)) {
-        // The patella rides the central band. Never feed its own output back.
-        if (j != supportIndex(pivot(j)))
+    if (j >= muscleStart)
+        return;
+    const int driver = pivot(j);
+    if (r.preserveVolume &&
+        (driver == KneeL || driver == KneeR || driver == ElbowL || driver == ElbowR)) {
+        // Split only the central ring, leaving limb shafts and rolls intact.
+        if (j != supportIndex(driver))
             return;
-        j = pivot(j);
+        j = driver;
     }
     for (int k = 0; k < int(muscleDrivers.size()); ++k) {
         if (j != muscleDrivers[k])
@@ -99,9 +107,10 @@ void muscleWeight(const Rig &r, V point, Skin &s, int slot) {
             weight = .7f * std::exp(-u * u) * std::clamp((z + 10) / 45, 0.f, 1.f);
             if (r.preserveVolume && k < 2)
                 weight *= fade(.4f, .58f, t);
-        } else if (k < 6) {
-            V a = (d / unit - V(0, 0, 48)) / 38;
-            weight = .8f * std::exp(-a.lengthSquared());
+        } else if (j != HandL && j != HandR) {
+            bool elbow = j == ElbowL || j == ElbowR;
+            V a = (d / unit - V(0, 0, elbow ? -31 : 48)) / (elbow ? 26 : 34);
+            weight = .91f * std::exp(-a.lengthSquared());
         } else {
             int little = fingerJoint(j == HandL ? 4 : 9);
             V a = (d - .7f * (r[little] - r[j])) / (unit * 34);

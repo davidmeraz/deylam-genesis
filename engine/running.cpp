@@ -59,6 +59,25 @@ V runOffset(const Rig &r, float phase) {
     return scale(r) * V(14 * std::cos(stride - .84f), -59 - 42 * std::cos(2 * (stride - .82f)), 0);
 }
 
+void rollToes(Pose &p, const Motion &m) {
+    // Share push-off extension along each ray while retaining the tip's
+    // world orientation. Explicit phalanx tracks always take precedence.
+    for (int d = 0; d < 10; ++d) {
+        int base = toeJoint(d);
+        if (m.keys.contains(base + 1) || (toeSegments(d) == 3 && m.keys.contains(base + 2)))
+            continue;
+        float extension = -p.rotations[base].toEulerAngles().x();
+        if (extension <= 0)
+            continue;
+        float share = .32f * extension * std::clamp(extension / 25.f, 0.f, 1.f);
+        p.rotations[base] *= pitch(share);
+        float distal = toeSegments(d) == 3 ? .25f * share : 0;
+        p.rotations[base + 1] = pitch(distal - share);
+        if (distal)
+            p.rotations[base + 2] = pitch(-distal);
+    }
+}
+
 void keyRun(Motion &m, const Rig &r) {
     m.interpolation = "flow";
     m.wind = 28;

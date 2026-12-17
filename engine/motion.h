@@ -97,7 +97,8 @@ constexpr int supportIndex(int joint) {
 inline constexpr std::array extraDrivers{ClavicleL, ClavicleR, ArmL,   ArmR,  ElbowL,
                                          ElbowR,    ThighL,    ThighR, KneeL, KneeR};
 inline constexpr int muscleStart = paletteSize + int(extraDrivers.size());
-inline constexpr std::array muscleDrivers{ArmL, ArmR, ThighL, ThighR, KneeL, KneeR, HandL, HandR};
+inline constexpr std::array muscleDrivers{ArmL, ArmR, ThighL, ThighR, KneeL, KneeR, HandL, HandR,
+                                          ElbowL, ElbowR};
 inline constexpr int maxPalette = muscleStart + int(muscleDrivers.size());
 constexpr int pivot(int j) {
     if (j >= muscleStart)

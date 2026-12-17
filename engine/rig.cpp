@@ -165,12 +165,21 @@ Skin blend(int a, int b, float t) {
     int w = qRound(255 * t);
     return {{quint8(a), quint8(b)}, {quint8(255 - w), quint8(w)}};
 }
-// Keep the hinge ring on the rotating bisector. The two smooth ramps meet
-// with zero slope there, so neither limb pulls the crease across the pivot.
+// A pure smoothstep concentrates the gradient half way down each limb.
+// Keep more of the falloff linear on the long bones and short toe rays.
+float roll(float a, float b, float x, float linear) {
+    float u = std::clamp((x - a) / (b - a), 0.f, 1.f);
+    return std::lerp(u * u * (3 - 2 * u), u, linear);
+}
 Skin guidedHinge(int joint, float t, float width) {
-    int center = supportIndex(joint);
-    return t < 1 ? blend(parentJoint[joint], center, ramp(1 - width, 1, t))
-                 : blend(center, joint, ramp(1, 1 + width, t));
+    int limb = t < 1 ? parentJoint[joint] : joint;
+    float u = std::min(std::abs(t - 1) / width, 1.f);
+    float influence = roll(0, 1, u, .8f);
+    // Ease out towards the long thigh and calf. A constant gradient all
+    // the way to the end of the band stretches the shaft at deep flexion.
+    if (joint == KneeL || joint == KneeR)
+        influence = std::lerp(influence, u * (2 - u), .65f);
+    return blend(supportIndex(joint), limb, influence);
 }
 // Transfer equal shares from each half to the intermediate rotation.
 // Quantize only the transferred mass to keep the original byte sum exact.
@@ -204,8 +213,8 @@ Skin toeSkin(const Rig &r, V p, int forefoot) {
         float t = fraction(d);
         if (r.preserveVolume && t < .26f) {
             // Spread flexion over the ball, keeping the shaft of each toe rigid.
-            float start = std::clamp((archEnd * r[forefoot].z() - r[base].z()) / length(d), -.60f, 0.f);
-            return blend(forefoot, base, ramp(start, .26f, t));
+            float start = std::clamp((archEnd * r[forefoot].z() - r[base].z()) / length(d), -.70f, 0.f);
+            return blend(forefoot, base, roll(start, .26f, t, .5f));
         }
         if (t < .20f)
             return blend(forefoot, base, ramp(-.26f, .20f, t));
@@ -361,14 +370,10 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 return blend(Hips, leg, flexion * std::lerp(inside, 1.f, release));
             }
             if (t < 1.45f) {
-                // A wider transition on the compressed side avoids a hard
-                // crease. Keep the front tighter to retain the kneecap.
-                if (r.preserveVolume) {
-                    int knee = leg + 1;
-                    float front = ramp(-35, 60, (p.z() - r[knee].z()) / unit);
-                    float width = std::lerp(.44f, .335f, front);
-                    return guidedHinge(knee, t, width);
-                }
+                // Spread stretch on both sides. The patella has its own
+                // localized response on top of the central support.
+                if (r.preserveVolume)
+                    return guidedHinge(leg + 1, t, .44f);
                 float width = std::lerp(.42f, .26f, ramp(-30, 50, p.z() / unit));
                 return blend(leg, leg + 1, ramp(1 - width, 1 + width, t));
             }
@@ -384,7 +389,7 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 // End the transition before entering the knee band, even on short legs.
                 float limit = std::lerp(r[leg].y(), r[leg + 1].y(), 1.45f) / h - 1;
                 float top = std::clamp(limit - .43f * dorsal, 0.f, 1.58f);
-                float ankle = ramp(top, -.48f, height - .43f * dorsal);
+                float ankle = roll(top, -.48f, height - .43f * dorsal, .6f);
                 skin = hinge(leg + 1, foot, ankle, 1.f);
             } else {
                 float instep = ramp(0, 80, (p.z() - r[foot].z()) / unit);

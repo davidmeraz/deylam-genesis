@@ -78,7 +78,7 @@ static void checkMuscle(Scene s) {
     execute(s, {{"command", "motion.rig"}, {"values", J{{"twist", true}, {"muscle", 80}}}});
     auto r = skeleton(s);
     auto rest = sampleClip(r, s.motion).first();
-    CHECK(r.jointCount() == 111);
+    CHECK(r.jointCount() == 113);
     for (int j = muscleStart; j < maxPalette; ++j) {
         CHECK(rest.translation(j).isNull());
         CHECK(rest.skin[j].isIdentity());
@@ -115,6 +115,36 @@ static void checkMuscle(Scene s) {
     auto channels = json["animations"].toArray().first().toObject()["channels"].toArray();
     CHECK(channels.size() == maxPalette + 1 + int(muscleDrivers.size()));
     CHECK(motionData(readMotion(motionData(s.motion))) == motionData(s.motion));
+}
+static void checkDynamicResponse(Scene s) {
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    execute(s, {{"command", "motion.rig"}, {"values", J{{"muscle", 80}}}});
+    auto rig = skeleton(s);
+    const auto keys = s.motion.keys;
+    const auto pose = sampleClip(rig, s.motion).at(6);
+    CHECK(keys == s.motion.keys);
+    for (int j : {ElbowL, ElbowR, KneeL, KneeR}) {
+        int helper = muscleStart;
+        while (helper < maxPalette && pivot(helper) != j)
+            ++helper;
+        CHECK(helper < maxPalette);
+        V local = pose.rotations[helper].conjugated().rotatedVector(pose.translation(helper));
+        CHECK((j == ElbowL || j == ElbowR) ? local.z() < 0 : local.z() > 0);
+        CHECK(local.length() < .02f);
+    }
+    for (int digit : {0, 1}) {
+        int root = toeJoint(digit);
+        QQuaternion rotation;
+        for (int i = 0; i < toeSegments(digit); ++i)
+            rotation *= pose.rotations[root + i];
+        CHECK(!pose.rotations[root + 1].isIdentity());
+        auto authored = QQuaternion::fromEulerAngles(keys[root][6]);
+        CHECK(std::abs(QQuaternion::dotProduct(rotation, authored)) > .99999f);
+        s.motion.keys[root + 1][6] = V(9, 0, 0);
+        auto manual = sampleClip(rig, s.motion).at(6);
+        CHECK(std::abs(QQuaternion::dotProduct(manual.rotations[root], authored)) > .99999f);
+        CHECK(std::abs(manual.rotations[root + 1].toEulerAngles().x() - 9) < .001f);
+    }
 }
 static void checkGround(Scene s) {
     execute(s, {{"command", "motion.rig"}, {"values", J{{"pelvis", A{12, 20, 0}}}}});
@@ -280,6 +310,7 @@ int main() {
             checkLimits(s);
             checkTwist(s);
             checkMuscle(s);
+            checkDynamicResponse(s);
             checkGround(s);
             checkRunningSkin(s);
             checkFit(s);

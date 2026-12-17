@@ -455,6 +455,8 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         p.offset += .001f*m.rig.pelvis;
         for (auto it = m.keys.constBegin(); it != m.keys.constEnd(); ++it)
             p.rotations[it.key()] *= interpolate(it.value(), i, m);
+        if (m.clip == "run" && m.preserveVolume)
+            rollToes(p, m);
     }
     if (m.physics) {
         secondary(result, m, HairTip);
