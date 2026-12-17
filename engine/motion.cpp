@@ -1,5 +1,6 @@
 #include "motion.h"
 #include "running.h"
+#include "strain.h"
 #include "osteology.h"
 #include <numbers>
 namespace deylam {
@@ -571,6 +572,8 @@ Motion readMotion(const J &j) {
 J motionCommand(Scene &s, const J &j) {
     auto cmd = j["command"].toString();
     auto m = s.motion;
+    if (cmd == "motion.strain")
+        return motionStrain(s, frameIndex(m, j.contains("frame") ? j.value("frame") : m.frame));
     if (cmd == "motion.skeleton")
         return skeletonData(skeleton(s));
     if (cmd == "motion.export") {

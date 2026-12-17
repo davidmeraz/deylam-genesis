@@ -264,6 +264,30 @@ static void checkRunningSkin(Scene s) {
         }
     }
 }
+static void checkStrain(Scene s) {
+    const auto rest = execute(s, {{"command", "motion.strain"}})["regions"].toObject();
+    CHECK(rest.size() == 5);
+    for (const auto &region : rest) {
+        auto stats = region.toObject();
+        CHECK(stats["samples"].toInt() > 0);
+        CHECK(stats["compressed"].toInt(-1) == 0 && stats["stretched"].toInt(-1) == 0);
+    }
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    const auto before = motionData(s.motion);
+    J query{{"command", "motion.strain"}, {"frame", 12}};
+    auto report = execute(s, query);
+    CHECK(report["frame"] == 12 && report == execute(s, query));
+    const auto knee = report["regions"].toObject()["knees"].toObject();
+    CHECK(knee["compressed"].toInt() + knee["stretched"].toInt() > 0);
+    CHECK(motionData(s.motion) == before);
+    bool rejected = false;
+    try {
+        execute(s, {{"command", "motion.strain"}, {"frame", 60}});
+    } catch (const std::runtime_error &) {
+        rejected = true;
+    }
+    CHECK(rejected);
+}
 static void checkFit(Scene s) {
     auto legacy = motionData(s.motion);
     legacy.remove("rig");
@@ -313,6 +337,7 @@ int main() {
             checkDynamicResponse(s);
             checkGround(s);
             checkRunningSkin(s);
+            checkStrain(s);
             checkFit(s);
             auto r = skeleton(s);
             auto data = execute(s, {{"command", "motion.skeleton"}});

@@ -111,16 +111,18 @@ QString paletteName(int j);
 struct Skin {
     std::array<quint8, 4> joints{}, weights{};
 };
-struct SolePoint {
+struct Pose;
+struct SkinPoint {
     V point;
     Skin skin;
+    V position(const Pose &) const;
 };
 struct Rig : std::array<V, JointCount> {
     std::array<V, 20> tips;
     bool preserveVolume = false;
     bool twist = false;
     float muscle = 0;
-    QList<SolePoint> soles;
+    QList<SkinPoint> soles;
     int jointCount() const {
         return muscle           ? maxPalette
                : twist          ? muscleStart

@@ -1,6 +1,7 @@
 #include "volume.h"
 #include "motion.h"
 #include "osteology.h"
+#include "strain.h"
 #include <numbers>
 #include "intelligence.h"
 #include "celestial.h"
@@ -170,6 +171,11 @@ struct Renderer : QVulkanWindowRenderer {
     Rig rig;
     QList<Pose> clip;
     Pose displayedPose;
+    StrainProbe strain;
+    bool measuring() const {
+        return w->motionMode && w->showStrain && !clip.empty() &&
+               !(w->inspectRig() && (w->weightMap || !w->skinOpacity));
+    }
     QString lineMode() const {
         if (w->headNeck.active && w->jawMap)
             return "solid";
@@ -534,6 +540,7 @@ struct Renderer : QVulkanWindowRenderer {
         indices.clear();
         hairStart = -1;
         clip.clear();
+        strain = {};
         if ((w->armTest || w->legTest) && motionReady(s)) {
             rig = skeleton(s);
             clip.append(w->legTest ? legTestPose(rig, w->legTest) : armTestPose(rig, w->armTest));
@@ -618,6 +625,8 @@ struct Renderer : QVulkanWindowRenderer {
             const bool skinContact = contact && finish.role == 1 &&
                                      (m.name == "Body" || m.name == "Face.Ears");
             auto weights = clip.empty() ? QList<Skin>{} : bindSkin(rig, m);
+            if (i == 0 && w->motionMode && !weights.empty())
+                strain.bind(rig, m, weights);
             for (int j = 0; j < m.points.size(); j++) {
                 Vertex v{mat.map(m.points[j]), nm.mapVector(m.normals[j]).normalized(),
                          gradient.isEmpty() ? c : gradient[j]};
@@ -781,6 +790,40 @@ struct Renderer : QVulkanWindowRenderer {
         return !w->bodyMode && !w->comparePlates && !(w->faceReferences() && w->faceOverlay) && celestial() && w->scene.celestial.value("clean").toBool() &&
                !w->strandsMode && w->tool.isEmpty();
     }
+    void paintStrain(QPainter &p) const {
+        // One readout per viewport, including quad view and clean cel shading.
+        if (w->width() < 340 || w->height() < 210)
+            return;
+        const auto report = strain.evaluate(displayedPose);
+        static constexpr std::array labels{"Hombros", "Codos", "Rodillas", "Tobillos", "Dedos del pie"};
+        static_assert(labels.size() == strainRegions.size());
+        p.save();
+        p.setClipping(false);
+        p.translate(w->width() - 264, 12);
+        auto font = p.font();
+        font.setPixelSize(12);
+        p.setFont(font);
+        p.setPen(QColor("#444960"));
+        p.setBrush(QColor(22, 24, 36, 235));
+        p.drawRoundedRect(QRectF(0, 0, 250, 164), 7, 7);
+        p.setPen(QColor("#e5e3ec"));
+        p.drawText(12, 21, QString("Área ±30 %   ·   Cuadro %1").arg(w->scene.motion.frame));
+        auto column = [&](int x, QColor color, QString title, int StrainCount::*field) {
+            p.setPen(color);
+            p.drawText(QRect(x - 78, 29, 78, 20), Qt::AlignRight, title);
+            for (int i = 0; i < int(report.size()); ++i) {
+                const auto &zone = report[i];
+                auto value = zone.samples ? QString::number(zone.percent(zone.*field), 'f', 1) + " %"
+                                          : QString("—");
+                p.drawText(QRect(x - 78, 51 + i * 22, 78, 20), Qt::AlignRight, value);
+            }
+        };
+        for (int i = 0; i < int(labels.size()); ++i)
+            p.drawText(QRect(12, 51 + i * 22, 90, 20), Qt::AlignLeft, labels[i]);
+        column(155, QColor("#59caff"), "Compresión", &StrainCount::compressed);
+        column(238, QColor("#ffab75"), "Estiramiento", &StrainCount::stretched);
+        p.restore();
+    }
     void paint() {
         auto sz = w->swapChainImageSize();
         overlay = QImage(sz, QImage::Format_RGBA8888);
@@ -917,6 +960,8 @@ struct Renderer : QVulkanWindowRenderer {
                            w->tool + "  " + QStringList{"Libre", "X", "Y", "Z"}[w->axis + 1] +
                                "    ·    Clic para confirmar    Esc para cancelar");
         }
+        if (measuring())
+            paintStrain(p);
         painted = w->revision;
     }
     void startNextFrame() override {
@@ -949,7 +994,7 @@ struct Renderer : QVulkanWindowRenderer {
                                  0, 1, &barrier, 0, nullptr, 0, nullptr);
             f.geom = built;
         }
-        const bool hud = !clean() || (!clip.empty() && w->showBones);
+        const bool hud = !clean() || (!clip.empty() && w->showBones) || measuring();
         if (hud && painted != w->revision)
             paint();
         if (!f.hud.handle || (hud && f.revision != painted)) {

@@ -162,7 +162,8 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     strain = new QCheckBox("Mapa de deformación");
     strain->setObjectName("strainMap");
     strain->setToolTip("Cambio de área por triángulo respecto al reposo. El color se intensifica entre "
-                       "el 10 y el 50 %.");
+                       "el 10 y el 50 %.\nLa tabla estima el porcentaje de triángulos de cada "
+                       "zona que cambia de área más del 30 %.");
     layout->addWidget(strain);
     auto *legend = new QLabel("<span style='color:#59caff'>● Compresión</span> · <span "
                               "style='color:#ff9067'>● Estiramiento</span>");

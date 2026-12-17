@@ -11,16 +11,19 @@ V centerOfMass(const Rig &r, const Pose &p) {
     }
     return com;
 }
+V SkinPoint::position(const Pose &pose) const {
+    V p;
+    for (int k = 0; k < 4; ++k)
+        if (skin.weights[k])
+            p += pose.skin[skin.joints[k]].map(point) * (skin.weights[k] / 255.f);
+    return p;
+}
 std::array<V, 2> soleContacts(const Rig &r, const Pose &p) {
     std::array<V, 2> result;
     for (auto &point : result)
         point.setY(1.e5f);
     for (const auto &sample : r.soles) {
-        V pos;
-        for (int k = 0; k < 4; ++k)
-            if (sample.skin.weights[k])
-                pos +=
-                    p.skin[sample.skin.joints[k]].map(sample.point) * (sample.skin.weights[k] / 255.f);
+        V pos = sample.position(p);
         auto &lowest = result[sample.point.x() < 0];
         if (pos.y() < lowest.y())
             lowest = pos;

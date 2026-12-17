@@ -116,7 +116,7 @@ class View : public QVulkanWindow {
     void setMotion(bool);
     std::function<void()> togglePlay;
     void updatePose() {
-        if (showBones)
+        if (showBones || showStrain)
             refresh(false);
         else
             requestUpdate();

@@ -750,6 +750,11 @@ int main(int argc, char **argv) {
     strain->click();
     if (!v.showStrain || v.grab() == startPose || v.geom != geometry)
         return 192;
+    const auto strainRevision = v.revision;
+    track->setValue(1);
+    if (v.revision == strainRevision || v.geom != geometry)
+        return 284;
+    track->setValue(0);
     strain->click();
     if (v.showStrain || v.grab() != startPose)
         return 193;
