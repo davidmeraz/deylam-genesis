@@ -1,6 +1,12 @@
-# Deylam Genesis 0.52.2 · Carrera estable
+# Deylam Genesis 0.53.0 · Flexión de rodillas y codos
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
+
+## Flexión de rodillas y codos
+
+En **Animación**, activa **Conservar volumen** y ajusta **Codos**, **Rodillas** y **Caderas** en **Correctores por pose**. Al subir la intensidad, la flexión se concentra cerca de la articulación y la piel puede deslizarse a lo largo del hueso. Las carreras estables guardadas ya usan estos ajustes al abrirlas con esta versión. Conservan sus claves.
+
+En **Revisar animación**, ordena por **Rodilla %** o **Codo %** para localizar los cuadros donde la piel se desvía más de la dirección del hueso. Pasa el puntero sobre una cifra para identificar el segmento y haz doble clic para ver la pose. El aviso del 6 % sirve de guía visual. Revisa también el mapa de deformación para detectar pliegues comprimidos.
 
 ## Carrera estable
 

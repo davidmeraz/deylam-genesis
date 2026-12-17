@@ -1,5 +1,11 @@
 # Historial
 
+## 0.53.0 · Flexión de rodillas y codos
+
+- Concentra la flexión alrededor de la rodilla y el codo al combinar conservación de volumen y correctores por pose. Ajusta el deslizamiento de la piel en las caderas y la transición entre la espinilla y el pie adaptativo.
+- Añade la desviación transversal de la piel en **Revisar animación** y en `motion.quality`. Identifica el segmento y el instante de máxima desviación.
+- Las escenas existentes conservan el formato, los pivotes y las claves. La nueva distribución de pesos se calcula al evaluar la malla.
+
 ## 0.52.2 · Carrera estable
 
 - Añade **Carrera estable** al selector de Animación y `stable` a `motion.create` para el clip `run`. Calcula las claves sobre las proporciones del personaje y usa el esqueleto ajustado a la malla para reproducir la zancada.
