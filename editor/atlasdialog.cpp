@@ -53,6 +53,40 @@ J runAtlasJob(QWidget *parent, Scene &s, J j) {
     return reply.result;
 }
 namespace {
+QPixmap contourChart(int size, const A &profiles) {
+    QPixmap chart(size, size);
+    chart.fill(QColor("#1b1c26"));
+    QPainter p(&chart);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QStringList titles{"Ancho", "Profundidad"};
+    const QStringList legend{"Base", "Referencia", "Propuesta"};
+    const QColor colors[]{QColor("#aaa7ca"), QColor("#ff9582"), QColor("#50e1ce")};
+    for (int d = 0; d < 2; ++d) {
+        const auto rows = profiles[d].toArray();
+        double peak = 1;
+        for (auto row : rows)
+            for (auto width : row.toArray())
+                peak = std::max(peak, width.toDouble());
+        double cx = size * (.25 + .5 * d);
+        p.setPen(Qt::white);
+        p.drawText(QRectF(cx - size / 4, 6, size / 2, 24), Qt::AlignCenter, titles[d]);
+        for (int col = 0; col < 3; ++col) {
+            p.setPen(QPen(colors[col], col == 2 ? 2.2 : 1.5, col == 0 ? Qt::DashLine : Qt::SolidLine));
+            for (int sign : {-1, 1}) {
+                QPolygonF line;
+                for (int i = 0; i < rows.size(); ++i)
+                    line << QPointF(cx + sign * size * .21 * rows[i].toArray()[col].toDouble() / peak,
+                                     40 + (size - 90.) * i / (rows.size() - 1));
+                p.drawPolyline(line);
+            }
+        }
+    }
+    for (int i = 0; i < 3; ++i) {
+        p.setPen(colors[i]);
+        p.drawText(QRect(i * size / 3, size - 36, size / 3, 26), Qt::AlignCenter, legend[i]);
+    }
+    return chart;
+}
 void showReview(QWidget *parent, const J &review) {
     QDialog d(parent);
     d.setWindowTitle("Validación en movimiento");
@@ -140,12 +174,14 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
         new QLineEdit(QDir(project.isEmpty() ? QDir::currentPath() : QFileInfo(project).absolutePath())
                           .filePath("referencia"));
     panel->addWidget(root);
+    auto apply = new QPushButton("Aplicar a la base");
     auto button = [&](QString title, auto action) {
         auto b = new QPushButton(title);
         b->setAutoDefault(false);
         panel->addWidget(b);
         QObject::connect(b, &QPushButton::clicked, &d, [&, action] {
             try {
+                apply->setEnabled(false);
                 action();
             } catch (const std::exception &e) {
                 QMessageBox::warning(&d, "Anatomía", e.what());
@@ -387,6 +423,80 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
             QString("IoU %1 % · Turquesa solo modelo · Coral solo referencia")
                 .arg(result.report["views"].toObject()[k].toObject()["iou"].toDouble()));
     });
+
+    auto regional = new QGroupBox("Ajustar contorno por zona");
+    regional->setObjectName("atlasFit");
+    auto controls = new QVBoxLayout(regional);
+    auto region = new QComboBox;
+    for (int i = 1; i <= atlasLabels.size(); ++i)
+        if (supportsAtlasFit(i))
+            region->addItem(zone->itemText(i - 1), i);
+    controls->addWidget(region);
+    auto amount = new QSpinBox;
+    amount->setRange(1, 100);
+    amount->setValue(25);
+    amount->setPrefix("Intensidad    ");
+    amount->setSuffix(" %");
+    controls->addWidget(amount);
+    auto fitRow = new QHBoxLayout;
+    controls->addLayout(fitRow);
+    auto simulate = new QPushButton("Simular");
+    simulate->setObjectName("simulateRegion");
+    apply->setObjectName("applyRegion");
+    panel->addWidget(regional);
+    auto resetFit = [&] {
+        apply->setEnabled(false);
+        simulate->setEnabled(region->currentIndex() >= 0);
+    };
+    auto sync = [&] {
+        QSignalBlocker guard(region);
+        region->setCurrentIndex(region->findData(zone->currentIndex() + 1));
+        resetFit();
+    };
+    region->setPlaceholderText("Elige una zona compatible");
+    QObject::connect(zone, &QComboBox::currentIndexChanged, &d, sync);
+    QObject::connect(region, &QComboBox::currentIndexChanged, &d, [&] {
+        zone->setCurrentIndex(region->currentData().toInt() - 1);
+        view->setCurrentIndex(0);
+    });
+    QObject::connect(amount, &QSpinBox::valueChanged, &d, resetFit);
+    QObject::connect(view, &QComboBox::currentIndexChanged, &d, resetFit);
+    sync();
+    for (auto b : {simulate, apply}) {
+        fitRow->addWidget(b);
+        b->setAutoDefault(false);
+        QObject::connect(b, &QPushButton::clicked, &d, [&, b] {
+            try {
+                resetFit();
+                const auto result = run({{"command", "atlas.fitRegion"},
+                                         {"zone", region->currentData().toInt()},
+                                         {"strength", amount->value()},
+                                         {"preview", b == simulate}});
+                auto views = result["views"].toArray();
+                preview->setPixmap(contourChart(size, result["profilesMm"].toArray()));
+                bool safe = result["safe"].toBool() && result["improved"].toBool();
+                apply->setEnabled(safe && b == simulate);
+                QString state = result["applied"].toBool() ? "Aplicado"
+                                : !result["safe"].toBool()
+                                    ? "Movimiento inestable. Reduce la intensidad."
+                                : !safe ? "Sin mejora"
+                                        : "Simulación";
+                report->setPlainText(QString("%1 · Vistas %2 y %3 de la lámina guardada\n"
+                                             "Error medio %4 → %5 mm · Desplazamiento máximo %6 mm\n"
+                                             "Clip activo · %7 de %8 cuadros con alertas")
+                                         .arg(state)
+                                         .arg(views[0].toInt())
+                                         .arg(views[1].toInt())
+                                         .arg(result["beforeMm"].toDouble(), 0, 'f', 2)
+                                         .arg(result["afterMm"].toDouble(), 0, 'f', 2)
+                                         .arg(result["maxMoveMm"].toDouble(), 0, 'f', 2)
+                                         .arg(result["alertFrames"].toInt())
+                                         .arg(result["frames"].toInt()));
+            } catch (const std::exception &e) {
+                QMessageBox::warning(&d, "Ajustar contorno", e.what());
+            }
+        });
+    }
 
     auto loopRegion = new QComboBox;
     loopRegion->addItems({"Codos y rodillas pendientes", "Solo codos", "Solo rodillas"});

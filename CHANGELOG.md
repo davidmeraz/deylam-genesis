@@ -1,5 +1,10 @@
 # Historial
 
+## 0.65.0 · Ajuste regional del atlas
+
+- Añade simulación y ajuste de ancho y profundidad en 11 regiones con las láminas guardadas. El editor y la consola usan el mismo comando `atlas.fitRegion`.
+- Compara 17 secciones por zona y verifica los cuadros del clip activo antes de modificar la malla.
+
 ## 0.64.0 · Validación en movimiento
 
 - Revisa el clip activo, la marcha y la carrera con informes por cuadro y por región. Permite ordenar y guardar las mediciones sin alterar la animación activa.

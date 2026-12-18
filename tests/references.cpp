@@ -253,7 +253,7 @@ void testAtlas() {
         rejected = true;
     }
     CHECK(rejected && s.motion.preserveVolume);
-    bool found = false;
+    bool found = false, simulated = false;
     QTimer::singleShot(0, [&] {
         if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
             for (auto *combo : dialog->findChildren<QComboBox *>()) {
@@ -262,10 +262,26 @@ void testAtlas() {
                     found = combo->currentText().contains("Dedos de los pies");
                 }
             }
+            auto box = dialog->findChild<QGroupBox *>("atlasFit");
+            auto sim = dialog->findChild<QPushButton *>("simulateRegion");
+            auto apply = dialog->findChild<QPushButton *>("applyRegion");
+            if (box && sim && apply && !sim->isEnabled() && !apply->isEnabled()) {
+                auto zones = box->findChild<QComboBox *>();
+                zones->setCurrentIndex(zones->findData(25));
+                sim->click();
+                simulated = simulated && apply->isEnabled();
+                box->findChild<QSpinBox *>()->setValue(1);
+                simulated = simulated && !apply->isEnabled();
+            }
             dialog->accept();
         }
     });
-    openAtlas(&parent, s, {}, [&](J j) { return execute(s, j); });
+    openAtlas(&parent, s, {}, [&](J j) {
+        simulated = j["command"] == "atlas.fitRegion" && j["zone"] == 25 && j["preview"].toBool();
+        A rows{A{80, 82, 81}, A{70, 76, 72}};
+        return J{{"views", A{1, 2}}, {"profilesMm", A{rows, rows}}, {"improved", true}, {"safe", true}};
+    });
+    CHECK(simulated);
     CHECK(found);
 }
 } // namespace

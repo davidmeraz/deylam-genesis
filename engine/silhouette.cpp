@@ -46,7 +46,8 @@ double Silhouette::width(double f) const {
     }
     return double(median(widths)) / bounds.height();
 }
-static Silhouette extract(const QImage &source, QImage *mask, bool overhead, QImage *plate = nullptr) {
+enum class Subject { Body, Overhead, Region };
+static Silhouette extract(const QImage &source, QImage *mask, Subject subject, QImage *plate = nullptr) {
     require(source.height() >= 96 && source.width() >= 24, "Vista demasiado pequeña");
     auto image = (std::max(source.width(), source.height()) > 1024
                       ? source.scaled(1024, 1024, Qt::KeepAspectRatio, Qt::SmoothTransformation)
@@ -137,7 +138,12 @@ static Silhouette extract(const QImage &source, QImage *mask, bool overhead, QIm
         centers << (a + b) / 2;
     }
     out.bounds = QRect(QPoint(left, top), QPoint(right, bottom));
-    if (overhead) {
+    if (subject == Subject::Region) {
+        require(out.bounds.height() >= h * .55 && out.bounds.width() > w * .06,
+                "Falta una silueta vertical aislada en la lámina");
+        return out;
+    }
+    if (subject == Subject::Overhead) {
         require(out.bounds.width() > w * .55 && out.bounds.width() > out.bounds.height() * 1.7,
                 "La vista superior requiere los dos brazos extendidos y un fondo uniforme");
         if (plate)
@@ -204,10 +210,13 @@ static Silhouette extract(const QImage &source, QImage *mask, bool overhead, QIm
     }
     return out;
 }
-Silhouette silhouette(const QImage &source, QImage *mask) { return extract(source, mask, false); }
+Silhouette silhouette(const QImage &source, QImage *mask) { return extract(source, mask, Subject::Body); }
+QRect regionMask(const QImage &source, QImage &mask) {
+    return extract(source, &mask, Subject::Region).bounds;
+}
 QImage overheadMask(const QImage &source, QImage *plate, QRectF *normalizedBounds) {
     QImage mask;
-    auto bounds = extract(source, &mask, true, plate).bounds;
+    auto bounds = extract(source, &mask, Subject::Overhead, plate).bounds;
     if (normalizedBounds)
         *normalizedBounds = QRectF(double(bounds.left()) / mask.width(), double(bounds.top()) / mask.height(),
                                    double(bounds.width()) / mask.width(), double(bounds.height()) / mask.height());

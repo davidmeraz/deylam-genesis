@@ -857,7 +857,7 @@ class Studio : public QMainWindow {
                 (foot ? feet : hands)->report(result, c.endsWith("Repair"));
             return result;
         }
-        if (c == "atlas.correct" && !result["applied"].toBool())
+        if ((c == "atlas.correct" || c == "atlas.fitRegion") && !result["applied"].toBool())
             return result;
         if (c == "anatomy.section")
             return result;

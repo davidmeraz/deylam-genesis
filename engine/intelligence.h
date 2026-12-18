@@ -14,6 +14,8 @@ struct Comparison {
     J report;
     QMap<QString, QImage> images;
 };
+// Bounds in mask pixels, without full-body landmark detection.
+QRect regionMask(const QImage &, QImage &mask);
 QImage overheadMask(const QImage &, QImage *plate = nullptr, QRectF *normalizedBounds = nullptr);
 inline const QStringList bandNames{"head", "arms", "torso", "thighs", "calves", "feet"};
 inline constexpr std::array<int, 7> bandEdges{0, 77, 125, 258, 383, 480, 512};

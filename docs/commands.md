@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.64.0
+# Comandos de Genesis 0.65.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -1243,6 +1243,36 @@ Al crear la malla se desactiva la opacidad de las referencias generales de frent
 `atlas.validate` analiza el clip activo en modo completo y devuelve `clips`, `frameCount` y `alertFrames`. Con `suite:true` añade en memoria una marcha y una carrera de prueba con los pivotes, auxiliares y ajustes de piel actuales. Son movimientos estándar de diagnóstico con contacto del suelo. Pueden diferir de una carrera estable del artista. El primer informe tiene `source` igual a `active`, los otros dos indican `test`. Cada informe incluye los cuadros, submuestras, umbrales, máximos y alertas de `motion.quality`. El análisis no añade entradas al historial. El diálogo permite cancelar el análisis, ordenar por zona y guardar el informe JSON.
 
 La tensión local se mide por el cambio de área de los triángulos en hombros, codos, rodillas, tobillos, dedos del pie y caderas. Un colapso indica menos del 30 % del área original. Estas pruebas no descartan todas las intersecciones ni sustituyen la revisión visual.
+
+### Ajustar contorno por zona
+
+En **Herramientas → Anatomía · 31 zonas → Ajustar contorno por zona**, selecciona la región, fija la intensidad y pulsa **Simular**. Compara los trazos de la base, la referencia y la propuesta. El gráfico centra cada sección y escala por separado el ancho y la profundidad. **Aplicar a la base** recalcula el ajuste y lo registra en un paso de historial si supera las comprobaciones. Cambiar la zona o la intensidad requiere otra simulación.
+
+```json
+[
+  {"command":"atlas.fitRegion","zone":25,"strength":25,"preview":true},
+  {"command":"atlas.fitRegion","zone":25,"strength":25}
+]
+```
+
+El comando trabaja sobre un cuerpo nativo del atlas en nivel cero con un clip activo, sin objetos adicionales. Usa la lámina guardada en el proyecto, incluso si el visor muestra otro archivo. Espera ocho vistas distribuidas en cuatro columnas y dos filas, con fondo uniforme y la zona extendida en vertical. Las columnas se cuentan desde 1 en la fila superior.
+
+| Zona | Ancho | Profundidad |
+|---|---|---|
+| 11 Abdomen, 12 Cintura | 1 frontal | 2 lateral |
+| 13 Brazos, 15 Antebrazos | 1 frontal | 2 lateral |
+| 14 Codos | 1 frontal | 4 lateral |
+| 23 Piernas completas | 1 frontal con ambas piernas separadas | 2 lateral |
+| 24 Muslos, 25 Rodillas, 27 Espinillas, 28 Tobillos | 1 frontal de una extremidad | 2 lateral |
+| 26 Pantorrillas | 4 frontal | 2 lateral |
+
+Las ventanas de medición se basan en los encuadres del atlas y las articulaciones de la malla en reposo. Otros encuadres o ángulos pueden dar medidas incorrectas. Las demás zonas siguen disponibles para consulta visual. La zona 1 se compara mediante `intelligence.compare` con `body:true`.
+
+`strength` es un entero de 1 a 100, con 25 por defecto. A máxima intensidad el desplazamiento propuesto por pasada se limita a 4 mm por vértice. Los extremos de la zona se atenúan y el ajuste actúa en ambos lados del cuerpo. La altura, la conectividad y las claves del clip se conservan. Las zonas vecinas pueden solaparse. Revisa la silueta completa y los demás clips después de combinar ajustes.
+
+`preview:true` solo simula. El valor predeterminado es `false`. El resultado contiene `views` con las columnas utilizadas y `profilesMm` con dos series de 17 secciones, ancho y profundidad. Cada fila contiene los diámetros inicial, de referencia y propuesto en milímetros. El dibujo se normaliza al diámetro medio de la zona en la malla. `beforeMm` y `afterMm` miden el error absoluto medio contra ese objetivo. `moved` y `maxMoveMm` describen la propuesta.
+
+Solo se aplica si baja el error medio y el análisis completo del clip activo no añade ni agrava alertas ni aumenta los colapsos en ningún cuadro. `safe` describe esa comparación. Puede haber alertas previas. `alertFrames` indica cuántos cuadros quedarían con alertas y `applied` confirma si se modificó el proyecto. Una lámina ilegible o un trazo que pliega la superficie produce un error y conserva el estado previo.
 
 ### Ejemplo de atlas desde una escena vacía
 

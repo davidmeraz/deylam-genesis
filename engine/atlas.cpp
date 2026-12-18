@@ -507,6 +507,8 @@ J atlasCommand(Scene &s, const J &j) {
         return volumes(s, j);
     if (cmd == "atlas.build")
         return buildBase(s, j);
+    if (cmd == "atlas.fitRegion")
+        return fitAtlasRegion(s, j);
     if (cmd == "atlas.topology")
         return tuneTopology(s, j);
     return atlasMotion(s, j);

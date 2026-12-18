@@ -111,6 +111,55 @@ int main(int argc, char **argv) {
         }
         CHECK(locked);
 
+        // Only the two upper cells should drive this fit. Exercise the
+        // embedded sheet independently of the user's original folder.
+        {
+            Scene local = s;
+            local.motion.frames = 2;
+            auto initial = local.active().points;
+            auto keys = motionData(local.motion);
+            J fit{{"command", "atlas.fitRegion"}, {"zone", 25}, {"strength", 20}, {"preview", true}};
+            auto reject = [&](J request) {
+                bool failed = false;
+                try {
+                    execute(local, request);
+                } catch (const std::runtime_error &) {
+                    failed = true;
+                }
+                CHECK(failed && local.active().points == initial);
+            };
+            QImage sheet(800, 400, QImage::Format_RGB32);
+            sheet.fill(Qt::black);
+            local.refs[atlasKey(25)].image = sheet;
+            reject(fit);
+            QPainter painter(&sheet);
+            for (int y = 5; y < 195; ++y) {
+                int r = 28 + std::abs(y - 90) / 6;
+                painter.fillRect(100 - r, y, r * 2, 1, Qt::white);
+                painter.fillRect(300 - r, y, r * 2, 1, Qt::white);
+            }
+            painter.end();
+            local.refs[atlasKey(25)].image = sheet;
+            for (J invalid : {J{{"zone", 1}}, J{{"strength", 0}}, J{{"preview", "true"}}}) {
+                auto bad = fit;
+                bad[invalid.keys().first()] = invalid.begin().value();
+                reject(bad);
+            }
+            auto trial = execute(local, fit);
+            CHECK(!trial["applied"].toBool() && local.active().points == initial);
+            CHECK(trial["profilesMm"].toArray().size() == 2 && trial["improved"].toBool());
+            CHECK(trial["afterMm"].toDouble() < trial["beforeMm"].toDouble());
+            CHECK(trial["maxMoveMm"].toDouble() < .801);
+            fit["preview"] = false;
+            auto result = execute(local, fit);
+            CHECK(result["profilesMm"] == trial["profilesMm"] && result["applied"].toBool());
+            CHECK(local.active().points != initial && local.active().faces == faces);
+            CHECK(motionData(local.motion) == keys && local.atlas == s.atlas);
+            for (int v = 0; v < initial.size(); ++v)
+                if (initial[v].y() > .85f || initial[v].y() < .15f)
+                    CHECK(initial[v].distanceToPoint(local.active().points[v]) < 1.e-6f);
+        }
+
         auto keys = s.motion.keys;
         auto weights = execute(s, {{"command", "atlas.weights"}});
         CHECK(weights["blended"].toInt() > 0 && weights["vertices"].toInt() == s.active().points.size());
