@@ -1,4 +1,4 @@
-# Deylam Genesis 0.66.0 · Brazos, piernas, telas y objetos
+# Deylam Genesis 0.67.0 · Telas dibujadas
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -433,6 +433,8 @@ El sombreado anime se llama Celestial en los comandos. Pulsa **C** en el visor y
 
 Desmarca **Sombreado anime** para comparar con el original. **Esc** cierra el panel y conserva el aspecto. Escultura, topología, anatomía, edición de vértices y vista de alambre conservan sus modos técnicos.
 
+En **Material → Estilo**, **Pliegues de tela** dibuja pliegues y una sombra plana sobre las prendas, y **Sombra de tela** elige su color. Las costuras doradas de Aurora se trazan sobre la tela con un grosor mínimo de un píxel. Estos efectos pertenecen al visor y no se incluyen en GLB ni OBJ.
+
 El archivo .dgen guarda los ajustes en celestial.json. Los proyectos anteriores usan el sombreado original hasta activarlo. La luz por bandas se calcula a partir de las normales y no proyecta sombras entre mallas. Para conservar el aspecto del visor usa **Archivo → Capturar PNG**. Las exportaciones GLB incluyen materiales estáticos aproximados. Replicar las bandas y la tinta en Unity requiere un shader equivalente.
 
 ## Vestimenta
@@ -446,7 +448,7 @@ En la barra superior, pulsa **Vestimenta** o usa **V** en el visor. Para volver,
 | Explorador | Manga corta, faldón con picos, solapas diagonales y brazales |
 | Academia | Chaqueta con forro claro, manga intermedia y falda de pliegues sobre el pantalón |
 
-1. En **Corte**, ajusta la holgura, el largo de manga, el largo y vuelo del faldón, los pliegues y el tamaño de la gema. Arrastra o escribe un valor y pulsa Enter. Ctrl + Z deshace un gesto.
+1. En **Corte**, ajusta la holgura, el largo de manga, el largo y vuelo del faldón, los pliegues, el tamaño de la gema y el entalle. Arrastra o escribe un valor y pulsa Enter. Ctrl + Z deshace un gesto. **Entalle** afina mangas, hombros y torso de la ropa sin modificar el cuerpo. Los proyectos anteriores empiezan en 0 y conservan su corte hasta que lo cambies.
 2. **Piezas** permite añadir o retirar el faldón, cuello y hombros, cinturón, brazales, botas y broche. Los ajustes de una pieza desactivada se conservan. En **Color** puedes cambiar tela, forro, cuero, metal y piedra.
 3. Los botones **Conjunto**, **Torso**, **Cintura** y **Botas** encuadran cada zona. Gira con el botón central para revisar la espalda. En **Anatomía** cambia las proporciones y vuelve con **V** para ver el ajuste.
 4. **Reemplazar** aplica otro conjunto con sus valores iniciales. **Restablecer** recupera los ajustes del conjunto actual. **Quitar conjunto** conserva las demás capas del personaje.

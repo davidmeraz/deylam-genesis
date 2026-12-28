@@ -1,5 +1,13 @@
 # Historial
 
+## 0.67.0 · Telas dibujadas
+
+- Dibuja pliegues y una sombra plana de borde nítido sobre las prendas de tela. **Pliegues de tela** regula la intensidad y **Sombra de tela** el color. El rostro conserva su sombreado.
+- Traza las costuras doradas de Aurora en el shader, con un grosor mínimo de un píxel. El visor usa cuatro muestras por píxel cuando el dispositivo lo permite, y las líneas finas dejan de verse punteadas.
+- Añade **Entalle** en Vestimenta, que corta la ropa sobre un maniquí más delgado sin modificar el cuerpo. Aurora empieza en 70. Los proyectos anteriores conservan su corte.
+- Remata en punta las dos esquinas largas del faldón de Aurora.
+- Omite la piel cubierta al exportar una escena estática con entalle, para que no atraviese la ropa.
+
 ## 0.66.0 · Brazos, piernas, telas y objetos
 
 - Añade los espacios **Brazos** y **Piernas**, con la lámina junto al modelo desde el mismo ángulo, el error en milímetros y pruebas con la articulación doblada.
