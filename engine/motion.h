@@ -198,8 +198,10 @@ void stylizeMotion(const Rig &, const Motion &, QList<Pose> &);
 void secondaryMotion(const Rig &, const Motion &, QList<Pose> &);
 void stabilizeBody(const Rig &, const Motion &, QList<Pose> &);
 inline const QStringList armTests{"normal", "down",      "rest",        "horizontal", "raised", "spread",
-                                  "grip",   "wristFlex", "wristExtend", "opposition", "pinch"};
+                                  "grip",   "wristFlex", "wristExtend", "opposition", "pinch",
+                                  "elbowBend", "elbowFold"};
 Pose armTestPose(const Rig &, int test);
+inline Pose levelArms(const Rig &rig) { return armTestPose(rig, armTests.indexOf("horizontal")); }
 inline const QStringList footGestures{"normal",  "toeCurl", "toeLift", "toeSpread",
                                       "toePush", "heelIn",  "heelOut"};
 inline const QStringList footGestureLabels{
@@ -209,7 +211,7 @@ inline const QStringList footGestureLabels{
 inline const QStringList legTests =
     QStringList{"normal",    "strideLeft", "strideRight", "liftLeft",
                 "liftRight", "squat",      "ankleFlex",   "ankleExtend"} +
-    footGestures.mid(1);
+    footGestures.mid(1) + QStringList{"kneeFold"};
 Pose legTestPose(const Rig &, int test);
 inline constexpr std::array effectors{HandL, HandR, FootL, FootR};
 bool isEffector(int);

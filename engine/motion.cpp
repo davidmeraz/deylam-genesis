@@ -307,6 +307,15 @@ Pose armTestPose(const Rig &rig, int test) {
     if (test < int(angles.size())) {
         m.keys[ArmL][0] = V(0, 0, angles[test]);
         m.keys[ArmR][0] = V(0, 0, -angles[test]);
+    } else if (armTests.at(test).startsWith("elbow")) {
+        // With level arms the forearm closes forward, towards the chest.
+        for (int arm : {ArmL, ArmR}) {
+            m.keys[arm][0] = V(0, 0, arm == ArmL ? angles[3] : -angles[3]);
+            const auto axis = V::crossProduct(rig[arm + 2] - rig[arm + 1], V(0, 0, 1)).normalized();
+            m.keys[arm + 1][0] =
+                QQuaternion::fromAxisAndAngle(axis, armTests.at(test) == "elbowBend" ? 90 : 135)
+                    .toEulerAngles();
+        }
     } else
         for (int first : {0, 5}) {
             if (test == 7 || test == 8) {
@@ -368,6 +377,14 @@ Pose legTestPose(const Rig &rig, int test) {
     if (footGestures.contains(legTests.at(test))) {
         for (bool left : {true, false})
             keyFoot(m, left, legTests.at(test), 0, 1);
+        return sampleClip(rig, m).first();
+    }
+    if (legTests.at(test) == "kneeFold") {
+        // The deepest bend of a run, close to 120 degrees.
+        for (int leg : {ThighL, ThighR}) {
+            m.keys[leg][0] = V(-25, 0, 0);
+            m.keys[leg + 1][0] = V(120, 0, 0);
+        }
         return sampleClip(rig, m).first();
     }
     if (test >= 6) {

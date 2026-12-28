@@ -1,7 +1,9 @@
 #include "plates.h"
 #include "identity.h"
 #include "motion.h"
+#include <QFile>
 #include <QTemporaryDir>
+#include <cmath>
 #include <iostream>
 using namespace deylam;
 #define CHECK(x) require((x), QString("Intelligence line %1").arg(__LINE__))
@@ -77,9 +79,153 @@ static void overheadComparison() {
     auto invalid = compareViews(s, false, false);
     CHECK(invalid.images == previous.images && invalid.report.contains("topWarning"));
 }
+static double iou(const J &report, const QString &view) {
+    return report["views"].toObject()[view].toObject()["iou"].toDouble(-1);
+}
+// Eight drawings of the body with level arms, compared with the lowered rest pose.
+static void turnaround() {
+    Scene s;
+    execute(s, {{"command", "anatomy.create"}, {"profile", "male"}});
+    const auto rig = skeleton(s);
+    const auto pose = armTestPose(rig, armTests.indexOf("horizontal"));
+    const auto weights = bindSkin(rig, s.meshes.first());
+    Mesh body = s.meshes.first();
+    for (int i = 0; i < body.points.size(); ++i)
+        body.points[i] = SkinPoint{body.points[i], weights[i]}.position(pose);
+    QTemporaryDir dir;
+    const QMap<QString, QImage> views{{"01_Frente", drawing(body, 0)},
+                                      {"02_Espalda", drawing(body, 180)},
+                                      {"03_Perfil_izquierdo", drawing(body, 90)},
+                                      {"04_Perfil_derecho", drawing(body, 270)},
+                                      {"05_Superior", plan(body, false)},
+                                      {"06_Inferior", plan(body, true)},
+                                      {"07_Tres_cuartos_frontal", drawing(body, 35)},
+                                      {"08_Tres_cuartos_posterior", drawing(body, 145)}};
+    for (auto it = views.begin(); it != views.end(); ++it)
+        CHECK(it.value().save(dir.filePath(it.key() + ".png")));
+    const J load{{"command", "intelligence.load"}, {"body", true}, {"folder", dir.path()}};
+    s.atlas = {{"levels", J{{"knee", .7}}}, {"guides", A{1}}};
+    CHECK(execute(s, load)["views"] == 8);
+    for (QString key : {"front", "side", "back", "top", "sideRight", "bottom", "quarterFront", "quarterBack"})
+        CHECK(!s.refs.value("body_" + key).image.isNull());
+    // The drawings stand on the floor at the height of the body, and the
+    // calibration of the previous drawings is no longer valid.
+    const auto front = s.refs["body_front"];
+    CHECK(std::abs(front.height - 1.8 * front.image.height() / 512) < .01 && front.anchor.y() > .8f);
+    CHECK(!s.atlas.contains("levels") && s.atlas.contains("guides"));
+
+    const J compare{{"command", "intelligence.compare"}, {"body", true}};
+    auto options = compare;
+    options["motion"] = false;
+    const auto rest = execute(s, options);
+    options["tpose"] = true;
+    const auto level = execute(s, options);
+    CHECK(iou(rest, "front") < 80 && iou(level, "front") > 98 && iou(level, "back") > 98);
+    CHECK(level["tpose"] == true && !rest.contains("tpose") && s.motion.clip.isEmpty());
+    // The report tells that the drawings raise the arms, in any pose of the model.
+    CHECK(rest["referenceTpose"] == true && level["referenceTpose"] == true);
+    // One pixel of a drawing of 512 pixels covers 3.5 mm of a body of 180 cm.
+    CHECK(level["views"].toObject()["front"].toObject()["pixelMm"] == 3.5);
+    for (QString key : {"side", "sideRight", "top", "bottom", "quarterFront", "quarterBack"})
+        CHECK(iou(level, key) > 96);
+    const auto quarter = level["views"].toObject()["quarterFront"].toObject();
+    CHECK(std::abs(quarter["yaw"].toDouble() - 35) < 2 && quarter["regions"].toObject().size() == 6);
+    CHECK(std::abs(level["views"].toObject()["quarterBack"].toObject()["yaw"].toDouble() - 145) < 2);
+    CHECK(level["referenceIoU"].toDouble() > 98 && level["profileIoU"].toDouble() > 98);
+
+    // The close-up repeats the registration of the score at any size, and the
+    // error is a distance between contours in millimetres.
+    const auto measured = compareSelection(s, options);
+    for (const auto &key : bodyViews) {
+        const auto detail = closeup(measured, key);
+        CHECK(detail.model.size() == detail.drawing.size() &&
+              std::max(detail.model.width(), detail.model.height()) >= 1200);
+        qint64 both = 0, all = 0;
+        for (int y = 0; y < detail.model.height(); ++y)
+            for (int x = 0; x < detail.model.width(); ++x) {
+                const bool a = qAlpha(detail.model.pixel(x, y)), b = qAlpha(detail.drawing.pixel(x, y));
+                both += a && b;
+                all += a || b;
+            }
+        CHECK(std::abs(100. * both / all - iou(level, key)) < 2.5);
+        CHECK(level["views"].toObject()[key].toObject()["meanErrorMm"].toDouble() < 4);
+    }
+    CHECK(rest["views"].toObject()["front"].toObject()["zoneErrorsMm"].toObject()["arms"].toDouble() > 20);
+    bool failed = false;
+    try {
+        closeup(measured, "unknown");
+    } catch (const std::runtime_error &) {
+        failed = true;
+    }
+    CHECK(failed);
+
+    // Both pictures of a close-up. The difference keeps the colours of the map
+    // and the blend runs from the drawing to the model under their outlines.
+    options["tpose"] = false;
+    const auto detail = closeup(compareSelection(s, options), "front");
+    const auto difference = differencePicture(detail);
+    const auto drawn = blendPicture(detail, 0), modelled = blendPicture(detail, 1);
+    CHECK(difference.size() == detail.model.size() && drawn.size() == modelled.size());
+    const QRgb onlyModel = qRgb(44, 213, 193), onlyDrawing = qRgb(255, 119, 104), empty = qRgb(20, 25, 41),
+               shared = qRgb(240, 240, 248);
+    int outlines = 0, faded = 0, wrong = 0;
+    for (int y = 0; y < difference.height(); ++y)
+        for (int x = 0; x < difference.width(); ++x) {
+            const QRgb a = detail.model.pixel(x, y), b = detail.drawing.pixel(x, y);
+            const QRgb map = difference.pixel(x, y), first = drawn.pixel(x, y), last = modelled.pixel(x, y);
+            wrong += map != (qAlpha(a) && qAlpha(b) ? b : qAlpha(a) ? onlyModel : qAlpha(b) ? onlyDrawing : empty);
+            if (first == onlyModel || first == onlyDrawing || first == shared) {
+                ++outlines;
+                wrong += last != first;
+            } else {
+                faded += qAlpha(a) && !qAlpha(b) && first == empty;
+                wrong += first != (qAlpha(b) ? b : empty) || last != (qAlpha(a) ? a : empty);
+            }
+        }
+    CHECK(!wrong && outlines > 2000 && faded > 2000);
+    options["tpose"] = true;
+
+    // A mirrored profile is a different drawing.
+    auto swapped = s;
+    std::swap(swapped.refs["body_side"].image, swapped.refs["body_sideRight"].image);
+    CHECK(iou(execute(swapped, options), "sideRight") < 90);
+    // An unusable extra drawing never hides the required views.
+    auto damaged = s;
+    damaged.refs["body_bottom"].image.fill(Qt::white);
+    const auto partial = execute(damaged, options);
+    CHECK(iou(partial, "front") == iou(level, "front") && iou(partial, "bottom") == -1);
+    CHECK(partial["views"].toObject()["bottom"].toObject().contains("warning"));
+
+    const auto file = dir.filePath("views.dgen");
+    save(s, file, {});
+    auto reopened = deylam::load(file);
+    CHECK(execute(reopened, options) == level);
+    // Reloading three views retires the extra drawings of the previous set.
+    auto trio = s;
+    execute(trio, {{"command", "intelligence.load"},
+                   {"body", true},
+                   {"front", dir.filePath("01_Frente.png")},
+                   {"side", dir.filePath("03_Perfil_izquierdo.png")},
+                   {"back", dir.filePath("02_Espalda.png")}});
+    CHECK(trio.refs.size() == 3 && execute(trio, options)["views"].toObject().size() == 3);
+
+    options["tpose"] = 1;
+    reject(s, options);
+    CHECK(QFile::remove(dir.filePath("02_Espalda.png")));
+    reject(s, load);
+    reject(s, {{"command", "intelligence.load"}, {"folder", dir.filePath("missing")}});
+    Scene block;
+    block.append(body);
+    block.meshes.first().name = "Block";
+    block.refs = s.refs;
+    for (auto name : plateNames)
+        block.refs[name] = s.refs["body_" + name];
+    reject(block, {{"command", "intelligence.compare"}, {"tpose", true}});
+}
 int main() {
     try {
         overheadComparison();
+        turnaround();
         regression();
         Scene s;
         reject(s, {{"command", "intelligence.fit"}});
@@ -144,7 +290,7 @@ int main() {
         execute(s, {{"command", "celestial.apply"}});
         auto overlay = compareViews(s, false, true);
         CHECK(overlay.images.size() == 3 && overlay.report["posed"].toBool());
-        CHECK(overlay.report["referenceIoU"] == 100);
+        CHECK(overlay.report["referenceIoU"] == 100 && !overlay.report.contains("referenceTpose"));
         for (auto &key : plateNames) {
             auto score = overlay.report["views"].toObject()[key].toObject();
             CHECK(score["regions"].toObject().size() == 6);

@@ -72,6 +72,8 @@ Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin
 | body | Cuerpo nativo aislado en gris y controles de anatomía |
 | torso | Cuello, hombros y tórax con cuatro referencias, cinco cámaras y pulido regional |
 | headNeck | Cabeza y cuello en reposo, con recortes de las láminas del torso y escultura regional |
+| arms | Un brazo del hombro a la muñeca, con sus dibujos, error por tramo y pruebas de codo |
+| legs | Las dos piernas de la pelvis al tobillo, con sus dibujos, error por tramo y pruebas de rodilla |
 | feet | Pie activo, cuatro siluetas y cuatro cámaras de volumen, escultura local y pruebas de tobillo, antepié y dedos |
 | hands | Mano derecha o izquierda, referencias locales, pruebas de pose y pinceles por dedo |
 | face | Identidad con pestaña Rostro y cabello oculto |
@@ -124,6 +126,35 @@ En MCP conectado, usa `genesis_view` con `{"workspace":"headNeck","headNeckView"
 La pestaña **Mandíbula** se activa al detectar `referencia/mandibula.png` en el directorio del DGEN. Genesis separa los tres dibujos por los espacios verticales de la lámina y abre el perfil. Usa un fondo uniforme o transparente. Los ajustes de superposición son temporales e independientes de los recortes de torso. El ángulo de la cámara inferior es una aproximación.
 
 Usa `genesis_compare` con `{"headNeck":true,"show":true}` para obtener el informe y los mapas de las láminas del torso. Los dibujos parciales de la mandíbula se reservan para la inspección visual. La opción anterior `head` sigue usando la lámina craneal de IA multivista.
+
+### Brazos y piernas
+
+Con una base nativa, abre `{"command":"workspace.set","name":"arms"}` o `{"command":"workspace.set","name":"legs"}`. Las dos zonas usan los dibujos de cuerpo completo cargados en Cuerpo, en la misma posición y escala, así que las medidas de cada parte coinciden con las del conjunto. Los dibujos y los brazos se comparan en T si las láminas están en T.
+
+| Espacio | Vistas con dibujo | Partes medidas |
+|---|---|---|
+| arms | `front`, `back`, `top`, `bottom` | `shoulder`, `upperArm`, `elbow`, `forearm`, `wrist` |
+| legs | `front`, `back`, `side`, `sideRight` | `pelvis`, `thigh`, `knee`, `calf`, `ankle` |
+
+`oblique` muestra el modelo en tres cuartos, sin dibujo. En las vistas superior e inferior, la profundidad del dibujo se ajusta al eje del brazo, porque esas láminas carecen de suelo.
+
+`{"command":"arms.compare","show":true}` y `{"command":"legs.compare","show":true}` devuelven por vista `iou` en porcentaje, `meanErrorMm`, `zoneErrorsMm` con el error de cada parte y `source`, que indica si se usó el dibujo del cuerpo (`body`) o una lámina propia (`detail`). `pixelMm` es el tamaño de un píxel del dibujo. Un error menor queda por debajo de su resolución.
+
+Una lámina de detalle aporta la forma del músculo sin cambiar las proporciones:
+
+```json
+[
+    {"command":"arms.guide","view":"front","path":"brazo-guia.png","width":1536},
+    {"command":"arms.detail","view":"front","path":"brazo-frente.png"},
+    {"command":"arms.detail","view":"front","remove":true}
+]
+```
+
+- `arms.guide` y `legs.guide` guardan el recorte ampliado del dibujo del cuerpo. Sirve de guía para dibujar o generar la lámina. El ancho va de 256 a 4096 píxeles.
+- `arms.detail` y `legs.detail` ajustan la escala y la posición de la imagen sobre ese recorte y devuelven `match`, `scale` y `shiftMm`. Con menos del 85 % de coincidencia, la lámina se rechaza y se conserva la anterior.
+- Usa fondo uniforme. La lámina de los brazos muestra el izquierdo y sirve también para el derecho, reflejada. Las láminas se guardan en el proyecto.
+
+En MCP conectado, usa `genesis_view` con `{"workspace":"arms","armsSide":"left","armsView":"top","armsOverlay":true}` o `{"workspace":"legs","legsView":"side","legsOverlay":true}`. `armTest` y `legTest` prueban las articulaciones. La superposición solo se ve en la pose del dibujo. `genesis_compare` admite `{"arms":true}` y `{"legs":true}`.
 
 ### Taller de pies
 
@@ -216,7 +247,7 @@ En `pelvis`, el suavizado redistribuye las filas de la cadera. La definición mo
 
 En el editor conectado usa `genesis_view` con `{"workspace":"body","region":"legs","view":"orbit","legTest":"squat"}`. Para revisar la cadera llama a `genesis_view` con `{"region":"pelvis","view":"back","legTest":"normal"}` y a `genesis_polish` con `{"region":"glutes","strength":100,"iterations":8,"definition":30,"review":true}`.
 
-`legTest` admite `strideLeft`, `strideRight`, `liftLeft`, `liftRight`, `squat`, `ankleFlex`, `ankleExtend`, `toeCurl`, `toeLift`, `toeSpread`, `toePush`, `heelIn`, `heelOut` y `normal`. Requiere un cuerpo nativo en Cuerpo. Solo puede estar activa una prueba de brazos o piernas. Elegir otra la sustituye. Enviar `bodyPose` sin prueba, entrar en escultura o salir de Cuerpo la cancela. La prueba se ve en capturas y giros, sin modificar el diagnóstico en reposo, el historial, el clip ni la exportación.
+`legTest` admite `strideLeft`, `strideRight`, `liftLeft`, `liftRight`, `squat`, `ankleFlex`, `ankleExtend`, `toeCurl`, `toeLift`, `toeSpread`, `toePush`, `heelIn`, `heelOut`, `kneeFold` (rodillas a unos 120°) y `normal`. Requiere un cuerpo nativo en Cuerpo. Solo puede estar activa una prueba de brazos o piernas. Elegir otra la sustituye. Enviar `bodyPose` sin prueba, entrar en escultura o salir de Cuerpo la cancela. La prueba se ve en capturas y giros, sin modificar el diagnóstico en reposo, el historial, el clip ni la exportación.
 
 En `neckBase`, el suavizado redistribuye vértices entre el cuello y el tórax con compensación de volumen. La definición positiva desplaza la parte frontal hacia delante y mantiene una pequeña depresión entre las clavículas. Los valores negativos profundizan el surco. La máscara sigue la base anatómica aunque cambien la altura y las proporciones. Los proyectos anteriores conservan su geometría hasta aplicar el pulido.
 
@@ -229,7 +260,7 @@ En `neckBase`, el suavizado redistribuye vértices entre el cuello y el tórax c
 
 Desde MCP usa `genesis_view` con `{"workspace":"body","region":"neckBase","view":"orbit"}` y después `genesis_polish` con `{"region":"neckBase","strength":55,"iterations":3,"definition":30,"review":true}`. El encuadre solo mueve la cámara. Selecciona la zona de trabajo en cada operación.
 
-Para revisar los hombros en el visor conectado, llama a `genesis_view` con `{"workspace":"body","region":"shoulders","armTest":"raised"}`. El argumento `armTest` acepta `down` (brazos bajos), `rest` (pose A), `horizontal` (pose T), `raised` (elevados), `spread`, `grip`, `wristFlex`, `wristExtend` y `normal` (salir de la prueba). Requiere una base nativa. La prueba se refleja en las capturas, los giros y la revisión visual del pulido. El diagnóstico usa la superficie en reposo y el ajuste a referencias usa la pose indicada por `motion`. El clip, el historial y la exportación quedan intactos. Al entrar en escultura, salir de Cuerpo o enviar `bodyPose` sin `armTest`, se cancela la prueba.
+Para revisar los hombros en el visor conectado, llama a `genesis_view` con `{"workspace":"body","region":"shoulders","armTest":"raised"}`. El argumento `armTest` acepta `down` (brazos bajos), `rest` (pose A), `horizontal` (pose T), `raised` (elevados), `spread`, `grip`, `wristFlex`, `wristExtend`, `elbowBend` (codos a 90°), `elbowFold` (codos cerrados) y `normal` (salir de la prueba). Requiere una base nativa. La prueba se refleja en las capturas, los giros y la revisión visual del pulido. El diagnóstico usa la superficie en reposo y el ajuste a referencias usa la pose indicada por `motion`. El clip, el historial y la exportación quedan intactos. Al entrar en escultura, salir de Cuerpo o enviar `bodyPose` sin `armTest`, se cancela la prueba.
 
 Con MCP, abre Cuerpo con `genesis_view` y `{"workspace":"body","region":"full","view":"front","bodyPose":true}`. Pide `genesis_polish` con `{"region":"shoulders","review":true}`. Por defecto **MCP solo simula**. Devuelve el informe y ocho imágenes, antes a la izquierda y propuesta a la derecha. Se usa el encuadre actual, con proyección ortográfica, desde 0° hasta 315° en pasos de 45°. Para aplicar repite con `preview:false`. Un cambio aceptado constituye una entrada de historial. Una simulación o rechazo deja el documento intacto. Para subir de nivel usa `genesis_edit` con `{"commands":[{"command":"anatomy.detail","level":1}]}`.
 
@@ -271,7 +302,26 @@ Pasa `body` en `true` a `intelligence.load`, `intelligence.analyze`, `intelligen
 ]
 ```
 
-Se priorizan las vistas `body_*` y luego las de la lámina `head_*`. Si faltan ambos conjuntos se usan las vistas generales. Completa el conjunto corporal con las tres vistas verticales antes de comparar. La vista superior es opcional y solo interviene en el grosor de los brazos. La comparación corporal excluye vestuario, cabello e identidad. El ajuste facial `region` igual a `head` se solicita por separado. El parámetro `motion` controla la pose de medición.
+Para cargar un giro completo indica su carpeta con `folder`:
+
+```json
+{"command":"intelligence.load","body":true,"folder":"Personaje/Referencias/01_Cuerpo_completo"}
+```
+
+| Vista | Archivo PNG o JPEG | Orientación del dibujo |
+|---|---|---|
+| front | `01_Frente` | De frente |
+| back | `02_Espalda` | De espaldas |
+| side | `03_Perfil_izquierdo` | Mira hacia la izquierda |
+| sideRight | `04_Perfil_derecho` | Mira hacia la derecha |
+| top | `05_Superior` | La cara apunta al borde inferior |
+| bottom | `06_Inferior` | Los dedos de los pies apuntan al borde superior |
+| quarterFront | `07_Tres_cuartos_frontal` | Mira hacia la izquierda |
+| quarterBack | `08_Tres_cuartos_posterior` | De espaldas, girado hacia la izquierda |
+
+Las tres vistas `front`, `back` y `side` son obligatorias y las otras cinco, opcionales. La carpeta también admite los nombres cortos `Frente`, `Espalda` o `Atras`, `Perfil` y `Arriba`. Con un cuerpo nativo vinculado, `folder` apoya cada dibujo en el suelo y lo ajusta a la estatura. Con `body` retira además la calibración del atlas, porque medía los dibujos sustituidos. Conserva los anillos de las articulaciones y las zonas guía.
+
+Se priorizan las vistas `body_*` y luego las de la lámina `head_*`. Si faltan ambos conjuntos se usan las vistas generales. Completa el conjunto corporal con las tres vistas obligatorias antes de comparar. De las opcionales, solo la superior interviene en el ajuste, para el grosor de los brazos. La comparación corporal excluye vestuario, cabello e identidad, salvo las orejas visibles, que también aparecen en los dibujos. El ajuste facial `region` igual a `head` se solicita por separado. Los parámetros `motion` y `tpose` controlan la pose de medición.
 
 ## Anatomía
 
@@ -957,18 +1007,18 @@ El [ejemplo del elfo](../examples/intelligence.json) usa tres archivos locales q
 | Operación | Efecto |
 |---|---|
 | intelligence.mode | Abre la pestaña IA multivista en Estudio. enabled false vuelve a Referencias |
-| intelligence.load | Carga front, side, back y opcionalmente top en una operación. Al omitir top se retira la vista superior del conjunto anterior. Un error de lectura conserva las vistas anteriores. También puedes cargarlas una a una con reference.load |
+| intelligence.load | Carga front, side, back y opcionalmente top, sideRight, bottom, quarterFront y quarterBack en una operación. folder las toma de una [carpeta](#referencias-corporales). Al omitir una vista opcional se retira la del conjunto anterior. Un error de lectura conserva las vistas anteriores. También puedes cargar las cuatro primeras una a una con reference.load |
 | intelligence.headSheet | Importa las cuatro vistas sin cabello desde path. Conserva las vistas habituales |
-| intelligence.compare | Con head activado compara la figura sin cabello ni vestuario contra la lámina. Superpone las tres siluetas verticales y la superior cuando está disponible. outfit incluye vestuario, desactivado por defecto. motion usa el fotograma del clip activo si lo hay, activado por defecto |
+| intelligence.compare | Con head activado compara la figura sin cabello ni vestuario contra la lámina. Superpone las tres siluetas obligatorias y las opcionales disponibles. outfit incluye vestuario, desactivado por defecto. motion usa el fotograma del clip activo si lo hay, activado por defecto. tpose levanta los brazos de un cuerpo nativo hasta la T sin crear un clip y tiene prioridad sobre motion |
 | intelligence.analyze | Estima las proporciones sin cambiar la escena ni crear historial. profile puede ser male o female. Por defecto usa el perfil activo o male en una escena vacía |
 | intelligence.fit | Aplica la propuesta en una operación reversible y alinea las imágenes en cuatro vistas. Acepta profile, height, strength y pose |
-| intelligence.refine | Afina una base nativa existente por regiones. Acepta region, iterations, strength, motion, top y preview |
+| intelligence.refine | Afina una base nativa existente por regiones. Acepta region, iterations, strength, motion, tpose, top y preview |
 
 **Parámetros de ajuste inicial de intelligence.fit**
 
 - height establece una estatura de 130 a 220 cm. Si se omite, conserva la actual o la predeterminada del perfil.
 - strength es un entero de 0 a 100. Cero solo alinea referencias y aplica la estatura indicada. El valor predeterminado de 100 aplica la predicción completa. Los cambios parciales se calculan desde el estado actual.
-- pose vale false inicialmente. Con true crea un clip rest con rotaciones de hombros simétricas y física desactivada. Rechaza la operación si ya existe un clip. Cierra Motion para revisar la geometría en la pose de trabajo.
+- pose vale false inicialmente. Con true crea un clip rest con rotaciones de hombros simétricas y física desactivada. Rechaza la operación si ya existe un clip. Sal de Animación para revisar la geometría en la pose de trabajo.
 - Una escena con geometría requiere un cuerpo nativo activo del mismo perfil. El ajuste conserva la longitud de brazos, apariencia, ropa, materiales y claves. En el visor la pestaña de comparación muestra las imágenes incluso con la vista limpia de Celestial.
 
 **Informe**. values propone heads, legs, shoulders, chest, waist, hips y depth. applied contiene los valores anatómicos finales tras ajustar. views registra los rectángulos en píxeles y la posición relativa del cuello y la separación de las piernas. Un gap de cero indica falta de detección. features contiene esas dos posiciones, cuatro anchuras frontales y tres medidas de perfil, normalizadas por estatura. disagreement es la mayor diferencia porcentual entre anchos de frente y espalda. armAngle estima la rotación de hombros. warnings señala medidas ambiguas y límites del cuerpo.
@@ -979,15 +1029,34 @@ Usa una sola figura vertical por imagen, con pies y cabeza visibles, fondo unifo
 
 ### Comparación automática
 
-En el editor, pulsa **Comparar** en IA multivista. El panel se actualiza al confirmar una edición o cambiar de fotograma manualmente. **Actualizar** fuerza un nuevo cálculo. En consola interactiva, `{"command":"intelligence.compare"}` abre el panel. En un lote con `--quit` o al indicar opciones explícitas, devuelve el informe sin abrir paneles.
+En el editor, pulsa **Comparar** en IA multivista. La ventana muestra una vista ampliada, el error de cada zona y una tira con todas las vistas cargadas. Se actualiza al confirmar una edición o cambiar de fotograma manualmente. **Actualizar** fuerza un nuevo cálculo. En consola interactiva, `{"command":"intelligence.compare"}` abre la ventana. En un lote con `--quit` o al indicar opciones explícitas, devuelve el informe sin abrir paneles.
 
-La comparación separa la figura principal en cada referencia y proyecta las mallas visibles en vista ortográfica. En las tres vistas verticales alinea ambas figuras por altura y centro horizontal. Los píxeles comunes muestran la referencia, los exclusivos del modelo se pintan en turquesa y los exclusivos de la referencia en coral. El campo `views` siempre contiene `front`, `side` y `back`. Para cada vista vertical, `iou` es la intersección dividida por la unión en porcentaje y `headIoU` aplica el mismo cálculo al 15 % superior. La pose, el cabello y las prendas afectan al resultado. El cálculo ignora el parecido de ojos, boca y texturas y no modifica la malla.
+| Control | Uso |
+|---|---|
+| Vista ampliada | Acerca con la rueda, mueve arrastrando y vuelve a encuadrar con doble clic. Conserva la posición al actualizar |
+| **Diferencia** | Muestra el dibujo donde ambas figuras coinciden, turquesa donde solo hay modelo y coral donde solo hay dibujo |
+| **Superponer** | Mezcla el dibujo con el volumen del modelo según el deslizador y traza los dos contornos, en blanco donde coinciden |
+| Zonas | Encuadran su franja y atenúan el resto. El borde coral marca la de mayor error a partir de 5 mm |
+| Pose del modelo | **Modelo en T**, **Modelo en reposo** o **Fotograma actual**. La ventana elige la T si el dibujo de frente tiene los brazos en T y avisa cuando usas otra pose |
+| **Cargar carpeta…** | Sustituye el conjunto por las vistas de una [carpeta](#referencias-corporales) |
+| **Afinar silueta** | Despliega el [ajuste de la malla](#ajuste-de-la-malla-maestra). En Cuerpo requiere el nivel Base |
 
-Si el conjunto seleccionado incluye una vista superior válida, el panel muestra **Arriba** a todo el ancho y el informe añade `views.top.iou`. El dibujo debe estar en pose T con la cara hacia el borde inferior. La proyección conserva la proporción entre anchura y profundidad, iguala la envergadura y alinea la mediana de los centros de las columnas ocupadas. Así se evita que la longitud de los pies desplace las dos líneas de brazos. La medida abarca la silueta completa y se mantiene al seleccionar una franja. Si la referencia superior es inválida se informa en `topWarning` y siguen disponibles las tres vistas verticales.
+La comparación separa la figura principal en cada referencia y proyecta las mallas visibles en vista ortográfica. En las vistas de frente, espalda y perfil alinea ambas figuras por altura y centro horizontal. Los píxeles comunes muestran la referencia, los exclusivos del modelo se pintan en turquesa y los exclusivos de la referencia en coral. El campo `views` siempre contiene `front`, `side` y `back`. Para cada vista vertical, `iou` es la intersección dividida por la unión en porcentaje y `headIoU` aplica el mismo cálculo al 15 % superior. La pose, el cabello y las prendas afectan al resultado. El cálculo ignora el parecido de ojos, boca y texturas y no modifica la malla.
+
+Los dibujos de tres cuartos giran el modelo hasta igualar la envergadura que muestran respecto al frente. El ángulo estimado aparece en `yaw`. Ambas figuras se alinean por el eje del cuerpo, porque cada brazo sobresale una distancia distinta.
+
+| Campo de cada vista | Significado |
+|---|---|
+| `meanErrorMm` | Área que no coincide repartida a lo largo del contorno del dibujo, en milímetros |
+| `zoneErrorsMm` | La misma medida en cada franja de altura |
+| `pixelMm` | Milímetros que cubre un píxel del dibujo. Un error menor queda por debajo de su resolución |
+| `warning` | Motivo por el que no se pudo medir una vista opcional |
+
+Si el conjunto seleccionado incluye una vista superior válida, la tira muestra **Arriba** y el informe añade `views.top.iou`. El dibujo debe estar en pose T con la cara hacia el borde inferior. La proyección conserva la proporción entre anchura y profundidad, iguala la envergadura y alinea la mediana de los centros de las columnas ocupadas. Así se evita que la longitud de los pies desplace las dos líneas de brazos. La vista inferior sigue el mismo método. Ambas miden la silueta completa y carecen de franjas. Si la referencia superior es inválida se informa en `topWarning` y siguen disponibles las demás vistas.
 
 La opción **Usar arriba** y el parámetro `top` de `intelligence.refine` determinan si se usa esa guía para afinar el grosor de los brazos. La cuarta puntuación se muestra también al simular. El criterio automático de aceptación sigue evaluando las tres vistas verticales.
 
-El campo `referenceIoU` compara las máscaras de frente y espalda alineadas por altura y centro, con la espalda reflejada. En cada vista vertical, `regions` desglosa la puntuación por franjas horizontales aproximadas. Para la altura normalizada de 512 píxeles, los límites superiores incluidos son 0, 77, 125, 258, 383 y 480. Las claves respectivas son `head`, `arms`, `torso`, `thighs`, `calves` y `feet`. Las franjas son orientativas para una figura vertical en pose T. Una mano baja puede aparecer en la franja del torso.
+El campo `referenceIoU` compara las máscaras de frente y espalda alineadas por altura y centro, con la espalda reflejada. `profileIoU` hace lo mismo con los dos perfiles. `referenceTpose` indica que el dibujo de frente tiene los brazos en T. En cada vista vertical, `regions` desglosa la puntuación por franjas horizontales aproximadas. Para la altura normalizada de 512 píxeles, los límites superiores incluidos son 0, 77, 125, 258, 383 y 480. Las claves respectivas son `head`, `arms`, `torso`, `thighs`, `calves` y `feet`. Las franjas son orientativas para una figura vertical en pose T. Una mano baja puede aparecer en la franja del torso.
 
 ### Ajuste del cráneo
 
@@ -1021,6 +1090,7 @@ Sobre una escena con base nativa activa, cuerpo visible y las tres vistas vertic
 | iterations | De 1 a 6 pasos, con 3 por defecto. Se detiene antes si no hay mejora segura. |
 | strength | Intensidad inicial entera de 1 a 100, con 75 por defecto. En un intento fallido se reduce a la mitad. |
 | motion | `true` por defecto. Usa el fotograma activo si existe y devuelve los desplazamientos a la malla de reposo. Con `false` trabaja directamente en reposo. |
+| tpose | `false` por defecto. Levanta los brazos del modelo hasta la T para medir dibujos en esa pose y devuelve los desplazamientos a la malla de reposo. Tiene prioridad sobre `motion`. |
 | top | Activa la imagen superior para el grosor de los brazos en `all`, `shoulders` o `arms`. Se activa por defecto cuando está cargada. Requiere brazos extendidos en el modelo y los dibujos. Usa `false` para omitirla. |
 | preview | `true` calcula el informe sin modificar la escena ni su historial. Con `false`, valor predeterminado, se aplica el mejor resultado aceptado. |
 
@@ -1049,7 +1119,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 |---|---|
 | genesis_foot_rig | Consulta de ambos pies con los mismos argumentos opcionales que `motion.footRig` |
 | genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía, rostro y clip. La conexión al editor incluye archivo, PID, cámara, workspace, bodyPose, número de pasos de deshacer, estado de cambios, dispositivo Vulkan en `editor.device` y FPS medidos en `editor.viewportFps` |
-| genesis_views | front, side y back en PNG o JPEG. top es opcional |
+| genesis_views | front, side y back en PNG o JPEG. top, sideRight, bottom, quarterFront y quarterBack son opcionales |
 | genesis_head_sheet | path de la lámina 2×2 sin cabello, relativo a la carpeta de trabajo |
 | genesis_analyze | profile opcional |
 | genesis_fit | profile, height, strength y pose opcionales |
@@ -1064,7 +1134,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_save | path de un nuevo .dgen sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion o bodyOnly true para la base estática |
 | genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. armTest permite probar brazos, muñecas y dedos. legTest permite probar piernas, tobillos y dedos del pie. region puede ser current, full, portrait, shoulders, neckBase, pelvis, legs, handLeft, handRight, footLeft, footRight o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
-| genesis_compare | Devuelve el informe y los PNG en orden frontal, lateral y posterior. Añade un cuarto PNG si el informe incluye `views.top`. Admite outfit, motion, head y body. Con editor, show activa el panel en la misma ventana |
+| genesis_compare | Devuelve el informe y un PNG por vista medida, en el orden front, side, back, top, sideRight, bottom, quarterFront y quarterBack. Admite outfit, motion, tpose, head y body. Con editor, show activa el panel en la misma ventana |
 | genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |
 
 El servidor intercambia JSON-RPC 2.0 mediante [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Implementa [inicialización](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), ping y operaciones de [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). El proceso no carga imágenes en servicios externos. El cliente que lo inicia gestiona el contexto y las respuestas de las herramientas.
@@ -1220,6 +1290,8 @@ Para MCP utiliza `genesis_section` y `genesis_volume` respectivamente, omitiendo
 ## Atlas anatómico
 
 Abre **Herramientas → Anatomía · 31 zonas**. Con `{"command":"atlas.import","path":"/ruta/referencia"}` se leen las 31 carpetas numeradas del atlas, de `01_Cuerpo_completo` a `31_Dedos_de_los_pies`. Cada `Lamina.png` queda en el proyecto con hasta 1600 px por lado. Las cuatro primeras vistas de cuerpo se guardan a su resolución original en `body_front`, `body_side`, `body_back` y `body_top`. Las vistas individuales, el recorte y la escala se consultan en disco. La reimportación sustituye el atlas y reinicia su calibración en un paso de historial. Un error de lectura conserva el estado anterior.
+
+Si una zona no tiene `Lamina.png`, se admiten ocho vistas sueltas: `01_Frente.png`, `02_Espalda.png`, `03_Perfil_izquierdo.png`, `04_Perfil_derecho.png`, `05_Superior.png`, `06_Inferior.png`, `07_Tres_cuartos_frontal.png` y `08_Tres_cuartos_posterior.png`. Genesis compone con ellas una lámina de 1600 × 800 px. En `01_Cuerpo_completo` también sustituyen a los archivos `Vista-0N.png` ausentes. Las zonas compuestas son guías visuales. `atlas.fitRegion` las rechaza porque su encuadre no coincide con las ventanas de medición. El resultado indica en `guides` cuántas zonas se importaron de esta forma.
 
 `atlas.calibrate` recibe `height` entero en cm (130–220), `profile` (`male` predeterminado o `female`) y `opacity` de 0 a 1. Registra frente, perfil y espalda por estatura y la planta superior por envergadura. `sectionsCm` mide el ancho total visible, incluyendo ambas piernas, y la profundidad a cinco alturas. Revisa `warnings` y `disagreement` antes de modelar. Recalibrar reemplaza las medidas y puntos del atlas.
 

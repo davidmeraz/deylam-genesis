@@ -1,6 +1,7 @@
 #pragma once
 #include "intelligence.h"
 #include <QPainter>
+#include <cmath>
 namespace deylam {
 inline QImage plate(bool side = false, bool alpha = false, int depth = 40) {
     QImage image(210, 440, QImage::Format_ARGB32);
@@ -34,5 +35,40 @@ inline QImage headSheet() {
     p.fillRect(451, 640, 358, 22, Qt::black);
     p.end();
     return sheet;
+}
+// Black drawing of the scene itself, with the margins of a regular plate.
+inline QImage drawing(const Mesh &m, float yaw) {
+    Scene s;
+    const float c = std::cos(yaw * M_PI / 180), n = std::sin(yaw * M_PI / 180);
+    Mesh turned = m;
+    turned.name = "Figure";
+    for (auto &p : turned.points)
+        p = V(p.x() * c - p.z() * n, p.y(), p.x() * n + p.z() * c);
+    s.append(turned);
+    for (auto name : plateNames)
+        s.refs[name].image = plate(name == "side");
+    const auto map = compareViews(s, false, false).images["front"];
+    QImage out(map.width() + 80, map.height() + 60, QImage::Format_RGB32);
+    out.fill(Qt::white);
+    for (int y = 0; y < map.height(); ++y)
+        for (int x = 0; x < map.width(); ++x)
+            if (map.pixel(x, y) != qRgb(20, 25, 41) && map.pixel(x, y) != qRgb(255, 119, 104))
+                out.setPixel(x + 40, y + 30, qRgb(0, 0, 0));
+    return out;
+}
+inline QImage plan(const Mesh &m, bool below) {
+    QImage out(900, 420, QImage::Format_RGB32);
+    out.fill(Qt::white);
+    QPainter p(&out);
+    p.setBrush(Qt::black);
+    p.setPen(Qt::NoPen);
+    for (const auto &f : m.faces) {
+        QPolygonF shape;
+        for (int i : f)
+            shape << QPointF(450 + 440 * m.points[i].x(), 200 + (below ? -440 : 440) * m.points[i].z());
+        p.drawPolygon(shape);
+    }
+    p.end();
+    return out;
 }
 } // namespace deylam

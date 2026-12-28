@@ -122,6 +122,9 @@ struct Shape {
 } // namespace
 // Apply the same proportion map to landmarks in the 1800-unit master cage.
 V bodyLandmark(const Anatomy &a, V point) { return a.origin + Shape(a)(point / 1800.f); }
+std::function<V(V)> bodyMap(const Anatomy &a) {
+    return [origin = a.origin, shape = Shape(a)](V point) { return origin + shape(point / 1800.f); };
+}
 // Remove only the built-in nose and orbital relief, preserving hand-sculpted offsets.
 static QList<V> neutralOffset(bool female) {
     auto points = bodyMaster(female, true).points;

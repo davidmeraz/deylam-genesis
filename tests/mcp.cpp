@@ -82,7 +82,13 @@ int main(int argc, char **argv) {
                     result.images[name] = editor.capture();
                 return result;
             };
-            editor.compareHeadNeck = editor.compareTorso;
+            editor.compareHeadNeck = editor.compareLegs = editor.compareTorso;
+            editor.compareArms = [&](bool) {
+                Comparison result;
+                for (auto name : {"front", "back", "top", "bottom"})
+                    result.images[name] = editor.capture();
+                return result;
+            };
             editor.compareFeet = [&](bool) {
                 Comparison result;
                 result.report = {{"side", "left"}};
@@ -113,6 +119,10 @@ int main(int argc, char **argv) {
             CHECK(request("compare", {{"headNeck", true}})["content"].toArray().size() == 5);
             CHECK(request("compare", {{"headNeck", true}, {"torso", true}})["isError"] == true);
             CHECK(request("compare", {{"headNeck", true}, {"head", true}})["isError"] == true);
+            for (QString limb : {"arms", "legs"}) {
+                CHECK(request("compare", {{limb, true}})["content"].toArray().size() == 5);
+                CHECK(request("compare", {{limb, true}, {"torso", true}})["isError"] == true);
+            }
             auto feet = request("compare", {{"feet", true}});
             CHECK(feet["content"].toArray().size() == 5 &&
                   feet["structuredContent"].toObject()["side"] == "left");
@@ -263,6 +273,16 @@ int main(int argc, char **argv) {
             CHECK(request("view", {{"workspace", "torso"}, {"torsoView", "back"},
                                    {"torsoOverlay", true}, {"armTest", "horizontal"}})["isError"] == false);
             CHECK(request("view", {{"workspace","torso"}, {"torsoView","sideRight"}})["isError"]==false);
+            CHECK(request("view", {{"workspace", "arms"}, {"armsView", "bottom"}, {"armsSide", "right"},
+                                   {"armsOverlay", true}, {"armTest", "horizontal"}})["isError"] == false);
+            CHECK(request("view", {{"workspace", "arms"}, {"armTest", "elbowFold"}})["isError"] == false);
+            CHECK(request("view", {{"workspace", "arms"}, {"legTest", "squat"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "arms"}, {"armsView", "side"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "legs"}, {"legsView", "side"}, {"legsOverlay", true},
+                                   {"legTest", "kneeFold"}})["isError"] == false);
+            CHECK(request("view", {{"workspace", "legs"}, {"armTest", "elbowBend"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "legs"}, {"armsSide", "left"}})["isError"] == true);
+            CHECK(request("view", {{"workspace", "body"}, {"legsOverlay", true}})["isError"] == true);
             CHECK(request("view", {{"workspace", "torso"}, {"armTest", "grip"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "feet"}, {"torsoView", "side"}})["isError"] == true);
             CHECK(request("view", {{"workspace", "headNeck"}, {"headNeckView", "sideRight"},
@@ -362,9 +382,30 @@ int main(int argc, char **argv) {
         call("views",
              {{"body", true}, {"front", "front.png"}, {"side", "side.png"}, {"back", "back.png"}});
         CHECK(call("compare", {{"body", true}})["references"] == "body");
+        // The model can raise its arms, and a set can carry the other views of a turnaround.
+        CHECK(call("compare", {{"body", true}, {"tpose", true}})["tpose"] == true);
+        call("compare", {{"body", true}, {"tpose", 1}}, true);
+        const J turnaround{{"body", true},           {"front", "front.png"},     {"side", "side.png"},
+                           {"back", "back.png"},     {"sideRight", "side.png"}, {"quarterFront", "front.png"},
+                           {"quarterBack", "back.png"}};
+        CHECK(call("views", turnaround)["views"] == 6);
+        auto six = rpc("tools/call", {{"name", "genesis_compare"}, {"arguments", J{{"body", true}}}})["result"]
+                       .toObject();
+        CHECK(six["content"].toArray().size() == 7 &&
+              six["structuredContent"].toObject()["views"].toObject().contains("sideRight"));
+        for (const QString view : {"sideRight", "bottom", "quarterFront", "quarterBack"}) {
+            auto escaped = turnaround;
+            escaped[view] = "../side.png";
+            call("views", escaped, true);
+        }
+        call("views", {{"body", true}, {"folder", outside.path()}}, true);
+        call("views",
+             {{"body", true}, {"front", "front.png"}, {"side", "side.png"}, {"back", "back.png"}});
         call("edit", {{"commands", A{J{{"command", "identity.create"}}}}});
         CHECK(call("refine", {{"region", "head"}, {"preview", true}})["preview"] == true);
         call("refine", {{"iterations", 7}}, true);
+        CHECK(call("refine", {{"preview", true}, {"iterations", 1}, {"tpose", true}})["before"]
+                  .toObject()["tpose"] == true);
         auto probe = call("refine", {{"preview", true}, {"iterations", 1}});
         CHECK(probe["applied"] == false && probe["before"].isObject());
         auto comparison = rpc("tools/call", {{"name", "genesis_compare"}})["result"].toObject();

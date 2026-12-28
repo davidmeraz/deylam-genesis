@@ -381,7 +381,7 @@ static void checkFingers(const Scene &s, const Rig &rig) {
     CHECK(!pose.skin[fingerJoint(1, 2)].isIdentity());
     CHECK(pose.skin[fingerJoint(1)].isIdentity() && pose.skin[fingerJoint(2)].isIdentity());
     CHECK(pose.skin[fingerJoint(6, 2)].isIdentity());
-    for (int k = 5; k < armTests.size(); k++) {
+    for (int k = 5; k < armTests.indexOf("elbowBend"); k++) {
         auto trial = armTestPose(rig, k);
         for (int j : {fingerJoint(1, 2), fingerJoint(6, 2)})
             CHECK(trial.skin[j].map(rig[j]).distanceToPoint(rig[j]) > .003f);

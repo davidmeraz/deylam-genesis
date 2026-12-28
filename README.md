@@ -248,6 +248,17 @@ Abre **Torso** junto a **Cuerpo**. Genesis busca dos láminas opcionales en la c
 3. Selecciona una zona, por ejemplo **Base del cuello**, **Clavículas** o **Trapecios**. Activa **Mapa de relieve** para ver salientes y hundimientos. **Simular** muestra el diagnóstico del pulido antes de **Aplicar**.
 4. **B** activa los pinceles en reposo. Pulsa **B** de nuevo y elige **En T · referencia** para volver a comparar. Las pruebas de movilidad son temporales. Guarda el proyecto para conservar la escultura en el modelo compartido.
 
+## Brazos y piernas
+
+**Cuerpo → Brazos** encuadra un brazo del hombro a la muñeca y **Cuerpo → Piernas** las dos piernas desde la pelvis. Ambos usan los dibujos de cuerpo completo que cargas en **Proporciones → Referencias**.
+
+1. Elige una vista en el panel izquierdo. **Dibujo** muestra el recorte de la zona y **Comparar** mide la diferencia de cada tramo en milímetros. El turquesa indica dónde sobresale el modelo y el coral dónde falta volumen.
+2. **Superponer** coloca el dibujo sobre el modelo. Solo se ve en la pose del dibujo, así que al activarlo se vuelve a ella.
+3. En **Propiedades**, prueba **Codos a 90°**, **Codos cerrados** o **Rodillas flexionadas** para ver cómo se dobla la articulación. La prueba no cambia el cuerpo ni la animación.
+4. Elige una zona, por ejemplo **Codo** o **Pantorrillas**, y pulsa **B** para esculpir solo ahí. Los dos lados cambian juntos con la simetría.
+
+En **Lámina de detalle** puedes añadir un dibujo más grande de cada vista. **Guardar recorte…** crea la guía para dibujarlo o generarlo y **Cargar…** lo ajusta sobre el cuerpo. Si cambia las proporciones, se rechaza. Los dibujos del cuerpo mandan en tamaño y las láminas aportan la forma del músculo.
+
 ## Cabeza y cuello
 
 Abre **Cabeza y cuello** entre **Torso** y **Manos**. Genesis recorta automáticamente las dos láminas del torso desde la coronilla hasta las clavículas. Conserva los originales y la alineación de Torso. Si tienes solo una lámina, puedes usar las dos vistas que contiene.

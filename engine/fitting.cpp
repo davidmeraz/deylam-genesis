@@ -103,20 +103,20 @@ struct Surface {
     QList<QMatrix4x4> inverse;
     Profile sections;
     float scale;
-    Surface(const Scene &s, const Registration &frame, bool posed) {
+    Surface(const Scene &s, const Registration &frame, bool posed, bool tpose) {
         const auto &body = s.meshes.first();
         QList<Skin> weights;
         Pose pose;
-        if (posed) {
+        if (posed || tpose) {
             auto rig = skeleton(s);
             weights = bindSkin(rig, body);
-            pose = sampleClip(rig, s.motion).at(s.motion.frame);
+            pose = tpose ? levelArms(rig) : sampleClip(rig, s.motion).at(s.motion.frame);
         }
         scale = rows / (frame.high.y() - frame.low.y());
         float centre = (frame.high.z() + frame.low.z()) * .5f;
         for (int i = 0; i < body.points.size(); ++i) {
             QMatrix4x4 mat;
-            if (posed) {
+            if (posed || tpose) {
                 mat = pose.transform(weights[i]);
             }
             bool ok;
@@ -272,12 +272,13 @@ void deform(Scene &next, const QList<V> &delta, float amount) {
     auto &a = next.anatomy;
     auto &rest = a.rest[0];
     float unit = 1800.f / a.height;
+    const auto place = bodyMap(a);
     for (int i = 0; i < rest.size(); i++) {
         if (delta[i].lengthSquared() < 1e-14f)
             continue;
-        V p = rest[i], dest = bodyLandmark(a, (p - a.origin) * unit) + amount * delta[i];
+        V p = rest[i], dest = place((p - a.origin) * unit) + amount * delta[i];
         for (int j = 0; j < 7; j++)
-            p += .85f * (dest - bodyLandmark(a, (p - a.origin) * unit));
+            p += .85f * (dest - place((p - a.origin) * unit));
         rest[i] = p;
     }
     evaluateBody(next, a.params);
@@ -408,18 +409,18 @@ J refineSilhouette(Scene &s, const J &j) {
     require((!j.contains("region") || j["region"].isString()) &&
                 QStringList{"all", "arms", "torso", "legs", "head", "shoulders"}.contains(region),
             "Zona de ajuste desconocida");
-    for (auto key : {"preview", "motion", "top", "body"})
+    for (auto key : {"preview", "motion", "top", "body", "tpose"})
         require(!j.contains(key) || j[key].isBool(), "Se esperaba un booleano");
     bool preview = j["preview"].toBool(), motion = j.value("motion").toBool(true);
-    bool body = j["body"].toBool();
+    bool body = j["body"].toBool(), tpose = j["tpose"].toBool();
     require(!body || !s.anatomy.detailLevel, "Vuelve al nivel Base para afinar la silueta");
     require(!body || region != "head", "Cuerpo y cráneo son ajustes distintos");
     auto measure = [&](const Scene &candidate, Registration &frame) {
-        return body ? compareBody(candidate, motion, &frame)
-                    : compareViews(candidate, false, motion, &frame);
+        return body ? compareBody(candidate, motion, &frame, tpose)
+                    : compareViews(candidate, false, motion, &frame, tpose);
     };
     if (region == "head")
-        return fitHead(s, motion, preview, iterations, strength);
+        return fitHead(s, motion, preview, iterations, strength, tpose);
     Registration frame;
     Scene best = s;
     auto initial = measure(s, frame).report;
@@ -435,7 +436,7 @@ J refineSilhouette(Scene &s, const J &j) {
     auto goal = target(frame, top);
     auto links = adjacent(s.meshes.first());
     if (!top.isNull()) {
-        auto surface = Surface(best, frame, posed);
+        auto surface = Surface(best, frame, posed, tpose);
         require(surface.sections.armDepth[150].valid() && goal.armHeight[150].valid() &&
                     goal.armDepth[150].valid(),
                 "Alinea el cuerpo y los dibujos en pose T o desactiva la vista superior");
@@ -443,7 +444,7 @@ J refineSilhouette(Scene &s, const J &j) {
     A progress;
     float gain = strength * .01f;
     for (int pass = 0; pass < iterations; pass++) {
-        Surface surface(best, frame, posed);
+        Surface surface(best, frame, posed, tpose);
         auto delta = residual(best, surface, goal, links, region);
         bool accepted = false;
         for (int attempt = 0; attempt < 3; attempt++) {
