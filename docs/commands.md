@@ -679,10 +679,15 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 ]
 ```
 
+En **Animación → Animaciones**, el buscador filtra los clips guardados por nombre, categoría o tipo de movimiento. Ignora las mayúsculas, los acentos y los separadores. Por ejemplo, busca `run relaxed` para encontrar `Run_Relaxed`. Las categorías se deducen del nombre y del movimiento de base. El selector muestra la duración en segundos. Filtrar mantiene la animación actual hasta que elijas otra.
+
 | Operación | Efecto |
 |---|---|
 | motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto y `strain` activa el mapa de deformación en el visor. Ambos están desactivados por defecto |
-| motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer. En `run`, el booleano opcional `stable` activa Carrera estable |
+| motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física, salvo que tenga nombre: en ese caso queda guardado. Admite deshacer. En `run`, el booleano opcional `stable` activa Carrera estable |
+| motion.store | Guarda el clip activo dentro del proyecto con `name`, de 1 a 60 caracteres. Desde ese momento sus cambios se conservan con ese nombre. Si ya tenía otro, crea una copia y sigue en ella. Admite hasta 64 |
+| motion.recall | Pone en pantalla la animación guardada `name`. Conserva los cambios de la que estaba activa y mantiene los pivotes del esqueleto actual, para que todas sigan al mismo cuerpo |
+| motion.forget | Quita `name` de la lista. Si es la activa, sigue en pantalla sin nombre. Admite deshacer |
 | motion.import | Importa una toma BVH local. Admite tramo, escala, eje vertical, nombres de huesos y desplazamiento de raíz |
 | motion.blend, motion.unblend | Mezcla y retira una segunda toma del proyecto activo |
 | motion.contacts | Mide avance y deslizamiento en todos los apoyos de la carrera o caminata. Solo lectura |
@@ -690,7 +695,7 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 | motion.preset | `name` igual a `run` aplica el ajuste de carrera y conserva las claves |
 | motion.footRig | Mide los 34 pivotes de los pies y las alturas de apoyo en reposo o en un instante del clip |
 | motion.strain | Consulta las deformaciones de la piel en `frame` o en el cuadro actual. Disponible en la consola del editor |
-| motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, ik, interpolation, preserveVolume, physics, wind y damping |
+| motion.stats | Devuelve ready, clip, name, clips, frame, frames, fps, bones, keys, ik, interpolation, preserveVolume, physics, wind y damping |
 | motion.play | Reproduce con la velocidad y el bucle elegidos en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
 | motion.seek | Pausa y muestra frame. La navegación no genera entradas de historial |
 | motion.key | Añade o sustituye una clave para bone en frame. rotation es el ajuste local [X,Y,Z] en grados de −120 a 120 por eje |
@@ -991,7 +996,7 @@ Las claves se suman como rotaciones locales a la acción del clip. Cada articula
 
 El rig incorpora `Clavicle.L` y `Clavicle.R` entre el pecho y los brazos. Al elevar el brazo más de 4° por encima de la horizontal, la clavícula absorbe el 40 % del exceso hasta 24°. El brazo compensa el giro automático para conservar su dirección. Las claves manuales de la clavícula se suman al movimiento. Los clips antiguos se leen por nombre. Para los dedos de la mano usa `Thumb`, `Index`, `Middle`, `Ring` o `Little`, el segmento de 1 a 3 desde la palma y el lado `L` o `R`, separados por puntos. Por ejemplo, en un clip activo, `{"command":"motion.key","frame":0,"bone":"Index.2.L","rotation":[12,0,0]}` crea una clave del índice izquierdo. Si un importador externo depende de índices fijos, actualiza la asignación por nombre.
 
-El archivo .dgen guarda en motion.json el clip, la duración, la interpolación, el fotograma, las claves y los ajustes físicos. Los pesos y las transformaciones se recalculan con las proporciones actuales. Si se pierde el vínculo nativo, se conserva el clip y se desactiva su evaluación. Para recuperar el vínculo deshaz la edición o abre una copia previa. La exportación animada muestrea las rotaciones y la traslación de la pelvis, con una muestra final que repite la primera. scene.export mantiene su comportamiento estático.
+El archivo .dgen guarda en motion.json el clip, la duración, la interpolación, el fotograma, las claves y los ajustes físicos. Las demás animaciones guardadas están en clips.json, que es opcional. Las versiones anteriores del programa abren el proyecto con la animación activa, pero al guardarlo descartan las otras. Los pesos y las transformaciones se recalculan con las proporciones actuales. Si se pierde el vínculo nativo, se conserva el clip y se desactiva su evaluación. Para recuperar el vínculo deshaz la edición o abre una copia previa. La exportación animada muestrea las rotaciones y la traslación de la pelvis, con una muestra final que repite la primera. scene.export mantiene su comportamiento estático.
 
 ## Intelligence
 

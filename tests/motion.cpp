@@ -20,6 +20,57 @@ static void reject(Scene &s, J j) {
     }
     CHECK(failed && before == motionData(s.motion));
 }
+// A scene keeps several named clips. Choosing one never loses the edits of another.
+static void checkLibrary(Scene s, const QString &path) {
+    reject(s, {{"command", "motion.store"}, {"name", "Run"}});
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    execute(s, {{"command", "motion.key"}, {"bone", "Head"}, {"frame", 4}, {"rotation", A{0, 9, 0}}});
+    for (const J &name : {J{{"name", "  "}}, J{{"name", QString(61, 'a')}}, J{{"name", "a\nb"}}, J{{"name", 3}}, J{}}) {
+        J op = name;
+        op["command"] = "motion.store";
+        reject(s, op);
+    }
+    CHECK(s.clips.empty() && s.clipName.isEmpty());
+    execute(s, {{"command", "motion.store"}, {"name", " Run "}});
+    CHECK(s.clipName == "Run" && s.clips.keys() == QStringList{"Run"});
+
+    // A new clip leaves the library before it gets its own name.
+    execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
+    CHECK(s.clipName.isEmpty() && s.clips["Run"].keys[Head].contains(4));
+    reject(s, {{"command", "motion.store"}, {"name", "Run"}});
+    execute(s, {{"command", "motion.set"}, {"values", J{{"frames", 90}}}});
+    execute(s, {{"command", "motion.store"}, {"name", "Hands"}});
+    execute(s, {{"command", "motion.handPose"}, {"side", "both"}, {"pose", "grip"}, {"frame", 20}});
+
+    // Joints belong to the character. They stay where the active clip has them.
+    execute(s, {{"command", "motion.pivot"}, {"bone", "UpperArm.L"}, {"offset", A{3, 0, 0}}});
+    const auto hands = motionData(s.motion);
+    execute(s, {{"command", "motion.recall"}, {"name", "Run"}});
+    CHECK(s.motion.clip == "run" && s.clipName == "Run" && s.motion.keys[Head][4].y() == 9);
+    CHECK(s.motion.rig.pivots[ArmL].x() == 3 && s.clips["Hands"].keys[fingerJoint(0)].contains(20));
+    reject(s, {{"command", "motion.recall"}, {"name", "Missing"}});
+    execute(s, {{"command", "motion.key"}, {"bone", "Head"}, {"frame", 8}, {"rotation", A{0, 5, 0}}});
+
+    save(s, path, {});
+    auto t = load(path);
+    CHECK(t.clipName == "Run" && t.clips.keys() == QStringList({"Hands", "Run"}));
+    CHECK(motionData(t.motion) == motionData(s.motion) && motionData(t.clips["Hands"]) == hands);
+    CHECK(motionData(t.clips["Run"]) == motionData(s.motion));
+    CHECK(execute(t, {{"command", "motion.stats"}})["clips"].toArray() == A({"Hands", "Run"}));
+    execute(t, {{"command", "motion.recall"}, {"name", "Hands"}});
+    CHECK(t.clips["Run"].keys[Head].contains(8) && motionData(t.motion) == hands);
+
+    // The clip on screen survives when its library entry goes away.
+    execute(t, {{"command", "motion.forget"}, {"name", "Hands"}});
+    CHECK(t.clipName.isEmpty() && duration(t.motion) == 90 && t.clips.keys() == QStringList{"Run"});
+    reject(t, {{"command", "motion.forget"}, {"name", "Hands"}});
+    execute(t, {{"command", "motion.recall"}, {"name", "Run"}});
+    execute(t, {{"command", "motion.clear"}});
+    CHECK(t.clipName.isEmpty() && t.clips.contains("Run"));
+    save(t, path, {});
+    t = load(path);
+    CHECK(t.motion.clip.isEmpty() && t.clipName.isEmpty() && t.clips["Run"].keys[Head].contains(8));
+}
 static void checkExport(const Scene &s, QString file) {
     exportMotion(s, file);
     QFile f(file);
@@ -635,6 +686,8 @@ int main() {
             }
             execute(t, {{"command", "motion.clear"}});
             CHECK(t.motion.clip.isEmpty() && t.motion.keys.empty());
+            if (profile == "female")
+                checkLibrary(t, dir.filePath("library.dgen"));
         }
         return 0;
     } catch (std::exception &e) {

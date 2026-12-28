@@ -226,5 +226,10 @@ Pose playbackPose(const Rig &, const QList<Pose> &, int frame, float fraction);
 J motionData(const Motion &);
 Motion readMotion(const J &);
 J motionCommand(Scene &, const J &);
+void keepClip(Scene &);
+void leaveClip(Scene &);
+void clipCommand(Scene &, const J &);
+J clipData(const Scene &);
+void readClips(Scene &, const J &);
 void exportMotion(const Scene &, QString);
 } // namespace deylam

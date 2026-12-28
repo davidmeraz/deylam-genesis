@@ -284,6 +284,6 @@ void exportMotion(const Scene &source, QString path) {
         if (mesh.visible)
             file.geometry(s, mesh, rig);
     require(!file.meshes.empty(), "No hay mallas visibles");
-    file.write(path, s.motion.clip, skin);
+    file.write(path, s.clipName.isEmpty() ? s.motion.clip : s.clipName, skin);
 }
 } // namespace deylam

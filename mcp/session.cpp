@@ -24,7 +24,8 @@ const QStringList edits{"anatomy.detail", "anatomy.sculpt",  "anatomy.create", "
                         "atelier.set",    "celestial.apply", "celestial.set",  "celestial.material",
                         "motion.ik", "motion.removeIK", "motion.rig", "motion.pivot", "motion.preset",
                         "motion.create",  "motion.key", "motion.tangent",      "motion.set",     "motion.seek",
-                        "motion.remove",  "motion.transfer", "motion.handPose", "motion.footPose"};
+                        "motion.remove",  "motion.transfer", "motion.handPose", "motion.footPose",
+                        "motion.store",   "motion.recall",   "motion.forget"};
 A tools(bool attached) {
     A list;
     auto add = [&](QString name, QString description, J properties = J{}, A required = A{}) {
@@ -293,7 +294,9 @@ class Session {
                    {"anatomy", scene.anatomy.params},
                    {"detailLevel", scene.anatomy.detailLevel},
                    {"views", A::fromStringList(scene.refs.keys())},
-                   {"motion", motionData(scene.motion)}};
+                   {"motion", motionData(scene.motion)},
+                   {"clipName", scene.clipName},
+                   {"clips", A::fromStringList(scene.clips.keys())}};
             if (editor.status)
                 info["editor"] = editor.status();
             return info;

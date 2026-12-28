@@ -154,6 +154,8 @@ void save(const Scene &s, QString path, QImage preview) {
     };
     if (!s.motion.clip.isEmpty())
         put("motion.json", json(motionData(s.motion)));
+    if (!s.clips.empty())
+        put("clips.json", json(clipData(s)));
     if (!s.celestial.empty() || !s.materials.empty())
         put("celestial.json", json({{"lighting", lighting(s)}, {"materials", s.materials}}));
     put("manifest.json", json({{"format", 1}, {"version", GENESIS_VERSION}}));
@@ -268,6 +270,8 @@ Scene load(QString path) {
     Scene s;
     if (files.contains("motion.json"))
         s.motion = readMotion(get("motion"));
+    if (files.contains("clips.json"))
+        readClips(s, get("clips"));
     if (files.contains("celestial.json"))
         loadCelestial(s, get("celestial"));
     auto &c = s.cam;

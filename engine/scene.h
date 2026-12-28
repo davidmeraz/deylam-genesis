@@ -147,6 +147,8 @@ struct Motion {
 struct Scene {
     Anatomy anatomy;
     Motion motion;
+    QMap<QString, Motion> clips; // Saved by name. The active one is refreshed when it leaves the screen
+    QString clipName;            // Empty while the active clip has no name
     J celestial, materials, atlas;
     QList<Mesh> meshes;
     Selection selection;

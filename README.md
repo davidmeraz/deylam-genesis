@@ -20,6 +20,12 @@ En **Animación**, activa **Conservar volumen** y ajusta **Codos**, **Rodillas**
 
 En **Revisar animación**, ordena por **Rodilla %** o **Codo %** para localizar los cuadros donde la piel se desvía más de la dirección del hueso. Pasa el puntero sobre una cifra para identificar el segmento y haz doble clic para ver la pose. El aviso del 6 % sirve de guía visual. Revisa también el mapa de deformación para detectar pliegues comprimidos.
 
+## Clips incluidos
+
+Un proyecto puede tener varias animaciones. En **Animación**, **Guardar…** le pone nombre a la actual y la lista de al lado cambia de una a otra sin perder los cambios. **Quitar** la retira de la lista.
+
+El panel **Animación** solo ofrece **Pose base**. Las capturas BVH y las claves manuales siguen disponibles. Los proyectos anteriores conservan sus clips al abrirlos. Respiración, Saludo, Caminata y Carrera se mantienen en la consola y MCP mediante `motion.create`, y la validación del atlas usa marcha y carrera como prueba de deformación.
+
 ## Carrera estable
 
 En **Animación**, elige **Carrera estable** y pulsa **Crear clip** o **Reemplazar**. Genera 60 cuadros a 30 fps con corrección de piel, inercia y fijación de los pies. Al terminar, el selector muestra **Carrera** porque la animación se guarda como un clip de carrera editable. Usa **Revisar animación** para comprobar apoyos y deformación en tu personaje.

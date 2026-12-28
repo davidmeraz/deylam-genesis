@@ -694,7 +694,15 @@ J motionCommand(Scene &s, const J &j) {
     }
     if (cmd == "motion.import") {
         require(motionReady(s), "Motion requiere una base nativa activa");
-        return importBvh(s, j);
+        Scene next = s;
+        leaveClip(next);
+        auto result = importBvh(next, j);
+        s = next;
+        return result;
+    }
+    if (cmd == "motion.store" || cmd == "motion.recall" || cmd == "motion.forget") {
+        clipCommand(s, j);
+        return {{"name", s.clipName}, {"clip", s.motion.clip}, {"frames", duration(s.motion)}};
     }
     if (cmd == "motion.create") {
         require(motionReady(s), "Motion requiere una base nativa activa");
@@ -739,6 +747,8 @@ J motionCommand(Scene &s, const J &j) {
         result["frames"] = duration(m);
         result["fps"] = motionFps;
         result["bones"] = A::fromStringList(boneNames);
+        result["name"] = s.clipName;
+        result["clips"] = A::fromStringList(s.clips.keys());
         return result;
     } else {
         require(duration(m) > 0 && motionReady(s), "Crea un clip en una base nativa activa");
@@ -850,6 +860,8 @@ J motionCommand(Scene &s, const J &j) {
         } else
             require(false, "Comando Motion desconocido");
     }
+    if (cmd == "motion.create" || cmd == "motion.clear")
+        leaveClip(s);
     s.motion = m;
     return {{"clip", m.clip}, {"frame", m.frame}, {"frames", duration(m)}};
 }
