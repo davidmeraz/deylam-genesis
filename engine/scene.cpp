@@ -10,8 +10,10 @@
 #include "topology.h"
 #include "sculpt.h"
 #include <QQuaternion>
+#include <algorithm>
 #include <map>
 #include <numbers>
+#include <numeric>
 namespace deylam {
 V vec(QJsonValue v) {
     auto a = v.toArray();
@@ -29,17 +31,19 @@ QMatrix4x4 Transform::matrix() const {
 }
 J Mesh::update() {
     normals = QList<V>(points.size());
-    QSet<int> used;
-    QHash<Edge, int> edges;
-    int bad = 0, non = 0, bound = 0;
+    // Group every edge under its lower vertex. Each group stays tiny, so counting
+    // the faces around an edge needs no hash table.
+    std::vector<int> first(points.size() + 1);
+    std::vector<bool> used(points.size());
+    int bad = 0, non = 0, bound = 0, isolated = 0;
     for (const auto &f : std::as_const(faces)) {
         require(f.size() >= 3, "Polígono incompleto");
         V n;
         for (int i = 0; i < f.size(); i++) {
             int a = f[i], b = f[(i + 1) % f.size()];
             require(a >= 0 && b >= 0 && a < points.size() && b < points.size(), "Índice fuera de malla");
-            used.insert(a);
-            edges[std::minmax(a, b)]++;
+            used[a] = true;
+            ++first[std::min(a, b) + 1];
             n += V::crossProduct(points[a] - points[f[0]], points[b] - points[f[0]]);
         }
         if (n.lengthSquared() < 1e-24f)
@@ -52,12 +56,26 @@ J Mesh::update() {
         if (l > 0)
             n /= l;
     }
-    for (int count : edges) {
-        non += count > 2;
-        bound += count == 1;
+    std::partial_sum(first.begin(), first.end(), first.begin());
+    std::vector<int> upper(first.back()), next(first.begin(), first.end() - 1);
+    for (const auto &f : std::as_const(faces))
+        for (int i = 0; i < f.size(); i++) {
+            const auto [low, high] = std::minmax(f[i], f[(i + 1) % f.size()]);
+            upper[next[low]++] = high;
+        }
+    for (int i = 0; i < points.size(); i++) {
+        isolated += !used[i];
+        const auto end = upper.begin() + first[i + 1];
+        std::sort(upper.begin() + first[i], end);
+        for (auto it = upper.begin() + first[i]; it != end;) {
+            const auto other = std::upper_bound(it, end, *it);
+            non += other - it > 2;
+            bound += other - it == 1;
+            it = other;
+        }
     }
     return {{"object", name},
-            {"isolated", points.size() - used.size()},
+            {"isolated", isolated},
             {"degenerate", bad},
             {"nonManifold", non},
             {"boundary", bound}};
