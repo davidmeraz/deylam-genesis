@@ -526,10 +526,10 @@ static float crossing(const Scene &s, const Rig &r, const QList<Pose> &poses, in
 static void checkPanels(Scene s) {
     CHECK(outfitPreset("hooded")["tail"] == "vee" && outfitPreset("aurora")["tail"] == "classic");
     auto old = outfitPreset("hooded");
-    for (auto key : {"tail", "points", "opening", "steps", "border"})
+    for (auto key : {"tail", "hoodDown", "points", "opening", "steps", "border"})
         old.remove(key);
     fillFabricDefaults(old);
-    CHECK(old["tail"] == "classic" && !panelTrain(old));
+    CHECK(old["tail"] == "classic" && old["hoodDown"] == false && !panelTrain(old));
 
     execute(s, {{"command", "strands.create"}, {"style", "vivo"}});
     execute(s, {{"command", "atelier.create"}, {"style", "hooded"}});
@@ -547,8 +547,8 @@ static void checkPanels(Scene s) {
         shapes << piece(s, "Coat").points;
     }
     set(plain);
-    for (J values :
-         {J{{"tail", "round"}}, J{{"tail", 1}}, J{{"points", 101}}, J{{"border", 11}}, J{{"steps", .5}}})
+    for (J values : {J{{"tail", "round"}}, J{{"tail", 1}}, J{{"points", 101}}, J{{"border", 11}},
+                     J{{"steps", .5}}, J{{"hoodDown", 1}}})
         reject(s, {{"command", "atelier.set"}, {"values", values}});
 
     execute(s, {{"command", "motion.create"}, {"clip", "run"}});
@@ -591,6 +591,49 @@ static void checkPanels(Scene s) {
     set({{"coat", false}});
     CHECK(!panelTrain(s.anatomy.outfit));
 }
+// Worn down, the hood rests on the back and the hair hangs and swings as without it.
+static void checkHoodDown(Scene s) {
+    execute(s, {{"command", "strands.create"}, {"style", "vivo"}});
+    execute(s, {{"command", "motion.create"}, {"clip", "walk"}});
+    execute(s, {{"command", "atelier.create"}, {"style", "hooded"}});
+    auto set = [&](J values) { execute(s, {{"command", "atelier.set"}, {"values", values}}); };
+    auto hair = [](const Scene &scene) {
+        QList<QList<V>> points;
+        for (int i = wardrobeEnd(scene); i < scene.meshes.size(); ++i)
+            points << scene.meshes.at(i).points;
+        return points;
+    };
+    const auto up = piece(s, "Hood").points;
+    const auto tucked = hair(s);
+    CHECK(skeleton(s).hairChains.isEmpty());
+    set({{"hood", false}});
+    const auto loose = hair(s);
+    set({{"hood", true}, {"hoodDown", true}});
+    validate(s);
+    CHECK(hair(s) == loose && loose != tucked);
+    const auto rig = skeleton(s);
+    CHECK(!rig.hairChains.isEmpty() && rig.jointCount() <= 256);
+    const auto &hood = piece(s, "Hood");
+    float top = 0, low = 9, deep = 0;
+    for (const V &p : hood.points) {
+        top = std::max(top, p.y());
+        low = std::min(low, p.y());
+        deep = std::max(deep, -p.z());
+    }
+    const float chin = s.anatomy.params["height"].toDouble() / 100;
+    CHECK(top < .9f * chin && low > .65f * chin && deep > .1f);
+    CHECK(drapery(s, hood).kind == Drape::HoodDown);
+    for (const auto &skin : bindSkin(rig, hood)) {
+        int sum = 0;
+        for (int k = 0; k < 4; ++k) {
+            sum += skin.weights[k];
+            CHECK(!skin.weights[k] || skin.joints[k] == Chest || skin.joints[k] == Neck);
+        }
+        CHECK(sum == 255);
+    }
+    set({{"hoodDown", false}});
+    CHECK(piece(s, "Hood").points == up && hair(s) == tucked);
+}
 // Fitted shells must keep their body's influences even where two limbs approach one another.
 static void checkFit(Scene s) {
     execute(s, {{"command", "atelier.create"}, {"style", "aurora"}});
@@ -599,6 +642,7 @@ static void checkFit(Scene s) {
     checkDrapery(s);
     checkHood(s);
     checkPanels(s);
+    checkHoodDown(s);
     // The checks below compare the cloth with the skin, so they need the plain cut.
     execute(s, {{"command", "atelier.set"}, {"values", J{{"slim", 0}}}});
     checkLightAurora(s);

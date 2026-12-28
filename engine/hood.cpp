@@ -18,10 +18,19 @@ constexpr float cut[arches][stations][3] = {
     {{0, 1690, -130}, {50, 1668, -128}, {86, 1636, -128}, {112, 1592, -138}, {96, 1527, -70}},
     {{0, 1600, -158}, {42, 1598, -156}, {72, 1590, -151}, {94, 1574, -138}, {92, 1526, -82}},
     {{0, 1526, -106}, {28, 1526, -104}, {54, 1525, -99}, {76, 1524, -90}, {88, 1525, -84}}};
-V node(int arch, int station) {
-    const auto &p = cut[arch][station];
-    return {p[0], p[1], p[2]};
-}
+// Worn down: the edge, the outside, the point that hangs over the back and the side against it.
+// Stations go from the middle of the back over the shoulder to the end beside the collar.
+constexpr int folds = 6;
+constexpr float around[stations] = {0, .3f, .55f, .78f, 1};
+constexpr float fall[folds] = {0, .18f, .42f, .62f, .82f, 1};
+constexpr float rested[folds][stations][3] = {
+    {{0, 1546, -176}, {78, 1556, -160}, {128, 1568, -104}, {127, 1578, -28}, {106, 1549, 38}},
+    {{0, 1488, -205}, {92, 1500, -186}, {148, 1530, -118}, {147, 1561, -34}, {109, 1547, 39}},
+    {{0, 1400, -200}, {86, 1424, -176}, {144, 1480, -116}, {150, 1538, -36}, {109, 1544, 40}},
+    {{0, 1318, -132}, {66, 1370, -126}, {122, 1452, -96}, {137, 1536, -32}, {107, 1542, 40}},
+    {{0, 1420, -114}, {66, 1440, -112}, {100, 1490, -98}, {117, 1546, -30}, {104, 1543, 39}},
+    {{0, 1540, -100}, {56, 1542, -94}, {85, 1546, -76}, {99, 1553, -26}, {103, 1546, 38}}};
+V node(const float (&p)[3]) { return {p[0], p[1], p[2]}; }
 int interval(const float *knots, int count, float x) {
     int i = 0;
     while (i + 2 < count && x > knots[i + 1])
@@ -47,11 +56,17 @@ template <class Get> V span(const float *knots, int count, float x, float round,
 }
 } // namespace
 
-Hood::Hood(const Anatomy &a) : place(bodyMap(a)), unit(a.params["height"].toDouble() / 180000.) {}
+Hood::Hood(const Anatomy &a, bool down)
+    : place(bodyMap(a)), unit(a.params["height"].toDouble() / 180000.), down(down) {}
 V Hood::rest(float u, float v) const {
     const float side = std::abs(2 * u - 1);
-    V p = span(across, stations, side, .55f,
-               [&](int j) { return span(along, arches, v, .4f, [&](int i) { return node(i, j); }); });
+    V p = down ? span(around, stations, side, .8f,
+                      [&](int j) {
+                          return span(fall, folds, v, .7f, [&](int i) { return node(rested[i][j]); });
+                      })
+               : span(across, stations, side, .55f, [&](int j) {
+                     return span(along, arches, v, .4f, [&](int i) { return node(cut[i][j]); });
+                 });
     if (u < .5f)
         p.setX(-p.x());
     return place(p);

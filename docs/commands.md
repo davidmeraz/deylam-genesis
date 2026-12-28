@@ -666,6 +666,7 @@ En una escena vacía, indica el perfil y el conjunto. Sobre una base nativa con 
 | weight, flexibility, dissipation | Peso, flexibilidad y amortiguación del tejido. Enteros de 0 a 100, con valor inicial 50 |
 | coat, collar, belt, bracers, boots, brooch | Booleanos para faldón, cuello y hombros, cinturón, brazales, botas y broche |
 | hood | Booleano para la capucha, disponible en cualquier conjunto. El cabello se recoge debajo sin modificar las guías del peinado y se mueve con la cabeza. Al retirarla recupera su forma. Activa en `hooded`; es false en los demás conjuntos y en los proyectos anteriores |
+| hoodDown | Booleano. Con `hood` activo, deja la capucha caída sobre la espalda y libera el cabello. Por defecto false, también en los proyectos anteriores |
 | tail | Corte del faldón de Aurora y del Manto encapuchado: `classic` de una pieza, o cinco paneles con la espalda en V (`vee`), recta (`straight`) o en dos colas (`split`). El Manto encapuchado empieza en `vee`. Los demás conjuntos y los proyectos anteriores usan `classic` |
 | points, opening, steps | Largo de las puntas laterales, abertura delantera y escalón entre paneles, de 0 a 100. Empiezan en 50, 25 y 50. Requieren un corte en paneles |
 | border | Ancho de la banda del bajo de 12 a 60, en milésimas de la escala del cuerpo, con valor inicial 28. Requiere un corte en paneles |

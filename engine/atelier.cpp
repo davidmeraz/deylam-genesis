@@ -8,6 +8,8 @@ void fillFabricDefaults(J &p) {
         p["slim"] = 0;
     if (!p.contains("hood"))
         p["hood"] = false;
+    if (!p.contains("hoodDown"))
+        p["hoodDown"] = false;
     if (!p.contains("tail"))
         p["tail"] = "classic";
     for (auto c : trainSettings)
@@ -23,6 +25,7 @@ bool auroraCut(const J &outfit) {
     const auto style = outfit["style"].toString();
     return style == "aurora" || style == "hooded";
 }
+bool hoodUp(const J &outfit) { return outfit["hood"].toBool() && !outfit["hoodDown"].toBool(); }
 J outfitPreset(QString style) {
     struct Pattern {
         const char *id;
@@ -72,6 +75,7 @@ void checkOutfit(const J &p) {
     }
     require(std::ranges::find(tails, p["tail"].toString()) != std::end(tails),
             "Forma de faldón desconocida");
+    require(p["hoodDown"].isBool(), "Se requiere un booleano en hoodDown");
     for (auto key : pieces)
         require(p[key].isBool(), QString("Se requiere un booleano en %1").arg(key));
     for (auto key : dyes) {
@@ -112,7 +116,7 @@ static void dress(Scene &s, const J &p, bool replace) {
     int first = wardrobeStart(s), end = wardrobeEnd(s);
     auto hair = s.meshes.mid(end);
     QString selection = s.selection.object >= 0 ? s.active().name : QString{};
-    const bool hood = a.outfit["hood"].toBool();
+    const bool covered = hoodUp(a.outfit);
     QSet<QString> hidden;
     if (!replace)
         for (int i = first; i < end; i++)
@@ -128,7 +132,7 @@ static void dress(Scene &s, const J &p, bool replace) {
     }
     attachParts(s, hair);
     // The hair goes under a new hood, and comes back when the hood goes.
-    if (hood != p["hood"].toBool() && !a.hair.locks.empty())
+    if (covered != hoodUp(p) && !a.hair.locks.empty())
         rebuildHair(s, a.hair.locks.size());
     s.edit = false;
     s.selection = {0, {}};

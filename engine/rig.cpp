@@ -86,7 +86,7 @@ void placeFeet(Rig &rig, const Mesh &body) {
 constexpr float pinned = .36f;
 void attachLocks(const Scene &s, Rig &rig, int limit) {
     // Under a hood the hair has no room to swing.
-    rig.hooded = s.anatomy.outfit["hood"].toBool();
+    rig.hooded = hoodUp(s.anatomy.outfit);
     if (rig.hooded)
         return;
     QList<HairChain> paths;
@@ -222,6 +222,7 @@ Rig skeleton(const Scene &s) {
                 rig.soles.append({p,weights[i]});
         }
     }
+    rig.hoodDown = a.outfit["hoodDown"].toBool();
     const bool cloth = s.motion.physics && s.motion.clothSwing && duration(s.motion) &&
                        !a.outfit.empty() && a.outfit["simulate"].toBool(true);
     if (!a.hair.locks.empty() && s.motion.physics && s.motion.secondaryDynamics)
@@ -401,6 +402,9 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
             return blend(Head, Head, 0);
         if (hair)
             return blend(Head, HairTip, ramp(0, 240 * unit, r[HairTip].y() - y));
+        // Worn down, it rests on the back and only its seam follows the neck.
+        if (hood && r.hoodDown)
+            return blend(Chest, Neck, .4f * ramp(-10, 40, (y - r[Neck].y()) / unit));
         if (hood) {
             // The hood turns with the head. Its gathered end rests on the shoulders.
             const float rise = (y - r[Neck].y()) / unit;

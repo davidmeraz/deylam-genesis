@@ -14,7 +14,8 @@ enum class Drape {
     Hood,
     Shoes,
     Sash,
-    Panels
+    Panels,
+    HoodDown
 };
 struct Drapery {
     Drape kind = Drape::None;

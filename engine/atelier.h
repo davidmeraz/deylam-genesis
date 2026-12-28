@@ -24,6 +24,8 @@ inline constexpr const char *dyes[] = {"fabric", "lining", "leather", "metal", "
 J outfitPreset(QString style);
 // The hooded mantle shares its body, its split train and its materials with Aurora.
 bool auroraCut(const J &outfit);
+// A hood can also be worn down, and then the hair is free.
+bool hoodUp(const J &outfit);
 void checkOutfit(const J &);
 QList<Mesh> tailor(const Scene &);
 int wardrobeEnd(const Scene &);

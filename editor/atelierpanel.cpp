@@ -171,6 +171,18 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
             if (!dispatch({{"command", "atelier.set"}, {"values", J{{key, on}}}}))
                 sync();
         });
+        if (key != "hood")
+            continue;
+        hoodDown = new QCheckBox("Capucha hacia atrás");
+        hoodDown->setObjectName("hoodDown");
+        auto *indent = new QHBoxLayout;
+        indent->setContentsMargins(22, 0, 0, 0);
+        indent->addWidget(hoodDown);
+        piecesTab->addLayout(indent, row++, 0, 1, 2);
+        connect(hoodDown, &QCheckBox::clicked, this, [this](bool on) {
+            if (!dispatch({{"command", "atelier.set"}, {"values", J{{"hoodDown", on}}}}))
+                sync();
+        });
     }
     const QStringList names{"Tela", "Forro", "Cuero", "Metal", "Piedra"};
     row = 0;
@@ -418,6 +430,8 @@ void AtelierPanel::sync() {
                        : !panels
                            ? "Elige una espalda con paneles para ajustar puntas, abertura y escalones."
                            : "Cada panel se mueve por separado. Prueba Correr en Tela.");
+    hoodDown->setEnabled(p["hood"].toBool());
+    hoodDown->setChecked(p["hoodDown"].toBool());
     for (QString key : pieces)
         items[key]->setChecked(p[key].toBool());
     for (QString key : dyes) {

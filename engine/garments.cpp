@@ -1125,12 +1125,16 @@ struct Tailor {
         finish(thread, "SleeveTrim", gold, 1);
     }
     // The hood with its lining and band, and the cloth that gathers around the collar.
-    void raisedHood(QColor fabric, QColor blue, QColor gold) {
+    void hoodPieces(QColor fabric, QColor blue, QColor gold) {
         Mesh cloth, lining, band, edge, cowl;
-        const Hood hood = Hood(anatomy);
+        const bool down = !hoodUp(p);
+        const Hood hood(anatomy, down);
         surface(cloth, 72, 56, false, [&](float u, float v) { return hood.at(u, v, 0); });
-        surface(lining, 72, 40, false,
-                [&](float u, float v) { return hood.at(u, .004f + .99f * v, -4.5f); });
+        surface(lining, 72, 40, false, [&](float u, float v) {
+            // Worn down, the hood closes to a point beside the collar.
+            const float end = down ? std::min(1.f, 5 * (1 - std::abs(2 * u - 1))) : 1;
+            return hood.at(u, .004f + .99f * v, -4.5f * end);
+        });
         // The band narrows from the brow to the cheek. Only its cord goes on to the throat.
         surface(band, 56, 3, false, [&](float u, float v) {
             const float s = .13f + .74f * u;
@@ -1142,9 +1146,10 @@ struct Tailor {
             const float s = .13f + .74f * u;
             return hood.at(s, Hood::band(s) + .018f * v, 2.8f);
         });
-        const V middle = place({0, 1640, -20});
+        const V middle = place(down ? V(0, 1480, -150) : V(0, 1640, -20));
         for (Mesh *m : {&cloth, &lining, &band, &edge})
-            faceOut(*m, 0, [&](V) { return middle; });
+            faceOut(*m, 0,
+                    [&](V at) { return down ? V(.8f * at.x(), middle.y(), middle.z()) : middle; });
         // It leaves from under the lapel, goes around the back of the neck and runs down to
         // the brooch. Columns and rows are about as far apart, so they serve as a plane.
         const float clasp = pinRow();
@@ -1233,7 +1238,7 @@ struct Tailor {
             undershirt(leather, blue, gold);
         }
         if (p["hood"].toBool())
-            raisedHood(fabric, blue, gold);
+            hoodPieces(fabric, blue, gold);
         if (p["belt"].toBool())
             waistband(blue, leather, gold, silver);
         if (p["bracers"].toBool())
@@ -1337,7 +1342,7 @@ struct Tailor {
         if (hooded)
             return hoodedMantle(fabric, lining, leather, gold, gem);
         if (p["hood"].toBool())
-            raisedHood(fabric, lining, gold);
+            hoodPieces(fabric, lining, gold);
         if (white)
             return aurora(fabric, lining, leather, gold, gem);
         if (p["coat"].toBool())

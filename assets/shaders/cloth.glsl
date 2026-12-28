@@ -1,6 +1,6 @@
 // Folds of the garments, drawn on the rest body like the anatomical lines. All
 // distances are thousandths of 1.8 m, so the cloth keeps them in any pose.
-const int PLAIN=1, DOUBLET=2, SKIRT=3, MANTLE=4, BOOTS=5, LAYERS=6, TUNIC=7, HOOD=8, SHOES=9, SASH=10, PANELS=11;
+const int PLAIN=1, DOUBLET=2, SKIRT=3, MANTLE=4, BOOTS=5, LAYERS=6, TUNIC=7, HOOD=8, SHOES=9, SASH=10, PANELS=11, HOOD_DOWN=12;
 bool garment() { return body.w< -9.; }
 // The fraction of W is the height within the train or the depth of the hood.
 int garmentKind() { return int(-body.w-9.999); }
@@ -173,6 +173,17 @@ float hoodFolds(vec3 p) {
     }
     return d;
 }
+// Worn down, the cloth hangs from both shoulders to a point over the back.
+float restedFolds(vec3 p) {
+    vec2 q=vec2(abs(p.x),p.y);
+    float v=patternDown(HOOD_DOWN), d=abs(strand-.5)*420.-.9;
+    d=min(d,fold(q,vec2(122.,1504.),vec2(16.,1392.),9.,0.));
+    d=min(d,fold(q,vec2(108.,1450.),vec2(8.,1340.),12.,1.));
+    d=min(d,fold(q,vec2(96.,1512.),vec2(30.,1446.),6.,0.));
+    d=min(d,fold(vec2(p.z,p.y),vec2(-20.,1552.),vec2(-104.,1510.),5.,0.));
+    // The underside is in shade.
+    return min(d,(.54+.05*cos(9.*strand)-v)*300.);
+}
 // The sash is wound three times, a little lower on one side.
 float sashFolds(vec3 p) {
     float y=p.y+(p.z>0. ? .10 : -.10)*p.x, d=1e3;
@@ -206,6 +217,7 @@ float folded(int kind) {
     else if (kind==TUNIC) d=abs(p.x)>156. ? sleeveFolds(p) : tunicFolds(p);
     else if (kind==LAYERS) d=layerFolds(p);
     else if (kind==PANELS) d=panelFolds(p);
+    else if (kind==HOOD_DOWN) d=restedFolds(p);
     else if (kind==HOOD) d=hoodFolds(p);
     else if (kind==SHOES) d=shoeFolds(p);
     else if (kind==SASH) d=sashFolds(p);

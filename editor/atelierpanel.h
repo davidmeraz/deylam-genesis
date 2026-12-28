@@ -22,7 +22,7 @@ class AtelierPanel : public QWidget {
     QComboBox *trial;
     QPushButton *play;
     QSlider *seek, *wind;
-    QCheckBox *simulate;
+    QCheckBox *simulate, *hoodDown;
     QWidget *fan, *materials;
     QLabel *clothNote, *trainNote;
     QLabel *progress, *pattern;

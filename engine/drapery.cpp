@@ -181,7 +181,7 @@ Drapery drapery(const Scene &s, const Mesh &m) {
     } else if (piece == "Hood") {
         constexpr int nx = 72, ny = 56, outer = (nx + 1) * (ny + 1);
         if (m.points.size() == 2 * outer) {
-            result.kind = Drape::Hood;
+            result.kind = hoodUp(s.anatomy.outfit) ? Drape::Hood : Drape::HoodDown;
             for (int i = 0; i < 2 * outer; ++i) {
                 result.field << float(i % outer % (nx + 1)) / nx;
                 result.down << float(i % outer / (nx + 1)) / ny;

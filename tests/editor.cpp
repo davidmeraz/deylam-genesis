@@ -930,7 +930,9 @@ int main(int argc, char **argv) {
         toggle->click();
         // The shape of the train is available once its back is cut in panels.
         auto *tail = w.atelier->findChild<QComboBox *>("tail");
-        if (!tail || !tail->isEnabled() || tail->currentData() != "classic")
+        auto *lowered = w.atelier->findChild<QCheckBox *>("hoodDown");
+        if (!tail || !lowered || !tail->isEnabled() || tail->currentData() != "classic" ||
+            lowered->isEnabled())
             return failed();
         const auto choose = [&](QString shape) {
             tail->setCurrentIndex(tail->findData(shape));
@@ -939,8 +941,16 @@ int main(int argc, char **argv) {
         choose("split");
         if (w.s.anatomy.outfit["tail"] != "split")
             return failed();
+        w.run({{"command", "atelier.set"}, {"values", J{{"hood", true}}}});
+        if (!lowered->isEnabled() || lowered->isChecked())
+            return failed();
+        lowered->click();
+        if (!w.s.anatomy.outfit["hoodDown"].toBool())
+            return failed();
+        lowered->click();
+        w.run({{"command", "atelier.set"}, {"values", J{{"hood", false}}}});
         choose("classic");
-        if (w.s.anatomy.outfit["tail"] != "classic")
+        if (w.s.anatomy.outfit["tail"] != "classic" || lowered->isEnabled())
             return failed();
         const auto edits = w.history.cursor;
         w.run({{"command","atelier.preview"},{"pose","breeze"},{"wind",84}});
