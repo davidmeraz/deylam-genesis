@@ -57,6 +57,7 @@
 | 0.52.0 Despegue y ajuste de falanges | Grosor anatómico en las puntas y corrección de la piel por extensión de cada pie. |
 | 0.66.0 Brazos, piernas, telas y objetos | Comparación por extremidad, pliegue articular, clips con nombre, simulación de tela, pociones y báculos. |
 | 0.67.0 Telas dibujadas | Pliegues y costuras en el shader, entalle de la ropa y puntas del faldón de Aurora. |
+| 0.68.0 Manto encapuchado | Capucha con el cabello recogido, faldón escalonado y piezas en punta. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
 Las versiones posteriores a 0.52.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

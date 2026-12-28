@@ -1,5 +1,13 @@
 # Historial
 
+## 0.68.0 · Manto encapuchado
+
+- Añade el conjunto **Manto encapuchado**: túnica cruzada con broche, camisa oscura, fajín con hebilla hexagonal, faldón en paneles escalonados, brazales y rodilleras en punta y botas con tacón.
+- Añade la pieza **Capucha** en Vestimenta, disponible en todos los conjuntos. Tiene forro, banda y ribetes, gira con la cabeza y apoya su caída en los hombros.
+- Recoge el cabello bajo la capucha sin modificar el peinado. Al retirarla recupera su forma.
+- Dibuja en el shader los pliegues de la capucha y del fajín, y las costuras quebradas de la túnica y del faldón.
+- Los proyectos anteriores conservan su traje.
+
 ## 0.67.0 · Telas dibujadas
 
 - Dibuja pliegues y una sombra plana de borde nítido sobre las prendas de tela. **Pliegues de tela** regula la intensidad y **Sombra de tela** el color. El rostro conserva su sombreado.
