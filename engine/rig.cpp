@@ -1,6 +1,6 @@
 #include "motion.h"
 #include "atelier.h"
-#include "cloth.h"
+#include "train.h"
 #include "strands.h"
 #include "footrig.h"
 #include "master.h"
@@ -84,7 +84,7 @@ void placeFeet(Rig &rig, const Mesh &body) {
 }
 // The same release point drives guide placement and the skin ramp.
 constexpr float pinned = .36f;
-void attachLocks(const Scene &s, Rig &rig) {
+void attachLocks(const Scene &s, Rig &rig, int limit) {
     // Under a hood the hair has no room to swing.
     rig.hooded = s.anatomy.outfit["hood"].toBool();
     if (rig.hooded)
@@ -119,7 +119,7 @@ void attachLocks(const Scene &s, Rig &rig) {
     // Compare whole paths so crossing tips do not exchange their anchors.
     QList<float> nearest(paths.size(), std::numeric_limits<float>::max());
     int next = 0;
-    while (next >= 0 && next < paths.size() && rig.hairChains.size() < maxChains) {
+    while (next >= 0 && next < paths.size() && rig.hairChains.size() < limit) {
         const auto &guide = paths.at(next);
         const int id = rig.hairChains.size();
         rig.hairChains << guide;
@@ -222,10 +222,11 @@ Rig skeleton(const Scene &s) {
                 rig.soles.append({p,weights[i]});
         }
     }
+    const bool cloth = s.motion.physics && s.motion.clothSwing && duration(s.motion) &&
+                       !a.outfit.empty() && a.outfit["simulate"].toBool(true);
     if (!a.hair.locks.empty() && s.motion.physics && s.motion.secondaryDynamics)
-        attachLocks(s,rig);
-    if (s.motion.physics && s.motion.clothSwing && duration(s.motion) &&
-        !a.outfit.empty() && a.outfit["simulate"].toBool(true))
+        attachLocks(s, rig, cloth && panelTrain(a.outfit) ? panelChains : maxChains);
+    if (cloth)
         attachCloth(s, rig);
     return rig;
 }

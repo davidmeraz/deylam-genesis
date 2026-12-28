@@ -5,6 +5,7 @@
 #include "identity.h"
 #include "master.h"
 #include "topology.h"
+#include "train.h"
 #include "wardrobe.h"
 #include <numbers>
 #include <numeric>
@@ -446,14 +447,41 @@ struct Tailor {
         const float hip = std::abs(onChest(8, 2, 0).x()) / unit, depth = onChest(0, 2, 0).z() / unit;
         const float x = std::sin(angle), z = std::cos(angle);
         const V waist = onChest(angle * 16 / pi, 4.6f, ease + 5 + lift);
-        const float s = std::min(1.f, drop / 180), blend = s * (2 - s);
+        const bool panels = panelTrain(p);
+        const float s = std::min(1.f, drop / (panels ? 185 : 180)), blend = s * (2 - s);
         const float ripple = .1f * p["folds"].toInt() * std::cos(9 * angle);
-        const float width = ease + 12 + (p["flare"].toInt() * 1.3f + ripple) * drop / 740;
+        const float width = ease + (panels ? 9 : 12) + (p["flare"].toInt() * 1.3f + ripple) * drop / 740;
         const V lower(x * (hip + 1.15f * width + lift), 0,
                       z * (depth + width * (z > 0 ? .95f : .8f) + 5 + lift) - 8);
         V pt = (1 - blend) * waist + blend * lower * unit;
         pt.setY(waist.y() - drop * unit);
         return pt;
+    }
+    // Five panels sewn to the waistband. Where they overlap they keep the thickness of their trims.
+    void panelledTrain(QColor white, QColor blue, QColor gold) {
+        const TrainCut cut(p);
+        auto place = [&](const PatternPoint &q, float lift) {
+            const float around = cut.turn(q), front = std::min(around, 1 - around);
+            const float overlap = -.07f - .08f * (1 - q.down);
+            const float turn = overlap + around * (2 * pi - 2 * overlap);
+            const float angle = turn + .27f * (1 - q.down) * std::max(0.f, 1 - front / .3f);
+            const float top = onChest(turn * 16 / pi, 4.6f, 0).y() / unit;
+            const float drop = q.down * std::min(top - 46, cut.length(q.sheet, q.u));
+            return skirtAt(angle, drop, lift + cut.lift(q));
+        };
+        Mesh cloth, hem, piping, inner;
+        for (const auto &g : cut.pattern()) {
+            Mesh &part = g.panel == Panel::Coat     ? cloth
+                         : g.panel == Panel::Lining ? inner
+                         : g.panel == Panel::Hem    ? hem
+                                                    : piping;
+            surface(part, g.nx, g.ny, false,
+                    [&](float u, float v) { return place(cut.at(g, u, v), g.lift); });
+        }
+        finish(cloth, "Coat", white, 2);
+        finish(inner, "TrainLining", blue, 1.5f);
+        finish(hem, "Hem", blue, 1.5f);
+        finish(piping, "Piping", gold, 1);
     }
     // The hooded train hangs in panels that overlap like pleats. Each column of the pattern has
     // its place around the body, so the corners of the cloth fall on whole columns.
@@ -516,6 +544,8 @@ struct Tailor {
         float length = 10.f * p["length"].toInt();
         float hip = std::abs(onChest(8, 2, 0).x()) / unit;
         float depth = onChest(0, 2, 0).z() / unit;
+        if (panelTrain(p))
+            return panelledTrain(white, blue, gold);
         if (hooded)
             return steppedTrain(white, blue, gold, length);
         auto panel = [&](float u, float down, float lift) {
@@ -816,7 +846,7 @@ struct Tailor {
                     const float point = 20 * (1 - std::abs(2 * u - 1));
                     const float drop = 14 + t * (128 + 46 * k + point);
                     return skirtAt(.30f + .19f * k + (.12f + .03f * t) * u + .05f * k * t, drop,
-                                   11 + 5 * k + lift);
+                                   (panelTrain(p) ? 27 : 11) + 5 * k + lift);
                 }
                 // Tuck the sewn end under the leather, clear of the buckle.
                 float inset = 7 * std::clamp(1.5f - 5 * t, 0.f, 1.f);

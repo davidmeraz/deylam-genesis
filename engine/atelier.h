@@ -12,6 +12,12 @@ inline constexpr Adjustment tailoring[] = {{"ease", "Holgura", 5, 23},    {"slee
 inline constexpr Adjustment fabricSettings[] = {{"weight", "Peso", 0, 100},
                                                 {"flexibility", "Flexibilidad", 0, 100},
                                                 {"dissipation", "Amortiguar", 0, 100}};
+// Shape of the panel train.
+inline constexpr Adjustment trainSettings[] = {{"points", "Puntas", 0, 100},
+                                               {"opening", "Abertura", 0, 100},
+                                               {"steps", "Escalones", 0, 100},
+                                               {"border", "Ribete", 12, 60}};
+inline constexpr const char *tails[] = {"classic", "vee", "straight", "split"};
 void fillFabricDefaults(J &);
 inline constexpr const char *pieces[] = {"coat", "collar", "hood", "belt", "bracers", "boots", "brooch"};
 inline constexpr const char *dyes[] = {"fabric", "lining", "leather", "metal", "stone"};

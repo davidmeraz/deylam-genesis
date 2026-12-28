@@ -1,7 +1,7 @@
 #include "drapery.h"
 #include "atelier.h"
 #include "celestial.h"
-#include "cloth.h"
+#include "train.h"
 
 namespace deylam {
 namespace {
@@ -103,6 +103,13 @@ int paintedBraid(const Scene &s, const Mesh &m) {
         return m.points.size() == 2 * (lapelEdges + tunicSeams * seamPoints) ? lapelEdges : -1;
     if (m.name == "Wear.Braid" && part(s, "Doublet"))
         return m.points.size() == 2 * (lapelEdges + 4 * dartRows) ? lapelEdges : -1;
+    if (m.name == "Wear.Piping" && panelTrain(s.anatomy.outfit)) {
+        const auto *coat = part(s, "Coat");
+        const int outer = m.points.size() / 2;
+        return coat && coat->points.size() == 2 * trainClothPoints() && outer > trainSeamPoints()
+                   ? outer - trainSeamPoints()
+                   : -1;
+    }
     if (m.name == "Wear.Piping")
         if (const auto *coat = part(s, "Coat"); coat && trainGrid(*coat, grid)) {
             // The last two strips are the seams. The others finish the edge of the cloth.
@@ -145,6 +152,18 @@ Drapery drapery(const Scene &s, const Mesh &m) {
         result.kind = piece == "Vamps" && hooded(s) ? Drape::Shoes : Drape::Boots;
         if (piece == "Boots")
             add("ShinTrim");
+    } else if (piece == "Coat" && panelTrain(s.anatomy.outfit) &&
+               m.points.size() == 2 * trainClothPoints()) {
+        result.kind = Drape::Panels;
+        for (int side = 0; side < 2; ++side)
+            for (int k = 0; k < trainSheets; ++k) {
+                const int spans = trainPanels[k].spans;
+                for (int i = 0; i < (spans + 1) * (trainSpans + 1); ++i) {
+                    result.field << 2 * k + float(i % (spans + 1)) / spans;
+                    result.down << 1 - float(i / (spans + 1)) / trainSpans;
+                }
+            }
+        return result;
     } else if (piece == "Coat") {
         result.kind = hooded(s) ? Drape::Layers : Drape::Skirt;
         const auto *trim = part(s, "Piping");

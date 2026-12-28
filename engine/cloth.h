@@ -8,6 +8,10 @@ struct PatchGrid {
     Panel panel;
     int nx, ny;
     float u, width, v, height, lift;
+    // For the panel train: which panel, a strip measured from the hem in thousandths, and a seam.
+    int sheet = 0;
+    float low = 0, high = 0;
+    int seam = -1;
 };
 QList<PatchGrid> coatPattern(bool train, bool closed);
 void attachCloth(const Scene &, Rig &);

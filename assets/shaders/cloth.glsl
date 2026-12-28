@@ -1,6 +1,6 @@
 // Folds of the garments, drawn on the rest body like the anatomical lines. All
 // distances are thousandths of 1.8 m, so the cloth keeps them in any pose.
-const int PLAIN=1, DOUBLET=2, SKIRT=3, MANTLE=4, BOOTS=5, LAYERS=6, TUNIC=7, HOOD=8, SHOES=9, SASH=10;
+const int PLAIN=1, DOUBLET=2, SKIRT=3, MANTLE=4, BOOTS=5, LAYERS=6, TUNIC=7, HOOD=8, SHOES=9, SASH=10, PANELS=11;
 bool garment() { return body.w< -9.; }
 // The fraction of W is the height within the train or the depth of the hood.
 int garmentKind() { return int(-body.w-9.999); }
@@ -113,6 +113,41 @@ float layerFolds(vec3 p) {
     d=min(d,fold(r,vec2(70.,1080.),vec2(-60.,944.),9.,0.));
     return min(d,fold(r,vec2(96.,1086.),vec2(150.,960.),8.,0.));
 }
+// Panel of the train and the place across it. The right side mirrors the left one.
+vec2 panelAt() {
+    float sheet=floor(.5*strand+.001), u=strand-2.*sheet;
+    return sheet>2.5 ? vec2(4.-sheet,1.-u) : vec2(sheet,u);
+}
+// A pleat of one panel, from a point near the waistband to its width at the hem.
+float panelPleat(vec2 q, float scale, float from, float to, float top, float width) {
+    float t=clamp((q.y-top)/(1.-top),0.,1.);
+    return max(abs(q.x-mix(from,to,t))*scale-width*t,(top-q.y)*600.);
+}
+float panelFolds(vec3 p) {
+    vec2 at=panelAt(), q=vec2(at.y,patternDown(PANELS));
+    float across=max(length(vec2(dFdx(strand),dFdy(strand))),1e-7);
+    float pixel=max(1e-3,.75*length(vec2(length(dFdx(p)),length(dFdy(p)))));
+    float scale=pixel/across, d=1e3;
+    if (at.x<.5) {
+        d=panelPleat(q,scale,.74,.70,.16,13.);
+        d=min(d,panelPleat(q,scale,.30,.24,.30,8.));
+        // The sash gathers the cloth beside the opening.
+        vec2 r=vec2(atan(p.x,p.z+8.)*length(vec2(p.x,p.z+8.)),p.y);
+        d=min(d,fold(r,vec2(66.,1096.),vec2(-96.,1022.),7.,0.));
+        d=min(d,fold(r,vec2(70.,1080.),vec2(-60.,944.),9.,0.));
+        return min(d,fold(r,vec2(96.,1086.),vec2(150.,960.),8.,0.));
+    }
+    if (at.x<1.5) {
+        // Both neighbours leave their shadow on the side panel.
+        d=max((q.x-mix(.17,.24,q.y))*scale-13.*q.y,(q.y-.53-.62*q.x)*700.);
+        d=min(d,(mix(.85,.86,q.y)-q.x)*scale-13.*q.y);
+        return min(d,panelPleat(q,scale,.40,.36,.10,21.));
+    }
+    d=abs(q.x-.5)*scale-.9;
+    float side=abs(q.x-.5);
+    d=min(d,panelPleat(vec2(side,q.y),scale,.37,.39,.08,17.));
+    return min(d,panelPleat(vec2(side,q.y),scale,.13,.15,.34,9.));
+}
 float hoodFolds(vec3 p) {
     // The sides are drawn from the side, the brow and the back from the front.
     vec2 q=vec2(p.z,p.y), f=vec2(abs(p.x),p.y);
@@ -170,6 +205,7 @@ float folded(int kind) {
     else if (kind==BOOTS) d=bootFolds(p);
     else if (kind==TUNIC) d=abs(p.x)>156. ? sleeveFolds(p) : tunicFolds(p);
     else if (kind==LAYERS) d=layerFolds(p);
+    else if (kind==PANELS) d=panelFolds(p);
     else if (kind==HOOD) d=hoodFolds(p);
     else if (kind==SHOES) d=shoeFolds(p);
     else if (kind==SASH) d=sashFolds(p);
@@ -191,10 +227,33 @@ vec2 seam(vec2 q, vec2 a, vec2 b, float pixel) {
     return thread(e/slope*pixel,pixel)*step(0.,t)*step(t,1.);
 }
 // The cut edge of the train shows behind its trim, so it takes the colour of the braid.
-bool cutEdge(int kind) { return (kind==SKIRT || kind==LAYERS) && strand<=1. && patternDown(kind)>.985; }
+bool cutEdge(int kind) {
+    return (((kind==SKIRT || kind==LAYERS) && strand<=1.) || kind==PANELS) && patternDown(kind)>.985;
+}
 vec2 braid(int kind) {
     vec3 p=body.xyz;
     float pixel=max(1e-3,.7*length(vec2(length(dFdx(p)),length(dFdy(p)))));
+    if (kind==PANELS) {
+        // The same seams as in engine/train.cpp.
+        vec2 at=panelAt(), q=vec2(at.y,patternDown(kind));
+        if (at.x<.5) {
+            vec2 line=seam(q,vec2(.56,.05),vec2(.50,.48),pixel);
+            line=max(line,seam(q,vec2(.50,.48),vec2(.44,.60),pixel));
+            line=max(line,seam(q,vec2(.44,.60),vec2(.40,.92),pixel));
+            line=max(line,seam(q,vec2(.50,.48),vec2(.60,.60),pixel));
+            line=max(line,seam(q,vec2(.60,.60),vec2(.70,.74),pixel));
+            return max(line,seam(q,vec2(.70,.74),vec2(.80,.90),pixel));
+        }
+        if (at.x<1.5) {
+            vec2 line=seam(q,vec2(.52,.04),vec2(.50,.46),pixel);
+            line=max(line,seam(q,vec2(.50,.46),vec2(.57,.58),pixel));
+            return max(line,seam(q,vec2(.57,.58),vec2(.50,.94),pixel));
+        }
+        q.x=.5-abs(q.x-.5);
+        vec2 line=seam(q,vec2(.28,.04),vec2(.22,.46),pixel);
+        line=max(line,seam(q,vec2(.22,.46),vec2(.27,.57),pixel));
+        return max(line,seam(q,vec2(.27,.57),vec2(.23,.92),pixel));
+    }
     if (kind>=HOOD) return vec2(0.);
     if (kind==LAYERS) {
         // One seam and its branch on each panel, as in the drawing.

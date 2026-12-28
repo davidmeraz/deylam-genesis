@@ -2,12 +2,26 @@
 #include "scene.h"
 namespace deylam {
 // Garments whose folds are drawn by the shader. The numbers are shared with cloth.glsl.
-enum class Drape { None, Plain, Doublet, Skirt, Mantle, Boots, Layers, Tunic, Hood, Shoes, Sash };
+enum class Drape {
+    None,
+    Plain,
+    Doublet,
+    Skirt,
+    Mantle,
+    Boots,
+    Layers,
+    Tunic,
+    Hood,
+    Shoes,
+    Sash,
+    Panels
+};
 struct Drapery {
     Drape kind = Drape::None;
     // Signed millimetres to the nearest braid, the pleat of the mantle, or how far
     // around the pattern of the train or of the hood. Those two fill down, from the waist to
-    // the hem and from the opening to the nape.
+    // the hem and from the opening to the nape. In a panel train the field is twice the number
+    // of the panel plus how far across it.
     QList<float> field, down;
 };
 // Distances use the 1,800-unit rest body. A garment without a braid is far from it everywhere.

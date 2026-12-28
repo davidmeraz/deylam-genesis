@@ -928,6 +928,20 @@ int main(int argc, char **argv) {
         if (w.s.anatomy.outfit["simulate"].toBool() || silk->isEnabled())
             return failed();
         toggle->click();
+        // The shape of the train is available once its back is cut in panels.
+        auto *tail = w.atelier->findChild<QComboBox *>("tail");
+        if (!tail || !tail->isEnabled() || tail->currentData() != "classic")
+            return failed();
+        const auto choose = [&](QString shape) {
+            tail->setCurrentIndex(tail->findData(shape));
+            emit tail->activated(tail->currentIndex());
+        };
+        choose("split");
+        if (w.s.anatomy.outfit["tail"] != "split")
+            return failed();
+        choose("classic");
+        if (w.s.anatomy.outfit["tail"] != "classic")
+            return failed();
         const auto edits = w.history.cursor;
         w.run({{"command","atelier.preview"},{"pose","breeze"},{"wind",84}});
         if (fan->value()!=84 || w.v->fittingMotion.wind!=84)

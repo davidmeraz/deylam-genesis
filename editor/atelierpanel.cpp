@@ -1,4 +1,5 @@
 #include "atelierpanel.h"
+#include "train.h"
 #include "atelier.h"
 #include "identity.h"
 #include "motion.h"
@@ -55,7 +56,7 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
         return grid;
     };
     auto *cut = tab("Corte"), *piecesTab = tab("Piezas"), *palette = tab("Color");
-    auto *cloth = tab("Tela");
+    auto *train = tab("Faldón"), *cloth = tab("Tela");
     int row = 0;
     auto control = [&](QGridLayout *grid, Adjustment c) {
         const bool material = grid == cloth;
@@ -107,6 +108,25 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     for (auto c : tailoring)
         control(cut, c);
     row = 0;
+    tail = new QComboBox;
+    tail->setObjectName("tail");
+    const QStringList shapes{"De una pieza", "Paneles · En V", "Paneles · Recta", "Paneles · Dos colas"};
+    for (int i = 0; i < shapes.size(); ++i)
+        tail->addItem(shapes[i], tails[i]);
+    train->addWidget(new QLabel("Espalda"), row, 0);
+    train->addWidget(tail, row++, 1, 1, 2);
+    connect(tail, &QComboBox::activated, this, [this](int i) {
+        if (!dispatch(
+                {{"command", "atelier.set"}, {"values", J{{"tail", tail->itemData(i).toString()}}}}))
+            sync();
+    });
+    for (auto c : trainSettings)
+        control(train, c);
+    trainNote = new QLabel;
+    trainNote->setObjectName("fitNote");
+    trainNote->setWordWrap(true);
+    train->addWidget(trainNote, row++, 0, 1, 3);
+    row = 0;
     simulate = new QCheckBox("Simular faldón");
     simulate->setObjectName("simulate");
     cloth->addWidget(simulate, row++, 0, 1, 3);
@@ -143,7 +163,7 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
                              "Broche"};
     row = 0;
     for (QString key : pieces) {
-        auto *check = new QCheckBox(labels[row]);
+        auto *check = new QCheckBox(labels[items.size()]);
         check->setObjectName(key);
         items[key] = check;
         piecesTab->addWidget(check, row++, 0, 1, 2);
@@ -388,6 +408,16 @@ void AtelierPanel::sync() {
                                                                              : true);
     for (auto c : fabricSettings)
         syncRow(c, activeCloth);
+    const bool shaped = skirt && auroraCut(p), panels = panelTrain(p);
+    tail->setEnabled(shaped);
+    tail->setCurrentIndex(tail->findData(p["tail"].toString()));
+    for (auto c : trainSettings)
+        syncRow(c, panels);
+    trainNote->setText(!skirt    ? "Activa Faldón en Piezas para darle forma."
+                       : !shaped ? "Los paneles están disponibles en Aurora y Manto encapuchado."
+                       : !panels
+                           ? "Elige una espalda con paneles para ajustar puntas, abertura y escalones."
+                           : "Cada panel se mueve por separado. Prueba Correr en Tela.");
     for (QString key : pieces)
         items[key]->setChecked(p[key].toBool());
     for (QString key : dyes) {

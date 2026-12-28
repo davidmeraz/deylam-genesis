@@ -472,7 +472,7 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
     for (int i=0;i<int(p.muscleOffsets.size());++i)
         p.muscleOffsets[i]=a.muscleOffsets[i]+(b.muscleOffsets[i]-a.muscleOffsets[i])*fraction;
     if (rig.cloth)
-        for (int i = 0; i < clothCount; ++i)
+        for (int i = 0; i < clothLimit; ++i)
             p.clothOffsets[i] = a.clothOffsets[i] + (b.clothOffsets[i] - a.clothOffsets[i]) * fraction;
     if (a.curves.empty())
         buildSkin(p, rig);

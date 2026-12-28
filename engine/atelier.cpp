@@ -8,6 +8,11 @@ void fillFabricDefaults(J &p) {
         p["slim"] = 0;
     if (!p.contains("hood"))
         p["hood"] = false;
+    if (!p.contains("tail"))
+        p["tail"] = "classic";
+    for (auto c : trainSettings)
+        if (!p.contains(c.key))
+            p[c.key] = QString(c.key) == "border" ? 28 : QString(c.key) == "opening" ? 25 : 50;
     if (!p.contains("simulate"))
         p["simulate"] = true;
     for (auto c : fabricSettings)
@@ -41,6 +46,7 @@ J outfitPreset(QString style) {
             p[key] = true;
         p["bracers"] = style != "academy";
         p["hood"] = style == "hooded";
+        p["tail"] = style == "hooded" ? "vee" : "classic";
         p["slim"] = style == "aurora" ? 70 : style == "hooded" ? 85 : 0;
         fillFabricDefaults(p);
         return p;
@@ -60,6 +66,12 @@ void checkOutfit(const J &p) {
         int n = p[c.key].toInt(c.min - 1);
         require(n >= c.min && n <= c.max, QString("Valor inválido en %1").arg(c.label));
     }
+    for (auto c : trainSettings) {
+        int n = p[c.key].toInt(c.min - 1);
+        require(n >= c.min && n <= c.max, QString("Valor inválido en %1").arg(c.label));
+    }
+    require(std::ranges::find(tails, p["tail"].toString()) != std::end(tails),
+            "Forma de faldón desconocida");
     for (auto key : pieces)
         require(p[key].isBool(), QString("Se requiere un booleano en %1").arg(key));
     for (auto key : dyes) {

@@ -666,6 +666,9 @@ En una escena vacía, indica el perfil y el conjunto. Sobre una base nativa con 
 | weight, flexibility, dissipation | Peso, flexibilidad y amortiguación del tejido. Enteros de 0 a 100, con valor inicial 50 |
 | coat, collar, belt, bracers, boots, brooch | Booleanos para faldón, cuello y hombros, cinturón, brazales, botas y broche |
 | hood | Booleano para la capucha, disponible en cualquier conjunto. El cabello se recoge debajo sin modificar las guías del peinado y se mueve con la cabeza. Al retirarla recupera su forma. Activa en `hooded`; es false en los demás conjuntos y en los proyectos anteriores |
+| tail | Corte del faldón de Aurora y del Manto encapuchado: `classic` de una pieza, o cinco paneles con la espalda en V (`vee`), recta (`straight`) o en dos colas (`split`). El Manto encapuchado empieza en `vee`. Los demás conjuntos y los proyectos anteriores usan `classic` |
+| points, opening, steps | Largo de las puntas laterales, abertura delantera y escalón entre paneles, de 0 a 100. Empiezan en 50, 25 y 50. Requieren un corte en paneles |
+| border | Ancho de la banda del bajo de 12 a 60, en milésimas de la escala del cuerpo, con valor inicial 28. Requiere un corte en paneles |
 | fabric, lining, leather, metal, stone | Colores #RRGGBB de tela, forro, cuero, metal y piedra |
 
 En `atelier.preview`, las poses fijas son `base`, `down`, `raised`, `elbowBend` y `squat`. Las pruebas animadas son `breeze`, `walk`, `run`, `wave` y `current`. Esta última requiere un clip activo. `breeze` usa el reposo animado con viento 72. El parámetro opcional `wind` admite enteros de 0 a 100 y solo afecta a la prueba actual. Reproduce o detén la prueba en el panel sin cambiar el clip ni el historial. Salir de Vestimenta o elegir `base` cancela la prueba.
@@ -684,9 +687,9 @@ Las prendas ajustadas toman las influencias de las articulaciones del cuerpo nat
 
 En Aurora sin faldón, activa `belt` y `simulate` para que las dos tiras de la faja se muevan de forma independiente. Cada tira tiene diez segmentos. El borde superior sigue la cintura y el adorno dorado acompaña la punta. Los parámetros del tejido y del clip también se aplican a las tiras.
 
-Con `coat` y `simulate` activos, `motion.set` controla el movimiento del faldón mediante `physics`, `clothSwing`, `stiffness`, `damping` y `wind`. Usa `physics: true` y un `clothSwing` mayor que cero. Los ajustes del tejido se guardan en el conjunto y los del clip en la animación. La simulación se calcula a 120 Hz sobre la pose final. Mantiene 15 anclajes de cintura y mueve 45 puntos compartidos por tela, forro y ribetes. La exportación animada GLB guarda rotaciones y traslaciones en los canales `Cloth.1.1` a `Cloth.15.3`.
+Con `coat` y `simulate` activos, `motion.set` controla el movimiento del faldón mediante `physics`, `clothSwing`, `stiffness`, `damping` y `wind`. Usa `physics: true` y un `clothSwing` mayor que cero. Los ajustes del tejido se guardan en el conjunto y los del clip en la animación. La simulación se calcula a 120 Hz sobre la pose final. Mantiene 15 anclajes de cintura y mueve 45 puntos compartidos por tela, forro y ribetes. La exportación animada GLB guarda rotaciones y traslaciones en los canales `Cloth.1.1` a `Cloth.15.3`. Los cortes en paneles usan 17 anclajes y mueven 85 puntos, de `Cloth.1.1` a `Cloth.17.5`.
 
-Los contactos aproximan las piernas y el calzado con cápsulas. Comprueba manualmente los giros y posturas extremas. La simulación no considera la autocolisión, el contacto con las manos ni los objetos de la escena.
+Los contactos aproximan las piernas y el calzado con cápsulas. Comprueba manualmente los giros y posturas extremas. En los cortes en paneles, cada panel conserva su lugar sobre el vecino. La simulación no considera otras autocolisiones, el contacto con las manos ni los objetos de la escena.
 
 Los controles numéricos aceptan enteros. Las distancias de corte se refieren a la base de 180 cm y se escalan con la estatura. La holgura usa milímetros de referencia y el largo usa centímetros.
 
@@ -868,7 +871,7 @@ Con `physics` activo, `secondaryDynamics` selecciona la respuesta a la aceleraci
 
 Desde **Cabeza → Cabello**, crea la melena viva o reemplaza el peinado actual. **Probar movimiento** activa la física del clip actual y abre la reproducción en Animación. Si no hay clip, crea una caminata. Los clips nuevos de esta melena activan la dinámica salvo en la pose de reposo. Ajusta **Cabello y faldón** y **Usar aceleración del cuerpo** en **Animación → Física**.
 
-Genesis agrupa los mechones nativos por la trayectoria de sus guías en hasta 24 cadenas de cuatro articulaciones. Las raíces siguen la cabeza. Los resortes se integran a 120 Hz con gravedad, inercia y viento. Las cápsulas de la cabeza, el cuello, la espalda alta y los hombros limitan la penetración de las guías. No se simulan choques entre mechones. Las claves de `HairSwing` mueven todas las cadenas. El GLB guarda los giros calculados en canales desde `Hair.1.1` hasta `Hair.24.4`. Para comprobar el resultado, usa Espacio o recorre los fotogramas con `motion.seek`.
+Genesis agrupa los mechones nativos por la trayectoria de sus guías en hasta 24 cadenas de cuatro articulaciones. Con un faldón en paneles son hasta 14, para respetar el máximo de 256 articulaciones. Las raíces siguen la cabeza. Los resortes se integran a 120 Hz con gravedad, inercia y viento. Las cápsulas de la cabeza, el cuello, la espalda alta y los hombros limitan la penetración de las guías. No se simulan choques entre mechones. Las claves de `HairSwing` mueven todas las cadenas. El GLB guarda los giros calculados en canales desde `Hair.1.1` hasta `Hair.24.4`. Para comprobar el resultado, usa Espacio o recorre los fotogramas con `motion.seek`.
 
 Las sondas de frente, laterales, nuca y faldón limitan la oscilación cerca de la cara, los hombros, el cuello y los muslos. Son aproximaciones geométricas. Los mechones y las prendas aún pueden cruzarse. El GLB guarda los giros resultantes.
 

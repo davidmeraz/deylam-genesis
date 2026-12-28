@@ -6,6 +6,7 @@
 #include "wardrobe.h"
 #include "strands.h"
 #include "topology.h"
+#include "train.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <QTemporaryDir>
@@ -453,7 +454,7 @@ static void checkHood(Scene s) {
     const auto cloth = drapery(s, hood);
     CHECK(cloth.kind == Drape::Hood && cloth.field.size() == hood.points.size() &&
           cloth.down.size() == hood.points.size());
-    CHECK(drapery(s, piece(s, "Coat")).kind == Drape::Layers &&
+    CHECK(drapery(s, piece(s, "Coat")).kind == Drape::Panels &&
           drapery(s, piece(s, "Doublet")).kind == Drape::Tunic);
     CHECK(paintedBraid(s, piece(s, "Braid")) > 0 && paintedBraid(s, piece(s, "SleeveTrim")) == 0);
     // The train is short over the shins, longest at the sides and rises again at the back.
@@ -469,6 +470,127 @@ static void checkHood(Scene s) {
     }
     CHECK(side < back - .1f && back < front - .05f);
 }
+// Farthest that a panel sinks into the one underneath, in metres.
+static float crossing(const Scene &s, const Rig &r, const QList<Pose> &poses, int stride) {
+    const auto &coat = piece(s, "Coat");
+    const auto skin = bindSkin(r, coat);
+    struct Sheet {
+        int first, nx, ny;
+    };
+    std::array<Sheet, trainSheets> sheets;
+    int first = 0;
+    for (const auto &g : TrainCut(s.anatomy.outfit).pattern())
+        if (g.panel == Panel::Coat) {
+            sheets[g.sheet] = {first, g.nx, g.ny};
+            first += (g.nx + 1) * (g.ny + 1);
+        }
+    CHECK(first == trainClothPoints() && coat.points.size() == 2 * first);
+    // The middle of the back panel tells which way the normals of the grid point.
+    const auto &back = sheets[2];
+    const int middle = back.first + back.ny / 2 * (back.nx + 1) + back.nx / 2;
+    const V normal = V::crossProduct(coat.points.at(middle + back.nx + 1) - coat.points.at(middle),
+                                     coat.points.at(middle + 1) - coat.points.at(middle));
+    const float outwards = normal.z() < 0 ? 1 : -1;
+    float worst = 0;
+    for (int frame = 0; frame < poses.size(); frame += stride) {
+        QList<V> at(first);
+        for (int i = 0; i < first; ++i)
+            at[i] = SkinPoint{coat.points.at(i), skin.at(i)}.position(poses.at(frame));
+        for (auto [upper, lower] : {QPair(0, 1), QPair(2, 1), QPair(2, 3), QPair(4, 3), QPair(4, 0)}) {
+            const auto a = sheets[upper], b = sheets[lower];
+            for (int row = 4; row <= a.ny; row += 2)
+                for (int column = 0; column <= a.nx; column += 2) {
+                    const V p = at[a.first + row * (a.nx + 1) + column];
+                    float nearest = .05f, height = 0;
+                    // The edge of the lower panel has no cloth on both sides to compare with.
+                    for (int y = 1; y < b.ny; ++y)
+                        for (int x = 1; x < b.nx; ++x) {
+                            const int k = b.first + y * (b.nx + 1) + x;
+                            const float distance = (p - at[k]).length();
+                            if (distance >= nearest)
+                                continue;
+                            nearest = distance;
+                            // Down the cloth and around the body, so that it points outwards.
+                            const V n = V::crossProduct(at[k + b.nx + 1] - at[k - b.nx - 1],
+                                                        at[k + 1] - at[k - 1])
+                                            .normalized();
+                            height = outwards * V::dotProduct(p - at[k], n);
+                        }
+                    worst = std::max(worst, -height);
+                }
+        }
+    }
+    return worst;
+}
+// The train sewn from panels: every shape closes, and the layers keep their order in motion.
+static void checkPanels(Scene s) {
+    CHECK(outfitPreset("hooded")["tail"] == "vee" && outfitPreset("aurora")["tail"] == "classic");
+    auto old = outfitPreset("hooded");
+    for (auto key : {"tail", "points", "opening", "steps", "border"})
+        old.remove(key);
+    fillFabricDefaults(old);
+    CHECK(old["tail"] == "classic" && !panelTrain(old));
+
+    execute(s, {{"command", "strands.create"}, {"style", "vivo"}});
+    execute(s, {{"command", "atelier.create"}, {"style", "hooded"}});
+    execute(s, {{"command", "atelier.set"}, {"values", J{{"hood", false}}}});
+    auto set = [&](J values) { execute(s, {{"command", "atelier.set"}, {"values", values}}); };
+    const J plain{{"tail", "vee"}, {"points", 50}, {"opening", 25}, {"steps", 50}, {"border", 28}};
+    QList<QList<V>> shapes;
+    for (J values : {J{{"tail", "vee"}}, J{{"tail", "straight"}}, J{{"tail", "split"}},
+                     J{{"points", 100}, {"opening", 100}, {"steps", 100}, {"border", 60}},
+                     J{{"points", 0}, {"opening", 0}, {"steps", 0}, {"border", 12}}}) {
+        set(plain);
+        set(values);
+        validate(s);
+        CHECK(!shapes.contains(piece(s, "Coat").points));
+        shapes << piece(s, "Coat").points;
+    }
+    set(plain);
+    for (J values :
+         {J{{"tail", "round"}}, J{{"tail", 1}}, J{{"points", 101}}, J{{"border", 11}}, J{{"steps", .5}}})
+        reject(s, {{"command", "atelier.set"}, {"values", values}});
+
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    const auto r = skeleton(s);
+    CHECK(r.cloth && r.jointCount() - r.clothStart() == trainColumns * trainRows &&
+          r.hairChains.size() == panelChains && r.jointCount() <= 256);
+    const auto cloth = bindSkin(r, piece(s, "Coat")), lining = bindSkin(r, piece(s, "TrainLining"));
+    for (int i = 0; i < cloth.size(); ++i) {
+        int sum = 0;
+        for (int k = 0; k < 4; ++k) {
+            sum += cloth.at(i).weights[k];
+            CHECK(!cloth.at(i).weights[k] || cloth.at(i).joints[k] == Hips ||
+                  (cloth.at(i).joints[k] >= r.clothStart() && cloth.at(i).joints[k] < r.jointCount()));
+        }
+        CHECK(sum == 255 && cloth.at(i).joints == lining.at(i).joints);
+    }
+    // A closed front puts the most cloth over a lifted knee.
+    for (J values : {J{{"tail", "vee"}}, J{{"tail", "straight"}}, J{{"tail", "split"}},
+                     J{{"tail", "vee"}, {"opening", 0}}, J{{"tail", "vee"}, {"steps", 0}}}) {
+        set(plain);
+        set(values);
+        for (QString clip : {"run", "walk"}) {
+            execute(s, {{"command", "motion.create"}, {"clip", clip}});
+            const auto rig = skeleton(s);
+            const float depth = crossing(s, rig, sampleClip(rig, s.motion), 4);
+            // The cut at the ends of its range leaves the knee less room.
+            const float limit = values.size() > 1 ? .010f : .005f;
+            require(depth < limit, QString("Panels cross by %1 mm: %2, %3")
+                                       .arg(1000 * depth)
+                                       .arg(QJsonDocument(values).toJson(QJsonDocument::Compact), clip));
+        }
+    }
+    set(plain);
+    // A plain Aurora can wear the panels too. Without the coat there is nothing to shape.
+    execute(s, {{"command", "atelier.create"}, {"style", "aurora"}});
+    CHECK(skeleton(s).hairChains.size() > panelChains);
+    set({{"tail", "split"}});
+    validate(s);
+    CHECK(panelTrain(s.anatomy.outfit) && drapery(s, piece(s, "Coat")).kind == Drape::Panels);
+    set({{"coat", false}});
+    CHECK(!panelTrain(s.anatomy.outfit));
+}
 // Fitted shells must keep their body's influences even where two limbs approach one another.
 static void checkFit(Scene s) {
     execute(s, {{"command", "atelier.create"}, {"style", "aurora"}});
@@ -476,6 +598,7 @@ static void checkFit(Scene s) {
     checkSlim(s);
     checkDrapery(s);
     checkHood(s);
+    checkPanels(s);
     // The checks below compare the cloth with the skin, so they need the plain cut.
     execute(s, {{"command", "atelier.set"}, {"values", J{{"slim", 0}}}});
     checkLightAurora(s);

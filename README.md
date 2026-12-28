@@ -444,7 +444,7 @@ En la barra superior, pulsa **Vestimenta** o usa **V** en el visor. Para volver,
 | Conjunto | Corte inicial |
 |---|---|
 | Manto de Aurora | Cuello alto, hombrera plegada, broche, fajín, faldón forrado con abertura delantera y botas con cristales |
-| Manto encapuchado | Capucha forrada con banda, túnica cruzada con broche, fajín, faldón en paneles escalonados, brazales y rodilleras en punta y botas con tacón |
+| Manto encapuchado | Capucha forrada con banda, túnica cruzada con broche, fajín, faldón de cinco paneles, brazales y rodilleras en punta y botas con tacón |
 | Astral | Manga larga, faldón abierto, panel bordado y detalles dorados |
 | Explorador | Manga corta, faldón con picos, solapas diagonales y brazales |
 | Academia | Chaqueta con forro claro, manga intermedia y falda de pliegues sobre el pantalón |
@@ -459,6 +459,17 @@ En la barra superior, pulsa **Vestimenta** o usa **V** en el visor. Para volver,
 
 Las prendas ajustadas siguen las articulaciones de la base nativa. El visor y la exportación animada omiten la piel cubierta bajo las piezas visibles. Al quitar una prenda se recupera la piel del proyecto. El panel requiere un vínculo activo con la base original. Conserva una copia del proyecto editable antes de esculpir o modificar la topología.
 
+### Dar forma al faldón
+
+En la pestaña **Faldón**, **Espalda** elige entre el corte de una pieza y tres cortes en paneles: en V, recta o con dos colas. Los paneles están disponibles en Aurora y en el Manto encapuchado, que empieza en V.
+
+- **Puntas** alarga las esquinas de los paneles laterales.
+- **Abertura** separa los dos paneles delanteros.
+- **Escalones** marca la diferencia de largo entre paneles.
+- **Ribete** cambia el ancho de la banda del bajo.
+
+El largo, el vuelo y los pliegues se ajustan en **Corte**. Cada panel se mueve por separado. Pulsa **Correr** en **Probar en movimiento** para revisarlo.
+
 ### Simular el faldón
 
 1. Activa **Faldón** en **Piezas** y **Simular faldón** en **Tela**. Elige **Brisa en reposo** en **Probar en movimiento**.
@@ -466,7 +477,7 @@ Las prendas ajustadas siguen las articulaciones de la base nativa. El visor y la
 3. Cambia a **Caminar** o **Correr** y mira el faldón de perfil y de espaldas. El deslizador **Viento** afecta solo a esa prueba. Para conservar el viento en una animación, ajústalo en **Animación** con las físicas activas y el balanceo del faldón por encima de cero.
 4. La exportación animada a GLB incluye el movimiento calculado. **Exportar traje…** conserva la prenda estática.
 
-Los cuatro conjuntos nativos mantienen la cintura fija a la pelvis y simulan el faldón con sus ribetes y su forro. Las piernas y el calzado se aproximan con cápsulas. Revisa los movimientos extremos y los cambios de proporción. Las mangas y la hombrera siguen el esqueleto. La simulación no resuelve choques de la tela consigo misma, con las manos ni con objetos de la escena.
+Los cuatro conjuntos nativos mantienen la cintura fija a la pelvis y simulan el faldón con sus ribetes y su forro. Las piernas y el calzado se aproximan con cápsulas. Revisa los movimientos extremos y los cambios de proporción. Las mangas y la hombrera siguen el esqueleto. En los cortes en paneles, cada panel conserva su lugar sobre el vecino. La simulación no resuelve otros choques de la tela consigo misma, con las manos ni con objetos de la escena.
 
 ## Cabello
 

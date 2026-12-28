@@ -105,8 +105,12 @@ inline constexpr int hairLinks = 4, maxChains = 24;
 inline constexpr int hairPaletteEnd = bodyPalette + hairLinks * maxChains;
 // Cloth channels follow the active hair chains. The waist uses Hips directly.
 inline constexpr int clothColumns = 15, clothRows = 3, clothCount = clothColumns * clothRows;
+// A panel train has more nodes, and gives the hair fewer chains so that the palette stays within
+// the 256 joints of a vertex.
+inline constexpr int clothLimit = 85;
 inline constexpr int maxPalette = hairPaletteEnd + clothCount;
 static_assert(maxPalette <= 256);
+inline constexpr int panelChains = (maxPalette - bodyPalette - clothLimit) / hairLinks;
 using HairChain = std::array<V, hairLinks + 1>;
 constexpr bool muscleChannel(int j) { return j >= muscleStart && j < bodyPalette; }
 constexpr int pivot(int j) {
@@ -149,6 +153,7 @@ struct Rig : std::array<V, JointCount> {
     std::shared_ptr<const Cloth> cloth;
     int clothStart() const { return bodyPalette + hairLinks * int(hairChains.size()); }
     int clothSize() const;
+    int clothWidth() const; // Columns of the simulation.
     V clothPosition(int index) const;
     int driverParent(int j) const {
         if (j >= clothStart())
@@ -195,7 +200,7 @@ struct Pose {
     float supportInertia = 0; // Root interpolation strength over the next contact interval.
     bool supportLimits = false;
     std::array<V, muscleDrivers.size()> muscleOffsets;
-    std::array<V, clothCount> clothOffsets;
+    std::array<V, clothLimit> clothOffsets;
     V translation(int j) const {
         return j == Hips ? offset : muscleChannel(j) ? muscleOffsets[j - muscleStart] : V{};
     }

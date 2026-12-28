@@ -192,9 +192,10 @@ struct Glb {
             const int parent = rig.driverParent(i);
             V rest = rig.jointPosition(i) - (i == Hips ? V() : rig.jointPosition(parent));
             const QString name = i >= rig.clothStart()
-                ? QString("Cloth.%1.%2").arg((i-rig.clothStart()) % clothColumns + 1)
-                      .arg((i-rig.clothStart()) / clothColumns + 1)
-                : paletteName(i);
+                                     ? QString("Cloth.%1.%2")
+                                           .arg((i - rig.clothStart()) % rig.clothWidth() + 1)
+                                           .arg((i - rig.clothStart()) / rig.clothWidth() + 1)
+                                     : paletteName(i);
             J joint{{"name", name}, {"translation", arr(rest)}};
             A children;
             for (int k = 0; k < count; k++)
