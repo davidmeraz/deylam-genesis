@@ -1,4 +1,5 @@
 #include "cloth.h"
+#include "atelier.h"
 #include "cliptime.h"
 #include <numbers>
 
@@ -58,7 +59,7 @@ void attachCloth(const Scene &s, Rig &rig) {
     if (!p["coat"].toBool()) {
         // On the short cut, reuse the cloth palette for two independent chains.
         const auto tails = std::ranges::find(s.meshes, "Wear.Ribbons", &Mesh::name);
-        if (p["style"] != "aurora" || !p["belt"].toBool() || tails == s.meshes.end() ||
+        if (!auroraCut(p) || !p["belt"].toBool() || tails == s.meshes.end() ||
             tails->points.size() != 2 * strips * (segments + 1) * width)
             return;
         cloth->ribbons = true;

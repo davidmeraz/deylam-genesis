@@ -25,6 +25,7 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     style = new QComboBox;
     style->setObjectName("pattern");
     style->addItem("Manto de Aurora", "aurora");
+    style->addItem("Manto encapuchado", "hooded");
     style->addItem("Astral", "astral");
     style->addItem("Explorador", "ranger");
     style->addItem("Academia", "academy");
@@ -138,7 +139,8 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     clothNote->setWordWrap(true);
     clothNote->setObjectName("fitNote");
     cloth->addWidget(clothNote, row++, 0, 1, 3);
-    const QStringList labels{"Faldón", "Cuello y hombros", "Cinturón", "Brazales", "Botas", "Broche"};
+    const QStringList labels{"Faldón", "Cuello y hombros", "Capucha", "Cinturón", "Brazales", "Botas",
+                             "Broche"};
     row = 0;
     for (QString key : pieces) {
         auto *check = new QCheckBox(labels[row]);
@@ -356,7 +358,7 @@ void AtelierPanel::sync() {
         style->setCurrentIndex(style->findData(p["style"].toString()));
     }
     const bool skirt = p["coat"].toBool();
-    const bool ribbons = !skirt && p["style"] == "aurora" && p["belt"].toBool();
+    const bool ribbons = !skirt && auroraCut(p) && p["belt"].toBool();
     const bool activeCloth = (skirt || ribbons) && p["simulate"].toBool();
     simulate->setText(ribbons ? "Simular tiras de la faja" : "Simular faldón");
     simulate->setEnabled(skirt || ribbons);

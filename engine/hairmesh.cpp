@@ -1,3 +1,4 @@
+#include "hood.h"
 #include "strands.h"
 #include "cranium.h"
 #include <QQuaternion>
@@ -205,6 +206,8 @@ Mesh lockMesh(const Anatomy &a, int index) {
     m.points << centers.first() << zonePoint(centers.last(), 1);
     pole(m, 0, sides, end, false);
     pole(m, end - sides, sides, end + 1, true);
+    if (a.outfit["hood"].toBool())
+        tuckUnderHood(a, m.points);
     return m;
 }
 Mesh hairCap(const Anatomy &a) {
@@ -225,6 +228,8 @@ Mesh hairCap(const Anatomy &a) {
             bridge(m, (j - 2) * sides, sides);
     }
     m.points << world(a, {0, 240, -5}) << world(a, {0, 110, 0});
+    if (a.outfit["hood"].toBool())
+        tuckUnderHood(a, m.points);
     pole(m, 0, sides, rings * sides, false);
     pole(m, (rings - 1) * sides, sides, rings * sides + 1, true);
     // Ring longitude increases clockwise as seen from below.

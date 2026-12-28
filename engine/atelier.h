@@ -13,9 +13,11 @@ inline constexpr Adjustment fabricSettings[] = {{"weight", "Peso", 0, 100},
                                                 {"flexibility", "Flexibilidad", 0, 100},
                                                 {"dissipation", "Amortiguar", 0, 100}};
 void fillFabricDefaults(J &);
-inline constexpr const char *pieces[] = {"coat", "collar", "belt", "bracers", "boots", "brooch"};
+inline constexpr const char *pieces[] = {"coat", "collar", "hood", "belt", "bracers", "boots", "brooch"};
 inline constexpr const char *dyes[] = {"fabric", "lining", "leather", "metal", "stone"};
 J outfitPreset(QString style);
+// The hooded mantle shares its body, its split train and its materials with Aurora.
+bool auroraCut(const J &outfit);
 void checkOutfit(const J &);
 QList<Mesh> tailor(const Scene &);
 int wardrobeEnd(const Scene &);

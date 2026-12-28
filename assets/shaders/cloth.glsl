@@ -1,9 +1,10 @@
 // Folds of the garments, drawn on the rest body like the anatomical lines. All
 // distances are thousandths of 1.8 m, so the cloth keeps them in any pose.
-const int PLAIN=1, DOUBLET=2, SKIRT=3, MANTLE=4, BOOTS=5;
+const int PLAIN=1, DOUBLET=2, SKIRT=3, MANTLE=4, BOOTS=5, LAYERS=6, TUNIC=7, HOOD=8, SHOES=9, SASH=10;
 bool garment() { return body.w< -9.; }
-// The fraction of W is the height within the train.
+// The fraction of W is the height within the train or the depth of the hood.
 int garmentKind() { return int(-body.w-9.999); }
+float patternDown(int kind) { return clamp((-body.w-10.-float(kind))/.9,0.,1.); }
 
 // Distance to a tapered fold from a to b. Negative inside.
 float fold(vec2 p, vec2 a, vec2 b, float from, float to) {
@@ -66,6 +67,93 @@ float bootFolds(vec3 p) {
     d=min(d,fold(p.zy,vec2(52.,150.),vec2(-4.,170.),6.,0.));
     return min(d,fold(p.zy,vec2(-52.,430.),vec2(-34.,250.),3.,13.));
 }
+// The hooded mantle. A stitched seam is a fold of constant width.
+float stitch(vec2 p, vec2 a, vec2 b) { return fold(p,a,b,.9,.9); }
+// Flat shade between three corners, in any order.
+float facet(vec2 p, vec2 a, vec2 b, vec2 c) {
+    vec2 u=b-a, v=c-b, w=a-c;
+    float s=sign(u.x*w.y-u.y*w.x);
+    float d=s*(u.x*(p.y-a.y)-u.y*(p.x-a.x))/length(u);
+    d=max(d,s*(v.x*(p.y-b.y)-v.y*(p.x-b.x))/length(v));
+    return max(d,s*(w.x*(p.y-c.y)-w.y*(p.x-c.x))/length(w));
+}
+float tunicFolds(vec3 p) {
+    vec2 q=vec2(abs(p.x),p.y);
+    // The armhole is a seam. The cloth under the arm stays in shade.
+    float d=stitch(q,vec2(152.,1478.),vec2(140.,1420.));
+    d=min(d,stitch(q,vec2(140.,1420.),vec2(134.,1352.)));
+    d=min(d,facet(q,vec2(136.,1352.),vec2(146.,1230.),vec2(104.,1272.)));
+    d=min(d,fold(q,vec2(118.,1196.),vec2(70.,1214.),6.,0.));
+    if (p.z>0.) {
+        d=min(d,fold(p.xy,vec2(66.,1410.),vec2(-72.,1192.),1.,8.));
+        d=min(d,fold(p.xy,vec2(96.,1190.),vec2(8.,1232.),8.,0.));
+        d=min(d,fold(p.xy,vec2(128.,1404.),vec2(92.,1330.),9.,0.));
+        return min(d,fold(p.xy,vec2(-126.,1372.),vec2(-66.,1352.),6.,0.));
+    }
+    d=min(d,abs(p.x)-.9);
+    return min(d,fold(q,vec2(112.,1210.),vec2(58.,1290.),9.,0.));
+}
+float layerFolds(vec3 p) {
+    float u=min(strand,1.-strand), v=patternDown(LAYERS);
+    float across=max(length(vec2(dFdx(strand),dFdy(strand))),1e-7);
+    float pixel=max(1e-3,.75*length(vec2(length(dFdx(p)),length(dFdy(p)))));
+    // Pattern columns as thousandths, whatever the width of the cloth is there.
+    float scale=pixel/across;
+    vec2 q=vec2(p.x,p.z+8.);
+    float angle=abs(atan(q.x,q.y)), radius=length(q);
+    float d=abs(strand-.5)*scale-.9;
+    d=min(d,pleat(angle,p.y,radius,1.72,.05,1010.,30.));
+    d=min(d,pleat(angle,p.y,radius,2.46,-.06,1060.,17.));
+    // The cloth that turns under each step is in shade.
+    d=min(d,max((.1406-u)*scale,(u-.1660)*scale)+(1.-v)*90.);
+    d=min(d,max((.2266-u)*scale,(u-.2520)*scale)+(1.-v)*90.);
+    d=min(d,max((.3516-u)*scale,(u-.3790)*scale)+(1.-v)*90.);
+    vec2 r=vec2(atan(q.x,q.y)*radius,p.y);
+    d=min(d,fold(r,vec2(66.,1096.),vec2(-96.,1022.),7.,0.));
+    d=min(d,fold(r,vec2(70.,1080.),vec2(-60.,944.),9.,0.));
+    return min(d,fold(r,vec2(96.,1086.),vec2(150.,960.),8.,0.));
+}
+float hoodFolds(vec3 p) {
+    // The sides are drawn from the side, the brow and the back from the front.
+    vec2 q=vec2(p.z,p.y), f=vec2(abs(p.x),p.y);
+    float seam_=abs(strand-.5)*560.-.9;
+    // One broad plane behind the temple, between three folds, and the shadow of the fall.
+    float d=facet(q,vec2(46.,1794.),vec2(-170.,1776.),vec2(-58.,1766.));
+    d=min(d,facet(q,vec2(-2.,1748.),vec2(-56.,1768.),vec2(-124.,1650.)));
+    d=min(d,facet(q,vec2(-54.,1770.),vec2(-170.,1778.),vec2(-124.,1648.)));
+    d=min(d,facet(q,vec2(-84.,1604.),vec2(-180.,1616.),vec2(-150.,1500.)));
+    d=min(d,facet(q,vec2(-84.,1604.),vec2(-150.,1500.),vec2(-34.,1530.)));
+    if (p.z<-96.) {
+        // At the back only the sides keep it. Two folds meet there over the nape.
+        float side=dot(f-vec2(52.,1776.),normalize(vec2(-136.,-50.)));
+        d=max(d,side);
+        d=min(d,facet(f,vec2(58.,1748.),vec2(0.,1606.),vec2(0.,1656.)));
+        d=min(d,facet(f,vec2(140.,1612.),vec2(0.,1570.),vec2(0.,1490.)));
+        d=min(d,facet(f,vec2(140.,1612.),vec2(0.,1490.),vec2(140.,1490.)));
+    }
+    d=min(d,seam_);
+    if (p.z>-6.) {
+        d=min(d,facet(f,vec2(43.,1812.),vec2(82.,1776.),vec2(98.,1716.)));
+        d=min(d,fold(f,vec2(0.,1866.),vec2(30.,1806.),7.,0.));
+    }
+    return d;
+}
+// The sash is wound three times, a little lower on one side.
+float sashFolds(vec3 p) {
+    float y=p.y+(p.z>0. ? .10 : -.10)*p.x, d=1e3;
+    for (int k=0;k<3;++k) {
+        float at=1172.-27.*float(k), wide=1.1+2.6*smoothstep(-150.,150.,p.x*(k==1 ? -1. : 1.));
+        d=min(d,abs(y-at-.05*p.x*float(k-1))-wide);
+    }
+    return d;
+}
+float shoeFolds(vec3 p) {
+    float x=abs(p.x)-120.;
+    // The seam of the toe cap curves back towards the sole.
+    float cap=stitch(vec2(p.z,p.y),vec2(112.-.010*x*x,92.),vec2(52.-.010*x*x,18.));
+    float d=min(cap,max(abs(x)-.9,104.-p.z>0. ? 40.-p.z : p.z-104.));
+    return min(d,fold(p.zy,vec2(-58.,86.),vec2(-30.,30.),4.,12.));
+}
 // How much of the pixel lies in a fold.
 float folded(int kind) {
     vec3 p=body.xyz;
@@ -80,6 +168,11 @@ float folded(int kind) {
     if (kind==DOUBLET) d=abs(p.x)>172. ? sleeveFolds(p) : chestFolds(p);
     else if (kind==SKIRT) d=skirtFolds(p);
     else if (kind==BOOTS) d=bootFolds(p);
+    else if (kind==TUNIC) d=abs(p.x)>156. ? sleeveFolds(p) : tunicFolds(p);
+    else if (kind==LAYERS) d=layerFolds(p);
+    else if (kind==HOOD) d=hoodFolds(p);
+    else if (kind==SHOES) d=shoeFolds(p);
+    else if (kind==SASH) d=sashFolds(p);
     float pixel=max(1e-3,.75*length(vec2(length(dFdx(p)),length(dFdy(p)))));
     return clamp(.5-d/pixel,0.,1.);
 }
@@ -98,10 +191,23 @@ vec2 seam(vec2 q, vec2 a, vec2 b, float pixel) {
     return thread(e/slope*pixel,pixel)*step(0.,t)*step(t,1.);
 }
 // The cut edge of the train shows behind its trim, so it takes the colour of the braid.
-bool cutEdge(int kind) { return kind==SKIRT && strand<=1. && -body.w-13.>.985*.9; }
+bool cutEdge(int kind) { return (kind==SKIRT || kind==LAYERS) && strand<=1. && patternDown(kind)>.985; }
 vec2 braid(int kind) {
     vec3 p=body.xyz;
     float pixel=max(1e-3,.7*length(vec2(length(dFdx(p)),length(dFdy(p)))));
+    if (kind>=HOOD) return vec2(0.);
+    if (kind==LAYERS) {
+        // One seam and its branch on each panel, as in the drawing.
+        vec2 q=vec2(min(strand,1.-strand),patternDown(kind));
+        vec2 line=seam(q,vec2(.050,.12),vec2(.066,.52),pixel);
+        line=max(line,seam(q,vec2(.066,.52),vec2(.062,.94),pixel));
+        line=max(line,seam(q,vec2(.066,.52),vec2(.122,.90),pixel));
+        line=max(line,seam(q,vec2(.292,.06),vec2(.300,.50),pixel));
+        line=max(line,seam(q,vec2(.300,.50),vec2(.290,.94),pixel));
+        line=max(line,seam(q,vec2(.436,.05),vec2(.410,.52),pixel));
+        line=max(line,seam(q,vec2(.410,.52),vec2(.424,.62),pixel));
+        return max(line,seam(q,vec2(.424,.62),vec2(.408,.94),pixel));
+    }
     if (kind==SKIRT) {
         vec2 q=vec2(min(strand,1.-strand),(-body.w-13.)/.9);
         vec2 line=seam(q,vec2(.107,.05),vec2(.107,.54),pixel);

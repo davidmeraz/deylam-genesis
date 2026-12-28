@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "atelier.h"
 #include "cloth.h"
 #include "strands.h"
 #include "footrig.h"
@@ -84,6 +85,10 @@ void placeFeet(Rig &rig, const Mesh &body) {
 // The same release point drives guide placement and the skin ramp.
 constexpr float pinned = .36f;
 void attachLocks(const Scene &s, Rig &rig) {
+    // Under a hood the hair has no room to swing.
+    rig.hooded = s.anatomy.outfit["hood"].toBool();
+    if (rig.hooded)
+        return;
     QList<HairChain> paths;
     QStringList names;
     for (int i = firstLock(s); i < s.meshes.size(); ++i) {
@@ -154,7 +159,7 @@ Rig skeleton(const Scene &s) {
     mark(Head, 0, 1574);
     mark(HairTip, 0, 1675, -32);
     mark(CoatTip, 0, 1010);
-    if (a.outfit["style"] == "aurora" && a.outfit["coat"].toBool())
+    if (auroraCut(a.outfit) && a.outfit["coat"].toBool())
         rig.trainLength = a.outfit["length"].toInt() * a.params["height"].toDouble() / 18000.;
     for (int side : {-1, 1}) {
         int arm = side > 0 ? ArmL : ArmR, leg = side > 0 ? ThighL : ThighR;
@@ -353,6 +358,7 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
             return weights;
     }
     const bool mantle = m.name == "Wear.ShoulderMantle" || m.name == "Wear.ShoulderLining";
+    const bool hood = m.name.startsWith("Wear.Hood");
     const bool arms = m.name == "Body" || m.name == "Wear.Doublet" || m.name == "Wear.Cuffs" ||
                       m.name == "Wear.Brass" || m.name == "Wear.Bracers" ||
                       m.name.startsWith("Wear.Shoulder");
@@ -390,10 +396,17 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
     const float hipFit = .01f * r.correctives[3];
     auto sample = [&](V p, int index) {
         float y = p.y();
-        if (face || m.name == "Hair.Cap")
+        if (face || m.name == "Hair.Cap" || (hair && r.hooded))
             return blend(Head, Head, 0);
         if (hair)
             return blend(Head, HairTip, ramp(0, 240 * unit, r[HairTip].y() - y));
+        if (hood) {
+            // The hood turns with the head. Its gathered end rests on the shoulders.
+            const float rise = (y - r[Neck].y()) / unit;
+            const float head = ramp(12, 66, rise), chest = 1 - ramp(-6, 34, rise);
+            const int a = qRound(255 * head), c = qRound((255 - a) * chest);
+            return Skin{{Head, Chest, Neck, 0}, {quint8(a), quint8(c), quint8(255 - a - c), 0}};
+        }
         if (mantle) {
             // Anchor the folded end on the sternum. Across the sleeve, turn the
             // entire cross-section together, even above the neck's usual cutoff.

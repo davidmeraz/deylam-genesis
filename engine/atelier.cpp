@@ -6,11 +6,17 @@ void fillFabricDefaults(J &p) {
     // Outfits saved before this setting keep the cut they had.
     if (!p.contains("slim"))
         p["slim"] = 0;
+    if (!p.contains("hood"))
+        p["hood"] = false;
     if (!p.contains("simulate"))
         p["simulate"] = true;
     for (auto c : fabricSettings)
         if (!p.contains(c.key))
             p[c.key] = 50;
+}
+bool auroraCut(const J &outfit) {
+    const auto style = outfit["style"].toString();
+    return style == "aurora" || style == "hooded";
 }
 J outfitPreset(QString style) {
     struct Pattern {
@@ -20,6 +26,7 @@ J outfitPreset(QString style) {
     };
     static constexpr Pattern sets[] = {
         {"aurora", 10, 12, 80, 84, 46, {"#f2eff9", "#242553", "#25222e", "#edc582", "#55d9ff"}},
+        {"hooded", 9, 12, 84, 62, 30, {"#ece8f1", "#262a6c", "#24232d", "#e9b978", "#ffc21c"}},
         {"astral", 12, 12, 72, 66, 58, {"#414471", "#ebe4cc", "#302b48", "#f5c578", "#42e6dd"}},
         {"ranger", 10, 4, 41, 28, 19, {"#2f685c", "#8da779", "#4b3440", "#e9b368", "#ff9e44"}},
         {"academy", 9, 8, 35, 88, 89, {"#ac455c", "#faebd9", "#353453", "#ffcf81", "#86cfff"}}};
@@ -33,7 +40,8 @@ J outfitPreset(QString style) {
         for (auto key : pieces)
             p[key] = true;
         p["bracers"] = style != "academy";
-        p["slim"] = style == "aurora" ? 70 : 0;
+        p["hood"] = style == "hooded";
+        p["slim"] = style == "aurora" ? 70 : style == "hooded" ? 85 : 0;
         fillFabricDefaults(p);
         return p;
     }
@@ -92,6 +100,7 @@ static void dress(Scene &s, const J &p, bool replace) {
     int first = wardrobeStart(s), end = wardrobeEnd(s);
     auto hair = s.meshes.mid(end);
     QString selection = s.selection.object >= 0 ? s.active().name : QString{};
+    const bool hood = a.outfit["hood"].toBool();
     QSet<QString> hidden;
     if (!replace)
         for (int i = first; i < end; i++)
@@ -106,6 +115,9 @@ static void dress(Scene &s, const J &p, bool replace) {
         attachParts(s, clothes);
     }
     attachParts(s, hair);
+    // The hair goes under a new hood, and comes back when the hood goes.
+    if (hood != p["hood"].toBool() && !a.hair.locks.empty())
+        rebuildHair(s, a.hair.locks.size());
     s.edit = false;
     s.selection = {0, {}};
     for (int i = 0; i < s.meshes.size(); ++i)

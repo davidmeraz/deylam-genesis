@@ -1,4 +1,5 @@
 #include "drapery.h"
+#include "atelier.h"
 #include "celestial.h"
 #include "cloth.h"
 
@@ -13,7 +14,9 @@ const Mesh *part(const Scene &s, const QString &name) {
     const auto it = std::ranges::find(s.meshes, "Wear." + name, &Mesh::name);
     return it != s.meshes.end() && it->visible ? &*it : nullptr;
 }
-bool aurora(const Scene &s) { return s.anatomy.outfit["style"] == "aurora"; }
+bool aurora(const Scene &s) { return auroraCut(s.anatomy.outfit); }
+bool hooded(const Scene &s) { return s.anatomy.outfit["style"] == "hooded"; }
+constexpr int seamPoints = 2 * (tunicSteps + 1), tunicSeams = 4;
 bool trainGrid(const Mesh &m, PatchGrid &grid) {
     grid = coatPattern(true, false).first();
     return m.points.size() == 2 * (grid.nx + 1) * (grid.ny + 1);
@@ -96,6 +99,8 @@ int paintedBraid(const Scene &s, const Mesh &m) {
         return part(s, "Doublet") && m.points.size() % 8 == 0 ? 0 : -1;
     if (m.name == "Wear.ShinTrim")
         return part(s, "Boots") && m.points.size() % 8 == 0 ? 0 : -1;
+    if (m.name == "Wear.Braid" && part(s, "Doublet") && hooded(s))
+        return m.points.size() == 2 * (lapelEdges + tunicSeams * seamPoints) ? lapelEdges : -1;
     if (m.name == "Wear.Braid" && part(s, "Doublet"))
         return m.points.size() == 2 * (lapelEdges + 4 * dartRows) ? lapelEdges : -1;
     if (m.name == "Wear.Piping")
@@ -126,19 +131,22 @@ Drapery drapery(const Scene &s, const Mesh &m) {
         const int first = trim ? paintedBraid(s, *trim) : -1;
         if (first == 0)
             paths << halves(*trim);
+        else if (first > 0 && hooded(s))
+            for (int k = 0; k < tunicSeams; ++k)
+                paths << middle(*trim, first + k * seamPoints, tunicSteps + 1);
         else if (first > 0 && name == "Braid")
             paths << middle(*trim, first, dartRows) << middle(*trim, first + 2 * dartRows, dartRows);
     };
     if (piece == "Doublet") {
-        result.kind = Drape::Doublet;
+        result.kind = hooded(s) ? Drape::Tunic : Drape::Doublet;
         add("SleeveTrim");
         add("Braid");
     } else if (piece == "Boots" || piece == "Vamps") {
-        result.kind = Drape::Boots;
+        result.kind = piece == "Vamps" && hooded(s) ? Drape::Shoes : Drape::Boots;
         if (piece == "Boots")
             add("ShinTrim");
     } else if (piece == "Coat") {
-        result.kind = Drape::Skirt;
+        result.kind = hooded(s) ? Drape::Layers : Drape::Skirt;
         const auto *trim = part(s, "Piping");
         if (trainGrid(m, grid) && trim && paintedBraid(s, *trim) > 0) {
             // The pattern of the train is a flat sheet, so its seams are exact there.
@@ -146,6 +154,18 @@ Drapery drapery(const Scene &s, const Mesh &m) {
             for (int i = 0; i < m.points.size(); ++i) {
                 result.field << float(i % outer % stride) / grid.nx;
                 result.down << 1 - float(i % outer / stride) / grid.ny;
+            }
+            return result;
+        }
+    } else if (piece == "Sash" && hooded(s)) {
+        result.kind = Drape::Sash;
+    } else if (piece == "Hood") {
+        constexpr int nx = 72, ny = 56, outer = (nx + 1) * (ny + 1);
+        if (m.points.size() == 2 * outer) {
+            result.kind = Drape::Hood;
+            for (int i = 0; i < 2 * outer; ++i) {
+                result.field << float(i % outer % (nx + 1)) / nx;
+                result.down << float(i % outer / (nx + 1)) / ny;
             }
             return result;
         }

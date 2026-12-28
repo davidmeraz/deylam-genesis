@@ -645,7 +645,7 @@ En una escena vacía, indica el perfil y el conjunto. Sobre una base nativa con 
 
 | Operación | Efecto |
 |---|---|
-| atelier.create | style admite aurora, astral, ranger o academy. En una escena vacía se requiere profile male o female, que también crea rostro y cabello |
+| atelier.create | style admite aurora, hooded, astral, ranger o academy. En una escena vacía se requiere profile male o female, que también crea rostro y cabello |
 | atelier.mode | En el editor, enabled activa Vestimenta y encuadra la figura o vuelve a Personajes |
 | atelier.preview | Solo en el editor con Vestimenta y un traje activos. Elige pose, frame entero desde 0 y play booleano. Por defecto usa base, 0 y false. Acepta wind en pruebas animadas con físicas. Devuelve pose, frame y frames |
 | atelier.frame | region admite full, bust, waist o boots. Por defecto usa full |
@@ -661,10 +661,11 @@ En una escena vacía, indica el perfil y el conjunto. Sobre una base nativa con 
 | length | Longitud del faldón de 22 a 84. El bajo se limita según la altura disponible |
 | flare, folds | Vuelo e intensidad de los pliegues de 0 a 100 |
 | jewel | Tamaño del broche de 60 a 140 % |
-| slim | Entalle de 0 a 100. Corta la ropa sobre un maniquí con brazos, hombros y torso más delgados, sin modificar el cuerpo. Aurora empieza en 70 y los demás conjuntos en 0, igual que los proyectos anteriores. Con un valor mayor que 0, `scene.export` omite la piel que cubre la ropa |
+| slim | Entalle de 0 a 100. Corta la ropa sobre un maniquí con brazos, hombros y torso más delgados, sin modificar el cuerpo. Aurora empieza en 70, el Manto encapuchado en 85 y los demás conjuntos en 0, igual que los proyectos anteriores. Con un valor mayor que 0, `scene.export` omite la piel que cubre la ropa |
 | simulate | Booleano. Activa la simulación del faldón o las tiras de Aurora ligera. Por defecto true, también al abrir conjuntos anteriores |
 | weight, flexibility, dissipation | Peso, flexibilidad y amortiguación del tejido. Enteros de 0 a 100, con valor inicial 50 |
 | coat, collar, belt, bracers, boots, brooch | Booleanos para faldón, cuello y hombros, cinturón, brazales, botas y broche |
+| hood | Booleano para la capucha, disponible en cualquier conjunto. El cabello se recoge debajo sin modificar las guías del peinado y se mueve con la cabeza. Al retirarla recupera su forma. Activa en `hooded`; es false en los demás conjuntos y en los proyectos anteriores |
 | fabric, lining, leather, metal, stone | Colores #RRGGBB de tela, forro, cuero, metal y piedra |
 
 En `atelier.preview`, las poses fijas son `base`, `down`, `raised`, `elbowBend` y `squat`. Las pruebas animadas son `breeze`, `walk`, `run`, `wave` y `current`. Esta última requiere un clip activo. `breeze` usa el reposo animado con viento 72. El parámetro opcional `wind` admite enteros de 0 a 100 y solo afecta a la prueba actual. Reproduce o detén la prueba en el panel sin cambiar el clip ni el historial. Salir de Vestimenta o elegir `base` cancela la prueba.

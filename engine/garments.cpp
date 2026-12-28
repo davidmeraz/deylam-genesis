@@ -1,10 +1,13 @@
 #include "atelier.h"
 #include "cloth.h"
+#include "drapery.h"
+#include "hood.h"
 #include "identity.h"
 #include "master.h"
 #include "topology.h"
 #include "wardrobe.h"
 #include <numbers>
+#include <numeric>
 namespace deylam {
 namespace {
 constexpr float pi = std::numbers::pi_v<float>;
@@ -50,8 +53,8 @@ struct Cut {
 QMap<QString, Cut> pattern(const J &p) {
     const int sleeve = p["sleeve"].toInt();
     const auto style = p["style"].toString();
-    const int high = style == "academy" ? 11 : style == "ranger" ? 10 : 9;
-    const bool aurora = style == "aurora";
+    const int high = style == "academy" || style == "hooded" ? 11 : style == "ranger" ? 10 : 9;
+    const bool aurora = auroraCut(p);
     using enum Zone;
     return {{"Trousers", {{Leg, 1, 15}, {Torso, 0, 4}}},
             {"Doublet", {{Torso, 3, 19}, {Arm, 1, sleeve}}},
@@ -179,24 +182,50 @@ Mesh dressForm(const Mesh &body, float slim) {
     form.update();
     return form;
 }
+// Cross-sections of a forearm or a leg at right angles to its axis. The angle starts at the
+// front and grows towards the outer side, so both limbs share one mirrored pattern.
+struct Limb {
+    static constexpr int turns = 48;
+    V origin, axis, front, outer;
+    float from = 0, step = 1;
+    QList<V> centre;
+    QList<std::array<float, turns>> radius;
+    V at(float angle, float along, float lift) const {
+        const float r = std::clamp((along - from) / step, 0.f, centre.size() - 1.001f);
+        const float c = (angle / (2 * pi) - std::floor(angle / (2 * pi))) * turns;
+        const int i = int(r), j = int(c) % turns, k = (j + 1) % turns;
+        const float t = r - i, u = c - int(c);
+        const float size = (1 - t) * std::lerp(radius[i][j], radius[i][k], u) +
+                           t * std::lerp(radius[i + 1][j], radius[i + 1][k], u);
+        const V middle = (1 - t) * centre[i] + t * centre[i + 1];
+        return middle + axis * (along - V::dotProduct(middle - origin, axis)) +
+               (front * std::cos(angle) + outer * std::sin(angle)) * (size + lift);
+    }
+};
 struct Tailor {
     const Mesh body;
     const J &p;
     QList<Mesh> parts;
     int torso[21][32]{};
     float unit, ease;
-    bool academy, ranger;
+    bool academy, ranger, hooded;
+    const Anatomy &anatomy;
+    std::function<V(V)> place;
+    bool female = false;
     QMap<QString, Cut> cuts;
     Tailor(const Scene &s)
         : body(nativeBody(s) && currentMaster(s)
                    ? dressForm(s.meshes.first(), s.anatomy.outfit["slim"].toInt() * .01f)
                    : s.meshes.first()),
-          p(s.anatomy.outfit) {
+          p(s.anatomy.outfit), anatomy(s.anatomy) {
         cuts = pattern(p);
         unit = s.anatomy.params["height"].toDouble() / 180000.;
         ease = p["ease"].toInt();
         academy = p["style"] == "academy";
         ranger = p["style"] == "ranger";
+        hooded = p["style"] == "hooded";
+        place = bodyMap(s.anatomy);
+        female = s.anatomy.profile == "female";
         const auto &patches = bodyPatches();
         require(patches.size() * 4 == body.faces.size(), "Topología incompatible con Atelier");
         for (int i = 0; i < patches.size(); i++) {
@@ -248,7 +277,7 @@ struct Tailor {
         Mesh m;
         QHash<int, int> mapped;
         const auto &patches = bodyPatches();
-        const bool aurora = p["style"] == "aurora";
+        const bool aurora = auroraCut(p);
         int ringStart = 0;
         for (int k = 0; k < patches.size(); k++) {
             auto q = patches[k];
@@ -411,12 +440,84 @@ struct Tailor {
             finish(trim, "Embroidery", gold, 1);
         }
     }
+    // The cloth of the hooded train at an angle around the body and a drop below the sash.
+    // It falls in a straight line and spreads more to the sides than to the front.
+    V skirtAt(float angle, float drop, float lift) const {
+        const float hip = std::abs(onChest(8, 2, 0).x()) / unit, depth = onChest(0, 2, 0).z() / unit;
+        const float x = std::sin(angle), z = std::cos(angle);
+        const V waist = onChest(angle * 16 / pi, 4.6f, ease + 5 + lift);
+        const float s = std::min(1.f, drop / 180), blend = s * (2 - s);
+        const float ripple = .1f * p["folds"].toInt() * std::cos(9 * angle);
+        const float width = ease + 12 + (p["flare"].toInt() * 1.3f + ripple) * drop / 740;
+        const V lower(x * (hip + 1.15f * width + lift), 0,
+                      z * (depth + width * (z > 0 ? .95f : .8f) + 5 + lift) - 8);
+        V pt = (1 - blend) * waist + blend * lower * unit;
+        pt.setY(waist.y() - drop * unit);
+        return pt;
+    }
+    // The hooded train hangs in panels that overlap like pleats. Each column of the pattern has
+    // its place around the body, so the corners of the cloth fall on whole columns.
+    void steppedTrain(QColor white, QColor blue, QColor gold, float length) {
+        struct Step {
+            float column, side, cut, layer;
+        };
+        static constexpr Step steps[] = {
+            {0, 0, .185f, 0},      {18, .138f, .56f, 7},   {21, .116f, .625f, -7}, {29, .200f, .735f, 7},
+            {32, .174f, .80f, -8}, {34, .184f, .985f, -8}, {45, .385f, .79f, -8},  {48, .352f, .80f, 6},
+            {49, .352f, .815f, 6}, {64, .5f, .575f, 0}};
+        // Where each column hangs before the steps open: a turn takes a narrow strip and the cloth
+        // always moves on around the body, or it would lie on itself in the same layer.
+        std::array<float, std::size(steps)> closed;
+        for (size_t i = 0; i < closed.size(); ++i) {
+            closed[i] = steps[i].side;
+            if (i + 1 < closed.size() && steps[i + 1].side < steps[i].side)
+                closed[i] = .5f * (steps[i].side + steps[i + 1].side) - .002f;
+            if (i && steps[i].side < steps[i - 1].side)
+                closed[i] = closed[i - 1] + .004f;
+            else if (i)
+                closed[i] = std::max(closed[i], closed[i - 1] + .0015f);
+        }
+        auto panel = [&](float u, float down, float lift) {
+            const float column = std::min(u, 1 - u) * 128;
+            int i = 0;
+            while (i + 2 < int(std::size(steps)) && column > steps[i + 1].column)
+                ++i;
+            const auto &a = steps[i], &b = steps[i + 1];
+            const float t = (column - a.column) / (b.column - a.column);
+            // The panels spread below the hips, and the steps between them open towards the hem.
+            const float open = std::clamp((down - .32f) / .68f, 0.f, 1.f);
+            const bool turned = b.side < a.side;
+            const float seam = std::lerp(closed[i], closed[i + 1], t);
+            const float side = std::lerp(std::lerp(column / 128, seam, std::min(1.f, 2 * down)),
+                                         std::lerp(a.side, b.side, t), open);
+            // Between two panels the cloth runs backwards. Its lining and its trims stay inside it.
+            if (turned)
+                lift = std::lerp(lift, -1.f, std::min({1.f, 3 * std::min(t, 1 - t), 8 * open}));
+            // The right panel crosses over the left one until the cloth opens under the buckle.
+            const float overlap = -.15f * (1 - down);
+            const float turn = overlap + (u < .5f ? side : 1 - side) * (2 * pi - 2 * overlap);
+            const float over = 7 * std::max(0.f, 1 - (1 - u) / .08f);
+            const float top = onChest(turn * 16 / pi, 4.6f, 0).y() / unit;
+            const float drop = down * std::min(top - 46, length * std::lerp(a.cut, b.cut, t));
+            // The layers part as fast as they overlap, so the lining never shows between two of them.
+            const float layer = std::lerp(a.layer, b.layer, t) * open;
+            return skirtAt(turn + .27f * (1 - down), drop, lift + layer + over);
+        };
+        Mesh cloth, hem, piping, inner;
+        panels(cloth, inner, hem, piping, true, panel);
+        finish(cloth, "Coat", white, 2);
+        finish(inner, "TrainLining", blue, 1.5f);
+        finish(hem, "Hem", blue, 1.5f);
+        finish(piping, "Piping", gold, 1);
+    }
     // A split train, cut higher over the knees. Trim samples the same panel,
     // so its edge follows changes in the wearer's waist, flare and pleats.
     void train(QColor white, QColor blue, QColor gold) {
         float length = 10.f * p["length"].toInt();
         float hip = std::abs(onChest(8, 2, 0).x()) / unit;
         float depth = onChest(0, 2, 0).z() / unit;
+        if (hooded)
+            return steppedTrain(white, blue, gold, length);
         auto panel = [&](float u, float down, float lift) {
             float angle = .27f * (1 - down) + .065f + u * (2 * pi - .13f);
             float x = std::sin(angle), z = std::cos(angle);
@@ -448,10 +549,29 @@ struct Tailor {
     }
     // Measure the foot on the character. A continuous last rounds off the toes
     // and keeps the welt level instead of inheriting individual toe contours.
+    static QColor mix(QColor a, QColor b, float t) {
+        return QColor::fromRgbF(std::lerp(a.redF(), b.redF(), t), std::lerp(a.greenF(), b.greenF(), t),
+                                std::lerp(a.blueF(), b.blueF(), t));
+    }
     void shoes(QColor fabric, QColor gold, QColor leather) {
         Mesh vamps, welt, soles;
         struct Section {
             float height, halfWidth, back, toe;
+            // How much of the heel this level rides on, and whether it is the ground.
+            float raised = 0;
+            bool ground = false;
+        };
+        auto climb = [](float from, float to, float z) {
+            const float t = std::clamp((z - from) / (to - from), 0.f, 1.f);
+            return t * t * (3 - 2 * t);
+        };
+        // A block heel, and an arch that comes down to the ball of the foot.
+        auto level = [&](const Section &s, float z) {
+            if (!hooded)
+                return s.height;
+            if (s.ground)
+                return .19f * climb(.27f, .285f, z) * (1 - climb(.36f, .52f, z));
+            return s.height + s.raised * .13f * (1 - climb(.26f, .50f, z));
         };
         for (int side : {-1, 1}) {
             V lo(10, 10, 10), hi = -lo;
@@ -474,7 +594,7 @@ struct Tailor {
             const float center = (lo.x() + hi.x()) / 2, width = (hi.x() - lo.x()) / 2 + 11 * unit;
             const float heel = lo.z() - 11 * unit, length = hi.z() + 18 * unit - heel;
             auto layer = [&](Mesh &m, std::initializer_list<Section> shape) {
-                constexpr int n = 48;
+                const int n = hooded ? 128 : 48;
                 const int base = m.points.size();
                 for (const auto &slice : shape) {
                     const float start = heel + slice.back * length, end = heel + slice.toe * length;
@@ -483,7 +603,8 @@ struct Tailor {
                         const float a = 2 * pi * j / n;
                         const float z = std::cos(a);
                         const float x = std::sin(a) * (1 + .32f * z * z + .085f * z);
-                        m.points << V(center + x * slice.halfWidth * width, slice.height * hi.y(),
+                        const float reach = std::lerp(slice.back, slice.toe, .5f * (z + 1));
+                        m.points << V(center + x * slice.halfWidth * width, level(slice, reach) * hi.y(),
                                       std::lerp(start, end, .5f * (z + 1)));
                         if (ring > base) {
                             const int i = ring + j, next = ring + (j + 1) % n;
@@ -503,13 +624,14 @@ struct Tailor {
                     }
                 }
             };
-            layer(soles, {{0, .96f, .018f, .982f}, {.03f, 1, 0, 1}, {.105f, 1, 0, 1}});
-            layer(welt, {{.10f, 1.01f, -.004f, 1.004f}, {.14f, 1.01f, -.004f, 1.004f}});
-            layer(vamps, {{.136f, .998f, .003f, .998f},
-                          {.20f, .99f, .006f, .99f},
-                          {.30f, .955f, .008f, .96f},
-                          {.37f, .92f, .015f, .90f},
-                          {.445f, .87f, .02f, .775f},
+            layer(soles,
+                  {{0, .96f, .018f, .982f, 0, true}, {.03f, 1, 0, 1, 1.35f}, {.105f, 1, 0, 1, 1}});
+            layer(welt, {{.10f, 1.01f, -.004f, 1.004f, 1}, {.14f, 1.01f, -.004f, 1.004f, 1}});
+            layer(vamps, {{.136f, .998f, .003f, .998f, 1},
+                          {.20f, .99f, .006f, .99f, .9f},
+                          {.30f, .955f, .008f, .96f, .7f},
+                          {.37f, .92f, .015f, .90f, .5f},
+                          {.445f, .87f, .02f, .775f, .3f},
                           {.56f, .825f, .03f, .63f},
                           {.745f, .81f, .038f, .505f},
                           {.88f, .85f, .042f, .46f},
@@ -539,6 +661,58 @@ struct Tailor {
         return sectionAtX(
             x, 10, [&](float col) { return onChest(axis + dir * std::min(col, 4.999f), row, lift); });
     }
+    // A path through its corners, with the same number of steps on each span.
+    static V along(std::initializer_list<V> corners, float t) {
+        const int spans = int(corners.size()) - 1;
+        const int i = std::min(int(t * spans), spans - 1);
+        const V *k = corners.begin() + i;
+        return k[0] + (k[1] - k[0]) * (t * spans - i);
+    }
+    // Pattern row at a height of the 1.8 m body, on the breastbone or on the spine.
+    float rowAt(float height, bool back = false) const {
+        const float y = place({0, height, 0}).y();
+        float low = 5.2f, high = 18.6f;
+        for (int i = 0; i < 18; ++i) {
+            const float mid = .5f * (low + high);
+            (onChest(back ? 16.f : 0.f, mid, 0).y() < y ? low : high) = mid;
+        }
+        return low;
+    }
+    // The brooch holds the lapel. The hooded mantle wears it on the chest, below the collar.
+    float pinRow() const { return hooded ? rowAt(1428) : 13.65f; }
+    V pin(float lift) const {
+        return hooded ? chestPoint(76 * unit, pinRow(), lift) : onChest(2.3f, 13.65f, lift);
+    }
+    // The seams of the hooded tunic break at the ribs, on the chest and on the back.
+    void tunicSeams(Mesh &seams) const {
+        for (const bool back : {false, true})
+            for (const float sign : {-1.f, 1.f})
+                surface(seams, 1, tunicSteps, false, [&](float u, float v) {
+                    const V q = back       ? along({{57, 1182, 0},
+                                                    {54, 1236, 0},
+                                                    {62, 1350, 0},
+                                                    {89, 1398, 0},
+                                                    {89, 1470, 0},
+                                                    {104, 1500, 0}},
+                                                   v)
+                                : sign < 0 ? along({{40, 1200, 0},
+                                                    {42, 1240, 0},
+                                                    {42, 1276, 0},
+                                                    {46, 1342, 0},
+                                                    {80, 1378, 0},
+                                                    {112, 1412, 0}},
+                                                   v)
+                                           : along({{68, 1182, 0},
+                                                    {76, 1256, 0},
+                                                    {80, 1346, 0},
+                                                    {80, 1390, 0},
+                                                    {80, 1420, 0},
+                                                    {80, 1446, 0}},
+                                                   v);
+                    return chestPoint(sign * (q.x() + (u - .5f) * 4.2f) * unit, rowAt(q.y(), back),
+                                      ease + 2, back);
+                });
+    }
     void crossover(Mesh &lapels, Mesh &seams) const {
         // One continuous strip with a shared mitre under the optional pin.
         // Keep the lower end inside the sash so the strap crosses in front.
@@ -546,17 +720,19 @@ struct Tailor {
         const float hem = p["belt"].toBool() ? sash : 2.12f;
         const float lift = ease + 6;
         const auto waist = onChest(-1.85f, hem, lift);
-        const auto pin = onChest(2.3f, 13.65f, lift);
+        const auto fastening = pin(lift);
+        const float clasp = pinRow();
         const auto neck = onChest(-2.8f, 18.65f, lift);
         auto stripe = [&](float u, float v, float rise) {
             const bool top = v > 2.f / 3;
             const float t = top ? 3 * v - 2 : 1.5f * v;
-            const float joint = 13.65f + .24f * u;
+            const float joint = clasp + .24f * u;
             const float row = top ? std::lerp(joint, 18.65f, t) : std::lerp(hem, joint, t);
             auto y = [&](float r) { return onChest(0, r, 0).y(); };
             const float a = y(top ? joint : hem), b = y(top ? 18.65f : joint);
             const float f = b > a ? (y(row) - a) / (b - a) : t;
-            const float x = top ? std::lerp(pin.x(), neck.x(), f) : std::lerp(waist.x(), pin.x(), f);
+            const float x =
+                top ? std::lerp(fastening.x(), neck.x(), f) : std::lerp(waist.x(), fastening.x(), f);
             const float half = top ? std::lerp(13.f, 16.f, f) : std::lerp(11.f, 13.f, f);
             return chestPoint(x + u * half * unit, row, lift) + V(0, 0, rise * unit);
         };
@@ -565,6 +741,8 @@ struct Tailor {
             surface(seams, 1, 96, false,
                     [&](float u, float v) { return stripe(edge + .27f * u, v, 1.5f); });
 
+        if (hooded)
+            return tunicSeams(seams);
         // Each dart runs from the sash over the shoulder and back down to the sash.
         constexpr int sideSteps = 64, capSteps = 16, steps = 2 * sideSteps + capSteps;
         const float front = onChest(3.95f, 16, ease + 2).x();
@@ -592,13 +770,94 @@ struct Tailor {
                 return chestPoint(sign * std::min(center, limit) + offset, row, ease + 2, back);
             });
     }
-    void aurora(QColor fabric, QColor blue, QColor leather, QColor gold, QColor gem) {
-        const QColor silver("#bdbbcf");
-        Mesh seams, lapels, silverwork, crystals;
-        if (p["coat"].toBool())
-            train(fabric, blue, gold);
+    void highCollar(QColor fabric, QColor leather, QColor gold) {
+        Mesh collar, neck, edge;
+        // Raised open collar with an inset dark underlayer.
+        auto rim = [&](float u, float v, float lift) {
+            float a = .52f + u * (2 * pi - 1.04f);
+            auto base = onChest(16 * a / pi, hooded ? 17.9f : 18.55f, ease + (hooded ? 4 : 8));
+            auto upper = onChest(0, 19.6f, 0);
+            V top = V((86 + ease) * std::sin(a), upper.y() / unit + 31, (76 + ease) * std::cos(a) - 6) *
+                    unit;
+            return (1 - v) * base + v * top + lift * unit * V(std::sin(a), 0, std::cos(a));
+        };
+        surface(collar, 64, 6, false, [&](float u, float v) { return rim(u, v, 0); });
+        surface(edge, 64, 1, false, [&](float u, float v) { return rim(u, .94f + .06f * v, 2); });
+        for (float start : {0.f, .989f})
+            surface(edge, 1, 6, false, [&](float u, float v) { return rim(start + .011f * u, v, 2); });
+        surface(neck, 64, 5, true, [&](float u, float v) {
+            return onChest(32 * u, 18.3f + 1.45f * v, ease + 3) + unit * V(0, 25 * v, 0);
+        });
+        finish(collar, "HighCollar", fabric, 4);
+        finish(neck, "Neckline", leather, 2);
+        finish(edge, "CollarTrim", gold, 1);
+    }
+    void waistband(QColor blue, QColor leather, QColor gold, QColor silver) {
+        Mesh sash, strap, buckle, tails, ends;
+        auto belt = [&](float u, float v, float lift) {
+            return onChest(u * 32, 4.15f + .65f * std::sin(2 * pi * u) + .65f * v, ease + 21 + lift);
+        };
+        surface(sash, 96, 12, true, [&](float u, float v) {
+            // The lower edge of the hooded sash stands clear of the gathers of the train.
+            const float clear = hooded ? 9 * (1 - v) * (1 - v) : 0;
+            return onChest(u * 32, 3.87f + 2.2f * v,
+                           ease + 12 + clear + 2 * std::sin(13 * v + 2 * pi * u));
+        });
+        surface(strap, 96, 3, true, [&](float u, float v) { return belt(u, v, 0); });
+        surface(buckle, hooded ? 6 : 16, 1, true, [&](float u, float v) {
+            float a = 2 * pi * u + (hooded ? pi / 2 : 0);
+            float col = 1.41f + (1.2f + .20f * v) * std::sin(a);
+            return belt(col / 32, .5f - (.59f + .22f * v) * std::cos(a), 5);
+        });
+        for (int k = 0; k < 2; k++) {
+            auto ribbon = [&](float u, float v, float lift) {
+                float t = 1 - v;
+                if (hooded && p["coat"].toBool()) {
+                    const float point = 20 * (1 - std::abs(2 * u - 1));
+                    const float drop = 14 + t * (128 + 46 * k + point);
+                    return skirtAt(.30f + .19f * k + (.12f + .03f * t) * u + .05f * k * t, drop,
+                                   11 + 5 * k + lift);
+                }
+                // Tuck the sewn end under the leather, clear of the buckle.
+                float inset = 7 * std::clamp(1.5f - 5 * t, 0.f, 1.f);
+                V top = onChest(1.6f + k * .97f + .8f * u, 4.4f, ease + 18 - inset);
+                return top + unit * V((k ? 29 : -8) * t,
+                                      -t * (136 + 44 * k + 22 * (1 - std::abs(2 * u - 1))),
+                                      lift + t * (70 - 6 * k));
+            };
+            surface(tails, 4, 10, false, [&](float u, float v) { return ribbon(u, v, 0); });
+            surface(ends, 4, 1, false, [&](float u, float v) { return ribbon(u, .06f * v, 2); });
+        }
+        finish(sash, "Sash", blue, 3);
+        finish(strap, "Belt", leather, 4);
+        finish(buckle, "BuckleTrim", silver, 2);
+        finish(tails, "Ribbons", blue, 2);
+        finish(ends, "RibbonTrim", gold, 1);
+    }
+    void shinGems(Mesh &silverwork, Mesh &crystals) {
+        // Locate the shin crests from the actual boot fronts, not fixed world heights.
+        const auto boots = std::ranges::find(parts, "Wear.Boots", &Mesh::name);
+        require(boots != parts.end(), "Faltan las botas del conjunto");
+        const float crest = .34f * onChest(0, 0, 0).y();
+        for (int side : {-1, 1}) {
+            V center;
+            float best = 1e9f;
+            for (const V &pt : boots->points) {
+                if (pt.x() * side <= 0)
+                    continue;
+                float cost = std::abs(pt.y() - crest) - pt.z();
+                if (cost < best) {
+                    center = pt;
+                    best = cost;
+                }
+            }
+            oval(silverwork, center + unit * V(0, 0, 4), {17, 44, 8}, 4);
+            oval(crystals, center + unit * V(0, 0, 11), {11, 32, 9}, 4);
+        }
+    }
+    void limbSeams(QColor gold) {
         for (bool sleeve : {true, false}) {
-            if (!sleeve && !p["boots"].toBool())
+            if (sleeve ? hooded : !p["boots"].toBool())
                 continue;
             Mesh thread;
             for (const auto &path : seamPaths(body, p, sleeve)) {
@@ -619,30 +878,362 @@ struct Tailor {
             }
             finish(thread, sleeve ? "SleeveTrim" : "ShinTrim", gold, 1);
         }
+    }
+    Limb limb(Zone zone, int side) const {
+        const bool arm = zone == Zone::Arm;
+        Limb result;
+        auto joint = [&](float t) {
+            return place({side * ((female ? 160 : 190) + .755f * t), 1450 - .656f * t, 0});
+        };
+        result.origin = arm ? joint(0) : V();
+        result.axis = arm ? (joint(542) - joint(0)).normalized() : V(0, 1, 0);
+        result.front = V(0, 0, 1);
+        result.outer = arm ? V(side * -result.axis.y(), side * result.axis.x(), 0) : V(side, 0, 0);
+        // Collect the half rows of the subdivided limb, as whole rings of points.
+        const auto &patches = bodyPatches();
+        QMap<int, std::array<int, 48>> rings;
+        int start = 0;
+        for (int k = 0; k < patches.size(); ++k) {
+            const auto &q = patches.at(k);
+            if (q.zone != zone || q.row > (arm ? 15 : 17))
+                continue;
+            if (k == 0 || patches.at(k - 1).zone != zone || patches.at(k - 1).row != q.row)
+                start = k;
+            const bool left = body.points[body.faces[4 * k].first()].x() > 0;
+            if (left != (side > 0))
+                continue;
+            for (int child = 0; child < 4; ++child)
+                for (int corner = 0; corner < 4; ++corner) {
+                    int u = int(child == 1 || child == 2) + int(corner == 1 || corner == 2);
+                    int v = int(child >= 2) + int(corner >= 2);
+                    if (left != arm)
+                        std::swap(u, v);
+                    rings[2 * q.row + v][(2 * (k - start) + u) % 48] = body.faces[4 * k + child][corner];
+                }
+        }
+        const auto rows = rings.values();
+        auto reach = [&](int id) { return V::dotProduct(body.points[id] - result.origin, result.axis); };
+        float low = 1e9f, high = -1e9f;
+        for (const auto &ring : rows) {
+            float mean = 0;
+            for (int id : ring)
+                mean += reach(id) / 48;
+            low = std::min(low, mean);
+            high = std::max(high, mean);
+        }
+        constexpr int sections = 64;
+        result.from = low;
+        result.step = (high - low) / (sections - 1);
+        for (int s = 0; s < sections; ++s) {
+            const float level = low + s * result.step;
+            std::array<V, 48> cut;
+            V centre;
+            for (int c = 0; c < 48; ++c) {
+                V p = body.points[rows.first()[c]];
+                float best = std::abs(reach(rows.first()[c]) - level);
+                for (int r = 0; r + 1 < rows.size(); ++r) {
+                    const int a = rows[r][c], b = rows[r + 1][c];
+                    const float da = reach(a) - level, db = reach(b) - level;
+                    if (da * db <= 0 && da != db) {
+                        p = body.points[a] + (body.points[b] - body.points[a]) * (da / (da - db));
+                        break;
+                    }
+                    if (std::abs(db) < best) {
+                        best = std::abs(db);
+                        p = body.points[b];
+                    }
+                }
+                cut[c] = p;
+                centre += p / 48;
+            }
+            QList<std::pair<float, float>> polar;
+            for (const V &p : cut) {
+                const float x = V::dotProduct(p - centre, result.front),
+                            y = V::dotProduct(p - centre, result.outer);
+                polar.append({std::atan2(y, x) + (std::atan2(y, x) < 0 ? 2 * pi : 0), std::hypot(x, y)});
+            }
+            std::ranges::sort(polar);
+            std::array<float, Limb::turns> radius;
+            for (int j = 0; j < Limb::turns; ++j) {
+                const float angle = 2 * pi * j / Limb::turns;
+                int i = 0;
+                while (i < polar.size() && polar[i].first < angle)
+                    ++i;
+                auto a = polar[(i + polar.size() - 1) % polar.size()], b = polar[i % polar.size()];
+                if (i == 0)
+                    a.first -= 2 * pi;
+                if (i == polar.size())
+                    b.first += 2 * pi;
+                radius[j] = std::lerp(
+                    a.second, b.second,
+                    std::clamp((angle - a.first) / std::max(1e-5f, b.first - a.first), 0.f, 1.f));
+            }
+            result.centre << centre;
+            result.radius << radius;
+        }
+        return result;
+    }
+    // Turn the faces added since first away from the middle of the limb or of the head.
+    static void faceOut(Mesh &m, int first, auto middle) {
+        float sum = 0;
+        for (int i = first; i < m.faces.size(); ++i) {
+            const auto &f = m.faces.at(i);
+            const V a = m.points[f[0]], n = V::crossProduct(m.points[f[1]] - a, m.points[f[2]] - a);
+            sum += V::dotProduct(n, a - middle(a));
+        }
+        if (sum < 0)
+            for (int i = first; i < m.faces.size(); ++i)
+                std::reverse(m.faces[i].begin(), m.faces[i].end());
+    }
+    // Leather bracers with a high point on the outer side and a notch over the sleeve seam.
+    void vambraces(QColor leather, QColor gold, QColor silver) {
+        Mesh plates, edges, bands;
+        for (int side : {-1, 1}) {
+            const auto arm = limb(Zone::Arm, side);
+            const float fore =
+                            (place({side * 599.f, 1094, 0}) - place({side * 419.f, 1251, 0})).length() /
+                            239,
+                        elbow = (place({side * 419.f, 1251, 0}) - arm.origin).length();
+            auto away = [&](float a) { return std::abs(std::remainder(a - pi / 2, 2 * pi)); };
+            auto top = [&](float a) {
+                const float b = away(a), notch = pi / 2 + .12f;
+                return b < notch ? std::lerp(26.f, 92.f, b / notch)
+                                 : std::lerp(92.f, 66.f, (b - notch) / (pi - notch));
+            };
+            auto shell = [&](float a, float t, float lift) {
+                const float slim = std::lerp(ease + 7.5f, 6.f, std::clamp((t - 120) / 100, 0.f, 1.f));
+                return arm.at(a, elbow + t * fore, (slim + lift) * unit);
+            };
+            auto middle = [&](V p) {
+                return arm.origin + arm.axis * V::dotProduct(p - arm.origin, arm.axis);
+            };
+            auto add = [&](Mesh &m, int nx, int ny, bool wrap, auto at) {
+                const int first = m.faces.size();
+                surface(m, nx, ny, wrap, at);
+                faceOut(m, first, middle);
+            };
+            add(plates, 48, 12, true, [&](float u, float v) {
+                return shell(2 * pi * u, std::lerp(top(2 * pi * u), 231.f, v), 0);
+            });
+            add(edges, 48, 1, true,
+                [&](float u, float v) { return shell(2 * pi * u, top(2 * pi * u) + 6 * v - 1, 1.6f); });
+            add(edges, 1, 14, false, [&](float u, float v) {
+                const float t = std::lerp(94.f, 200.f, v);
+                return shell(-.12f + .22f * v + (u - .5f) * .085f, t, 1.4f);
+            });
+            add(bands, 48, 1, true, [&](float u, float v) {
+                return shell(2 * pi * u, std::lerp(160.f, 212.f, away(2 * pi * u) / pi) + 6.5f * v, 2);
+            });
+        }
+        finish(plates, "Vambraces", leather, 2.5f);
+        finish(edges, "VambraceTrim", gold, 1);
+        finish(bands, "WristTrim", silver, 1.5f);
+    }
+    // Knee guards of four plates each. They meet in ridges over the shin and the calf.
+    void kneeGuards(QColor silver) {
+        Mesh plates;
+        const float tall = place({0, 465, 0}).y() / 465;
+        auto path = [](std::initializer_list<std::pair<float, float>> knots, float x) {
+            auto b = knots.begin(), a = b++;
+            while (b + 1 != knots.end() && x > b->first)
+                a = b++;
+            return std::lerp(a->second, b->second,
+                             std::clamp((x - a->first) / (b->first - a->first), 0.f, 1.f));
+        };
+        for (int side : {-1, 1}) {
+            const auto leg = limb(Zone::Leg, side);
+            auto middle = [&](V p) {
+                const int i =
+                    std::clamp(int((p.y() - leg.from) / leg.step), 0, int(leg.centre.size()) - 1);
+                return leg.centre.at(i);
+            };
+            for (float half : {-1.f, 1.f}) {
+                int first = plates.faces.size();
+                surface(plates, 22, 6, false, [&](float u, float v) {
+                    const float a = pi * u;
+                    const float top =
+                        path({{0, 424}, {.72f, 484}, {1.5f, 452}, {2.35f, 458}, {pi, 428}}, a);
+                    const float low =
+                        path({{0, 404}, {.95f, 352}, {1.6f, 344}, {2.35f, 350}, {pi, 316}}, a);
+                    const float ridge =
+                        11 * std::max(0.f, 1 - a / .72f) + 6 * std::max(0.f, 1 - (pi - a) / .8f);
+                    return leg.at(half * a, std::lerp(low, top, v) * tall, (15 + ridge + 3 * v) * unit);
+                });
+                faceOut(plates, first, middle);
+                first = plates.faces.size();
+                surface(plates, 8, 8, false, [&](float u, float v) {
+                    const float a = .70f * u;
+                    const float top = std::lerp(552.f, 486.f, u), low = std::lerp(428.f, 484.f, u);
+                    return leg.at(half * a, std::lerp(low, top, v) * tall,
+                                  (16 + 13 * (1 - u) + 3 * v) * unit);
+                });
+                faceOut(plates, first, middle);
+            }
+        }
+        finish(plates, "KneePlates", silver, 3);
+    }
+    // Sleeve seams that break at the biceps and at the elbow.
+    void sleeveSeams(QColor gold) {
+        Mesh thread;
+        for (int side : {-1, 1}) {
+            const auto arm = limb(Zone::Arm, side);
+            const float reach = (place({side * 419.f, 1251, 0}) - arm.origin).length() / 303;
+            surface(thread, 1, 48, false, [&](float u, float v) {
+                const V q = along({{-.62f, 62, 0},
+                                   {-.60f, 116, 0},
+                                   {-.28f, 166, 0},
+                                   {-.30f, 244, 0},
+                                   {-.10f, 300, 0},
+                                   {-.13f, 322, 0},
+                                   {.06f, 352, 0},
+                                   {-.04f, 398, 0}},
+                                  v);
+                // About four millimetres around a sleeve of this size.
+                return arm.at(q.x() + side * (u - .5f) * .09f, q.y() * reach, (ease + 2.5f) * unit);
+            });
+        }
+        finish(thread, "SleeveTrim", gold, 1);
+    }
+    // The hood with its lining and band, and the cloth that gathers around the collar.
+    void raisedHood(QColor fabric, QColor blue, QColor gold) {
+        Mesh cloth, lining, band, edge, cowl;
+        const Hood hood = Hood(anatomy);
+        surface(cloth, 72, 56, false, [&](float u, float v) { return hood.at(u, v, 0); });
+        surface(lining, 72, 40, false,
+                [&](float u, float v) { return hood.at(u, .004f + .99f * v, -4.5f); });
+        // The band narrows from the brow to the cheek. Only its cord goes on to the throat.
+        surface(band, 56, 3, false, [&](float u, float v) {
+            const float s = .13f + .74f * u;
+            return hood.at(s, .008f + Hood::band(s) * v, 1.6f);
+        });
+        surface(edge, 72, 1, false,
+                [&](float u, float v) { return hood.at(u, .018f * v - .002f, 2.8f); });
+        surface(edge, 56, 1, false, [&](float u, float v) {
+            const float s = .13f + .74f * u;
+            return hood.at(s, Hood::band(s) + .018f * v, 2.8f);
+        });
+        const V middle = place({0, 1640, -20});
+        for (Mesh *m : {&cloth, &lining, &band, &edge})
+            faceOut(*m, 0, [&](V) { return middle; });
+        // It leaves from under the lapel, goes around the back of the neck and runs down to
+        // the brooch. Columns and rows are about as far apart, so they serve as a plane.
+        const float clasp = pinRow();
+        auto route = [&](float t) {
+            constexpr float turn = .74f;
+            if (t < turn)
+                return V(std::lerp(28.3f, 5.f, t / turn), 18, 0);
+            const float k = (t - turn) / (1 - turn);
+            return V(std::lerp(5.f, 3.1f, k), std::lerp(18.f, clasp + 1.4f, k), 0);
+        };
+        surface(cowl, 120, 18, false, [&](float u, float v) {
+            const V at = route(u),
+                    step =
+                        (route(std::min(1.f, u + .02f)) - route(std::max(0.f, u - .02f))).normalized();
+            const float full = std::min({1.f, 4 * u + .35f, 1.7f * (1 - u) + .34f});
+            const float across = (v - .5f) * 2.5f * full;
+            // Two soft rolls that twist slowly around the neck.
+            const float wave = .5f - .5f * std::cos(2 * pi * (2 * v + .4f * u));
+            const float edge = std::pow(std::max(0.f, std::sin(pi * v)), .6f);
+            const float roll = edge * (5 + 10 * wave) * std::min(1.f, full + .2f);
+            return onChest(at.x() - step.y() * across, at.y() + step.x() * across * -1, ease + 2 + roll);
+        });
+        faceOut(cowl, 0, [&](V p) { return V(0, p.y(), 0); });
+        finish(cloth, "Hood", fabric, 2.5f);
+        finish(lining, "HoodLining", blue, 1);
+        finish(band, "HoodBand", blue, 1);
+        finish(edge, "HoodTrim", gold, 7.2f);
+        finish(cowl, "HoodCowl", fabric, 2.5f);
+    }
+    // The dark shirt shows between the lapel and the edge of the tunic, down to the brooch.
+    void undershirt(QColor leather, QColor blue, QColor gold) {
+        Mesh shirt, edge, inner;
+        const float lift = ease + 4;
+        auto border = [&](float t, bool left) {
+            const float high = onChest(left ? -2.5f : 1.25f, 18.75f, lift).x();
+            const float low = pin(lift).x() + (left ? -8 : 4) * unit;
+            return V(std::lerp(high, low, t), std::lerp(18.75f, pinRow() + .1f, t), 0);
+        };
+        surface(shirt, 10, 30, false, [&](float u, float v) {
+            const V a = border(1 - v, true), b = border(1 - v, false);
+            return chestPoint(std::lerp(a.x(), b.x(), u), a.y(), lift);
+        });
+        surface(edge, 1, 30, false, [&](float u, float v) {
+            const V b = border(1 - v, false);
+            return chestPoint(b.x() + 5 * unit * u, b.y(), lift + 1.5f);
+        });
+        auto rim = [&](float u, float v) {
+            const float a = .53f + u * (2 * pi - 1.06f);
+            const V base = onChest(16 * a / pi, 18.6f, ease + 3.5f), upper = onChest(0, 19.6f, 0);
+            const V top = V((81.5f + ease) * std::sin(a), upper.y() / unit + 30,
+                            (71.5f + ease) * std::cos(a) - 6) *
+                          unit;
+            return (1 - v) * base + v * top;
+        };
+        surface(inner, 64, 4, false, rim);
+        finish(shirt, "Undershirt", leather, 1);
+        finish(edge, "TunicTrim", gold, 1);
+        finish(inner, "CollarLining", blue, 1);
+    }
+    // A cut stone or its setting, laid on the cloth.
+    void badge(Mesh &m, V center, V normal, V size) const {
+        const int first = m.points.size();
+        const V across = V::crossProduct(V(0, 1, 0), normal).normalized(),
+                up = V::crossProduct(normal, across);
+        for (int j = 0; j < 4; ++j) {
+            const float a = 2 * pi * j / 4;
+            m.points << center + unit * (across * std::sin(a) * size.x() + up * std::cos(a) * size.y());
+        }
+        m.points << center + unit * size.z() * normal << center - unit * size.z() * 1.6f * normal;
+        for (int j = 0; j < 4; ++j) {
+            const int a = first + j, b = first + (j + 1) % 4;
+            m.faces.append({b, a, first + 4});
+            m.faces.append({a, b, first + 5});
+        }
+    }
+    void hoodedMantle(QColor fabric, QColor blue, QColor leather, QColor gold, QColor gem) {
+        const QColor silver("#d3cfde");
+        Mesh seams, lapels, silverwork, crystals, bezels;
+        if (p["coat"].toBool())
+            train(fabric, blue, gold);
+        limbSeams(gold);
+        sleeveSeams(gold);
         crossover(lapels, seams);
         if (p["collar"].toBool()) {
-            Mesh collar, neck, edge;
-            // Raised open collar with an inset dark underlayer.
-            auto rim = [&](float u, float v, float lift) {
-                float a = .52f + u * (2 * pi - 1.04f);
-                auto base = onChest(16 * a / pi, 18.55f, ease + 8);
-                auto upper = onChest(0, 19.6f, 0);
-                V top =
-                    V((86 + ease) * std::sin(a), upper.y() / unit + 31, (76 + ease) * std::cos(a) - 6) *
-                    unit;
-                return (1 - v) * base + v * top + lift * unit * V(std::sin(a), 0, std::cos(a));
-            };
-            surface(collar, 64, 6, false, [&](float u, float v) { return rim(u, v, 0); });
-            surface(edge, 64, 1, false, [&](float u, float v) { return rim(u, .94f + .06f * v, 2); });
-            for (float start : {0.f, .989f})
-                surface(edge, 1, 6, false,
-                        [&](float u, float v) { return rim(start + .011f * u, v, 2); });
-            surface(neck, 64, 5, true, [&](float u, float v) {
-                return onChest(32 * u, 18.3f + 1.45f * v, ease + 3) + unit * V(0, 25 * v, 0);
-            });
-            finish(collar, "HighCollar", fabric, 4);
-            finish(neck, "Neckline", leather, 2);
-            finish(edge, "CollarTrim", gold, 1);
+            highCollar(fabric, leather, gold);
+            undershirt(leather, blue, gold);
+        }
+        if (p["hood"].toBool())
+            raisedHood(fabric, blue, gold);
+        if (p["belt"].toBool())
+            waistband(blue, leather, gold, silver);
+        if (p["bracers"].toBool())
+            vambraces(leather, gold, silver);
+        if (p["boots"].toBool()) {
+            kneeGuards(silver);
+            shinGems(bezels, crystals);
+        }
+        if (p["brooch"].toBool()) {
+            const float scale = p["jewel"].toInt() * .01f;
+            const V center = pin(ease + 14), normal = (pin(ease + 34) - center).normalized();
+            badge(silverwork, center, normal, V(33, 58, 9) * scale);
+            badge(bezels, center + unit * scale * 6 * normal, normal, V(25, 46, 8) * scale);
+            badge(crystals, center + unit * scale * 9 * normal, normal, V(19, 37, 13) * scale);
+        }
+        finish(lapels, "Lapels", blue, 2);
+        finish(seams, "Braid", gold, 1);
+        finish(silverwork, "Settings", silver);
+        finish(bezels, "BezelTrim", gold);
+        finish(crystals, "Jewels", gem);
+    }
+    void aurora(QColor fabric, QColor blue, QColor leather, QColor gold, QColor gem) {
+        const QColor silver("#bdbbcf");
+        Mesh seams, lapels, silverwork, crystals;
+        if (p["coat"].toBool())
+            train(fabric, blue, gold);
+        limbSeams(gold);
+        crossover(lapels, seams);
+        if (p["collar"].toBool()) {
+            highCollar(fabric, leather, gold);
             // Three folds sweep from the sternum, across the right shoulder to the back.
             Mesh mantle, shadows;
             float span = std::abs(onChest(-8, 16.2f, 0).x()) / unit;
@@ -676,37 +1267,7 @@ struct Tailor {
             finish(shadows, "ShoulderLining", blue, 3);
         }
         if (p["belt"].toBool()) {
-            Mesh sash, strap, buckle, tails, ends;
-            auto belt = [&](float u, float v, float lift) {
-                return onChest(u * 32, 4.15f + .65f * std::sin(2 * pi * u) + .65f * v, ease + 21 + lift);
-            };
-            surface(sash, 96, 12, true, [&](float u, float v) {
-                return onChest(u * 32, 3.87f + 2.2f * v, ease + 12 + 2 * std::sin(13 * v + 2 * pi * u));
-            });
-            surface(strap, 96, 3, true, [&](float u, float v) { return belt(u, v, 0); });
-            surface(buckle, 16, 1, true, [&](float u, float v) {
-                float a = 2 * pi * u;
-                float col = 1.41f + (1.2f + .20f * v) * std::sin(a);
-                return belt(col / 32, .5f - (.59f + .22f * v) * std::cos(a), 5);
-            });
-            for (int k = 0; k < 2; k++) {
-                auto ribbon = [&](float u, float v, float lift) {
-                    float t = 1 - v;
-                    // Tuck the sewn end under the leather, clear of the buckle.
-                    float inset = 7 * std::clamp(1.5f - 5 * t, 0.f, 1.f);
-                    V top = onChest(1.6f + k * .97f + .8f * u, 4.4f, ease + 18 - inset);
-                    return top + unit * V((k ? 29 : -8) * t,
-                                          -t * (136 + 44 * k + 22 * (1 - std::abs(2 * u - 1))),
-                                          lift + t * (70 - 6 * k));
-                };
-                surface(tails, 4, 10, false, [&](float u, float v) { return ribbon(u, v, 0); });
-                surface(ends, 4, 1, false, [&](float u, float v) { return ribbon(u, .06f * v, 2); });
-            }
-            finish(sash, "Sash", blue, 3);
-            finish(strap, "Belt", leather, 4);
-            finish(buckle, "BuckleTrim", silver, 2);
-            finish(tails, "Ribbons", blue, 2);
-            finish(ends, "RibbonTrim", gold, 1);
+            waistband(blue, leather, gold, silver);
         }
         if (p["brooch"].toBool()) {
             float scale = p["jewel"].toInt() * .01f;
@@ -715,25 +1276,7 @@ struct Tailor {
             oval(crystals, center + unit * scale * V(0, 0, 13), V(18, 36, 15) * scale, 4);
         }
         if (p["boots"].toBool()) {
-            // Locate the shin crests from the actual boot fronts, not fixed world heights.
-            const auto boots = std::ranges::find(parts, "Wear.Boots", &Mesh::name);
-            require(boots != parts.end(), "Faltan las botas del conjunto");
-            const float crest = .34f * onChest(0, 0, 0).y();
-            for (int side : {-1, 1}) {
-                V center;
-                float best = 1e9f;
-                for (const V &pt : boots->points) {
-                    if (pt.x() * side <= 0)
-                        continue;
-                    float cost = std::abs(pt.y() - crest) - pt.z();
-                    if (cost < best) {
-                        center = pt;
-                        best = cost;
-                    }
-                }
-                oval(silverwork, center + unit * V(0, 0, 4), {17, 44, 8}, 4);
-                oval(crystals, center + unit * V(0, 0, 11), {11, 32, 9}, 4);
-            }
+            shinGems(silverwork, crystals);
         }
         finish(lapels, "Lapels", blue, 2);
         finish(seams, "Braid", gold, 1);
@@ -743,22 +1286,28 @@ struct Tailor {
     void make() {
         QColor fabric(p["fabric"].toString()), lining(p["lining"].toString()),
             leather(p["leather"].toString()), gold(p["metal"].toString()), gem(p["stone"].toString());
-        const bool white = p["style"] == "aurora";
+        const bool white = auroraCut(p);
         fit("Trousers", leather.darker(130), 6);
         fit("Doublet", fabric, ease);
         fit("Cuffs", gold, ease + 4);
         if (p["boots"].toBool()) {
-            fit("Boots", white ? fabric : leather, 14);
+            fit("Boots", white ? fabric : leather, hooded ? 9 : 14);
             if (white)
-                shoes(fabric, gold, leather);
+                shoes(fabric, gold, hooded ? mix(fabric, lining, .16f) : leather);
             else
                 fit("Soles", leather.darker(170), 19);
-            fit("BootTrim", white ? QColor("#c3bfd6") : gold, 18);
+            if (!hooded)
+                fit("BootTrim", white ? QColor("#c3bfd6") : gold, 18);
         }
         if (p["bracers"].toBool()) {
-            fit("Bracers", leather, ease + (white ? 6.5f : 8.f));
-            fit("Brass", white ? QColor("#c3bfd6") : gold, ease + (white ? 9.5f : 12.f));
+            fit("Bracers", leather, hooded ? 3.f : ease + (white ? 6.5f : 8.f));
+            if (!hooded)
+                fit("Brass", white ? QColor("#c3bfd6") : gold, ease + (white ? 9.5f : 12.f));
         }
+        if (hooded)
+            return hoodedMantle(fabric, lining, leather, gold, gem);
+        if (p["hood"].toBool())
+            raisedHood(fabric, lining, gold);
         if (white)
             return aurora(fabric, lining, leather, gold, gem);
         if (p["coat"].toBool())
@@ -891,12 +1440,19 @@ void WardrobeBinding::bindTrims(const Scene &source, const Mesh &layer, int oute
                                 const QList<int> &origins) {
     // Reuse a single spatial index per garment. Only project onto the
     // validated outer faces, never the inner lining or the side walls.
+    const bool hooded = source.anatomy.outfit["style"] == "hooded";
     QList<V> points;
     QList<std::pair<QString, int>> trims;
     for (const auto &detail : source.meshes) {
-        const bool matches = layer.name == "Wear.Doublet"
-                                 ? detail.name == "Wear.Braid" || detail.name == "Wear.Lapels"
-                                 : detail.name == "Wear.Brass";
+        const bool matches =
+            layer.name == "Wear.Doublet"
+                ? detail.name == "Wear.Braid" || detail.name == "Wear.Lapels" ||
+                      (hooded && (detail.name == "Wear.SleeveTrim" || detail.name == "Wear.Undershirt" ||
+                                  detail.name == "Wear.TunicTrim"))
+            : layer.name == "Body"
+                ? detail.name == "Wear.Vambraces" || detail.name == "Wear.VambraceTrim" ||
+                      detail.name == "Wear.WristTrim"
+                : detail.name == "Wear.Brass";
         if (!matches || !detail.visible || !detail.transform.matrix().isIdentity())
             continue;
         const int count = detail.points.size() / 2;
@@ -960,7 +1516,7 @@ WardrobeBinding::WardrobeBinding(const Scene &source, const Mesh &body, const Ri
                 anchors.insert(m.name, seam);
             continue;
         }
-        if (m.name == "Wear.Vamps" && source.anatomy.outfit["style"] == "aurora") {
+        if (m.name == "Wear.Vamps" && auroraCut(source.anatomy.outfit)) {
             for (int k = 0; k < patches.size(); ++k)
                 if (patches.at(k).zone == Zone::Leg && patches.at(k).row >= 17)
                     for (int j = k * 4; j < k * 4 + 4; ++j)
@@ -998,13 +1554,18 @@ WardrobeBinding::WardrobeBinding(const Scene &source, const Mesh &body, const Ri
         if (!valid || origins.contains(-1) || origins.size() * 2 != m.points.size())
             continue;
         anchors.insert(m.name, origins);
-        if (rig && source.anatomy.outfit["style"] == "aurora" &&
+        if (rig && auroraCut(source.anatomy.outfit) &&
             (m.name == "Wear.Doublet" || m.name == "Wear.Bracers"))
             bindTrims(source, m, mask.size(), origins);
         // Decorative trims may be narrower than the underlying strip.
         if (m.name != "Wear.Brass" && m.name != "Wear.BootTrim")
             for (int j : mask)
                 covered.setBit(j);
+    }
+    if (rig && source.anatomy.outfit["style"] == "hooded") {
+        QList<int> same(base.points.size());
+        std::iota(same.begin(), same.end(), 0);
+        bindTrims(source, base, base.faces.size(), same);
     }
     // Keep a ring under the openings so looking into a sleeve never reveals a cut wrist.
     QBitArray exposed(base.points.size());

@@ -1,5 +1,6 @@
 #include "atelier.h"
 #include "drapery.h"
+#include "hood.h"
 #include "identity.h"
 #include "master.h"
 #include "wardrobe.h"
@@ -378,12 +379,103 @@ static void checkDrapery(Scene s) {
     const auto plain = drapery(s, piece(s, "Doublet"));
     CHECK(plain.kind == Drape::Doublet && std::ranges::none_of(plain.field, [](float d) { return std::abs(d) < 30; }));
 }
+// The hooded mantle: its own cut, hair under the hood and pieces that follow the right bones.
+static void checkHood(Scene s) {
+    CHECK(outfitPreset("hooded")["hood"] == true && outfitPreset("aurora")["hood"] == false);
+    auto old = outfitPreset("aurora");
+    old.remove("hood");
+    fillFabricDefaults(old);
+    CHECK(old == outfitPreset("aurora"));
+    execute(s, {{"command", "strands.create"}, {"style", "vivo"}});
+    auto hair = [](const Scene &scene) {
+        QList<QList<V>> points;
+        for (int i = wardrobeEnd(scene); i < scene.meshes.size(); ++i)
+            points << scene.meshes.at(i).points;
+        return points;
+    };
+    const auto loose = hair(s);
+    const auto style = s.anatomy.hair;
+    const auto face = s.meshes.first().points;
+    execute(s, {{"command", "atelier.create"}, {"style", "hooded"}});
+    validate(s);
+    CHECK(s.anatomy.hair == style && s.meshes.first().points == face);
+    for (QString name :
+         {"Hood", "HoodLining", "HoodBand", "HoodTrim", "HoodCowl", "Vambraces", "VambraceTrim",
+          "WristTrim", "KneePlates", "Undershirt", "CollarLining", "BezelTrim"})
+        CHECK(!piece(s, name).points.empty());
+    // The hair stays below the ridge and inside the cheeks of the hood.
+    const auto tucked = hair(s);
+    auto extent = [](const QList<QList<V>> &locks) {
+        V most;
+        for (const auto &points : locks)
+            for (const V &p : points)
+                most = V(std::max(most.x(), std::abs(p.x())), std::max(most.y(), p.y()),
+                         std::max(most.z(), -p.z()));
+        return most;
+    };
+    const V before = extent(loose), after = extent(tucked);
+    float top = 0, wide = 0, deep = 0;
+    for (const V &p : piece(s, "Hood").points) {
+        top = std::max(top, p.y());
+        wide = std::max(wide, p.x());
+        deep = std::max(deep, -p.z());
+    }
+    CHECK(tucked != loose && after.x() < before.x() && after.x() < wide && after.y() < top &&
+          after.z() < deep);
+    // Taking the hood off gives back the same hairstyle, point by point.
+    auto bare = s;
+    execute(bare, {{"command", "atelier.set"}, {"values", J{{"hood", false}}}});
+    CHECK(hair(bare) == loose);
+    execute(bare, {{"command", "atelier.set"}, {"values", J{{"hood", true}}}});
+    CHECK(hair(bare) == tucked);
+    execute(bare, {{"command", "atelier.clear"}});
+    CHECK(hair(bare) == loose);
+    reject(s, {{"command", "atelier.set"}, {"values", J{{"hood", 1}}}});
+
+    const auto rig = skeleton(s);
+    const auto &hood = piece(s, "Hood");
+    const auto weights = bindSkin(rig, hood);
+    const auto high = std::ranges::max_element(hood.points, {}, [](const V &p) { return p.y(); }) -
+                      hood.points.begin();
+    const auto low = std::ranges::min_element(hood.points, {}, [](const V &p) { return p.y(); }) -
+                     hood.points.begin();
+    auto share = [](const Skin &skin, int joint) {
+        int sum = 0;
+        for (int k = 0; k < 4; ++k)
+            if (skin.joints[k] == joint)
+                sum += skin.weights[k];
+        return sum;
+    };
+    CHECK(share(weights.at(high), Head) == 255 && share(weights.at(low), Chest) > 200);
+    for (const auto &skin : weights)
+        CHECK(skin.weights[0] + skin.weights[1] + skin.weights[2] + skin.weights[3] == 255);
+
+    const auto cloth = drapery(s, hood);
+    CHECK(cloth.kind == Drape::Hood && cloth.field.size() == hood.points.size() &&
+          cloth.down.size() == hood.points.size());
+    CHECK(drapery(s, piece(s, "Coat")).kind == Drape::Layers &&
+          drapery(s, piece(s, "Doublet")).kind == Drape::Tunic);
+    CHECK(paintedBraid(s, piece(s, "Braid")) > 0 && paintedBraid(s, piece(s, "SleeveTrim")) == 0);
+    // The train is short over the shins, longest at the sides and rises again at the back.
+    float front = 9, side = 9, back = 9;
+    for (const V &p : piece(s, "Coat").points) {
+        const float angle = std::abs(std::atan2(p.x(), p.z()));
+        (angle < .35f    ? front
+         : angle > 2.95f ? back
+                         : side) = std::min(angle < .35f    ? front
+                                            : angle > 2.95f ? back
+                                                            : side,
+                                            p.y());
+    }
+    CHECK(side < back - .1f && back < front - .05f);
+}
 // Fitted shells must keep their body's influences even where two limbs approach one another.
 static void checkFit(Scene s) {
     execute(s, {{"command", "atelier.create"}, {"style", "aurora"}});
     validate(s);
     checkSlim(s);
     checkDrapery(s);
+    checkHood(s);
     // The checks below compare the cloth with the skin, so they need the plain cut.
     execute(s, {{"command", "atelier.set"}, {"values", J{{"slim", 0}}}});
     checkLightAurora(s);
@@ -456,7 +548,7 @@ int main() {
         CHECK(s.meshes.empty());
         execute(s, {{"command", "anatomy.create"}, {"profile", "female"}});
         auto original = s.active().points;
-        for (QString style : {"aurora", "astral", "ranger", "academy"}) {
+        for (QString style : {"aurora", "hooded", "astral", "ranger", "academy"}) {
             execute(s, {{"command", "atelier.create"}, {"style", style}});
             validate(s);
             CHECK(wardrobeStart(s) == 1 && original == s.meshes.first().points);

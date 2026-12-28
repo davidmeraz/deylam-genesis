@@ -141,6 +141,7 @@ struct Rig : std::array<V, JointCount> {
     bool twist = false;
     float muscle = 0;
     float trainLength = 0;
+    bool hooded = false;
     QList<SkinPoint> soles;
     std::shared_ptr<const ToeFit> toeFit;
     QList<HairChain> hairChains;
