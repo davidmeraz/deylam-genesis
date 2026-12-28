@@ -328,6 +328,7 @@ Scene load(QString path) {
         }
         if (files.contains("anatomy/atelier.json")) {
             a.outfit = get("anatomy/atelier");
+            fillFabricDefaults(a.outfit);
             checkOutfit(a.outfit);
             const int first = wardrobeStart(s);
             require(nativeBody(s) && first < bodyParts, "Vestuario incompleto");

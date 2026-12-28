@@ -4,6 +4,7 @@ namespace {
 struct Projection {
     V point, normal;
     float distance = std::numeric_limits<float>::max();
+    std::array<int, 3> vertices{};
 };
 // Closest point on a triangle. If the projected point leaves the face, test its edges.
 void consider(Projection &best, V position, V a0, V a1, V a2) {
@@ -99,8 +100,11 @@ class SurfaceIndex {
         if (node.left < 0) {
             for (int i = node.start; i < node.end; i++) {
                 auto ids = triangles[i].ids;
+                const float previous = best.distance;
                 consider(best, point, source.points[ids[0]], source.points[ids[1]],
                          source.points[ids[2]]);
+                if (best.distance < previous)
+                    best.vertices = ids;
             }
         } else {
             int a = node.left, b = node.right;
@@ -122,11 +126,11 @@ class SurfaceIndex {
         require(!triangles.empty(), "La superficie está vacía");
         build(0, triangles.size());
     }
-    V nearest(V point) const {
+    Projection nearest(V point) const {
         Projection best;
         visit(0, point, best);
         require(best.distance < std::numeric_limits<float>::max(), "Superficie sin caras válidas");
-        return best.point;
+        return best;
     }
 };
 void validate(const Mesh &target, const Face &face, V normal) {
@@ -142,6 +146,22 @@ void validate(const Mesh &target, const Face &face, V normal) {
         require(f.size() != 4 || QSet<int>(f.begin(), f.end()) != corners, "Ya existe esa cara");
 }
 } // namespace
+QList<SurfaceSample> surfaceSamples(const Mesh &source, const QList<V> &points) {
+    SurfaceIndex tree(source);
+    QList<SurfaceSample> result;
+    result.reserve(points.size());
+    for (const V &point : points) {
+        const auto hit = tree.nearest(point);
+        const auto [i, j, k] = hit.vertices;
+        const V a = source.points[i], u = source.points[j] - a, v = source.points[k] - a;
+        const V p = hit.point - a, n = V::crossProduct(u, v);
+        const float area = n.lengthSquared();
+        const float b = V::dotProduct(n, V::crossProduct(p, v)) / area;
+        const float c = V::dotProduct(n, V::crossProduct(u, p)) / area;
+        result.append({hit.vertices, V(1 - b - c, b, c)});
+    }
+    return result;
+}
 J reproject(Scene &s) {
     auto &dst = s.active();
     require(!dst.source.isEmpty(), "Selecciona una pieza de retopología");
@@ -152,7 +172,7 @@ J reproject(Scene &s) {
     SurfaceIndex tree(*src);
     Mesh result = dst;
     for (auto &p : result.points)
-        p = tree.nearest(p);
+        p = tree.nearest(p).point;
     auto report = result.update();
     require(report["degenerate"] == 0, "La proyección colapsaría caras. Revisa la posición de la pieza");
     dst = std::move(result);

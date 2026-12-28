@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "cloth.h"
 #include "strands.h"
 #include "footrig.h"
 #include "master.h"
@@ -153,6 +154,8 @@ Rig skeleton(const Scene &s) {
     mark(Head, 0, 1574);
     mark(HairTip, 0, 1675, -32);
     mark(CoatTip, 0, 1010);
+    if (a.outfit["style"] == "aurora" && a.outfit["coat"].toBool())
+        rig.trainLength = a.outfit["length"].toInt() * a.params["height"].toDouble() / 18000.;
     for (int side : {-1, 1}) {
         int arm = side > 0 ? ArmL : ArmR, leg = side > 0 ? ThighL : ThighR;
         mark(side > 0 ? ClavicleL : ClavicleR, side * 22, 1488, 52);
@@ -216,6 +219,9 @@ Rig skeleton(const Scene &s) {
     }
     if (!a.hair.locks.empty() && s.motion.physics && s.motion.secondaryDynamics)
         attachLocks(s,rig);
+    if (s.motion.physics && s.motion.clothSwing && duration(s.motion) &&
+        !a.outfit.empty() && a.outfit["simulate"].toBool(true))
+        attachCloth(s, rig);
     return rig;
 }
 namespace {
@@ -339,7 +345,14 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
     const bool face = m.name.startsWith("Face."), hair = m.name.startsWith("Hair.");
     const bool panel =
         m.name == "Wear.Tabard" || m.name == "Wear.Insignia" || m.name == "Wear.Embroidery";
-    const bool coat = m.name == "Wear.Coat" || m.name == "Wear.Hem" || m.name == "Wear.Piping";
+    const bool coat = m.name == "Wear.TrainLining" || m.name == "Wear.Coat" || m.name == "Wear.Hem" ||
+                      m.name == "Wear.Piping";
+    if ((coat || m.name == "Wear.Ribbons" || m.name == "Wear.RibbonTrim") && r.cloth) {
+        auto weights = clothWeights(r, m);
+        if (!weights.empty())
+            return weights;
+    }
+    const bool mantle = m.name == "Wear.ShoulderMantle" || m.name == "Wear.ShoulderLining";
     const bool arms = m.name == "Body" || m.name == "Wear.Doublet" || m.name == "Wear.Cuffs" ||
                       m.name == "Wear.Brass" || m.name == "Wear.Bracers" ||
                       m.name.startsWith("Wear.Shoulder");
@@ -381,6 +394,17 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
             return blend(Head, Head, 0);
         if (hair)
             return blend(Head, HairTip, ramp(0, 240 * unit, r[HairTip].y() - y));
+        if (mantle) {
+            // Anchor the folded end on the sternum. Across the sleeve, turn the
+            // entire cross-section together, even above the neck's usual cutoff.
+            float across = -p.x() / unit;
+            float edge = -r[ArmR].x() / unit;
+            if (across < edge)
+                return blend(Chest, ClavicleR, ramp(45, edge, across));
+            // Keep the upper edge away from the cheek on overhead reaches.
+            const float high = ramp(0, 110, (y - r[ArmR].y()) / unit);
+            return blend(ClavicleR, ArmR, ramp(edge, edge + 90, across) * (1 - .44f * high));
+        }
         int arm = p.x() > 0 ? ArmL : ArmR, leg = p.x() > 0 ? ThighL : ThighR;
         auto along = [&](int a, int b) {
             auto axis = r[b] - r[a];
@@ -461,12 +485,16 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
         if (coat || panel) {
             // Gold edging and embroidery follow the cloth. Fade smoothly across
             // the centre so opposite strides cannot split the back seam.
-            float w = ramp(0, 320 * unit, r[CoatTip].y() - y);
+            const float drop = (r[CoatTip].y() - y) / unit;
             if (panel)
-                return blend(Hips, CoatTip, w);
-            int total = qRound(255 * w);
-            int thigh = qRound(total * .78f);
-            int left = qRound(thigh * ramp(-104 * unit, 104 * unit, p.x()));
+                return blend(Hips, CoatTip, ramp(0, 320, drop));
+            // Keep a split train's back on its swing joint, clear of the heels.
+            // Each front panel follows its own thigh past the slit.
+            const float front = r.trainLength > 0 ? ramp(-95, 86, p.z() / unit) : 0;
+            int total = qRound(255 * ramp(0, 320, drop));
+            int thigh = qRound(total * (r.trainLength > 0 ? front : .78f));
+            float seam = std::lerp(104.f, 29.f, front) * unit;
+            int left = qRound(thigh * ramp(-seam, seam, p.x()));
             return Skin{
                 {Hips, CoatTip, ThighL, ThighR},
                 {quint8(255 - total), quint8(total - thigh), quint8(left), quint8(thigh - left)}};
@@ -550,6 +578,8 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 skin.weights[slot] = quint8(share);
                 return skin;
             }
+            if (m.name == "Wear.Vamps" || m.name == "Wear.SoleTrim" || m.name == "Wear.Outsoles")
+                return blend(foot, fore, 1);
             return toeSkin(r, p, fore, segmented ? r.toeFit->owner[index] : -1);
         }
         if (y < r[Spine].y() + 70 * unit)

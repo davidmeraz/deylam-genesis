@@ -103,7 +103,9 @@ inline constexpr std::array muscleDrivers{ArmL, ArmR, ThighL, ThighR, KneeL, Kne
 inline constexpr int bodyPalette = muscleStart + int(muscleDrivers.size());
 inline constexpr int hairLinks = 4, maxChains = 24;
 inline constexpr int hairPaletteEnd = bodyPalette + hairLinks * maxChains;
-inline constexpr int maxPalette = hairPaletteEnd;
+// Cloth channels follow the active hair chains. The waist uses Hips directly.
+inline constexpr int clothColumns = 15, clothRows = 3, clothCount = clothColumns * clothRows;
+inline constexpr int maxPalette = hairPaletteEnd + clothCount;
 static_assert(maxPalette <= 256);
 using HairChain = std::array<V, hairLinks + 1>;
 constexpr bool muscleChannel(int j) { return j >= muscleStart && j < bodyPalette; }
@@ -130,6 +132,7 @@ struct SkinPoint {
     V position(const Pose &) const;
 };
 struct ToeFit;
+struct Cloth;
 struct Rig : std::array<V, JointCount> {
     std::array<V, 20> tips;
     CorrectiveAmounts correctives{};
@@ -137,23 +140,32 @@ struct Rig : std::array<V, JointCount> {
     bool preserveVolume = false;
     bool twist = false;
     float muscle = 0;
+    float trainLength = 0;
     QList<SkinPoint> soles;
     std::shared_ptr<const ToeFit> toeFit;
     QList<HairChain> hairChains;
     QHash<QString, int> lockChains;
+    std::shared_ptr<const Cloth> cloth;
+    int clothStart() const { return bodyPalette + hairLinks * int(hairChains.size()); }
+    int clothSize() const;
+    V clothPosition(int index) const;
     int driverParent(int j) const {
+        if (j >= clothStart())
+            return Hips;
         if (j < bodyPalette)
             return parentJoint[pivot(j)];
         return (j - bodyPalette) % hairLinks ? j - 1 : int(HairTip);
     }
     V jointPosition(int j) const {
+        if (j >= clothStart())
+            return clothPosition(j - clothStart());
         if (j < bodyPalette)
             return (*this)[pivot(j)];
         return hairChains.at((j-bodyPalette)/hairLinks)[(j-bodyPalette)%hairLinks];
     }
     int jointCount() const {
-        if (!hairChains.empty())
-            return bodyPalette + hairLinks * int(hairChains.size());
+        if (cloth || !hairChains.empty())
+            return clothStart() + (cloth ? clothSize() : 0);
         return muscle           ? bodyPalette
                : twist          ? muscleStart
                : preserveVolume ? paletteSize
@@ -182,8 +194,12 @@ struct Pose {
     float supportInertia = 0; // Root interpolation strength over the next contact interval.
     bool supportLimits = false;
     std::array<V, muscleDrivers.size()> muscleOffsets;
+    std::array<V, clothCount> clothOffsets;
     V translation(int j) const {
         return j == Hips ? offset : muscleChannel(j) ? muscleOffsets[j - muscleStart] : V{};
+    }
+    V translation(const Rig &rig, int j) const {
+        return j >= rig.clothStart() ? clothOffsets[j - rig.clothStart()] : translation(j);
     }
     std::array<QQuaternion, maxPalette> rotations;
     std::array<QMatrix4x4, maxPalette> skin;

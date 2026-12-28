@@ -80,12 +80,24 @@ static void checkExport(const Scene &s, QString file) {
     auto len = qFromLittleEndian<quint32>(bytes.constData() + 12);
     auto doc = QJsonDocument::fromJson(bytes.mid(20, len)).object();
     auto anim = doc["animations"].toArray().at(0).toObject();
-    const int count = s.motion.preserveVolume ? paletteSize : int(JointCount);
-    CHECK(anim["name"] == s.motion.clip && anim["channels"].toArray().size() == count + 1);
+    const auto rig = skeleton(s);
+    const int count = rig.jointCount();
+    const int translations = 1 + (count >= bodyPalette ? int(muscleDrivers.size()) : 0) +
+                             (rig.cloth ? clothCount : 0);
+    CHECK(anim["name"] == s.motion.clip && anim["channels"].toArray().size() == count + translations);
     auto skin = doc["skins"].toArray().at(0).toObject();
     CHECK(skin["joints"].toArray().size() == count);
     auto nodes = doc["nodes"].toArray();
-    for (int j = JointCount; j < count; ++j) {
+    for (int j = bodyPalette; j < count; ++j) {
+        const bool cloth = j >= rig.clothStart();
+        int parent = cloth ? int(Hips) : (j - bodyPalette) % hairLinks ? j - 1 : int(HairTip);
+        CHECK(nodes[parent].toObject()["children"].toArray().contains(j));
+        const auto name = nodes[j].toObject()["name"].toString();
+        CHECK(cloth ? name.startsWith("Cloth.") : name == paletteName(j));
+        auto offset = vec(nodes[j].toObject()["translation"]);
+        CHECK((offset - (rig.jointPosition(j) - rig.jointPosition(parent))).length() < .00001f);
+    }
+    for (int j = JointCount; j < std::min(count, int(paletteSize)); ++j) {
         int driver = supports[j - JointCount];
         auto node = nodes[j].toObject();
         CHECK(node["name"] == "Volume." + boneNames[driver]);
@@ -141,7 +153,10 @@ static void checkControls(Scene s, QString path) {
         CHECK(m.ik[end].size() == 3 && controlAt(m, end, 57).weight == 0 &&
               controlAt(m, end, 59).weight > 0);
         auto poses = sampleClip(r, m);
-        CHECK(poses[12].skin == baseline[12].skin);
+        // The body and hair return exactly to the baseline outside the IK
+        // window. The cloth can still carry momentum from the step.
+        for (int j = 0; j < r.clothStart(); ++j)
+            CHECK(poses[12].skin[j] == baseline[12].skin[j]);
         const auto &q = poses[2];
         CHECK(q.skin[end].map(r[end]).distanceToPoint(goal.target) < 1e-4f);
         CHECK((q.skin[end].mapVector(V(0, 0, 1)) - p.skin[end].mapVector(V(0, 0, 1))).length() < 1e-4f);

@@ -1,8 +1,13 @@
 #include "atelier.h"
 #include "identity.h"
+#include "master.h"
+#include "wardrobe.h"
 #include "strands.h"
 #include "topology.h"
+#include <QFile>
+#include <QJsonDocument>
 #include <QTemporaryDir>
+#include <QtEndian>
 #include <iostream>
 using namespace deylam;
 #define CHECK(x) require((x), QString("Atelier line %1").arg(__LINE__))
@@ -39,6 +44,306 @@ static void reject(Scene &s, J cmd) {
     CHECK(rejected && s.anatomy.outfit == old.anatomy.outfit &&
           s.anatomy.evaluated == old.anatomy.evaluated);
 }
+// Material changes may resample the garment but never edit the character or its clip.
+static void checkCloth(Scene s) {
+    execute(s, {{"command", "motion.create"}, {"clip", "idle"}});
+    s.motion.wind = 80;
+    s.motion.dualQuaternion = 38;
+    const auto data = motionData(s.motion);
+    const auto original = s.anatomy.evaluated;
+    const auto rig = skeleton(s);
+    CHECK(rig.cloth && rig.jointCount() == rig.clothStart() + clothCount);
+    const auto &coat = piece(s, "Coat");
+    const auto skin = bindSkin(rig, coat);
+    const auto lining = bindSkin(rig, piece(s, "TrainLining"));
+    const auto hem = bindSkin(rig, piece(s, "Hem"));
+    CHECK(skin.size() == lining.size() && skin.size() == coat.points.size());
+    for (int i = 0; i < skin.size(); ++i) {
+        const auto &w = skin[i];
+        int sum = 0;
+        for (int j = 0; j < 4; ++j) {
+            sum += w.weights[j];
+            for (int k = 0; k < j; ++k)
+                CHECK(!w.weights[k] || !w.weights[j] || w.joints[k] != w.joints[j]);
+            CHECK(w.joints[j] == Hips ||
+                  (w.joints[j] >= rig.clothStart() && w.joints[j] < rig.jointCount()));
+        }
+        CHECK(sum == 255 && w.joints == lining[i].joints && w.weights == lining[i].weights);
+        if (i < 129)
+            CHECK(w.joints == hem[i].joints && w.weights == hem[i].weights);
+    }
+    auto sample = [&](int weight, int flex, int drag) {
+        execute(s, {{"command", "atelier.set"},
+                    {"values", J{{"weight", weight}, {"flexibility", flex}, {"dissipation", drag}}}});
+        auto r = skeleton(s);
+        return sampleClip(r, s.motion);
+    };
+    const auto silk = sample(15, 85, 20), wool = sample(90, 20, 85);
+    CHECK(motionData(s.motion) == data && original == s.anatomy.evaluated);
+    const auto repeated = sample(15, 85, 20);
+    const int pin = 28 * 129 + 42;
+    const SkinPoint waist{coat.points.at(pin), skin.at(pin)}, tip{coat.points.at(42), skin.at(42)};
+    float difference = 0;
+    for (int i = 0; i < silk.size(); ++i) {
+        const auto &a = silk.at(i);
+        CHECK(a.clothOffsets == repeated.at(i).clothOffsets);
+        CHECK(a.skin[Hips] == wool.at(i).skin[Hips] && a.skin[Head] == wool.at(i).skin[Head]);
+        CHECK((waist.position(a) - a.skin[Hips].map(waist.point)).length() < .00001f);
+        difference = std::max(difference, (tip.position(a) - tip.position(wool.at(i))).length());
+        const auto mid = playbackPose(rig, silk, i, .5f);
+        auto next = tip.position(silk.at((i + 1) % silk.size()));
+        CHECK((tip.position(mid) - .5f * (tip.position(a) + next)).length() < .001f);
+        CHECK((tip.position(a) - next).length() < .05f);
+        for (int j = rig.clothStart(); j < rig.jointCount(); ++j) {
+            CHECK(rig.driverParent(j) == Hips && std::abs(a.rotations[j].length() - 1) < .0001f);
+            CHECK(a.skin[j].map(rig.jointPosition(j)).y() > 0);
+        }
+    }
+    CHECK(difference > .01f);
+    s.motion.wind = 0;
+    auto calm = sampleClip(skeleton(s), s.motion);
+    CHECK(calm.first().clothOffsets != silk.first().clothOffsets);
+    s.motion.physics = false;
+    CHECK(!skeleton(s).cloth);
+    s.motion.physics = true;
+    s.motion.clothSwing = 0;
+    CHECK(!skeleton(s).cloth);
+    s.motion.clothSwing = 65;
+    execute(s, {{"command", "atelier.set"}, {"values", J{{"simulate", false}}}});
+    CHECK(!skeleton(s).cloth);
+    for (auto values :
+         {J{{"simulate", 1}}, J{{"weight", 101}}, J{{"flexibility", .5}}, J{{"dissipation", -1}}})
+        reject(s, {{"command", "atelier.set"}, {"values", values}});
+}
+// Test what an animation player receives, and what remains when the artist
+// reopens the editable project. Only the former omits covered triangles.
+static void checkWardrobeExport(Scene s, int covered) {
+    QTemporaryDir dir;
+    CHECK(dir.isValid());
+    const auto dgen = dir.filePath("fitting.dgen"), glb = dir.filePath("fitting.glb");
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    const auto before = motionData(s.motion);
+    const auto rig = skeleton(s);
+    const auto run = sampleClip(rig, s.motion);
+    CHECK(std::ranges::any_of(
+        run, [](const Pose &pose) { return pose.rotations[CoatTip].toEulerAngles().x() > 10; }));
+    // At each high kick the far panel must hang down, even though the
+    // shared swing joint rises. Measure relative to the asymmetric cut.
+    const auto &coat = piece(s, "Coat");
+    const auto skin = bindSkin(rig, coat);
+    for (int heel : {HeelL, HeelR}) {
+        bool kicked = false;
+        for (const auto &pose : run) {
+            const auto hips = pose.skin[Hips].inverted();
+            const auto foot = hips.map(pose.skin[heel].map(rig[heel])) - rig[CoatTip];
+            if (foot.z() > -.50f * rig.trainLength || foot.y() < -.72f * rig.trainLength)
+                continue;
+            kicked = true;
+            auto rise = [&](int index) {
+                const SkinPoint hem{coat.points.at(index), skin.at(index)};
+                return hips.map(hem.position(pose)).y() - hem.point.y();
+            };
+            const int near = heel == HeelL ? 46 : 82;
+            CHECK(rise(near) > rise(128 - near) + .08f * rig.trainLength);
+            CHECK(rise(64) < .22f * rig.trainLength);
+        }
+        CHECK(kicked);
+    }
+    save(s, dgen, {});
+    auto loaded = load(dgen);
+    CHECK(loaded.meshes.first().faces == s.meshes.first().faces);
+    CHECK(loaded.anatomy.outfit == s.anatomy.outfit && currentMaster(loaded));
+    CHECK(WardrobeBinding(loaded, loaded.meshes.first()).coveredFaces() == covered);
+    exportMotion(loaded, glb);
+    CHECK(motionData(loaded.motion) == before);
+    QFile file(glb);
+    CHECK(file.open(QIODevice::ReadOnly));
+    auto bytes = file.readAll();
+    CHECK(bytes.startsWith("glTF") && bytes.size() > 20);
+    auto len = qFromLittleEndian<quint32>(bytes.constData() + 12);
+    const auto doc = QJsonDocument::fromJson(bytes.mid(20, len)).object();
+    const auto nodes = doc["nodes"].toArray();
+    const auto channels = doc["animations"].toArray().first().toObject()["channels"].toArray();
+    int translated = 0, rotated = 0;
+    for (auto channel : channels) {
+        auto target = channel.toObject()["target"].toObject();
+        if (!nodes.at(target["node"].toInt()).toObject()["name"].toString().startsWith("Cloth."))
+            continue;
+        translated += target["path"] == "translation";
+        rotated += target["path"] == "rotation";
+    }
+    CHECK(translated == clothCount && rotated == clothCount);
+    const auto meshes = doc["meshes"].toArray();
+    CHECK(meshes.size() == loaded.meshes.size());
+    auto first = meshes.first().toObject();
+    CHECK(first["name"] == "Body");
+    auto index = first["primitives"].toArray().first().toObject()["indices"].toInt();
+    CHECK(doc["accessors"].toArray().at(index).toObject()["count"] ==
+          (s.meshes.first().faces.size() - covered) * 6);
+}
+static void checkLightAurora(Scene s) {
+    for (auto &m : s.meshes)
+        if (m.name.startsWith("Wear.Shoulder"))
+            m.visible = false;
+    const auto original = s;
+    execute(
+        s, {{"command", "atelier.set"}, {"values", J{{"ease", 5}, {"coat", false}, {"brooch", false}}}});
+    validate(s);
+    CHECK(!piece(s, "ShoulderMantle").visible && !piece(s, "ShoulderLining").visible);
+    const auto &shirt = piece(s, "Doublet");
+    const int offset = shirt.points.size() / 2;
+    int panels = 0;
+    while (panels < shirt.faces.size() && shirt.faces[panels].front() < offset)
+        ++panels;
+    CHECK(panels > 0 && 2 * panels <= shirt.faces.size());
+    for (int i = 0; i < panels; ++i) {
+        const auto &outer = shirt.faces[i], &lining = shirt.faces[i + panels];
+        CHECK(lining[0] == outer[0] + offset && lining[2] == outer[2] + offset);
+    }
+    for (QString name : {"Jewels", "Settings"}) {
+        auto boots = piece(original, name).points;
+        const auto removed = boots.removeIf([](V p) { return p.y() > .8f; });
+        CHECK(removed > 0 && boots.size() == 2 * removed && piece(s, name).points == boots);
+    }
+    // One closed strip has Euler characteristic two, even with the pin removed.
+    const auto &lapel = piece(s, "Lapels");
+    CHECK(lapel.points.size() - topologyStats(lapel)["edges"].toInt() + lapel.faces.size() == 2);
+    const auto &body = s.meshes.first();
+    const auto rig = skeleton(s);
+    const WardrobeBinding fit(s, body, &rig);
+    // Outer and inner edges travel together, with normalized GPU/export weights.
+    for (QString name : {"Braid", "Lapels", "Brass", "SleeveTrim"}) {
+        const auto &garment = piece(s, name);
+        const auto skin = fit.skin(rig, garment);
+        CHECK(skin.size() == garment.points.size());
+        for (int i = 0; i < skin.size() / 2; ++i) {
+            const auto &outer = skin[i], &inner = skin[i + skin.size() / 2];
+            CHECK(outer.joints == inner.joints && outer.weights == inner.weights &&
+                  outer.shape == inner.shape);
+            const auto &w = outer.weights;
+            CHECK(w[0] + w[1] + w[2] + w[3] == 255);
+        }
+    }
+    const auto braid = fit.skin(rig, piece(s, "Braid"));
+    for (int shoulder : {ClavicleL, ClavicleR})
+        CHECK(std::ranges::any_of(braid, [&](const Skin &w) {
+            for (int k = 0; k < 4; ++k)
+                if (w.joints[k] == shoulder && w.weights[k] > 0)
+                    return true;
+            return false;
+        }));
+    const auto &seam = piece(s, "SleeveTrim");
+    const auto weights = fit.skin(rig, seam);
+    const auto bent = armTestPose(rig, armTests.indexOf("elbowBend"));
+    const int half = seam.points.size() / 4; // Outer layer, one sleeve.
+    CHECK(half > 0 && weights.size() == seam.points.size());
+    auto center = [&](int k) {
+        auto at = [&](int j) { return SkinPoint{seam.points[j], weights[j]}.position(bent); };
+        return (at(k) + at(k + 1)) * .5f;
+    };
+    for (int i = 0; i < half; i += 2) {
+        V left = center(i), right = center(i + half);
+        left.setX(-left.x());
+        CHECK((left - right).length() < .001f);
+    }
+    // The short cut pins both strips to the waist, including the inner faces.
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    const auto running = skeleton(s);
+    CHECK(running.cloth && running.clothSize() == 20);
+    const auto tails = bindSkin(running, piece(s, "Ribbons"));
+    const auto tips = bindSkin(running, piece(s, "RibbonTrim"));
+    CHECK(tails.size() == 220 && tips.size() == 40);
+    const auto frames = sampleClip(running, s.motion);
+    for (int k : {0, 1}) {
+        const int slot = k * 10 + 9;
+        CHECK(tails[55 * k + 50].joints[0] == Hips);
+        CHECK(tails[55 * k].joints[0] == running.clothStart() + slot);
+        CHECK(tips[10 * k].joints == tails[55 * k].joints);
+        CHECK(tips[10 * k + 20].weights == tips[10 * k].weights);
+        CHECK(std::ranges::any_of(frames, [&](const Pose &frame) {
+            return (frame.clothOffsets[slot] - frames.first().clothOffsets[slot]).length() > .005f;
+        }));
+        for (const auto &frame : frames) {
+            CHECK(frame.clothOffsets[k * 10].length() < .00001f);
+            CHECK(std::isfinite(frame.clothOffsets[slot].length()));
+        }
+    }
+    s.motion.physics = false;
+    CHECK(!skeleton(s).cloth);
+    s.motion.physics = true;
+    // Exercise the armhole and keep the braids within the cloth without a sash.
+    execute(s, {{"command", "anatomy.set"}, {"values", J{{"waist", 125}, {"chest", 80}}}});
+    execute(s, {{"command", "atelier.set"}, {"values", J{{"sleeve", 2}, {"belt", false}}}});
+    validate(s);
+    CHECK(!skeleton(s).cloth);
+}
+// Fitted shells must keep their body's influences even where two limbs approach one another.
+static void checkFit(Scene s) {
+    execute(s, {{"command", "atelier.create"}, {"style", "aurora"}});
+    validate(s);
+    checkLightAurora(s);
+    const auto &body = s.meshes.first();
+    const auto rig = skeleton(s);
+    WardrobeBinding fit(s, body, &rig);
+    CHECK(fit.coveredFaces() > 0 && fit.coveredFaces() < body.faces.size());
+    checkWardrobeExport(s, fit.coveredFaces());
+    checkCloth(s);
+    const auto skin = bindSkin(rig, body);
+    const auto &patches = bodyPatches();
+    const auto bent = armTestPose(rig, armTests.indexOf("elbowBend"));
+    const auto squat = legTestPose(rig, legTests.indexOf("squat"));
+    for (QString name : {"Doublet", "Trousers"}) {
+        const auto &garment = piece(s, name);
+        const auto weights = fit.skin(rig, garment);
+        CHECK(weights.size() == garment.points.size());
+        int face = 0;
+        for (int k = 0; k < patches.size(); ++k) {
+            auto [zone, row, col, digit, segment] = patches.at(k);
+            bool covered = name == "Doublet" ? (zone == Zone::Torso && row >= 3 && row <= 19) ||
+                                                   (zone == Zone::Arm && row >= 1 && row <= 12)
+                                             : (zone == Zone::Torso && row <= 4) ||
+                                                   (zone == Zone::Leg && row >= 1 && row <= 15);
+            if (!covered)
+                continue;
+            for (int f = 0; f < 4; ++f) {
+                const auto &base = body.faces.at(4 * k + f);
+                const auto &shell = garment.faces.at(face++);
+                for (int c = 0; c < base.size(); ++c) {
+                    const auto &influence = skin.at(base[c]);
+                    for (int layer = 0; layer < 2; ++layer) {
+                        const int id = shell[c] + layer * garment.points.size() / 2;
+                        const auto &bound = weights.at(id);
+                        CHECK(influence.weights == bound.weights && influence.joints == bound.joints &&
+                              influence.shape == bound.shape);
+                        const auto &pose = name == "Doublet" ? bent : squat;
+                        auto a = SkinPoint{body.points.at(base[c]), influence}.position(pose);
+                        auto b = SkinPoint{garment.points.at(id), bound}.position(pose);
+                        CHECK((a - b).length() < .014f);
+                    }
+                }
+            }
+        }
+        CHECK(face > 0);
+    }
+    auto detail = body;
+    subdivideSurface(detail);
+    WardrobeBinding fine(s, detail);
+    CHECK(fine.coveredFaces() == fit.coveredFaces() * 4);
+    for (int f = 0; f < detail.faces.size(); ++f)
+        CHECK(fine.hides(f) == fit.hides(f / 4));
+    for (const auto &pt : piece(s, "Hem").points)
+        CHECK(pt.y() > .15f);
+    for (auto &m : s.meshes)
+        if (m.name == "Wear.Doublet")
+            m.visible = false;
+    const int withoutShirt = WardrobeBinding(s, s.meshes.first()).coveredFaces();
+    CHECK(withoutShirt > 0 && withoutShirt < fit.coveredFaces());
+    for (int i = wardrobeStart(s); i < wardrobeEnd(s); ++i)
+        s.meshes[i].visible = false;
+    CHECK(WardrobeBinding(s, s.meshes.first()).coveredFaces() == 0);
+    execute(s, {{"command", "atelier.clear"}});
+    CHECK(WardrobeBinding(s, s.meshes.first()).coveredFaces() == 0);
+}
 int main() {
     try {
         Scene s;
@@ -46,10 +351,22 @@ int main() {
         CHECK(s.meshes.empty());
         execute(s, {{"command", "anatomy.create"}, {"profile", "female"}});
         auto original = s.active().points;
-        for (QString style : {"astral", "ranger", "academy"}) {
+        for (QString style : {"aurora", "astral", "ranger", "academy"}) {
             execute(s, {{"command", "atelier.create"}, {"style", style}});
             validate(s);
             CHECK(wardrobeStart(s) == 1 && original == s.meshes.first().points);
+            auto animated = s;
+            execute(animated, {{"command", "motion.create"}, {"clip", "walk"}});
+            auto r = skeleton(animated);
+            CHECK(r.cloth && r.jointCount() <= 256);
+            auto posed = sampleClip(r, animated.motion);
+            for (QString name : {"Coat", "Hem", "Piping"}) {
+                const auto &m = piece(animated, name);
+                auto skin = bindSkin(r, m);
+                CHECK(skin.first().joints[0] >= r.clothStart());
+                CHECK(
+                    std::isfinite(SkinPoint{m.points.first(), skin.first()}.position(posed.last()).y()));
+            }
         }
         for (auto values : {J{{"length", 91}}, J{{"brooch", 1}}, J{{"style", "astral"}},
                             J{{"leather", "#edgfff"}}, J{{"fee", 0}}})
@@ -78,6 +395,12 @@ int main() {
         QTemporaryDir dir;
         CHECK(dir.isValid());
         auto path = dir.filePath("atelier.dgen");
+        auto legacy = s;
+        legacy.anatomy.outfit.remove("simulate");
+        for (auto c : fabricSettings)
+            legacy.anatomy.outfit.remove(c.key);
+        save(legacy, path, {});
+        CHECK(load(path).anatomy.outfit == p);
         save(s, path, {});
         Scene loaded = load(path);
         CHECK(loaded.anatomy.outfit == p && loaded.anatomy.hair == h &&
@@ -98,6 +421,7 @@ int main() {
         execute(male, {{"command", "atelier.create"}, {"profile", "male"}, {"style", "astral"}});
         validate(male);
         CHECK(male.active().name == "Wear.Doublet");
+        checkFit(male);
         auto stress = male;
         execute(
             stress,

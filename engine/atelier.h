@@ -8,6 +8,10 @@ struct Adjustment {
 inline constexpr Adjustment tailoring[] = {{"ease", "Holgura", 5, 23},    {"sleeve", "Manga", 2, 12},
                                            {"length", "Largo", 22, 84},   {"flare", "Vuelo", 0, 100},
                                            {"folds", "Pliegues", 0, 100}, {"jewel", "Gema", 60, 140}};
+inline constexpr Adjustment fabricSettings[] = {{"weight", "Peso", 0, 100},
+                                                {"flexibility", "Flexibilidad", 0, 100},
+                                                {"dissipation", "Amortiguar", 0, 100}};
+void fillFabricDefaults(J &);
 inline constexpr const char *pieces[] = {"coat", "collar", "belt", "bracers", "boots", "brooch"};
 inline constexpr const char *dyes[] = {"fabric", "lining", "leather", "metal", "stone"};
 J outfitPreset(QString style);

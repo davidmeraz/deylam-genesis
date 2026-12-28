@@ -1,4 +1,5 @@
 #include "cliptime.h"
+#include "cloth.h"
 #include "motion.h"
 #include "running.h"
 #include "curves.h"
@@ -427,7 +428,7 @@ static void buildSkin(Pose &p, const Rig &rig) {
         mat.setToIdentity();
         if (parent >= 0)
             mat = p.skin[parent];
-        mat.translate(rig.jointPosition(j) + p.translation(j));
+        mat.translate(rig.jointPosition(j) + p.translation(rig, j));
         mat.rotate(p.rotations[j]);
         mat.translate(-rig.jointPosition(j));
     }
@@ -470,6 +471,9 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
         p.rotations[j] = QQuaternion::slerp(a.rotations[j], b.rotations[j], fraction);
     for (int i=0;i<int(p.muscleOffsets.size());++i)
         p.muscleOffsets[i]=a.muscleOffsets[i]+(b.muscleOffsets[i]-a.muscleOffsets[i])*fraction;
+    if (rig.cloth)
+        for (int i = 0; i < clothCount; ++i)
+            p.clothOffsets[i] = a.clothOffsets[i] + (b.clothOffsets[i] - a.clothOffsets[i]) * fraction;
     if (a.curves.empty())
         buildSkin(p, rig);
     else {
@@ -502,8 +506,14 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
 QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
     int count = duration(m);
     require(count > 0, "Falta un clip Motion");
-    if (m.layer.source && m.layer.amount)
-        return blendClip(rig, m);
+    if (m.layer.source && m.layer.amount) {
+        // Only the final, blended trajectory drives the fabric.
+        auto body = rig;
+        body.cloth.reset();
+        auto poses = blendClip(body, m);
+        simulateCloth(rig, m, poses);
+        return poses;
+    }
     QList<Pose> result(count);
     for (int i = 0; i < count; i++) {
         auto &p = result[i];
@@ -570,6 +580,7 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         solveContacts(rig, m, result);
     if (m.physics && (m.secondaryDynamics || openTake(m)))
         secondaryMotion(rig, m, result);
+    simulateCloth(rig, m, result);
     if (!m.tangents.empty())
         sampleCurves(m, result);
     return result;

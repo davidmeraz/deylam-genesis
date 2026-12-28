@@ -1,3 +1,4 @@
+#include "wardrobe.h"
 #include "intelligence.h"
 #include "handcomparison.h"
 #include "feet.h"
@@ -8,6 +9,7 @@
 #include <QPainter>
 #include <algorithm>
 #include <cmath>
+#include <optional>
 namespace deylam {
 namespace {
 constexpr int height = 512;
@@ -797,11 +799,14 @@ static Comparison compareFigure(const Scene &s, bool outfit, bool motion, Regist
     }
     Comparison result;
     V lo(1e9, 1e9, 1e9), hi = -lo;
+    std::optional<WardrobeBinding> fit;
+    if (outfit && (posed || tpose))
+        fit.emplace(s, s.meshes.first(), &rig);
     auto place = [&](const Mesh &m) {
         auto mat = m.transform.matrix();
         QList<Skin> skin;
         if (posed || tpose)
-            skin = bindSkin(rig, m);
+            skin = fit ? fit->skin(rig, m) : bindSkin(rig, m);
         Mesh part;
         part.faces = m.faces;
         part.points.reserve(m.points.size());

@@ -560,26 +560,27 @@ En **Cabello**, elige una vista y activa **Superponer** para alinear la imagen. 
 
 En `strands.add` y `strands.edit`, `thickness` controla el espesor relativo de la sección (20 a 140 %), `taper` afina la punta con valores positivos y conserva más ancho con valores negativos (−50 a 80). `follow` orienta la sección tangente al cráneo antes del giro (0 a 100 %). Los proyectos sin estos campos conservan los valores 100, 0 y 0. En el visor con iluminación Celestial, reducir el espesor también suaviza el volumen de la luz y dibuja reflejos en función de la posición dentro del mechón.
 
-## Vestuario
+## Vestimenta
 
-El ejemplo [atelier.json](../examples/atelier.json) parte de una escena vacía. Sobre una base nativa con vínculo activo, omite `profile` para vestir al personaje actual. Ejecutar `atelier.create` otra vez reemplaza el conjunto y sus ajustes.
+En una escena vacía, indica el perfil y el conjunto. Sobre una base nativa con vínculo activo, omite `profile` para vestir al personaje actual. Ejecutar `atelier.create` otra vez reemplaza el conjunto y sus ajustes.
 
 ```json
 [
-    {"command":"atelier.create","profile":"female","style":"ranger"},
-    {"command":"atelier.set","values":{"length":48,"sleeve":5,"fabric":"#23726d","brooch":false}},
-    {"command":"atelier.frame","region":"waist"},
+    {"command":"atelier.create","profile":"male","style":"aurora"},
+    {"command":"atelier.set","values":{"length":80,"sleeve":12,"fabric":"#f2eff9","stone":"#55d9ff"}},
+    {"command":"atelier.frame","region":"full"},
     {"command":"atelier.stats"}
 ]
 ```
 
 | Operación | Efecto |
 |---|---|
-| atelier.create | style admite astral, ranger o academy. En una escena vacía se requiere profile male o female, que también crea rostro y cabello |
-| atelier.mode | enabled activa o desactiva el panel. Al activarlo encuadra la figura |
+| atelier.create | style admite aurora, astral, ranger o academy. En una escena vacía se requiere profile male o female, que también crea rostro y cabello |
+| atelier.mode | En el editor, enabled activa Vestimenta y encuadra la figura o vuelve a Personajes |
+| atelier.preview | Solo en el editor con Vestimenta y un traje activos. Elige pose, frame entero desde 0 y play booleano. Por defecto usa base, 0 y false. Acepta wind en pruebas animadas con físicas. Devuelve pose, frame y frames |
 | atelier.frame | region admite full, bust, waist o boots. Por defecto usa full |
 | atelier.set | values actualiza una o más propiedades de la tabla siguiente |
-| atelier.reset | Restablece el corte, los accesorios y colores del conjunto actual |
+| atelier.reset | Restablece el corte, los accesorios, el tejido y los colores del conjunto actual |
 | atelier.clear | Retira todo el vestuario |
 | atelier.stats | Devuelve current, values y parts, el número de mallas de vestuario vinculadas |
 
@@ -590,8 +591,30 @@ El ejemplo [atelier.json](../examples/atelier.json) parte de una escena vacía. 
 | length | Longitud del faldón de 22 a 84. El bajo se limita según la altura disponible |
 | flare, folds | Vuelo e intensidad de los pliegues de 0 a 100 |
 | jewel | Tamaño del broche de 60 a 140 % |
+| simulate | Booleano. Activa la simulación del faldón o las tiras de Aurora ligera. Por defecto true, también al abrir conjuntos anteriores |
+| weight, flexibility, dissipation | Peso, flexibilidad y amortiguación del tejido. Enteros de 0 a 100, con valor inicial 50 |
 | coat, collar, belt, bracers, boots, brooch | Booleanos para faldón, cuello y hombros, cinturón, brazales, botas y broche |
 | fabric, lining, leather, metal, stone | Colores #RRGGBB de tela, forro, cuero, metal y piedra |
+
+En `atelier.preview`, las poses fijas son `base`, `down`, `raised`, `elbowBend` y `squat`. Las pruebas animadas son `breeze`, `walk`, `run`, `wave` y `current`. Esta última requiere un clip activo. `breeze` usa el reposo animado con viento 72. El parámetro opcional `wind` admite enteros de 0 a 100 y solo afecta a la prueba actual. Reproduce o detén la prueba en el panel sin cambiar el clip ni el historial. Salir de Vestimenta o elegir `base` cancela la prueba.
+
+```json
+[
+    {"command":"workspace.set","name":"outfit"},
+    {"command":"atelier.set","values":{"simulate":true,"weight":15,"flexibility":85,"dissipation":20}},
+    {"command":"atelier.preview","pose":"breeze","wind":85,"frame":25},
+    {"command":"atelier.preview","pose":"run","frame":4},
+    {"command":"atelier.preview","pose":"base"}
+]
+```
+
+Las prendas ajustadas toman las influencias de las articulaciones del cuerpo nativo. El visor y `motion.export` omiten las caras interiores cubiertas por las piezas visibles. El archivo DGEN conserva la malla completa. Los cuatro cortes nativos comparten la simulación del faldón. El editor ofrece los ajustes de seda (15, 85, 20), lino (50, 50, 50) y paño (90, 20, 85) en el orden `weight`, `flexibility`, `dissipation`.
+
+En Aurora sin faldón, activa `belt` y `simulate` para que las dos tiras de la faja se muevan de forma independiente. Cada tira tiene diez segmentos. El borde superior sigue la cintura y el adorno dorado acompaña la punta. Los parámetros del tejido y del clip también se aplican a las tiras.
+
+Con `coat` y `simulate` activos, `motion.set` controla el movimiento del faldón mediante `physics`, `clothSwing`, `stiffness`, `damping` y `wind`. Usa `physics: true` y un `clothSwing` mayor que cero. Los ajustes del tejido se guardan en el conjunto y los del clip en la animación. La simulación se calcula a 120 Hz sobre la pose final. Mantiene 15 anclajes de cintura y mueve 45 puntos compartidos por tela, forro y ribetes. La exportación animada GLB guarda rotaciones y traslaciones en los canales `Cloth.1.1` a `Cloth.15.3`.
+
+Los contactos aproximan las piernas y el calzado con cápsulas. Comprueba manualmente los giros y posturas extremas. La simulación no considera la autocolisión, el contacto con las manos ni los objetos de la escena.
 
 Los controles numéricos aceptan enteros. Las distancias de corte se refieren a la base de 180 cm y se escalan con la estatura. La holgura usa milímetros de referencia y el largo usa centímetros.
 

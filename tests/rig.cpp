@@ -382,6 +382,10 @@ int main() {
         for (QString profile : {"male", "female"}) {
             Scene s;
             execute(s, {{"command", "atelier.create"}, {"profile", profile}, {"style", "astral"}});
+            // This suite checks the exact body-only palette and its GLB layout.
+            // The combined body, hair and fabric palette is checked in Atelier.
+            execute(s, {{"command", "strands.clear"}});
+            execute(s, {{"command", "atelier.set"}, {"values", J{{"simulate", false}}}});
             execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
             checkLimits(s);
             checkTwist(s);

@@ -2,6 +2,13 @@
 #include "identity.h"
 #include "strands.h"
 namespace deylam {
+void fillFabricDefaults(J &p) {
+    if (!p.contains("simulate"))
+        p["simulate"] = true;
+    for (auto c : fabricSettings)
+        if (!p.contains(c.key))
+            p[c.key] = 50;
+}
 J outfitPreset(QString style) {
     struct Pattern {
         const char *id;
@@ -9,6 +16,7 @@ J outfitPreset(QString style) {
         const char *colors[5];
     };
     static constexpr Pattern sets[] = {
+        {"aurora", 10, 12, 80, 84, 46, {"#f2eff9", "#242553", "#25222e", "#edc582", "#55d9ff"}},
         {"astral", 12, 12, 72, 66, 58, {"#414471", "#ebe4cc", "#302b48", "#f5c578", "#42e6dd"}},
         {"ranger", 10, 4, 41, 28, 19, {"#2f685c", "#8da779", "#4b3440", "#e9b368", "#ff9e44"}},
         {"academy", 9, 8, 35, 88, 89, {"#ac455c", "#faebd9", "#353453", "#ffcf81", "#86cfff"}}};
@@ -22,6 +30,7 @@ J outfitPreset(QString style) {
         for (auto key : pieces)
             p[key] = true;
         p["bracers"] = style != "academy";
+        fillFabricDefaults(p);
         return p;
     }
     require(false, "Conjunto desconocido");
@@ -30,6 +39,11 @@ J outfitPreset(QString style) {
 void checkOutfit(const J &p) {
     auto defaults = outfitPreset(p["style"].toString());
     require(p.size() == defaults.size(), "Propiedades de vestuario inválidas");
+    require(p["simulate"].isBool(), "Se requiere un booleano en simulate");
+    for (auto c : fabricSettings) {
+        int n = p[c.key].toInt(c.min - 1);
+        require(n >= c.min && n <= c.max, QString("Valor inválido en %1").arg(c.label));
+    }
     for (auto c : tailoring) {
         int n = p[c.key].toInt(c.min - 1);
         require(n >= c.min && n <= c.max, QString("Valor inválido en %1").arg(c.label));
@@ -119,9 +133,7 @@ J atelierCommand(Scene &s, const J &j) {
         bool create = cmd == "atelier.create";
         if (create && s.meshes.empty()) {
             auto profile = j["profile"].toString();
-            execute(next, {{"command", "strands.create"},
-                           {"profile", profile},
-                           {"style", profile == "male" ? "short" : "long"}});
+            execute(next, {{"command", "strands.create"}, {"profile", profile}, {"style", "vivo"}});
         }
         require(nativeBody(next) && currentMaster(next),
                 "Se necesita un cuerpo nativo sin cambios manuales");
@@ -147,7 +159,19 @@ J atelierCommand(Scene &s, const J &j) {
                 }
                 checkOutfit(p);
             }
-            dress(next, p, create || cmd == "atelier.reset");
+            // Changing physical properties leaves the cut, visibility and selection intact.
+            bool recut = cmd != "atelier.set";
+            if (!recut) {
+                auto shape = p;
+                shape["simulate"] = next.anatomy.outfit["simulate"];
+                for (auto c : fabricSettings)
+                    shape[c.key] = next.anatomy.outfit[c.key];
+                recut = shape != next.anatomy.outfit;
+            }
+            if (recut)
+                dress(next, p, create || cmd == "atelier.reset");
+            else
+                next.anatomy.outfit = p;
             if (create) {
                 execute(next, {{"command", "scene.select"}, {"object", "Wear.Doublet"}});
                 frame(next, "full");

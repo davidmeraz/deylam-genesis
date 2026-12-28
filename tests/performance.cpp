@@ -348,6 +348,53 @@ void checkSecondary(Scene s) {
     reject(s, {{"command", "motion.set"}, {"values", J{{"secondaryDynamics", 1}}}});
     reject(s, {{"command", "motion.set"}, {"values", J{{"stiffness", 100.5}}}});
 }
+void checkHair(Scene s) {
+    CHECK(s.anatomy.hair.style == "vivo");
+    set(s, {{"physics", true}, {"secondaryDynamics", true}, {"wind", 60}, {"hairSwing", 90}});
+    auto rig = skeleton(s);
+    CHECK(rig.hairChains.size() == maxChains && rig.clothStart() == hairPaletteEnd);
+    CHECK(rig.cloth && rig.jointCount() == maxPalette);
+    auto poses = sampleClip(rig, s.motion);
+    QSet<int> groups;
+    for (int j = firstLock(s); j < s.meshes.size(); ++j) {
+        const auto &mesh = s.meshes.at(j);
+        auto weights = bindSkin(rig, mesh);
+        CHECK(weights.size() == mesh.points.size());
+        const int root = weights.size() - 2;
+        CHECK(weights[root].joints[0] == Head && weights[root].weights[0] == 255);
+        const int channel = weights.last().joints[1];
+        CHECK(channel >= bodyPalette && channel < hairPaletteEnd && weights.last().weights[1] == 255);
+        groups.insert(channel);
+        for (const auto &skin : weights)
+            CHECK(skin.weights[0] + skin.weights[1] + skin.weights[2] == 255);
+    }
+    CHECK(groups.size() == maxChains);
+    for (int c = 0; c < maxChains; ++c) {
+        const auto &path = rig.hairChains.at(c);
+        for (int k = 0; k < hairLinks; ++k) {
+            const int j = bodyPalette + hairLinks * c + k;
+            CHECK(rig.driverParent(j) == (k ? j - 1 : int(HairTip)));
+            for (const auto &pose : poses) {
+                const V start = pose.skin[rig.driverParent(j)].map(path[k]);
+                const V end = pose.skin[j].map(path[k + 1]);
+                CHECK(std::abs((end - start).length() - (path[k + 1] - path[k]).length()) < .00001f);
+            }
+        }
+    }
+    CHECK(poses.first().rotations[bodyPalette] != poses.first().rotations[hairPaletteEnd - 1]);
+    for (int j : groups) {
+        const auto seam = playbackPose(rig, poses, poses.size() - 1, .5f);
+        CHECK(std::abs(seam.rotations[j].length() - 1) < .0001f);
+    }
+    set(s, {{"hairSwing", 0}});
+    s.motion.keys[HairTip][0] = V(0, 5, 0);
+    for (const auto &p : sampleClip(rig, s.motion))
+        for (int j : groups)
+            CHECK(p.rotations[j].isIdentity() &&
+                  (p.skin[j].map(V()) - p.skin[HairTip].map(V())).length() < .00001f);
+    set(s, {{"secondaryDynamics", false}});
+    CHECK(skeleton(s).hairChains.empty());
+}
 void checkStyle(Scene s) {
     set(s, {{"anime", 100}, {"physics", false}});
     auto rig = skeleton(s);
@@ -463,6 +510,7 @@ int main() {
         reject(s, {{"command", "motion.set"}, {"values", J{{"rootMotion", 0}}}});
         checkStyle(s);
         checkSecondary(s);
+        checkHair(s);
         checkInertia(s);
         checkCurves(s);
         checkDual(s);
