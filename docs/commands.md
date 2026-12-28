@@ -23,7 +23,7 @@ La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un 
 | view.capture | path PNG del visor |
 | history.undo y history.redo | Retroceder o avanzar un paso |
 | project.new | Reiniciar la escena |
-| project.open y project.save | path de proyecto .dgen |
+| project.open y project.save | path de proyecto .dgen. Máximo de 256 MiB por archivo interno y 512 MiB en total, medidos sin comprimir. Si se supera un límite al guardar, se conserva el archivo anterior. |
 
 ```json
 {"command":"mesh.move_vertices","object":"Body","vertices":[120,121,122],"offset":[0.01,0,0],"symmetry":true}

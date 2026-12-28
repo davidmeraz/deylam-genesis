@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "projectsize.h"
 #include <QTemporaryDir>
 #include <QFile>
 #include <iostream>
@@ -73,6 +74,16 @@ int main() {
         s.refs["front"].image = img;
         QString file = dir.filePath("demo.dgen");
         save(s, file, img);
+        // A failure after writing some entries must leave the previous project intact.
+        Scene invalid = s;
+        invalid.refs["front"].image = {};
+        rejected = false;
+        try {
+            save(invalid, file, {});
+        } catch (const std::runtime_error &) {
+            rejected = true;
+        }
+        CHECK(rejected);
         auto restored = load(file);
         CHECK(s.stats() == restored.stats());
         CHECK(restored.quad && restored.refs["front"].image.pixelColor(0, 0) == Qt::green);

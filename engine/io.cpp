@@ -4,6 +4,7 @@
 #include "strands.h"
 #include "identity.h"
 #include "scene.h"
+#include "projectsize.h"
 #include "anatomy.h"
 #include <QJsonDocument>
 #include <QSaveFile>
@@ -138,7 +139,9 @@ void save(const Scene &s, QString path, QImage preview) {
                 },
                 nullptr) == ARCHIVE_OK,
             "Error de escritura");
+    ProjectSize projectSize;
     auto put = [&](QString name, QByteArray data) {
+        projectSize.add(data.size());
         auto *e = archive_entry_new();
         archive_entry_set_pathname(e, name.toUtf8());
         archive_entry_set_filetype(e, AE_IFREG);
@@ -246,11 +249,10 @@ Scene load(QString path) {
     QHash<QString, QByteArray> files;
     archive_entry *e;
     int status;
-    qint64 total = 0;
+    ProjectSize projectSize;
     while ((status = archive_read_next_header(r, &e)) == ARCHIVE_OK) {
         auto size = archive_entry_size(e);
-        require(size >= 0 && size <= 256 * 1024 * 1024 && (total += size) <= 512 * 1024 * 1024,
-                "Proyecto demasiado grande");
+        projectSize.add(size);
         QByteArray data(size, Qt::Uninitialized);
         require(archive_read_data(r, data.data(), size) == size, "ZIP incompleto");
         files.insert(archive_entry_pathname(e), data);
