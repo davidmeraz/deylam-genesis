@@ -1,6 +1,8 @@
 #pragma once
 #include "view.h"
 #include <QWidget>
+class QTimer;
+class QTabWidget;
 class QComboBox;
 class QSlider;
 class QSpinBox;
@@ -15,17 +17,31 @@ class AtelierPanel : public QWidget {
     QPushButton *create;
     QLabel *status;
     QWidget *tools;
+    QTabWidget *tabs;
     Scene before;
+    QComboBox *trial;
+    QPushButton *play;
+    QSlider *seek, *wind;
+    QCheckBox *simulate;
+    QWidget *fan, *materials;
+    QLabel *clothNote;
+    QLabel *progress, *pattern;
+    QTimer *timer;
+    QElapsedTimer clock;
+    void showTime();
     struct Row {
         QSlider *slider;
         QSpinBox *field;
     };
     QMap<QString, Row> rows;
+    QMap<QPushButton *, J> fabrics;
     QMap<QString, QCheckBox *> items;
     QMap<QString, QPushButton *> colors;
 
   public:
     AtelierPanel(View &, std::function<bool(J)>);
     void sync();
+    void stopPreview();
+    J preview(const J &);
 };
 } // namespace deylam

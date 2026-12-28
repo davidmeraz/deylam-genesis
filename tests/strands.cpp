@@ -44,6 +44,16 @@ int main() {
         CHECK(firstLock(s) == 2 && selectedLock(s) == 0);
         validate(s);
         {
+            auto live = s;
+            execute(live, {{"command", "strands.create"}, {"style", "vivo"}});
+            CHECK(firstLock(live) == firstLock(s));
+            CHECK(live.anatomy.hair.style == "vivo");
+            CHECK(readHair(hairData(live.anatomy.hair)) == live.anatomy.hair);
+            validate(live);
+            execute(live, {{"command", "motion.create"}, {"clip", "walk"}});
+            CHECK(live.motion.physics && live.motion.secondaryDynamics);
+        }
+        {
             Scene trial = s;
             int first = firstLock(trial);
             for (int i = first; i < trial.meshes.size(); ++i)

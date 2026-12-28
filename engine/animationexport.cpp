@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "wardrobe.h"
 #include "celestial.h"
 #include "anatomy.h"
 #include <QJsonDocument>
@@ -92,8 +93,8 @@ struct Glb {
                           {"output", stream(output, "SCALAR", 1)},
                           {"interpolation", "LINEAR"}});
     }
-    void geometry(const Scene &s, const Mesh &m, const Rig &rig) {
-        auto weights = bindSkin(rig, m);
+    void geometry(const Scene &s, const Mesh &m, const Rig &rig, const WardrobeBinding &fit) {
+        auto weights = fit.skin(rig, m);
         QList<float> points, normals;
         QList<quint8> ids, influences;
         QList<quint32> indices;
@@ -114,9 +115,13 @@ struct Glb {
                 influences << weights.at(i).weights[k];
             }
         }
-        for (auto &face : m.faces)
+        for (int f = 0; f < m.faces.size(); ++f) {
+            if (&m == &s.meshes.first() && fit.hides(f))
+                continue;
+            const auto &face = m.faces.at(f);
             for (int i = 2; i < face.size(); i++)
                 indices << face[0] << face[i - 1] << face[i];
+        }
         J attributes{
             {"POSITION", stream(points, "VEC3", 3, 5126, {{"min", arr(lo)}, {"max", arr(hi)}}, 34962)},
             {"NORMAL", stream(normals, "VEC3", 3, 5126, {}, 34962)},
@@ -184,20 +189,23 @@ struct Glb {
         roots.append(Hips);
         const int count = rig.jointCount();
         for (int i = 0; i < count; i++) {
-            const int driver = pivot(i);
-            V rest = rig[driver] - (i == Hips ? V() : rig[parentJoint[driver]]);
-            const QString name = paletteName(i);
+            const int parent = rig.driverParent(i);
+            V rest = rig.jointPosition(i) - (i == Hips ? V() : rig.jointPosition(parent));
+            const QString name = i >= rig.clothStart()
+                ? QString("Cloth.%1.%2").arg((i-rig.clothStart()) % clothColumns + 1)
+                      .arg((i-rig.clothStart()) / clothColumns + 1)
+                : paletteName(i);
             J joint{{"name", name}, {"translation", arr(rest)}};
             A children;
             for (int k = 0; k < count; k++)
-                if (parentJoint[pivot(k)] == i)
+                if (rig.driverParent(k) == i)
                     children.append(k);
             if (!children.empty())
                 joint["children"] = children;
             nodes.append(joint);
             joints.append(i);
             QMatrix4x4 inverse;
-            inverse.translate(-rig[driver]);
+            inverse.translate(-rig.jointPosition(i));
             for (int k = 0; k < 16; k++)
                 matrices << inverse.constData()[k];
             QList<float> rotations, positions;
@@ -205,8 +213,8 @@ struct Glb {
                 auto &pose = poses.at(k % poses.size());
                 auto q = pose.rotations[i].normalized();
                 rotations << q.x() << q.y() << q.z() << q.scalar();
-                if (i == Hips || i >= muscleStart) {
-                    V p = rest + pose.translation(i);
+                if (i == Hips || muscleChannel(i) || i >= rig.clothStart()) {
+                    V p = rest + pose.translation(rig, i);
                     positions << p.x() << p.y() << p.z();
                 }
             }
@@ -230,7 +238,7 @@ struct Glb {
                 }
                 int clock = stream(ticks, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{ticks.last()}}});
                 channel(i, "translation", stream(positions, "VEC3", 3), clock);
-            } else if (i == Hips || i >= muscleStart)
+            } else if (i == Hips || muscleChannel(i) || i >= rig.clothStart())
                 channel(i, "translation", stream(positions, "VEC3", 3));
         }
         for (int d = 0; d < int(rig.tips.size()); ++d) {
@@ -280,10 +288,11 @@ void exportMotion(const Scene &source, QString path) {
     auto rig = skeleton(s);
     Glb file;
     auto skin = file.animation(rig, s.motion);
+    WardrobeBinding fit(source, s.meshes.first(), &rig);
     for (auto &mesh : s.meshes)
         if (mesh.visible)
-            file.geometry(s, mesh, rig);
+            file.geometry(s, mesh, rig, fit);
     require(!file.meshes.empty(), "No hay mallas visibles");
-    file.write(path, s.motion.clip, skin);
+    file.write(path, s.clipName.isEmpty() ? s.motion.clip : s.clipName, skin);
 }
 } // namespace deylam

@@ -20,6 +20,57 @@ static void reject(Scene &s, J j) {
     }
     CHECK(failed && before == motionData(s.motion));
 }
+// A scene keeps several named clips. Choosing one never loses the edits of another.
+static void checkLibrary(Scene s, const QString &path) {
+    reject(s, {{"command", "motion.store"}, {"name", "Run"}});
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    execute(s, {{"command", "motion.key"}, {"bone", "Head"}, {"frame", 4}, {"rotation", A{0, 9, 0}}});
+    for (const J &name : {J{{"name", "  "}}, J{{"name", QString(61, 'a')}}, J{{"name", "a\nb"}}, J{{"name", 3}}, J{}}) {
+        J op = name;
+        op["command"] = "motion.store";
+        reject(s, op);
+    }
+    CHECK(s.clips.empty() && s.clipName.isEmpty());
+    execute(s, {{"command", "motion.store"}, {"name", " Run "}});
+    CHECK(s.clipName == "Run" && s.clips.keys() == QStringList{"Run"});
+
+    // A new clip leaves the library before it gets its own name.
+    execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
+    CHECK(s.clipName.isEmpty() && s.clips["Run"].keys[Head].contains(4));
+    reject(s, {{"command", "motion.store"}, {"name", "Run"}});
+    execute(s, {{"command", "motion.set"}, {"values", J{{"frames", 90}}}});
+    execute(s, {{"command", "motion.store"}, {"name", "Hands"}});
+    execute(s, {{"command", "motion.handPose"}, {"side", "both"}, {"pose", "grip"}, {"frame", 20}});
+
+    // Joints belong to the character. They stay where the active clip has them.
+    execute(s, {{"command", "motion.pivot"}, {"bone", "UpperArm.L"}, {"offset", A{3, 0, 0}}});
+    const auto hands = motionData(s.motion);
+    execute(s, {{"command", "motion.recall"}, {"name", "Run"}});
+    CHECK(s.motion.clip == "run" && s.clipName == "Run" && s.motion.keys[Head][4].y() == 9);
+    CHECK(s.motion.rig.pivots[ArmL].x() == 3 && s.clips["Hands"].keys[fingerJoint(0)].contains(20));
+    reject(s, {{"command", "motion.recall"}, {"name", "Missing"}});
+    execute(s, {{"command", "motion.key"}, {"bone", "Head"}, {"frame", 8}, {"rotation", A{0, 5, 0}}});
+
+    save(s, path, {});
+    auto t = load(path);
+    CHECK(t.clipName == "Run" && t.clips.keys() == QStringList({"Hands", "Run"}));
+    CHECK(motionData(t.motion) == motionData(s.motion) && motionData(t.clips["Hands"]) == hands);
+    CHECK(motionData(t.clips["Run"]) == motionData(s.motion));
+    CHECK(execute(t, {{"command", "motion.stats"}})["clips"].toArray() == A({"Hands", "Run"}));
+    execute(t, {{"command", "motion.recall"}, {"name", "Hands"}});
+    CHECK(t.clips["Run"].keys[Head].contains(8) && motionData(t.motion) == hands);
+
+    // The clip on screen survives when its library entry goes away.
+    execute(t, {{"command", "motion.forget"}, {"name", "Hands"}});
+    CHECK(t.clipName.isEmpty() && duration(t.motion) == 90 && t.clips.keys() == QStringList{"Run"});
+    reject(t, {{"command", "motion.forget"}, {"name", "Hands"}});
+    execute(t, {{"command", "motion.recall"}, {"name", "Run"}});
+    execute(t, {{"command", "motion.clear"}});
+    CHECK(t.clipName.isEmpty() && t.clips.contains("Run"));
+    save(t, path, {});
+    t = load(path);
+    CHECK(t.motion.clip.isEmpty() && t.clipName.isEmpty() && t.clips["Run"].keys[Head].contains(8));
+}
 static void checkExport(const Scene &s, QString file) {
     exportMotion(s, file);
     QFile f(file);
@@ -29,12 +80,24 @@ static void checkExport(const Scene &s, QString file) {
     auto len = qFromLittleEndian<quint32>(bytes.constData() + 12);
     auto doc = QJsonDocument::fromJson(bytes.mid(20, len)).object();
     auto anim = doc["animations"].toArray().at(0).toObject();
-    const int count = s.motion.preserveVolume ? paletteSize : int(JointCount);
-    CHECK(anim["name"] == s.motion.clip && anim["channels"].toArray().size() == count + 1);
+    const auto rig = skeleton(s);
+    const int count = rig.jointCount();
+    const int translations = 1 + (count >= bodyPalette ? int(muscleDrivers.size()) : 0) +
+                             (rig.cloth ? clothCount : 0);
+    CHECK(anim["name"] == s.motion.clip && anim["channels"].toArray().size() == count + translations);
     auto skin = doc["skins"].toArray().at(0).toObject();
     CHECK(skin["joints"].toArray().size() == count);
     auto nodes = doc["nodes"].toArray();
-    for (int j = JointCount; j < count; ++j) {
+    for (int j = bodyPalette; j < count; ++j) {
+        const bool cloth = j >= rig.clothStart();
+        int parent = cloth ? int(Hips) : (j - bodyPalette) % hairLinks ? j - 1 : int(HairTip);
+        CHECK(nodes[parent].toObject()["children"].toArray().contains(j));
+        const auto name = nodes[j].toObject()["name"].toString();
+        CHECK(cloth ? name.startsWith("Cloth.") : name == paletteName(j));
+        auto offset = vec(nodes[j].toObject()["translation"]);
+        CHECK((offset - (rig.jointPosition(j) - rig.jointPosition(parent))).length() < .00001f);
+    }
+    for (int j = JointCount; j < std::min(count, int(paletteSize)); ++j) {
         int driver = supports[j - JointCount];
         auto node = nodes[j].toObject();
         CHECK(node["name"] == "Volume." + boneNames[driver]);
@@ -90,7 +153,10 @@ static void checkControls(Scene s, QString path) {
         CHECK(m.ik[end].size() == 3 && controlAt(m, end, 57).weight == 0 &&
               controlAt(m, end, 59).weight > 0);
         auto poses = sampleClip(r, m);
-        CHECK(poses[12].skin == baseline[12].skin);
+        // The body and hair return exactly to the baseline outside the IK
+        // window. The cloth can still carry momentum from the step.
+        for (int j = 0; j < r.clothStart(); ++j)
+            CHECK(poses[12].skin[j] == baseline[12].skin[j]);
         const auto &q = poses[2];
         CHECK(q.skin[end].map(r[end]).distanceToPoint(goal.target) < 1e-4f);
         CHECK((q.skin[end].mapVector(V(0, 0, 1)) - p.skin[end].mapVector(V(0, 0, 1))).length() < 1e-4f);
@@ -381,7 +447,7 @@ static void checkFingers(const Scene &s, const Rig &rig) {
     CHECK(!pose.skin[fingerJoint(1, 2)].isIdentity());
     CHECK(pose.skin[fingerJoint(1)].isIdentity() && pose.skin[fingerJoint(2)].isIdentity());
     CHECK(pose.skin[fingerJoint(6, 2)].isIdentity());
-    for (int k = 5; k < armTests.size(); k++) {
+    for (int k = 5; k < armTests.indexOf("elbowBend"); k++) {
         auto trial = armTestPose(rig, k);
         for (int j : {fingerJoint(1, 2), fingerJoint(6, 2)})
             CHECK(trial.skin[j].map(rig[j]).distanceToPoint(rig[j]) > .003f);
@@ -635,6 +701,8 @@ int main() {
             }
             execute(t, {{"command", "motion.clear"}});
             CHECK(t.motion.clip.isEmpty() && t.motion.keys.empty());
+            if (profile == "female")
+                checkLibrary(t, dir.filePath("library.dgen"));
         }
         return 0;
     } catch (std::exception &e) {

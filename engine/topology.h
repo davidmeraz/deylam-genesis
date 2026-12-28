@@ -1,6 +1,12 @@
 #pragma once
 #include "scene.h"
+#include <array>
 namespace deylam {
+struct SurfaceSample {
+    std::array<int, 3> vertices;
+    V weights;
+};
+QList<SurfaceSample> surfaceSamples(const Mesh &source, const QList<V> &points);
 int retopoIndex(const Scene &);
 J reproject(Scene &);
 J addQuad(Scene &, const J &);

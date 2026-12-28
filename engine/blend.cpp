@@ -179,6 +179,9 @@ QList<Pose> blendClip(const Rig &r, const Motion &m) {
     const auto &l = m.layer;
     auto base = m;
     base.layer = {};
+    // Simulate chains once on the final head trajectory, after contact correction.
+    if (!r.hairChains.empty())
+        base.hairSwing = 0;
     auto primary = sampleClip(r, base);
     auto second = *l.source;
     // Both takes must use the same target bind skeleton. Do not copy meshes
@@ -186,6 +189,8 @@ QList<Pose> blendClip(const Rig &r, const Motion &m) {
     second.rig.pelvis = m.rig.pelvis;
     second.rig.limits = m.rig.limits;
     second.preserveVolume = m.preserveVolume;
+    if (!r.hairChains.empty())
+        second.hairSwing = 0;
     const auto source = sampleClip(r, second);
     bool root = selected(l.scope, Hips);
     const int n = primary.size();
@@ -225,6 +230,11 @@ QList<Pose> blendClip(const Rig &r, const Motion &m) {
     }
     if (root && isGait(m) && (m.footLock || m.rootMotion))
         solveContacts(r, m, result);
+    if (!r.hairChains.empty()) {
+        auto hair = m;
+        hair.clothSwing = 0;
+        secondaryMotion(r, hair, result);
+    }
     mixCurves(r, m, primary, source, result);
     return result;
 }

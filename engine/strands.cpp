@@ -191,7 +191,7 @@ J hairData(const Hair &h) {
 Hair readHair(const J &j) {
     Hair h;
     h.style = j["style"].toString();
-    require(QStringList{"short", "long", "bob"}.contains(h.style) && j["values"].isObject(),
+    require(QStringList{"short", "long", "bob", "vivo"}.contains(h.style) && j["values"].isObject(),
             "Peinado inválido");
     settings(h, j["values"].toObject());
     auto list = j["guides"].toArray();
@@ -368,6 +368,13 @@ J strandsCommand(Scene &s, const J &j) {
         replace(next, firstLock(next) + index, lockMesh(next.anatomy, index));
     else
         rebuildHair(next, n);
+    if (cmd == "strands.create" && h.style == "vivo") {
+        fitRoots(next, {{"command", "strands.fit"}, {"adhesion", 8}, {"lowerMm", 3}, {"coverage", 30}});
+        if (!next.motion.clip.isEmpty()) {
+            next.motion.physics = true;
+            next.motion.secondaryDynamics = true;
+        }
+    }
     if (index >= 0)
         next.selection = {firstLock(next) + index, {}};
     if (cmd == "strands.create")

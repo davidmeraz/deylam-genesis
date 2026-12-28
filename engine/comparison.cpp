@@ -1,14 +1,20 @@
+#include "wardrobe.h"
 #include "intelligence.h"
 #include "handcomparison.h"
 #include "feet.h"
 #include "torso.h"
+#include "reach.h"
 #include "motion.h"
 #include "anatomy.h"
 #include <QPainter>
 #include <algorithm>
+#include <cmath>
+#include <optional>
 namespace deylam {
 namespace {
 constexpr int height = 512;
+// Arm span in pixels of the views from above and below.
+constexpr int planWidth = 768;
 struct Projected {
     QList<V> points;
     const Mesh *mesh;
@@ -17,7 +23,42 @@ struct Area {
     int intersection = 0, total = 0;
     double percent() const { return total ? qRound(1000.0 * intersection / total) / 10.0 : 0; }
 };
-float horizontal(V v, int side) { return side == 0 ? v.x() : side == 1 ? -v.z() : -v.x(); }
+// The picture grows along right and up. Their cross product points at the viewer.
+struct Axes {
+    V right, up{0, 1, 0};
+    bool plan = false, quarter = false;
+};
+// yaw turns the camera towards the left side of the character, in degrees.
+Axes viewAxes(const QString &view, double yaw) {
+    if (view == "top")
+        return {{1, 0, 0}, {0, 0, -1}, true};
+    if (view == "bottom")
+        return {{1, 0, 0}, {0, 0, 1}, true};
+    if (view == "side")
+        return {{0, 0, -1}};
+    if (view == "back")
+        return {{-1, 0, 0}};
+    if (view == "sideRight")
+        return {{0, 0, 1}};
+    if (view == "front")
+        return {{1, 0, 0}};
+    const double angle = qDegreesToRadians(yaw);
+    return {{float(std::cos(angle)), 0, float(-std::sin(angle))}, {0, 1, 0}, false, true};
+}
+struct Range {
+    float low = 1e9f, high = -1e9f;
+    float length() const { return high - low; }
+};
+Range extent(const QList<Projected> &geometry, V axis) {
+    Range r;
+    for (const auto &part : geometry)
+        for (V p : part.points) {
+            float n = V::dotProduct(p, axis);
+            r.low = std::min(r.low, n);
+            r.high = std::max(r.high, n);
+        }
+    return r;
+}
 QImage raster(const QList<Projected> &geometry, int w, int h, auto project) {
     QImage model(w, h, QImage::Format_RGB32);
     model.fill(Qt::black);
@@ -39,11 +80,73 @@ QImage raster(const QList<Projected> &geometry, int w, int h, auto project) {
     painter.end();
     return model;
 }
+// Clay render with smooth normals and a depth buffer, lit from the upper left
+// of the viewer. Pixels outside the model stay transparent.
+QImage shade(const QList<Projected> &geometry, int w, int h, const Axes &view, auto project) {
+    QImage model(w, h, QImage::Format_ARGB32);
+    model.fill(Qt::transparent);
+    std::vector<float> depth(size_t(w) * h, -1e9f);
+    auto *pixels = reinterpret_cast<QRgb *>(model.bits());
+    const V toward = V::crossProduct(view.right, view.up);
+    const V key = (.7f * toward + .55f * view.up - .45f * view.right).normalized();
+    const V fill = (.8f * toward + .6f * view.right).normalized();
+    struct Vertex {
+        QPointF at;
+        double depth = 0, light = 0;
+    };
+    for (const auto &part : geometry) {
+        QList<V> normals(part.points.size());
+        for (const auto &f : part.mesh->faces)
+            for (int j = 2; j < f.size(); ++j) {
+                V n = V::crossProduct(part.points[f[j - 1]] - part.points[f[0]],
+                                      part.points[f[j]] - part.points[f[0]]);
+                for (int i : {f[0], f[j - 1], f[j]})
+                    normals[i] += n;
+            }
+        QList<Vertex> vertices(part.points.size());
+        for (int i = 0; i < vertices.size(); ++i) {
+            V n = normals[i].normalized();
+            vertices[i] = {project(part.points[i]), V::dotProduct(part.points[i], toward),
+                           .28 + .58 * std::max(0.f, V::dotProduct(n, key)) +
+                               .14 * std::max(0.f, V::dotProduct(n, fill))};
+        }
+        for (const auto &f : part.mesh->faces)
+            for (int j = 2; j < f.size(); ++j) {
+                const Vertex &a = vertices[f[0]], &b = vertices[f[j - 1]], &c = vertices[f[j]];
+                const QPointF u = b.at - a.at, v = c.at - a.at;
+                const double area = u.x() * v.y() - u.y() * v.x();
+                if (std::abs(area) < 1e-12)
+                    continue;
+                auto [left, right] = std::minmax({a.at.x(), b.at.x(), c.at.x()});
+                auto [top, bottom] = std::minmax({a.at.y(), b.at.y(), c.at.y()});
+                const int x1 = std::min(w - 1, int(std::floor(right - .5)));
+                const int y1 = std::min(h - 1, int(std::floor(bottom - .5)));
+                for (int y = std::max(0, int(std::ceil(top - .5))); y <= y1; ++y)
+                    for (int x = std::max(0, int(std::ceil(left - .5))); x <= x1; ++x) {
+                        const QPointF p = QPointF(x + .5, y + .5) - a.at;
+                        const double s = (p.x() * v.y() - p.y() * v.x()) / area;
+                        const double r = (u.x() * p.y() - u.y() * p.x()) / area;
+                        if (s < 0 || r < 0 || s + r > 1)
+                            continue;
+                        const float z = a.depth + s * (b.depth - a.depth) + r * (c.depth - a.depth);
+                        if (z <= depth[size_t(y) * w + x])
+                            continue;
+                        depth[size_t(y) * w + x] = z;
+                        const double light = a.light + s * (b.light - a.light) + r * (c.light - a.light);
+                        pixels[y * w + x] =
+                            qRgb(int(214 * light), int(209 * light), int(222 * light));
+                    }
+            }
+    }
+    return model;
+}
+constexpr QRgb background = qRgb(20, 25, 41), modelColor = qRgb(44, 213, 193),
+               drawingColor = qRgb(255, 119, 104), sharedColor = qRgb(240, 240, 248);
 QRgb overlay(bool mesh, bool reference, const QImage &plate, int x, int y) {
     return mesh && reference ? (plate.pixel(x, y) | 0xff000000u)
-           : mesh            ? qRgb(44, 213, 193)
-           : reference       ? qRgb(255, 119, 104)
-                             : qRgb(27, 29, 40);
+           : mesh            ? modelColor
+           : reference       ? drawingColor
+                             : background;
 }
 // A long foot or a lock of hair should not shift the whole arm line.
 // Median column centres follow the arms in a T pose and ignore isolated tips.
@@ -64,49 +167,205 @@ int depthAnchor(const QImage &mask) {
     std::nth_element(centres.begin(), middle, centres.end());
     return *middle;
 }
-// Register the plan view by arm span, preserving depth in both images.
-// As in the top viewport, the character faces down the image (+Z).
-void compareTop(Comparison &result, const QImage &image, const QList<Projected> &geometry, V lo, V hi) {
-    QImage plate, target;
-    try {
-        target = overheadMask(image, &plate);
-    } catch (const std::runtime_error &e) {
-        result.report["topWarning"] = QString::fromUtf8(e.what());
-        return;
+// The figure of a drawing without its margins. area locates it in the
+// original image, from 0 to 1.
+struct Plate {
+    QImage drawing, mask;
+    QRectF area;
+};
+Plate cutPlate(QImage image, bool plan) {
+    Plate p;
+    if (plan) {
+        p.mask = overheadMask(image, &p.drawing, &p.area);
+        return p;
     }
-    float span = hi.x() - lo.x(), depth = hi.z() - lo.z();
-    if (span < 1e-6f || depth > 3 * span) {
-        result.report["topWarning"] = "Se necesita una figura con envergadura visible";
-        return;
+    if (std::max(image.width(), image.height()) > 1024)
+        image = image.scaled(1024, 1024, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    auto box = silhouette(image, &p.mask).bounds;
+    p.drawing = image.copy(box);
+    p.mask = p.mask.copy(box);
+    p.area = QRectF(double(box.x()) / image.width(), double(box.y()) / image.height(),
+                    double(box.width()) / image.width(), double(box.height()) / image.height());
+    return p;
+}
+// Model and drawing on one canvas. The scores and the close-ups share it.
+struct Registered : Closeup {
+    QImage mask;     // The drawing without the margins of the canvas
+    double unit = 0; // Scene units per pixel
+};
+Registered join(QSize canvas, const QImage &model, QPoint modelAt, const QImage &drawing,
+                const QImage &mask, QPoint plateAt) {
+    Registered r;
+    r.mask = mask;
+    for (auto *image : {&r.model, &r.drawing}) {
+        *image = QImage(canvas, QImage::Format_ARGB32);
+        image->fill(Qt::transparent);
     }
-    constexpr int width = 768;
-    float scale = width / span;
-    int refHeight = std::max(1, qRound(double(width) * target.height() / target.width()));
-    auto model = raster(geometry, width, std::max(1, qCeil(depth * scale)), [&](V p) {
-        return QPointF((p.x() - lo.x()) * scale, (p.z() - lo.z()) * scale);
+    for (int y = 0; y < model.height(); ++y) {
+        const auto *from = reinterpret_cast<const QRgb *>(model.constScanLine(y));
+        auto *to = reinterpret_cast<QRgb *>(r.model.scanLine(y + modelAt.y())) + modelAt.x();
+        for (int x = 0; x < model.width(); ++x)
+            if (qRed(from[x]))
+                to[x] = from[x] | 0xff000000u;
+    }
+    for (int y = 0; y < mask.height(); ++y) {
+        const auto *filled = mask.constScanLine(y);
+        const auto *from = reinterpret_cast<const QRgb *>(drawing.constScanLine(y));
+        auto *to = reinterpret_cast<QRgb *>(r.drawing.scanLine(y + plateAt.y())) + plateAt.x();
+        for (int x = 0; x < mask.width(); ++x)
+            if (filled[x] >= 128)
+                to[x] = from[x] | 0xff000000u;
+    }
+    return r;
+}
+// Scores keep the hard mask. A close-up enlarges it without steps.
+QImage scaledMask(const Plate &plate, QSize size, bool smooth) {
+    return plate.mask
+        .scaled(size, Qt::IgnoreAspectRatio, smooth ? Qt::SmoothTransformation : Qt::FastTransformation)
+        .convertToFormat(QImage::Format_Grayscale8);
+}
+QImage scaledDrawing(const Plate &plate, QSize size) {
+    return plate.drawing.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+        .convertToFormat(QImage::Format_ARGB32);
+}
+// Median centre of the rows. It follows the head, the trunk and the legs, and
+// ignores how far each arm reaches in a three-quarter drawing.
+int bodyAxis(const QImage &mask) {
+    QList<int> centres;
+    for (int y = 0; y < mask.height(); ++y) {
+        int first = 0, last = mask.width() - 1;
+        while (first <= last && !qRed(mask.pixel(first, y)))
+            ++first;
+        while (last >= first && !qRed(mask.pixel(last, y)))
+            --last;
+        if (first <= last)
+            centres << (first + last) / 2;
+    }
+    auto middle = centres.begin() + centres.size() / 2;
+    std::nth_element(centres.begin(), middle, centres.end());
+    return *middle;
+}
+// The vertical views share the floor, the height and the horizontal centre.
+Registered registerFigure(const QList<Projected> &geometry, const Axes &view, const Plate &plate, int size,
+                          bool smooth, auto paint) {
+    const auto x = extent(geometry, view.right), y = extent(geometry, view.up);
+    const float scale = size / y.length();
+    const float zoom = float(size) / plate.mask.height();
+    const QSize figure(qRound(zoom * plate.mask.width()), size);
+    int w = std::max(qCeil(x.length() * scale), figure.width()) + 16;
+    const float centre = (x.low + x.high) * .5f;
+    const auto model = paint(w, size, [&](V p) {
+        return QPointF(.5 * w + (V::dotProduct(p, view.right) - centre) * scale,
+                       (y.high - V::dotProduct(p, view.up)) * scale);
     });
-    target = target.scaled(width, refHeight);
-    plate = plate.scaled(width, refHeight, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    int a = depthAnchor(model), b = depthAnchor(target);
-    int anchor = std::max(a, b) + 8;
-    int h = anchor + std::max(model.height() - a, refHeight - b) + 8;
-    QImage combined(width, h, QImage::Format_RGB32);
-    Area area;
-    for (int y = 0; y < h; y++) {
-        auto pixels = reinterpret_cast<QRgb *>(combined.scanLine(y));
-        int row = y - anchor + b, modelRow = y - anchor + a;
-        for (int x = 0; x < width; x++) {
-            bool reference = row >= 0 && row < refHeight && qRed(target.pixel(x, row));
-            bool mesh = modelRow >= 0 && modelRow < model.height() && qRed(model.pixel(x, modelRow));
-            area.total += mesh || reference;
-            area.intersection += mesh && reference;
-            pixels[x] = overlay(mesh, reference, plate, x, row);
+    const auto mask = scaledMask(plate, figure, smooth);
+    int modelAt = 0, plateAt = (w - figure.width()) / 2;
+    if (view.quarter) {
+        plateAt = bodyAxis(model) - bodyAxis(mask);
+        modelAt = std::max(0, 8 - plateAt);
+        plateAt += modelAt;
+        w = std::max(w + modelAt, plateAt + figure.width() + 8);
+    }
+    auto r = join({w, size}, model, {modelAt, 0}, scaledDrawing(plate, figure), mask, {plateAt, 0});
+    r.unit = 1 / scale;
+    return r;
+}
+// Register a view from above or below by arm span, preserving depth in both
+// images. As in the top viewport, the character faces down the image (+Z).
+Registered registerPlan(const QList<Projected> &geometry, const Axes &view, const Plate &plate, int width,
+                        bool smooth, auto paint) {
+    const auto x = extent(geometry, view.right), y = extent(geometry, view.up);
+    const float span = x.length(), depth = y.length();
+    require(span >= 1e-6f && depth <= 3 * span, "Se necesita una figura con envergadura visible");
+    const float scale = width / span;
+    const QSize figure(width,
+                       std::max(1, qRound(double(width) * plate.mask.height() / plate.mask.width())));
+    const auto model = paint(width, std::max(1, qCeil(depth * scale)), [&](V p) {
+        return QPointF((V::dotProduct(p, view.right) - x.low) * scale,
+                       (y.high - V::dotProduct(p, view.up)) * scale);
+    });
+    const auto mask = scaledMask(plate, figure, smooth);
+    const int a = depthAnchor(model), b = depthAnchor(mask);
+    const int anchor = std::max(a, b) + 8;
+    auto r = join({width, anchor + std::max(model.height() - a, figure.height() - b) + 8}, model,
+                  {0, anchor - a}, scaledDrawing(plate, figure), mask, {0, anchor - b});
+    r.unit = 1 / scale;
+    return r;
+}
+// Paint the difference map and measure it. Height bands only exist in the
+// vertical views. The mean error is the mismatched area along the contour of
+// the drawing, so a slim arm and a wide torso are measured with the same ruler.
+J score(const Registered &r, bool bands, QImage &map) {
+    const int w = r.model.width(), h = r.model.height();
+    map = QImage(w, h, QImage::Format_RGB32);
+    struct Zone {
+        Area area;
+        int contour = 0;
+    };
+    Zone full;
+    std::array<Zone, bandEdges.size() - 1> zones{};
+    int zone = 0;
+    auto line = [](const QImage &image, int y) {
+        return image.valid(0, y) ? reinterpret_cast<const QRgb *>(image.constScanLine(y)) : nullptr;
+    };
+    for (int y = 0; y < h; ++y) {
+        if (bands && y == bandEdges[zone + 1])
+            ++zone;
+        const auto *model = line(r.model, y), *drawing = line(r.drawing, y);
+        const auto *above = line(r.drawing, y - 1), *below = line(r.drawing, y + 1);
+        auto *pixels = reinterpret_cast<QRgb *>(map.scanLine(y));
+        for (int x = 0; x < w; ++x) {
+            const bool mesh = qAlpha(model[x]), drawn = qAlpha(drawing[x]);
+            pixels[x] = overlay(mesh, drawn, r.drawing, x, y);
+            if (!mesh && !drawn)
+                continue;
+            const bool edge = drawn && !(x && x + 1 < w && above && below && qAlpha(drawing[x - 1]) &&
+                                         qAlpha(drawing[x + 1]) && qAlpha(above[x]) && qAlpha(below[x]));
+            for (auto *part : {&full, &zones[zone]}) {
+                ++part->area.total;
+                part->area.intersection += mesh && drawn;
+                part->contour += edge;
+            }
         }
     }
-    result.images["top"] = combined;
-    auto views = result.report["views"].toObject();
-    views["top"] = J{{"iou", area.percent()}};
-    result.report["views"] = views;
+    auto error = [&](const Zone &part) {
+        const int wrong = part.area.total - part.area.intersection;
+        return part.contour ? qRound(10000. * r.unit * wrong / part.contour) / 10. : 0;
+    };
+    J result{{"iou", full.area.percent()}, {"meanErrorMm", error(full)}};
+    if (!bands)
+        return result;
+    J regions, errors;
+    for (int i = 0; i < bandNames.size(); ++i) {
+        regions[bandNames[i]] = zones[i].area.percent();
+        errors[bandNames[i]] = error(zones[i]);
+    }
+    result["headIoU"] = zones[0].area.percent();
+    result["regions"] = regions;
+    result["zoneErrorsMm"] = errors;
+    return result;
+}
+// A single orthographic body has one contour when seen from opposite directions.
+// Centre the two masks and reflect the second before measuring disagreement.
+double mirroredAgreement(const QImage &front, const QImage &back) {
+    Area agreement;
+    int width = std::max(front.width(), back.width());
+    for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++) {
+            int a = x - (width - front.width()) / 2;
+            int b = back.width() - 1 - (x - (width - back.width()) / 2);
+            bool f = a >= 0 && a < front.width() && qRed(front.pixel(a, y));
+            bool r = b >= 0 && b < back.width() && qRed(back.pixel(b, y));
+            agreement.total += f || r;
+            agreement.intersection += f && r;
+        }
+    return agreement.percent();
+}
+// Turn of a three-quarter drawing, from the arm span it shows next to the front.
+double quarterYaw(const QImage &quarter, const QImage &front) {
+    const double ratio =
+        double(quarter.width()) * front.height() / (double(quarter.height()) * front.width());
+    return qRadiansToDegrees(std::acos(std::clamp(ratio, .26, .96)));
 }
 } // namespace
 static Comparison compareUpperBody(const Scene &study, int test, const std::array<Reference, 4> &refs,
@@ -202,7 +461,7 @@ static Comparison compareUpperBody(const Scene &study, int test, const std::arra
                 bool drawn = qAlpha(plate.pixel(x, y)) > 100;
                 if (y < from || y >= to) {
                     line[x] =
-                        drawn ? QColor::fromRgba(plate.pixel(x, y)).darker(240).rgb() : qRgb(27, 29, 40);
+                        drawn ? QColor::fromRgba(plate.pixel(x, y)).darker(240).rgb() : qRgb(20, 25, 41);
                     continue;
                 }
                 bool filled = qRed(model.pixel(x, y)) != 0;
@@ -243,6 +502,92 @@ Comparison compareTorso(const Scene &study, int test, const std::array<Reference
 Comparison compareHeadNeck(const Scene &study, const std::array<Reference, 4> &refs, const Mesh *ears) {
     auto result = compareUpperBody(study, 0, refs, true, ears);
     result.report["ears"] = ears && ears->visible;
+    return result;
+}
+
+Comparison compareReach(const Scene &study, const Reach &reach, bool details) {
+    require(motionReady(study) && study.meshes.size() == 1, "Abre la zona con un cuerpo nativo");
+    const auto rig = skeleton(study);
+    const int test = drawnArms(study);
+    const auto pose = test ? armTestPose(rig, test) : Pose{};
+    const auto frames = reachFrames(rig, reach, pose);
+    const auto drawings = reachDrawings(study, reach, details);
+    const auto &mesh = study.meshes.first();
+    const auto mat = mesh.transform.matrix();
+    const auto skin = test ? bindSkin(rig, mesh) : QList<Skin>{};
+    auto points = mesh.points;
+    for (int i = 0; i < points.size(); ++i) {
+        points[i] = mat.map(points[i]);
+        if (test)
+            points[i] = SkinPoint{points[i], skin[i]}.position(pose);
+    }
+    const QList<Projected> geometry{{points, &mesh}};
+    const auto &parts = reach.parts();
+    Comparison result;
+    J views;
+    for (int i = 0; i < 4; ++i) {
+        if (drawings[i].image.isNull())
+            continue;
+        const auto &frame = frames[i];
+        const int w = reach.legs ? 640 : 960;
+        const double zoom = w / frame.size.width();
+        const auto plate = reachCrop(drawings[i], frame, w);
+        const int h = plate.height();
+        auto cut = drawings[i];
+        const auto &view = reach.views()[i];
+        const bool detail = details && study.refs.contains(reach.name() + '_' + view);
+        figureMask(drawings[i].image, cut.image, detail);
+        cut.image = cut.image.convertToFormat(QImage::Format_RGB32);
+        const auto drawn = reachCrop(cut, frame, w);
+        const auto model = raster(geometry, w, h, [&](V p) {
+            const V local = frame.orientation.conjugated().rotatedVector(p - frame.center) * zoom;
+            return QPointF(.5 * w + local.x(), .5 * h - local.y());
+        });
+        const ReachBands bands(rig, pose, reach, frame);
+        struct Part {
+            Area area;
+            int contour = 0;
+            double error(double unit) const {
+                return contour ? qRound(1e4 * unit * (area.total - area.intersection) / contour) / 10. : 0;
+            }
+        };
+        Part full;
+        std::array<Part, 5> sections{};
+        QImage map(w, h, QImage::Format_RGB32);
+        auto ink = [&](int x, int y) { return drawn.valid(x, y) && qRed(drawn.pixel(x, y)) >= 128; };
+        for (int y = 0; y < h; ++y) {
+            auto *line = reinterpret_cast<QRgb *>(map.scanLine(y));
+            for (int x = 0; x < w; ++x) {
+                const bool pen = ink(x, y), filled = qRed(model.pixel(x, y));
+                const int k = bands.at({(x + .5 - .5 * w) / zoom, (.5 * h - y - .5) / zoom});
+                if (k < 0) {
+                    line[x] = pen ? QColor(plate.pixel(x, y)).darker(240).rgb() : background;
+                    continue;
+                }
+                line[x] = overlay(filled, pen, plate, x, y);
+                const bool edge = pen && !(ink(x - 1, y) && ink(x + 1, y) && ink(x, y - 1) && ink(x, y + 1));
+                for (auto *part : {&full, &sections[k]}) {
+                    part->area.total += filled || pen;
+                    part->area.intersection += filled && pen;
+                    part->contour += edge;
+                }
+            }
+        }
+        J errors;
+        for (int k = 0; k < parts.size(); ++k)
+            errors[parts[k]] = sections[k].error(1 / zoom);
+        views[view] = J{{"iou", full.area.percent()},
+                        {"meanErrorMm", full.error(1 / zoom)},
+                        {"zoneErrorsMm", errors},
+                        {"pixelMm", qRound(1e4 * drawings[i].height * drawings[i].scale /
+                                           drawings[i].image.height()) / 10.},
+                        {"source", detail ? "detail" : "body"}};
+        result.images[view] = map;
+    }
+    require(!views.empty(), "Carga los dibujos de cuerpo completo para comparar esta zona");
+    result.report = {{"views", views}, {"pose", armTests[test]}, {"level", study.anatomy.detailLevel}};
+    if (!reach.legs)
+        result.report["side"] = reach.left ? "left" : "right";
     return result;
 }
 
@@ -400,54 +745,74 @@ QString bodyReferencePrefix(const Scene &s) {
             return prefix;
     return {};
 }
-Comparison compareBody(const Scene &s, bool motion, Registration *registration) {
+static Comparison compareFigure(const Scene &, bool outfit, bool motion, Registration *, bool tpose,
+                                const Mesh *extra);
+Comparison compareBody(const Scene &s, bool motion, Registration *registration, bool tpose) {
     auto study = bodyStudy(s);
     auto prefix = bodyReferencePrefix(s);
-    for (auto key : plateNames)
-        study.refs[key] = s.refs.value(prefix + key);
-    if (s.refs.contains(prefix + "top"))
-        study.refs["top"] = s.refs.value(prefix + "top");
-    else
-        study.refs.remove("top");
-    auto result = compareViews(study, false, motion, registration);
+    for (const auto &key : bodyViews)
+        if (plateNames.contains(key) || s.refs.contains(prefix + key))
+            study.refs[key] = s.refs.value(prefix + key);
+        else
+            study.refs.remove(key);
+    // The drawings include the ears, a separate piece outside the neutral body.
+    const Mesh *ears = nullptr;
+    for (const auto &m : s.meshes)
+        if (m.name == "Face.Ears" && m.visible)
+            ears = &m;
+    auto result = compareFigure(study, false, motion, registration, tpose, ears);
     result.report["body"] = true;
     result.report["references"] = prefix.isEmpty() ? "standard" : prefix.chopped(1);
     return result;
 }
 Comparison compareSelection(const Scene &s, const J &j) {
-    for (auto key : {"outfit", "motion", "head", "body"})
+    for (auto key : {"outfit", "motion", "head", "body", "tpose"})
         require(!j.contains(key) || j[key].isBool(), "Usa valores booleanos para comparar");
-    bool motion = j.value("motion").toBool(true);
+    bool motion = j.value("motion").toBool(true), tpose = j["tpose"].toBool();
     if (j["body"].toBool()) {
         require(!j["head"].toBool() && !j["outfit"].toBool(), "Cuerpo excluye cráneo y vestuario");
-        return compareBody(s, motion);
+        return compareBody(s, motion, nullptr, tpose);
     }
-    return j["head"].toBool() ? compareHead(s, motion) : compareViews(s, j["outfit"].toBool(), motion);
+    return j["head"].toBool() ? compareHead(s, motion, nullptr, tpose)
+                              : compareViews(s, j["outfit"].toBool(), motion, nullptr, tpose);
+}
+Comparison compareViews(const Scene &s, bool outfit, bool motion, Registration *registration, bool tpose) {
+    return compareFigure(s, outfit, motion, registration, tpose, nullptr);
 }
 // Intersection over union of two full silhouettes, registered by height and
 // horizontal centre. The reference mask retains gaps between arms and legs.
-Comparison compareViews(const Scene &s, bool outfit, bool motion, Registration *registration) {
+static Comparison compareFigure(const Scene &s, bool outfit, bool motion, Registration *registration,
+                                bool tpose, const Mesh *extra) {
     require(!s.meshes.isEmpty(), "Abre un personaje antes de comparar");
-    bool posed = motion && duration(s.motion) > 0 && motionReady(s);
+    require(!tpose || motionReady(s), "La pose en T requiere un cuerpo nativo sin ediciones pendientes");
+    bool posed = !tpose && motion && duration(s.motion) > 0 && motionReady(s);
     Rig rig{};
     Pose pose{};
-    if (posed) {
+    if (posed || tpose)
         rig = skeleton(s);
+    if (tpose)
+        pose = levelArms(rig);
+    if (posed) {
         auto clip = sampleClip(rig, s.motion);
         require(s.motion.frame >= 0 && s.motion.frame < clip.size(), "Fotograma inválido");
         pose = clip.at(s.motion.frame);
     }
-    QList<Projected> geometry;
+    Comparison result;
     V lo(1e9, 1e9, 1e9), hi = -lo;
-    for (const auto &m : s.meshes) {
-        if (!m.visible || (!outfit && m.name.startsWith("Wear.")))
-            continue;
+    std::optional<WardrobeBinding> fit;
+    if (outfit && (posed || tpose))
+        fit.emplace(s, s.meshes.first(), &rig);
+    auto place = [&](const Mesh &m) {
         auto mat = m.transform.matrix();
-        auto skin = posed ? bindSkin(rig, m) : QList<Skin>{};
-        Projected part{{}, &m};
+        QList<Skin> skin;
+        if (posed || tpose)
+            skin = fit ? fit->skin(rig, m) : bindSkin(rig, m);
+        Mesh part;
+        part.faces = m.faces;
+        part.points.reserve(m.points.size());
         for (int i = 0; i < m.points.size(); i++) {
             V p = mat.map(m.points.at(i));
-            if (posed) {
+            if (posed || tpose) {
                 p = SkinPoint{p, skin.at(i)}.position(pose);
             }
             part.points << p;
@@ -456,83 +821,146 @@ Comparison compareViews(const Scene &s, bool outfit, bool motion, Registration *
                 hi[i] = std::max(hi[i], p[i]);
             }
         }
-        geometry.append(std::move(part));
-    }
+        result.figure.append(std::move(part));
+    };
+    for (const auto &m : s.meshes)
+        if (m.visible && (outfit || !m.name.startsWith("Wear.")))
+            place(m);
+    if (extra)
+        place(*extra);
+    QList<Projected> geometry;
+    for (const auto &m : std::as_const(result.figure))
+        geometry.append({m.points, &m});
     require(hi.y() - lo.y() > 1e-6f, "No hay geometría visible con altura");
     float scale = height / (hi.y() - lo.y());
     require(std::max(hi.x() - lo.x(), hi.z() - lo.z()) * scale < 3 * height,
             "Se requiere un personaje vertical");
-    Comparison result;
     result.report = {{"posed", posed}, {"outfit", outfit}};
+    if (tpose)
+        result.report["tpose"] = true;
     Registration local;
     auto &frame = registration ? *registration : local;
     frame.low = lo;
     frame.high = hi;
     J views;
+    // Returns the mask of the drawing at the height of the score.
+    auto compare = [&](const QString &name, const QImage &front = {}) {
+        const auto image = s.refs.value(name).image;
+        const bool plan = name == "top" || name == "bottom";
+        const auto plate = cutPlate(image, plan);
+        double yaw = 0;
+        if (!front.isNull())
+            yaw = name == "quarterBack" ? 180 - quarterYaw(plate.mask, front) : quarterYaw(plate.mask, front);
+        const auto axes = viewAxes(name, yaw);
+        // The four original views keep the rasterizer behind their scores. The
+        // depth buffer covers the same pixel centres several times faster.
+        const bool original = bodyViews.indexOf(name) < 4;
+        auto paint = [&](int w, int h, auto project) {
+            return original ? raster(geometry, w, h, project) : shade(geometry, w, h, axes, project);
+        };
+        const auto r = plan ? registerPlan(geometry, axes, plate, planWidth, false, paint)
+                            : registerFigure(geometry, axes, plate, height, false, paint);
+        QImage map;
+        auto values = score(r, !plan, map);
+        // What one pixel of the drawing covers. A smaller error is noise.
+        const double pixels =
+            plan ? plate.area.width() * image.width() : plate.area.height() * image.height();
+        values["pixelMm"] = qRound(10000 * r.unit * (plan ? planWidth : height) / pixels) / 10.;
+        if (yaw)
+            values["yaw"] = qRound(yaw * 10) / 10.;
+        views[name] = values;
+        result.images[name] = map;
+        result.drawings[name] = image;
+        return r.mask;
+    };
     for (int side = 0; side < 3; side++) {
         const auto &name = plateNames.at(side);
-        QImage original = s.refs.value(name).image;
-        require(!original.isNull(), "Falta la referencia " + name);
-        if (std::max(original.width(), original.height()) > 1024)
-            original = original.scaled(1024, 1024, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        QImage mask;
-        auto ref = silhouette(original, &mask);
-        float refScale = float(height) / ref.bounds.height();
-        int refWidth = qRound(refScale * ref.bounds.width());
-        float width = std::abs(horizontal(hi - lo, side)) * scale;
-        int w = std::max(qCeil(width), refWidth) + 16;
-        float center = horizontal((lo + hi) * .5f, side);
-        auto model = raster(geometry, w, height, [&](V p) {
-            return QPointF(.5 * w + (horizontal(p, side) - center) * scale, (hi.y() - p.y()) * scale);
-        });
-        auto target = mask.copy(ref.bounds).scaled(refWidth, height);
-        auto plate = original.copy(ref.bounds)
-                         .scaled(refWidth, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        frame.targets[side] = target;
-        Area full;
-        std::array<Area, bandEdges.size() - 1> zones{};
-        int zone = 0;
-        for (int y = 0; y < height; y++) {
-            if (y == bandEdges[zone + 1])
-                ++zone;
-            auto pixels = reinterpret_cast<QRgb *>(model.scanLine(y));
-            for (int x = 0; x < w; x++) {
-                int xx = x - (w - refWidth) / 2;
-                bool reference = xx >= 0 && xx < refWidth && qRed(target.pixel(xx, y)) > 0;
-                bool mesh = qRed(pixels[x]) > 0;
-                if (mesh || reference) {
-                    ++full.total;
-                    full.intersection += mesh && reference;
-                    ++zones[zone].total;
-                    zones[zone].intersection += mesh && reference;
-                }
-                pixels[x] = overlay(mesh, reference, plate, xx, y);
-            }
-        }
-        result.images[name] = model;
-        J regions;
-        for (int i = 0; i < bandNames.size(); i++)
-            regions[bandNames[i]] = zones[i].percent();
-        views[name] = J{{"iou", full.percent()}, {"headIoU", zones[0].percent()}, {"regions", regions}};
+        require(!s.refs.value(name).image.isNull(), "Falta la referencia " + name);
+        frame.targets[side] = compare(name);
     }
-    // A single orthographic body has one contour when seen from opposite directions.
-    // Centre the two masks and reflect the back before measuring disagreement.
-    const auto &front = frame.targets[0], &back = frame.targets[2];
-    Area agreement;
-    int width = std::max(front.width(), back.width());
-    for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++) {
-            int a = x - (width - front.width()) / 2;
-            int b = back.width() - 1 - (x - (width - back.width()) / 2);
-            bool f = a >= 0 && a < front.width() && qRed(front.pixel(a, y));
-            bool r = b >= 0 && b < back.width() && qRed(back.pixel(b, y));
-            agreement.total += f || r;
-            agreement.intersection += f && r;
+    result.report["referenceIoU"] = mirroredAgreement(frame.targets[0], frame.targets[2]);
+    // Level arms span nearly the height of the figure. The relaxed pose of the
+    // native body stays below four fifths.
+    if (frame.targets[0].width() > .87 * height)
+        result.report["referenceTpose"] = true;
+    // The other drawings are optional. A faulty one is reported on its own.
+    for (const auto &name : bodyViews) {
+        if (plateNames.contains(name) || !s.refs.contains(name))
+            continue;
+        try {
+            const auto mask = compare(name, name.startsWith("quarter") ? frame.targets[0] : QImage());
+            if (name == "sideRight")
+                result.report["profileIoU"] = mirroredAgreement(frame.targets[1], mask);
+        } catch (const std::runtime_error &e) {
+            if (name == "top")
+                result.report["topWarning"] = QString::fromUtf8(e.what());
+            else
+                views[name] = J{{"warning", QString::fromUtf8(e.what())}};
         }
-    result.report["referenceIoU"] = agreement.percent();
+    }
     result.report["views"] = views;
-    if (s.refs.contains("top"))
-        compareTop(result, s.refs.value("top").image, geometry, lo, hi);
     return result;
+}
+Closeup closeup(const Comparison &data, const QString &view, int size) {
+    require(data.images.contains(view) && data.drawings.contains(view), "Esa vista no tiene comparación");
+    const auto &original = data.drawings[view];
+    const auto axes = viewAxes(view, data.report["views"].toObject()[view].toObject()["yaw"].toDouble());
+    auto plate = cutPlate(original, axes.plan);
+    const auto &a = plate.area;
+    plate.drawing = original.copy(QRectF(a.x() * original.width(), a.y() * original.height(),
+                                         a.width() * original.width(), a.height() * original.height())
+                                      .toRect());
+    if (size <= 0)
+        size = std::clamp(axes.plan ? plate.drawing.width() : plate.drawing.height(), 1200, 2048);
+    QList<Projected> geometry;
+    for (const auto &m : data.figure)
+        geometry.append({m.points, &m});
+    auto paint = [&](int w, int h, auto project) { return shade(geometry, w, h, axes, project); };
+    return axes.plan ? registerPlan(geometry, axes, plate, size, true, paint)
+                     : registerFigure(geometry, axes, plate, size, true, paint);
+}
+QImage differencePicture(const Closeup &detail) {
+    const int w = detail.model.width(), h = detail.model.height();
+    QImage picture(w, h, QImage::Format_RGB32);
+    for (int y = 0; y < h; ++y) {
+        const auto *model = reinterpret_cast<const QRgb *>(detail.model.constScanLine(y));
+        const auto *drawing = reinterpret_cast<const QRgb *>(detail.drawing.constScanLine(y));
+        auto *pixels = reinterpret_cast<QRgb *>(picture.scanLine(y));
+        for (int x = 0; x < w; ++x)
+            pixels[x] = overlay(qAlpha(model[x]), qAlpha(drawing[x]), detail.drawing, x, y);
+    }
+    return picture;
+}
+QImage blendPicture(const Closeup &detail, double model) {
+    const int w = detail.model.width(), h = detail.model.height();
+    const int weight = qRound(256 * std::clamp(model, 0., 1.));
+    // Thick enough to remain visible when the picture is reduced to the window.
+    const int stroke = std::max(1, qRound(std::max(w, h) / 500.));
+    QImage picture(w, h, QImage::Format_RGB32);
+    auto filled = [&](const QImage &image, int x, int y) {
+        return x >= 0 && x < w && y >= 0 && y < h &&
+               qAlpha(reinterpret_cast<const QRgb *>(image.constScanLine(y))[x]);
+    };
+    auto outline = [&](const QImage &image, int x, int y) {
+        return filled(image, x, y) && !(filled(image, x - stroke, y) && filled(image, x + stroke, y) &&
+                                        filled(image, x, y - stroke) && filled(image, x, y + stroke));
+    };
+    for (int y = 0; y < h; ++y) {
+        const auto *a = reinterpret_cast<const QRgb *>(detail.drawing.constScanLine(y));
+        const auto *b = reinterpret_cast<const QRgb *>(detail.model.constScanLine(y));
+        auto *pixels = reinterpret_cast<QRgb *>(picture.scanLine(y));
+        for (int x = 0; x < w; ++x) {
+            const bool drawn = outline(detail.drawing, x, y), modelled = outline(detail.model, x, y);
+            if (drawn || modelled) {
+                pixels[x] = drawn && modelled ? sharedColor : drawn ? drawingColor : modelColor;
+                continue;
+            }
+            const QRgb from = qAlpha(a[x]) ? a[x] : background, to = qAlpha(b[x]) ? b[x] : background;
+            auto mix = [&](int p, int q) { return (p * (256 - weight) + q * weight) / 256; };
+            pixels[x] =
+                qRgb(mix(qRed(from), qRed(to)), mix(qGreen(from), qGreen(to)), mix(qBlue(from), qBlue(to)));
+        }
+    }
+    return picture;
 }
 } // namespace deylam

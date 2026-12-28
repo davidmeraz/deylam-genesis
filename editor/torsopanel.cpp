@@ -290,6 +290,7 @@ TorsoPanel::TorsoPanel(View &v, std::function<bool(J)> fn, bool head)
     guide->addWidget(plate, 1);
     legend = new QLabel("<span style='color:#2cd5c1'>■ Solo modelo</span> &nbsp; "
                         "<span style='color:#ff7768'>■ Solo referencia</span>");
+    legend->setObjectName("comparisonLegend");
     legend->setAlignment(Qt::AlignCenter);
     guide->addWidget(legend);
     source = new QLabel("Sin lámina");

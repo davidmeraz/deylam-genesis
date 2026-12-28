@@ -20,9 +20,15 @@ En **Animación**, activa **Conservar volumen** y ajusta **Codos**, **Rodillas**
 
 En **Revisar animación**, ordena por **Rodilla %** o **Codo %** para localizar los cuadros donde la piel se desvía más de la dirección del hueso. Pasa el puntero sobre una cifra para identificar el segmento y haz doble clic para ver la pose. El aviso del 6 % sirve de guía visual. Revisa también el mapa de deformación para detectar pliegues comprimidos.
 
+## Clips incluidos
+
+Un proyecto puede tener varias animaciones. En **Animación**, **Guardar…** le pone nombre a la actual y la lista de al lado cambia de una a otra sin perder los cambios. **Quitar** la retira de la lista.
+
+El panel **Animación** solo ofrece **Pose base**. Las capturas BVH y las claves manuales siguen disponibles. Los proyectos anteriores conservan sus clips al abrirlos. Respiración, Saludo, Caminata y Carrera se mantienen en la consola y MCP mediante `motion.create`, y la validación del atlas usa marcha y carrera como prueba de deformación.
+
 ## Carrera estable
 
-En **Animación**, elige **Carrera estable** y pulsa **Crear clip** o **Reemplazar**. Genera 60 cuadros a 30 fps con corrección de piel, inercia y fijación de los pies. Al terminar, el selector muestra **Carrera** porque la animación se guarda como un clip de carrera editable. Usa **Revisar animación** para comprobar apoyos y deformación en tu personaje.
+En la consola, ejecuta `{"command":"motion.create","clip":"run","stable":true}`. Genera 60 cuadros a 30 fps con corrección de piel, inercia y fijación de los pies. El panel lo muestra como **Clip guardado: run** y se puede editar. Usa **Revisar animación** para comprobar apoyos y deformación en tu personaje.
 
 **Reemplazar** genera claves nuevas. Si quieres conservar las claves de una carrera ya editada, usa el ajuste de carrera en **Revisar animación**.
 
@@ -56,7 +62,7 @@ En **Animación → Importar captura BVH** selecciona los cuadros de origen y el
 
 ## Mezclar dos animaciones
 
-En **Animación → Mezclar animaciones**, añade **Saludo** sobre una carrera, selecciona **Solo brazos** y prueba **Por tramo**. Ajusta la influencia y el desfase. Usa **Transición** para terminar en otra acción o **Quitar mezcla** para recuperar el clip base. También puedes cargar una toma desde otro proyecto.
+En **Animación → Mezclar animaciones**, carga una segunda toma con **Desde otro proyecto…**, selecciona **Solo brazos** y prueba **Por tramo**. Ajusta la influencia y el desfase. Usa **Transición** para terminar en otra acción o **Quitar mezcla** para recuperar el clip base. También puedes cargar una toma desde otro proyecto.
 
 ## Movimiento anime
 
@@ -138,7 +144,7 @@ Usa **Ver antes** para alternar las dos formas. **Cerrar** descarta la simulaci�
 
 ## Líneas anatómicas
 
-En la barra superior, junto al selector de sombreado, abre **Líneas**. Elige **Anatomía** para revisar la piel en gris o **Anime** para combinar las marcas con Celestial. **Sólido sin tinta** permite inspeccionar la geometría. **Según el espacio** recupera el comportamiento anterior del visor.
+En la barra de vistas, junto al selector de sombreado, abre **Líneas**. Elige **Anatomía** para revisar la piel en gris o **Anime** para combinar las marcas con el sombreado Celestial. **Sólido sin tinta** permite inspeccionar la geometría. **Según el espacio** recupera el comportamiento anterior del visor.
 
 - En **Ajustar líneas…**, usa **Trazo** para el color, grosor, suavizado y atenuación. **Zonas** regula por separado mandíbula, cuello, torso, brazos, manos, piernas, pies y trazos libres. **Cancelar** revierte la previsualización.
 - Para dibujar, coloca el personaje en reposo, activa **Anime** o **Anatomía** y arrastra con **Ctrl + Mayús + botón izquierdo** sobre la piel. Suelta para confirmar, usa **Esc** para cancelar o **Ctrl+Z** para deshacer. El menú también permite borrar el último trazo.
@@ -220,10 +226,10 @@ En **Manos → Volumen**, prueba **Palma inclinada** para ver el hueco central y
 
 - Mueve el corte turquesa o elige **Base**, **Palma**, **Nudillos** o **Dedos**. El porcentaje indica la posición del plano desde la muñeca hasta la punta del dedo medio en reposo.
 - En el gráfico, el dorso queda arriba y el lado del pulgar a la izquierda para ambas manos. Cada cuadro mide 10 mm. La anchura y la profundidad abarcan todos los contornos del corte, incluidos los dedos que lo atraviesan.
-- Compara el corte con el de la otra mano reflejada o el de la misma mano en reposo, en violeta. Para ver cómo cambia el volumen al doblar los dedos, elige **Dedos** y alterna entre **Reposo** y **Agarre**.
+- Compara el corte con el de la otra mano reflejada o el de la misma mano en reposo, en dorado. Para ver cómo cambia el volumen al doblar los dedos, elige **Dedos** y alterna entre **Reposo** y **Agarre**.
 - **Abrir imagen del ángulo…** carga una guía opcional para la mano y la cámara elegidas. Ajusta su escala, posición y opacidad con **Superponer**. Cada guía dura hasta que cambias de proyecto o cierras la sesión. **Comparar** vuelve a las cuatro siluetas de la lámina.
 
-En **Cuerpo**, pulsa **Mano izq.**, **Mano der.**, **Pie izq.** o **Pie der.** según el lado del personaje. El encuadre sigue la extremidad durante las pruebas de pose. Desplaza el centro de la cámara para dejar de seguirla.
+En **Cuerpo → Encuadres por zona**, pulsa **Mano izq.**, **Mano der.**, **Pie izq.** o **Pie der.** según el lado del personaje. El encuadre sigue la extremidad durante las pruebas de pose. Desplaza el centro de la cámara para dejar de seguirla.
 
 - El selector de brazos incluye **Separar dedos**, **Agarre suave**, **Flexionar muñecas** y **Extender muñecas**. El de piernas incorpora **Elevar puntas** y **Estirar pies**. Estas pruebas conservan el clip y el historial.
 - En **Pulido anatómico** usa **Manos** para la palma y las uniones entre dedos. **Dedos de la mano** trabaja del índice al meñique. Los **Pulgares** y las **Muñecas** tienen sus propias zonas. Prueba primero con tres pasadas, 50 % de suavizado y 20 % de definición. Los ajustes se realizan en ambos lados aunque solo encuadres uno.
@@ -232,13 +238,13 @@ En **Cuerpo**, pulsa **Mano izq.**, **Mano der.**, **Pie izq.** o **Pie der.** s
 
 ## Pelvis, glúteos y piernas
 
-En **Cuerpo**, pulsa **Pelvis** para revisar la unión con el abdomen y los muslos o **Piernas** para ver hasta los pies. Gira a tres cuartos y prueba **Paso izquierdo**, **Paso derecho**, **Elevar rodilla izquierda**, **Elevar rodilla derecha** y **Sentadilla**. Elige **Sin prueba de piernas** para volver al clip o al reposo. Las pruebas son temporales y alternan con las de brazos.
+En **Cuerpo → Encuadres por zona**, pulsa **Pelvis** para revisar la unión con el abdomen y los muslos o **Piernas** para ver hasta los pies. Gira a tres cuartos, abre **Probar poses** y elige **Paso izquierdo**, **Paso derecho**, **Elevar rodilla izquierda**, **Elevar rodilla derecha** o **Sentadilla**. Elige **Sin prueba de piernas** para volver al clip o al reposo. Las pruebas son temporales y alternan con las de brazos.
 
 En **Pulido anatómico**, selecciona **Pelvis** para suavizar franjas en la cadera, **Glúteos** para separar los volúmenes posteriores o **Muslos**, **Rodillas** y **Pantorrillas** para definir cada tramo. Empieza con **Simular** y revisa el perfil y la espalda antes de aplicar. Cada zona limita también los pinceles. Los proyectos existentes conservan la geometría en reposo hasta que apliques cambios. La nueva distribución de pesos se usa al posar el cuerpo y al exportar la animación.
 
 ## Torso superior
 
-Abre **Torso** junto a **Cuerpo**. Genesis busca dos láminas opcionales en la carpeta `referencia` del proyecto. También puedes abrirlas por separado en el panel izquierdo.
+Abre **Cuerpo → Torso**. Genesis busca dos láminas opcionales en la carpeta `referencia` del proyecto. También puedes abrirlas por separado en el panel izquierdo.
 
 - **Frente y espalda…** carga `Anatomia del torso.png`. Usa un fondo uniforme, el frente a la izquierda y la espalda a la derecha, con los brazos en T recortados a ambos lados.
 - **Perfiles…** carga `Anatomia del torso de perfil.png`. Coloca dos figuras desde la coronilla a la cintura, con la primera mirando a la izquierda y la segunda a la derecha.
@@ -248,9 +254,20 @@ Abre **Torso** junto a **Cuerpo**. Genesis busca dos láminas opcionales en la c
 3. Selecciona una zona, por ejemplo **Base del cuello**, **Clavículas** o **Trapecios**. Activa **Mapa de relieve** para ver salientes y hundimientos. **Simular** muestra el diagnóstico del pulido antes de **Aplicar**.
 4. **B** activa los pinceles en reposo. Pulsa **B** de nuevo y elige **En T · referencia** para volver a comparar. Las pruebas de movilidad son temporales. Guarda el proyecto para conservar la escultura en el modelo compartido.
 
+## Brazos y piernas
+
+**Cuerpo → Brazos** encuadra un brazo del hombro a la muñeca y **Cuerpo → Piernas** las dos piernas desde la pelvis. Ambos usan los dibujos de cuerpo completo que cargas en **Proporciones → Referencias**.
+
+1. Elige una vista en el panel izquierdo. **Dibujo** muestra el recorte de la zona y **Comparar** mide la diferencia de cada tramo en milímetros. El turquesa indica dónde sobresale el modelo y el coral dónde falta volumen.
+2. **Superponer** coloca el dibujo sobre el modelo. Solo se ve en la pose del dibujo, así que al activarlo se vuelve a ella.
+3. En **Propiedades**, prueba **Codos a 90°**, **Codos cerrados** o **Rodillas flexionadas** para ver cómo se dobla la articulación. La prueba no cambia el cuerpo ni la animación.
+4. Elige una zona, por ejemplo **Codo** o **Pantorrillas**, y pulsa **B** para esculpir solo ahí. Los dos lados cambian juntos con la simetría.
+
+En **Lámina de detalle** puedes añadir un dibujo más grande de cada vista. **Guardar recorte…** crea la guía para dibujarlo o generarlo y **Cargar…** lo ajusta sobre el cuerpo. Si cambia las proporciones, se rechaza. Los dibujos del cuerpo mandan en tamaño y las láminas aportan la forma del músculo.
+
 ## Cabeza y cuello
 
-Abre **Cabeza y cuello** entre **Torso** y **Manos**. Genesis recorta automáticamente las dos láminas del torso desde la coronilla hasta las clavículas. Conserva los originales y la alineación de Torso. Si tienes solo una lámina, puedes usar las dos vistas que contiene.
+Abre **Cabeza y cuello** entre **Torso** y **Brazos**. Genesis recorta automáticamente las dos láminas del torso desde la coronilla hasta las clavículas. Conserva los originales y la alineación de Torso. Si tienes solo una lámina, puedes usar las dos vistas que contiene.
 
 Si existe `referencia/mandibula.png` junto al proyecto, **Mandíbula** se abre en **Perfil**. La lámina debe contener tres dibujos de izquierda a derecha con fondo uniforme o transparente y espacio entre ellos. **Frente**, **Perfil** y **Contrapicado** cambian a la vez el recorte y la cámara. También puedes elegir otra imagen con **Abrir lámina…**.
 
@@ -262,7 +279,7 @@ Usa **Superponer** para ajustar la opacidad, escala y posición de cada vista. E
 
 ## Hombros y cuello
 
-En **Cuerpo**, pulsa **Encuadrar hombros**. Prueba **Brazos bajos**, **Pose A**, **Pose T** y **Brazos elevados** para revisar cómo se unen los brazos al torso. Vuelve a **Sin prueba de brazos** para recuperar la vista anterior del clip. La prueba es temporal y se cancela al esculpir o cambiar de espacio.
+En **Cuerpo → Encuadres por zona**, pulsa **Hombros**. En **Probar poses**, elige **Brazos bajos**, **Pose A**, **Pose T** o **Brazos elevados** para revisar cómo se unen los brazos al torso. Vuelve a **Sin prueba de brazos** para recuperar la vista anterior del clip. La prueba es temporal y se cancela al esculpir o cambiar de espacio.
 
 En **Pulido anatómico**, usa **Clavículas** para el relieve frontal, **Trapecios** para la transición hacia la espalda, **Cuello** para los cordones laterales, **Deltoides** para el volumen exterior y **Axilas** para los pliegues bajo el brazo. En **Comparar → Afinar silueta → Hombros** ajusta el contorno superior con los dibujos de frente y espalda. Para comparar una pose T, usa el fotograma correspondiente del clip.
 
@@ -283,19 +300,52 @@ El [flujo MCP de revisión](docs/commands.md#pulido-anatómico) permite obtener 
 
 ## Trabajar por espacios
 
-La barra superior y el menú **Espacios** reúnen los trece espacios del personaje. Comparten el documento y el historial. Cambiar de espacio actualiza el panel de herramientas y el encuadre.
+En la barra superior, pulsa el **sol** junto a Deshacer para activar **Alba de plata** o la **luna** para volver a **Noche astral**. Genesis recuerda tu elección al abrirse. El tema cambia la interfaz y el fondo de trabajo del visor. Los materiales, la iluminación y el fondo de la escena se conservan.
 
-1. En **Cuerpo** abre una base nativa o crea una masculina o femenina en una escena vacía. El visor muestra una única superficie gris con cabeza neutra. Ajusta las proporciones con las guías o desmarca **Mostrar proporciones**.
-2. **Referencias del cuerpo…** abre IA multivista. Carga una carpeta de vistas corporales o aprovecha la lámina sin cabello. **Comparar** permite revisar las siluetas, simular el ajuste y aplicarlo. Activa **Ver pose del clip** para comprobar una pose distinta a la de reposo.
+Pulsa **Tab** con el foco en el visor o haz clic en **Genesis** para abrir el menú circular. Elige una categoría con el ratón o usa las flechas y **Enter**. Pulsa **Esc** o **Tab** para cerrar la rueda. Los campos de los paneles conservan la navegación habitual con Tab.
+
+La barra superior tiene cuatro botones fijos. **Animación**, **Personajes** y **Vestimenta** comparten el mismo personaje. El color indica el entorno activo. **Objetos** mantiene un segundo documento con su propia cámara, selección, historial y archivo. Puedes alternar entre ambos sin modificar la visibilidad del personaje ni desvincular su rig. **Guardar**, **Nuevo**, **Deshacer** y la exportación actúan en el documento activo. Si quedan cambios pendientes al cerrar, Genesis ofrece guardar cada documento por separado.
+
+En **Objetos**, abre o pliega **Biblioteca** para dejar más espacio al visor. Elige el tamaño en centímetros y la colocación antes de pulsar una miniatura de **Formas básicas**. Con **Al lado de las piezas**, cada forma nueva descansa en el suelo y deja sitio a las anteriores.
+
+En **Biblioteca → Pociones** elige una de las seis miniaturas y pulsa **Crear poción**. La selección inicial es **Carmesí**. Le siguen **Zafiro**, **Esmeralda**, **Amatista**, **Ámbar** y **Aguamarina**. Cada frasco mide 20 cm y tiene su propio grupo de 9 piezas, entre ellas la lágrima del tapón, el broche y el líquido. **Elixir lunar** sigue disponible debajo de las miniaturas. Al elegir una receta se recuperan su color y su nivel de llenado. Los ajustes se aplican al siguiente frasco.
+
+Busca por pieza o grupo en **Piezas**. Por ejemplo, escribe «zafiro» para ver las piezas de la poción azul o «lágrima» para encontrar las gemas de todos los frascos. Pulsa el ojo para ocultar el cristal y trabajar en el interior, haz doble clic en una pieza para enfocarla y pulsa **F** para ver el conjunto. También puedes elegir la **Pieza activa** en **Propiedades**, duplicarla o eliminarla. **Ctrl+Z** deshace cada cambio.
+
+**Material** ofrece seis acabados y un selector de color. **Ajustar** abre los controles de luz, brillo y emisión. En **Transformación**, la posición se expresa en centímetros y **Mantener proporciones** vincula los tres ejes de escala. Elige **Vértices** para acceder al desplazamiento y la simetría. Desde **Exportar** puedes guardar la escena o la pieza activa como GLB u OBJ, o capturar el visor en PNG.
+
+Guarda el proyecto como `.dgen` para conservar las piezas y los materiales editables. El GLB incluye la geometría, los colores, la emisión y las transparencias. El degradado del líquido, los destellos y los reflejos dependen del visor de Genesis. Consulta los [comandos de objetos](docs/commands.md#objetos-y-poción-mágica) para elegir el color y el nivel de llenado al crear la poción.
+
+En **Animación**, elige un clip guardado, crea una pose base o importa una captura BVH a la izquierda. Selecciona una articulación en **Esqueleto** para mostrar los huesos y editar la pose FK. Arriba puedes ir directamente a Pose FK, Pose IK, Manos, Pies y Física. A la derecha se editan las propiedades. La línea de tiempo inferior permite reproducir, mover claves y abrir **Curvas FK**. Si la escena está vacía, pulsa **Ir a Cuerpo** para crear el personaje.
+
+En **Personajes**, la barra superior ofrece **Cuerpo** y **Cabeza**. Debajo aparecen los espacios de la etapa elegida y, a la derecha, sus cámaras. Al volver a una etapa se abre el último espacio que usaste. El menú **Espacios** reúne los quince. Todos comparten el documento y el historial.
+
+| Etapa | Espacios |
+|---|---|
+| **Cuerpo** | Proporciones, Torso, Cabeza y cuello, Brazos, Manos, Piernas y Pies |
+| **Cabeza** | Rostro, Expresión y Cabello |
+
+
+- La flecha en la esquina superior izquierda del visor despliega o contrae las herramientas de la izquierda. El editor recuerda tu elección.
+- **Genesis → Espacios** conserva los accesos a **Vestimenta**, **Personaje** y **Luz y material**.
+- **Añadir** abre el menú **Malla** en la barra izquierda. Al crear una pieza, Genesis sale de la edición anatómica y selecciona la pieza nueva. Debajo están Mover, Rotar, Escalar, Esculpir, Vértices y Topología.
+- A la derecha de la barra superior están **Deshacer**, **Rehacer** y **Guardar**. Las flechas se activan según el historial del proyecto.
+- **Comparar** muestra u oculta el panel izquierdo, con la comparación de dibujos o la guía de la zona. Cada uno conserva el ancho que le das al arrastrar el borde.
+- **Propiedades** y **Escena** son pestañas de la columna derecha. **Ventana → Escena en un panel aparte** muestra las dos a la vez.
+- **Estudio**, en la barra de estado, abre el panel inferior con las referencias, la consola, el historial e IA multivista. En **Animación** ese espacio se dedica a la línea de tiempo.
+- Las secciones de **Proporciones** se pliegan desde su título y conservan su estado entre sesiones. **Ventana → Restablecer disposición** recupera los paneles iniciales.
+
+1. En **Cuerpo → Proporciones** abre una base nativa o crea una masculina o femenina en **Crear cuerpo nuevo**. El visor muestra una única superficie gris con cabeza neutra. Ajusta las proporciones con las guías o desmarca **Mostrar proporciones**.
+2. En **Referencias**, pulsa **Cargar carpeta…** para guardar las vistas corporales y abrir la comparación. También puedes aprovechar la lámina sin cabello. **Comparar** permite revisar las siluetas, simular el ajuste y aplicarlo. **IA multivista…** estima las proporciones. En **Probar poses**, activa **Ver pose del clip** para comprobar una pose distinta a la de reposo.
 3. Pulsa **B** para esculpir la base en reposo. Activa **Simetría X** si la necesitas. Mantén **Shift** para suavizar y usa **Esc** durante un trazo para cancelarlo. **B** vuelve a las proporciones. Cada trazo confirmado admite **Ctrl+Z** y conserva el vínculo con la base.
-4. **Rostro** oculta el peinado. **Cabello** abre las guías y **Expresión** encuadra el rostro con el cabello visible. **Vestuario**, **Material**, **Rig** y **Animación** abren sus herramientas actuales. **Vista final** muestra las piezas visibles del personaje completo.
+4. **Rostro** oculta el peinado. **Cabello** abre las guías y **Expresión** encuadra el rostro con el cabello visible. **Genesis → Espacios → Personaje** muestra las piezas visibles del personaje completo.
 5. Guarda el proyecto en `.dgen` para conservar todas las capas. **Archivo → Exportar cuerpo base…** genera solo la superficie neutra en GLB u OBJ estático.
 
 La escultura vinculada funciona en los cuerpos nativos. Para modelos importados sigue disponible **Herramientas → Anatomía**. Consulta los [comandos de espacios y cuerpo](docs/commands.md#espacios-y-cuerpo).
 
 ## Ajustar el cráneo con una lámina
 
-En **Identidad**, abre **Lámina 2×2…** con cuatro vistas del personaje sin cabello. Coloca frente y espalda arriba, perfil izquierdo y vista superior abajo. El proyecto conserva por separado las referencias con el peinado.
+En **Rostro**, abre **Lámina 2×2…** con cuatro vistas del personaje sin cabello. Coloca frente y espalda arriba, perfil izquierdo y vista superior abajo. El proyecto conserva por separado las referencias con el peinado.
 
 Pulsa **Comparar cráneo**, selecciona **Cráneo** y usa **Simular** antes de **Aplicar**. Para inspeccionar el perfil activa **Ocultar cabello en el visor**. Puedes retocar la forma en las pestañas **Cráneo** y **Orejas**. Consulta el [flujo por comandos](docs/commands.md#ajuste-del-cráneo).
 
@@ -307,7 +357,6 @@ En Arch Linux las dependencias se distribuyen en los paquetes gcc, cmake, ninja,
 ./scripts/deylam-genesis
 ./scripts/deylam-genesis --script examples/motion.json
 ./scripts/deylam-genesis --script examples/celestial.json
-./scripts/deylam-genesis --script examples/atelier.json
 ./scripts/deylam-genesis --script examples/strands.json
 ./scripts/deylam-genesis --script examples/identity.json
 ./scripts/deylam-genesis --script examples/anatomy.json
@@ -319,10 +368,10 @@ El lanzador compila Release si falta el ejecutable. Para recompilar tras realiza
 ```sh
 cmake --preset release
 cmake --build --preset release
-ctest --test-dir build/release --output-on-failure
+./scripts/run-tests release
 ```
 
-El preset debug utiliza el mismo procedimiento. La prueba del visor se registra al configurar con DISPLAY o WAYLAND_DISPLAY. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio.
+El preset debug utiliza el mismo procedimiento. Las pruebas `viewport` y `editor` se registran al configurar con DISPLAY o WAYLAND_DISPLAY. Ambas muestran el personaje de `projects/Elfo Base/Elfo Base.dgen`: toman una copia reducida, que se renueva cuando cambia la escena. Si el archivo no existe, usan el cuerpo de fábrica. Para elegir otra escena, configura con `-DGENESIS_CHARACTER=/ruta/a/escena.dgen`. Cuando una comprobación falla, el mensaje indica su línea. En Hyprland, `run-tests` abre sus ventanas en un espacio oculto que no toma el foco. En Hyprland con XWayland disponible, la prueba `viewport` prefiere el backend `xcb` para que las ventanas superpuestas no interrumpan las capturas Vulkan. Para probar Wayland nativo usa `QT_QPA_PLATFORM=wayland ./scripts/run-tests release -R viewport`. En otros escritorios se ven mientras duran las pruebas. Acepta las opciones de `ctest`, por ejemplo `./scripts/run-tests debug -R viewport`. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio.
 
 Con la ventana visible, la barra de estado actualiza cada medio segundo el dispositivo Vulkan, los FPS del visor y el tiempo medio por fotograma. Con la cámara quieta se solicitan repintados cada 16 ms en GPU y cada 200 ms en el modo de respaldo por CPU. La cámara y los pinceles pueden solicitar fotogramas adicionales. La frecuencia del clip de animación se mantiene independiente.
 
@@ -330,21 +379,23 @@ Si aparece **CPU** después de una actualización de NVIDIA, comprueba que la ve
 
 ## Refinamiento del personaje
 
-1. Abre tu personaje. Usa **Anatomía → Restaurar base anatómica** únicamente si quieres reemplazar la forma personalizada por la malla de fábrica. Para conservar el trabajo existente, usa **Comparar → Afinar silueta**.
-2. En **Identidad → Perfil** ajusta el ángulo de mandíbula, los pómulos y el mentón. En **Párpados** controla los dos bordes y el grosor del trazo.
+1. Abre tu personaje. Usa **Cuerpo → Crear cuerpo nuevo → Restaurar base anatómica** únicamente si quieres reemplazar la forma personalizada por la malla de fábrica. Para conservar el trabajo existente, usa **Comparar → Afinar silueta**.
+2. En **Rostro → Perfil** ajusta el ángulo de mandíbula, los pómulos y el mentón. En **Párpados** controla los dos bordes y el grosor del trazo.
 3. En **Cabello** selecciona cuántos mechones secundarios necesitas y usa **+ Capa**. Cada guía se puede retocar por separado.
-4. Abre **IA multivista → Comparar**. El panel se actualiza al confirmar cambios. El turquesa indica dónde sobresale la malla y el coral dónde asoma la referencia. Elige **Cabeza** en la lista para revisar la zona superior. Activa **Pose** para considerar Motion y **Vestuario** para incluir las prendas.
+4. Abre **IA multivista → Comparar**. La ventana se actualiza al confirmar cambios. El turquesa indica dónde sobresale la malla y el coral dónde asoma la referencia. Elige **Cabeza** para encuadrar esa zona y leer su error en milímetros. Usa **Fotograma actual** para medir la pose del clip y **Vestuario** para incluir las prendas.
 
 La medida es el solapamiento de las siluetas. Los rasgos internos, la expresión y los materiales requieren una revisión visual. Consulta los [controles y comandos](docs/commands.md) y la [prueba de expresiones](examples/expressions.json).
 
 ## Afinar una base existente
 
-1. En **IA multivista**, abre la carpeta de referencias. Genesis reconoce `Frente.png`, `Perfil.png`, `Atras.png` y, opcionalmente, `Arriba.png`. También admite JPG y nombres como `front_ortho.png`.
-2. Alinea la pose del personaje con la del dibujo. En **Comparar**, marca **Pose** para evaluar el fotograma activo, desmarca **Vestuario** y selecciona la franja que quieras revisar.
+1. En **IA multivista → Abrir carpeta…** o en **Comparar → Cargar carpeta…**, elige la carpeta de referencias. Genesis reconoce las [ocho vistas numeradas de un giro](docs/commands.md#referencias-corporales), desde `01_Frente.png`, y los nombres `Frente.png`, `Perfil.png`, `Atras.png` y `Arriba.png`. Bastan el frente, la espalda y el perfil izquierdo.
+2. En **Comparar**, elige una vista de la tira y la zona que quieras revisar. Con dibujos en T, el modelo levanta los brazos sin necesitar un clip. **Fotograma actual** evalúa la pose de la animación. Usa **Superponer** para ver el dibujo sobre el volumen del modelo.
 3. En **Afinar silueta**, elige cuerpo, torso, brazos o piernas. Para una pose T puedes usar la referencia superior para ajustar el grosor de los brazos. Empieza con tres pasos al 75 %.
 4. Pulsa **Simular** para ver los contornos y las puntuaciones previstas en el panel. **Actualizar** devuelve la comparación actual. **Aplicar** modifica la base editable en una sola operación reversible con **Ctrl+Z**. Guarda con **Ctrl+S**.
 
-**Arriba** aparece debajo de las tres vistas si hay una referencia superior válida del mismo conjunto. Muestra la silueta completa incluso al examinar una franja. El personaje debe mirar hacia el borde inferior del dibujo. **Usar arriba** controla si el ajuste de brazos utiliza esa referencia. Puedes desmarcarlo y seguir viendo la comparación.
+**Arriba** aparece en la tira si hay una referencia superior válida del mismo conjunto. Mide la silueta completa, sin franjas. El personaje debe mirar hacia el borde inferior del dibujo. **Usar arriba** controla si el ajuste de brazos utiliza esa referencia. Puedes desmarcarlo y seguir viendo la comparación.
+
+Cada zona muestra su coincidencia y su error medio en milímetros. Debajo de la imagen se indica cuántos milímetros cubre un píxel del dibujo. Un dibujo de cuerpo entero de 600 píxeles cubre unos 3 mm por píxel. Sirve para las proporciones, mientras que el rostro, las manos y los pies necesitan láminas propias.
 
 Cada paso aceptado mejora la puntuación global en al menos una de las tres vistas verticales y mantiene o mejora las otras dos a la precisión mostrada. Revisa por separado la puntuación superior al simular. Los dibujos de frente y espalda pueden diferir entre sí. El indicador de coincidencia entre referencias ayuda a interpretar ese límite. La forma del rostro y el peinado se conservan. Examina los pliegues de la ropa y la postura de las manos después del ajuste.
 
@@ -360,9 +411,9 @@ El regresor local aprende siete proporciones de ejemplos sintéticos. Funciona s
 
 Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y usa `./scripts/deylam-genesis-codex`. En el escritorio, las trece herramientas MCP operan en la [escena activa](docs/commands.md#vista-en-vivo-y-repetición), con rutas relativas a `projects/`. Cada edición se puede deshacer. Usa `genesis_view` para encuadrar y `genesis_capture` para revisar el visor sin guardar capturas. Consulta los [comandos y la configuración de MCP](docs/commands.md#servidor-mcp-local).
 
-## Motion
+## Movimiento
 
-1. Abre un personaje nativo o créalo en **Vestuario**. Pulsa **M** en el visor y elige Respiración, Saludo, Caminata, Carrera o Pose base. Pulsa **Crear clip**.
+1. Abre un personaje nativo o créalo en **Vestimenta**. Pulsa **M** en el visor y elige Pose base. Pulsa **Crear clip**.
 2. Pulsa **Espacio** en el visor para reproducir o pausar. Arrastra la línea de tiempo para revisar un fotograma.
 3. Activa **Mostrar esqueleto** y haz clic en una articulación. También puedes seleccionarla en la lista de **Claves**. Introduce los giros locales X, Y y Z en grados y pulsa **Guardar clave**. Añade otra en un fotograma distinto para ver la interpolación en bucle.
 4. Ajusta el viento y la amortiguación del cabello y del faldón en **Física**. **Esc** vuelve a la geometría de trabajo y conserva el clip. Pulsa **M** para recuperarlo.
@@ -372,9 +423,9 @@ Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y u
 
 Hay un clip editable por proyecto. **Reemplazar** inicia otro clip y admite deshacer. Guarda copias independientes para conservar variantes. El esqueleto se adapta a las proporciones de los cuerpos nativos. Las mallas importadas siguen siendo estáticas. La marcha es en el sitio y los resortes de cabello y ropa no resuelven colisiones. Revisa cruces en poses extremas. El GLB utiliza materiales PBR aproximados y conserva el movimiento de los resortes en las pistas de animación.
 
-## Celestial
+## Luz y material
 
-Pulsa **C** en el visor y elige **Estudio**, **Ocaso** o **Luna**. Usa **Retrato** para encuadrar la cabeza y los hombros de un personaje nativo. **Cuerpo entero** también funciona con mallas importadas.
+El sombreado anime se llama Celestial en los comandos. Pulsa **C** en el visor y elige **Estudio**, **Ocaso** o **Luna**. Usa **Retrato** para encuadrar la cabeza y los hombros de un personaje nativo. **Cuerpo entero** también funciona con mallas importadas.
 
 - **Luz** controla la dirección de la fuente respecto a la cámara, la transición entre bandas y el color de la sombra.
 - **Estilo** regula el contraluz, los reflejos, el trazo y el fondo. Oculta guías y referencias para capturar una presentación limpia.
@@ -384,23 +435,35 @@ Desmarca **Sombreado anime** para comparar con el original. **Esc** cierra el pa
 
 El archivo .dgen guarda los ajustes en celestial.json. Los proyectos anteriores usan el sombreado original hasta activarlo. La luz por bandas se calcula a partir de las normales y no proyecta sombras entre mallas. Para conservar el aspecto del visor usa **Archivo → Capturar PNG**. Las exportaciones GLB incluyen materiales estáticos aproximados. Replicar las bandas y la tinta en Unity requiere un shader equivalente.
 
-## Vestuario
+## Vestimenta
 
-Pulsa **V** con el foco en el visor o elige **Vestuario**. Si empiezas en una escena vacía, elige el cuerpo y el conjunto. Genesis añade también un rostro y un peinado. Sobre un personaje nativo editable, **Vestir** conserva el cuerpo, el rostro y el cabello actuales.
+En la barra superior, pulsa **Vestimenta** o usa **V** en el visor. Para volver, pulsa **Personajes** o **V** de nuevo. Si empiezas en una escena vacía, elige el cuerpo y el conjunto. Genesis añade también un rostro y un peinado. Sobre un personaje nativo editable, **Vestir** conserva el cuerpo, el rostro y el cabello actuales.
 
 | Conjunto | Corte inicial |
 |---|---|
+| Manto de Aurora | Cuello alto, hombrera plegada, broche, fajín, faldón forrado con abertura delantera y botas con cristales |
 | Astral | Manga larga, faldón abierto, panel bordado y detalles dorados |
 | Explorador | Manga corta, faldón con picos, solapas diagonales y brazales |
 | Academia | Chaqueta con forro claro, manga intermedia y falda de pliegues sobre el pantalón |
 
 1. En **Corte**, ajusta la holgura, el largo de manga, el largo y vuelo del faldón, los pliegues y el tamaño de la gema. Arrastra o escribe un valor y pulsa Enter. Ctrl + Z deshace un gesto.
 2. **Piezas** permite añadir o retirar el faldón, cuello y hombros, cinturón, brazales, botas y broche. Los ajustes de una pieza desactivada se conservan. En **Color** puedes cambiar tela, forro, cuero, metal y piedra.
-3. Los botones **Todo**, **Pecho**, **Cintura** y **Botas** encuadran cada zona. Gira con el botón central para revisar la espalda. En **Anatomía** cambia las proporciones y vuelve con **V** para ver el ajuste.
+3. Los botones **Conjunto**, **Torso**, **Cintura** y **Botas** encuadran cada zona. Gira con el botón central para revisar la espalda. En **Anatomía** cambia las proporciones y vuelve con **V** para ver el ajuste.
 4. **Reemplazar** aplica otro conjunto con sus valores iniciales. **Restablecer** recupera los ajustes del conjunto actual. **Quitar conjunto** conserva las demás capas del personaje.
-5. Guarda el personaje editable en .dgen. **Archivo → Exportar vestuario** guarda solo ropa y accesorios en GLB u OBJ. **Exportar escena** incluye al personaje completo. Ambas opciones incluyen las piezas ocultas en el árbol. Para excluir un accesorio del archivo, desactívalo en **Piezas**.
+5. En **Probar en movimiento** elige una postura, reproduce una caminata, carrera o saludo, o revisa el clip del personaje. Pausa y mueve el control de fotogramas para revisar hombros y rodillas. **Pose base** termina la prueba. La prueba conserva el clip, sus claves y el historial.
+6. **Solo prendas** aísla el conjunto. **Ver piel cubierta** muestra temporalmente el cuerpo completo para comprobar el ajuste.
+7. Guarda el personaje editable en .dgen. **Exportar traje…** guarda solo ropa y accesorios en GLB u OBJ. **Exportar escena** incluye al personaje completo. Ambas opciones incluyen las piezas ocultas en el árbol. Para excluir un accesorio del archivo, desactívalo en **Piezas**.
 
-El corte sigue la topología de las bases nativas en pose A. Las prendas son mallas estáticas y el ajuste no simula la caída de tela ni las colisiones. Comprueba los cruces al combinar proporciones extremas, pelo largo y prendas anchas. El panel requiere un vínculo activo con la base original. Conserva una copia del proyecto editable antes de esculpir o modificar la topología.
+Las prendas ajustadas siguen las articulaciones de la base nativa. El visor y la exportación animada omiten la piel cubierta bajo las piezas visibles. Al quitar una prenda se recupera la piel del proyecto. El panel requiere un vínculo activo con la base original. Conserva una copia del proyecto editable antes de esculpir o modificar la topología.
+
+### Simular el faldón
+
+1. Activa **Faldón** en **Piezas** y **Simular faldón** en **Tela**. Elige **Brisa en reposo** en **Probar en movimiento**.
+2. Prueba **Seda** para una respuesta ligera, **Lino** para una caída intermedia o **Paño** para un movimiento más contenido. Ajusta **Peso**, **Flexibilidad** y **Amortiguar**. Este último regula cuánto tarda en detenerse la oscilación. El proyecto guarda los tres valores.
+3. Cambia a **Caminar** o **Correr** y mira el faldón de perfil y de espaldas. El deslizador **Viento** afecta solo a esa prueba. Para conservar el viento en una animación, ajústalo en **Animación** con las físicas activas y el balanceo del faldón por encima de cero.
+4. La exportación animada a GLB incluye el movimiento calculado. **Exportar traje…** conserva la prenda estática.
+
+Los cuatro conjuntos nativos mantienen la cintura fija a la pelvis y simulan el faldón con sus ribetes y su forro. Las piernas y el calzado se aproximan con cápsulas. Revisa los movimientos extremos y los cambios de proporción. Las mangas y la hombrera siguen el esqueleto. La simulación no resuelve choques de la tela consigo misma, con las manos ni con objetos de la escena.
 
 ## Cabello
 
@@ -414,9 +477,9 @@ Pulsa **H** con el foco en el visor o elige **Cabello**. Puedes empezar en una e
 
 Cada mechón es una malla cerrada con sección aplanada que se afina hacia la punta. Las guías no simulan gravedad ni colisiones. Revisa posibles cruces con orejas, hombros y otras capas tras cambiar el peinado. El brillo es una previsualización de Vulkan. **Exportar escena** guarda las mallas estáticas y sus colores en GLB u OBJ. Conserva una copia del .dgen antes de esculpir, editar directamente la malla o volver a vincular la base, ya que estas operaciones pueden desactivar los controles paramétricos.
 
-## Identidad
+## Rostro
 
-Pulsa **I** con el foco en el visor o elige **Identidad**. En una escena vacía, elige **Masculino** o **Femenino**. Si ya creaste una base nativa en Anatomía, pulsa **Crear rostro**. También puedes abrir una base nativa de 0.4.0 con el vínculo intacto. Los modelos importados y las bases personalizadas carecen de la distribución de vértices que usa esta herramienta.
+Pulsa **I** con el foco en el visor o elige **Rostro**. En una escena vacía, elige **Masculino** o **Femenino**. Si ya creaste una base nativa en Cuerpo, pulsa **Crear rostro**. También puedes abrir una base nativa de 0.4.0 con el vínculo intacto. Los modelos importados y las bases personalizadas carecen de la distribución de vértices que usa esta herramienta.
 
 1. Usa **Retrato**, **¾** y **Cuerpo** para revisar el frente, el volumen y las proporciones generales.
 2. Elige los colores de piel, iris y trazo. En **Rostro** ajusta la mandíbula, la nariz, el tamaño de la boca y la punta de las orejas. En **Ojos** cambia las dimensiones, separación, inclinación y tamaño del iris.
@@ -469,7 +532,7 @@ Selecciona una pieza visible y pulsa **T** o **Topología**. El panel cuenta car
 
 ## Esculpir
 
-Elige **Añadir → Esfera de escultura** para practicar con 12.642 vértices. En un personaje, selecciona la pieza en Escena y pulsa **Esculpir** o **B** con el foco en el visor. Elige un pincel en el panel derecho. Sitúa el aro sobre la superficie y arrastra con el botón izquierdo. Al soltar se registra una sola acción.
+Elige **Malla → Esfera de escultura** para practicar con 12.642 vértices. En un personaje, selecciona la pieza en Escena y pulsa **Esculpir** o **B** con el foco en el visor. Elige un pincel en el panel derecho. Sitúa el aro sobre la superficie y arrastra con el botón izquierdo. Al soltar se registra una sola acción.
 
 | Pincel | Para qué sirve |
 |---|---|
@@ -492,10 +555,10 @@ Los proyectos de las versiones 0.1.0, 0.2.0 y 0.3.0 se abren directamente. Guard
 ## Primera edición
 
 1. Importa OBJ, FBX, GLB o glTF. Selecciona una pieza en Escena o con clic sobre su superficie. F encuadra el conjunto.
-2. En Referencias elige Frontal, Lateral o Trasera y carga una imagen PNG o JPG por vista. Ajusta la opacidad y la escala. Los desplazamientos se expresan en fracciones de la altura de la imagen. Bloquea los ajustes y activa las guías para comparar proporciones.
+2. En Estudio → Referencias elige Frente, Perfil o Espalda y carga una imagen PNG o JPG por vista. Ajusta la opacidad y la escala. Los desplazamientos se expresan en fracciones de la altura de la imagen. Bloquea los ajustes y activa las guías para comparar proporciones.
 3. Activa 4 vistas para comparar los tres perfiles con una cámara libre. Usa el botón central para orbitar, Shift y botón central para desplazar y la rueda para acercar. Las cámaras comparten el encuadre.
-4. Con el foco en el visor, pulsa Tab para editar y Shift + clic para sumar o quitar vértices. La simetría usa el plano X local con tolerancia de 0,0001 unidades. Los puntos naranjas están seleccionados. Los rojos carecen de pareja tras un desplazamiento simétrico. Si seleccionas ambos lados, prevalece el positivo.
-5. Pulsa G, R o S y mueve el ratón. Puedes restringir con X, Y o Z. Confirma con clic izquierdo o Enter y cancela con Esc. Usa el panel Transformación para introducir cifras. Ctrl + Z y Ctrl + Shift + Z recorren hasta 40 operaciones.
+4. Con el foco en el visor, pulsa **Ctrl+Tab** para editar y Shift + clic para sumar o quitar vértices. La simetría usa el plano X local con tolerancia de 0,0001 unidades. Los puntos naranjas están seleccionados. Los rojos carecen de pareja tras un desplazamiento simétrico. Si seleccionas ambos lados, prevalece el positivo.
+5. Pulsa G, R o S y mueve el ratón. Puedes restringir con X, Y o Z. Confirma con clic izquierdo o Enter y cancela con Esc. Usa la pestaña Propiedades para introducir cifras. Ctrl + Z y Ctrl + Shift + Z recorren hasta 40 operaciones.
 6. Guarda con Ctrl + S. Exporta con Ctrl + E y revisa la topología desde Herramientas. Los resultados se muestran en Consola.
 
 En el teclado numérico, 1, 3 y 7 muestran frente, lateral y superior. Ctrl + 1 muestra la espalda. 5 alterna proyección y el punto encuadra la selección.

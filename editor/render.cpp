@@ -1,5 +1,7 @@
+#include <optional>
 #include "volume.h"
 #include "motion.h"
+#include "wardrobe.h"
 #include "osteology.h"
 #include "strainlabels.h"
 #include "footprobe.h"
@@ -14,8 +16,10 @@
 #include "view.h"
 #include "anatomy.h"
 #include "polish.h"
+#include "theme.h"
 #include "topology.h"
 #include <QPainter>
+#include <QGuiApplication>
 #include <QFile>
 namespace deylam {
 // The ruler is anchored to the master, not to the viewport or reference image.
@@ -33,14 +37,13 @@ static void bodyGuides(QPainter &p, const Pane &pane, const Anatomy &a) {
     if (span < 1 || span > 1e6)
         return;
     p.save();
-    p.setFont(QFont("Sans Serif", 9));
     for (int i = 0; i < heads - .001; i++) {
         double y = floor - span + i * span / heads;
         if (y < rect.top() + 40 || y > rect.bottom() - 8)
             continue;
-        p.setPen(QPen(QColor(185, 176, 236, 80), 1, Qt::DashLine));
+        p.setPen(QPen(QColor(222, 196, 140, 80), 1, Qt::DashLine));
         p.drawLine(QPointF(left, y), QPointF(right, y));
-        p.setPen(QColor("#afa8cc"));
+        p.setPen(QColor("#cbbd94"));
         p.drawText(QPointF(left - 17, y + 4), QString::number(i));
     }
     double y = floor - span * legs * .01;
@@ -160,8 +163,9 @@ struct Renderer : QVulkanWindowRenderer {
     VkPipelineLayout layout;
     VkDescriptorSetLayout desc;
     VkDescriptorPool pool;
-    static constexpr int depthOnly = 5, translucent = 6;
-    VkPipeline pipes[7]{};
+    static constexpr int backFaces = 4, depthOnly = 5, surfaceBlend = 6, additive = 7, translucent = 8;
+    VkPipeline pipes[9]{};
+    int elixirCount = 0, glassCount = 0, essenceCount = 0, auraCount = 0;
     int hairStart = 0;
     Frame frames[3];
     QList<Vertex> vertices;
@@ -251,7 +255,10 @@ struct Renderer : QVulkanWindowRenderer {
         if (!clip.empty()) {
             if (w->motionMode && w->posePreview)
                 displayedPose = *w->posePreview;
-            else
+            else if (w->atelierMode && clip.size() > 1) {
+                const float time = std::fmod(w->fittingFrame, float(clip.size()));
+                displayedPose = playbackPose(rig, clip, int(time), time - int(time));
+            } else
                 displayedPose = playbackPose(rig, clip, clip.size() == 1 ? 0 : w->scene.motion.frame,
                                              w->motionMode ? w->motionFraction : 0);
             data[0] = displayedPose.dualMix;
@@ -293,14 +300,13 @@ struct Renderer : QVulkanWindowRenderer {
         const auto &pivot = reading.joints[index];
         int outside = readings[0].outside() + readings[1].outside();
         bool fitted = rig.toeFit && rig.toeFit->fitted[side];
-        const QColor white("#f2effc"), muted("#bdbad0"), good("#69e5ca"), bad("#ff8380"),
+        const QColor white("#f2effc"), muted("#b9c1d6"), good("#69e5ca"), bad("#ff8380"),
             gold("#ffd47d");
         p.save();
         p.translate(pane.rect.right() - 338, pane.rect.top() + 16);
-        p.setBrush(QColor(26, 25, 39, 241));
-        p.setPen(QColor("#504c65"));
+        p.setBrush(QColor(20, 26, 43, 241));
+        p.setPen(QColor("#46527a"));
         p.drawRoundedRect(QRectF(0, 0, 320, 274), 9, 9);
-        p.setFont(QFont("Sans Serif", 10));
         auto label = [&](int x, int y, int width, QString text, QColor color,
                          int align = Qt::AlignLeft) {
             p.setPen(color);
@@ -412,7 +418,7 @@ struct Renderer : QVulkanWindowRenderer {
                 }
             }
             for (int k = 0; k < JointCount; ++k) {
-                p.setPen(QPen(QColor("#26243a"), 1));
+                p.setPen(QPen(QColor("#1c2440"), 1));
                 p.setBrush(k == j ? QColor("#ffb646") : QColor("#87e6d3"));
                 const float size = k == j ? 5 : k < FirstFinger ? 3 : 1.6f;
                 p.drawEllipse(project(k), size, size);
@@ -429,7 +435,7 @@ struct Renderer : QVulkanWindowRenderer {
                         if (readings[side].joints[i].inside && !selected)
                             continue;
                         const auto pos = project(footJoint(side, i));
-                        p.setPen(QPen(QColor("#211a29"), 1.5));
+                        p.setPen(QPen(QColor("#141a2c"), 1.5));
                         p.setBrush(QColor(readings[side].joints[i].inside ? "#ffd47d" : "#ff504f"));
                         p.drawEllipse(pos, 5, 5);
                     }
@@ -442,7 +448,7 @@ struct Renderer : QVulkanWindowRenderer {
             int distal = tipParent(d);
             auto tip = screen(pose.skin[distal].map(rig.tips[d]));
             QColor color = distal == w->selectedBone ? QColor("#ffcb59") : QColor("#66f4df");
-            p.setPen(QPen(QColor("#291c43"), 4, Qt::SolidLine, Qt::RoundCap));
+            p.setPen(QPen(QColor("#16203c"), 4, Qt::SolidLine, Qt::RoundCap));
             p.drawLine(project(distal), tip);
             p.setPen(QPen(color, 2, Qt::SolidLine, Qt::RoundCap));
             p.drawLine(project(distal), tip);
@@ -453,7 +459,7 @@ struct Renderer : QVulkanWindowRenderer {
             auto link = [&](int from, int to, bool active) {
                 QColor color = active ? QColor("#ffcb59") : QColor("#66f4df");
                 p.setPen(
-                    QPen(pass ? color : QColor("#291c43"), pass ? 2 : 5, Qt::SolidLine, Qt::RoundCap));
+                    QPen(pass ? color : QColor("#16203c"), pass ? 2 : 5, Qt::SolidLine, Qt::RoundCap));
                 p.drawLine(project(from), project(to));
             };
             for (int i = 1; i < JointCount; i++)
@@ -462,14 +468,17 @@ struct Renderer : QVulkanWindowRenderer {
             for (auto [heel, fore] : {std::pair{HeelL, ForefootL}, std::pair{HeelR, ForefootR}})
                 link(heel, fore, w->selectedBone == heel || w->selectedBone == fore);
         }
-        p.setPen(QPen(QColor("#281e3b"), 1.5));
+        p.setPen(QPen(QColor("#16203c"), 1.5));
         for (int i = 0; i < JointCount; i++) {
             p.setBrush(i == w->selectedBone ? QColor("#ffcb59") : QColor("#e0ffff"));
             p.drawEllipse(project(i), 4, 4);
         }
         w->paintRig(p,pane,rig,pose);
     }
-    Renderer(View *v) : w(v) {}
+    QElapsedTimer orbTimer;
+    float charge = 0;
+    qint64 previousMs = 0;
+    Renderer(View *v) : w(v) { orbTimer.start(); }
     void initResources() override {
         d = w->device();
         VkDescriptorSetLayoutBinding binding[] = {
@@ -576,16 +585,20 @@ struct Renderer : QVulkanWindowRenderer {
         g.pDynamicState = &dy;
         g.renderPass = w->defaultRenderPass();
         for (int i = 0; i < int(std::size(pipes)); i++) {
-            rs.cullMode = i == 4 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE;
+            rs.cullMode = i == backFaces ? VK_CULL_MODE_FRONT_BIT
+                          : i == additive ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
             rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
             ia.topology = i == 1   ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST
                           : i == 2 ? VK_PRIMITIVE_TOPOLOGY_POINT_LIST
                                    : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
             ds.depthTestEnable = i != 3;
-            ds.depthWriteEnable = i != 3 && i != translucent;
-            ds.depthCompareOp = i == translucent ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS_OR_EQUAL;
+            const bool blendSurface = i == translucent || i == surfaceBlend;
+            ds.depthWriteEnable = i != 3 && !blendSurface && i != additive;
+            ds.depthCompareOp = blendSurface ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS_OR_EQUAL;
             attachment.colorWriteMask = i == depthOnly ? 0 : 15;
-            attachment.blendEnable = i == 3 || i == translucent;
+            attachment.blendEnable = i == 3 || blendSurface || i == additive;
+            if (i == additive)
+                attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
             if (i == translucent) {
                 dy.dynamicStateCount = 3;
                 attachment.srcColorBlendFactor = VK_BLEND_FACTOR_CONSTANT_ALPHA;
@@ -653,6 +666,7 @@ struct Renderer : QVulkanWindowRenderer {
     void build() {
         const Scene &s = w->display();
         QList<Vertex> lines, points;
+        QList<uint32_t> glass, elixir, essence, aura;
         vertices.clear();
         indices.clear();
         hairStart = -1;
@@ -660,7 +674,18 @@ struct Renderer : QVulkanWindowRenderer {
         strain = {};
         footProbe = {};
         footprints = {};
-        if ((w->armTest || w->legTest) && motionReady(s)) {
+        const bool fitting = w->atelierMode && !s.anatomy.outfit.empty() && motionReady(s);
+        if (fitting && (w->fittingArm || w->fittingLeg || duration(w->fittingMotion))) {
+            Scene trial = s;
+            trial.motion = w->fittingMotion;
+            rig = skeleton(trial);
+            if (w->fittingArm)
+                clip.append(armTestPose(rig, w->fittingArm));
+            else if (w->fittingLeg)
+                clip.append(legTestPose(rig, w->fittingLeg));
+            else
+                clip = sampleClip(rig, trial.motion);
+        } else if ((w->armTest || w->legTest) && motionReady(s)) {
             rig = skeleton(s);
             clip.append(w->legTest ? legTestPose(rig, w->legTest) : armTestPose(rig, w->armTest));
         } else if ((w->motionMode || w->posedBody()) && duration(s.motion) && motionReady(s)) {
@@ -676,7 +701,8 @@ struct Renderer : QVulkanWindowRenderer {
         if (s.grid)
             for (int i = -40; i <= 40; i++) {
                 float t = i * .25;
-                V c = i % 4 ? V(.17, .18, .22) : V(.22, .23, .28);
+                V c = lightTheme ? (i % 4 ? V(.76, .76, .8) : V(.68, .68, .75))
+                                 : (i % 4 ? V(.16, .17, .19) : V(.22, .23, .26));
                 line({t, 0, -10}, {t, 0, 10}, c);
                 line({-10, 0, t}, {10, 0, t}, c);
             }
@@ -695,11 +721,17 @@ struct Renderer : QVulkanWindowRenderer {
         const bool contact = s.celestial.value("hairShadow").toInt() || s.celestial.value("rootShadow").toInt();
         const HairContact occlusion(s, contact && celestial() && !isolated && !w->bodyMode &&
                                            !w->isolatingHair() && (!w->hideHair || w->strandsMode));
+        std::optional<WardrobeBinding> clothes;
+        if (!s.anatomy.outfit.isEmpty() && !s.meshes.empty() && !w->bodyMode && !s.edit &&
+            !w->topologyMode && !w->sculptMode && !isolated)
+            clothes.emplace(w->scene, s.meshes.first(), clip.empty() ? nullptr : &rig);
         for (int i = 0; i < s.meshes.size() + (ears ? 1 : 0); i++) {
             if (i == overlay || (isolated && i != s.selection.object))
                 continue;
             const bool earStudy = i == s.meshes.size();
             const Mesh &m = earStudy ? *ears : s.meshes[i];
+            if (fitting && w->garmentsOnly && !m.name.startsWith("Wear."))
+                continue;
             if (!m.visible || (w->hideHair && !w->strandsMode && m.name.startsWith("Hair.")))
                 continue;
             // Native hair is a contiguous suffix, starting at the optional cap.
@@ -709,6 +741,19 @@ struct Renderer : QVulkanWindowRenderer {
             auto mat = m.transform.matrix();
             auto nm = mat.inverted().transposed();
             auto finish = surface(s, m);
+            const bool object = celestial() && s.anatomy.profile.isEmpty();
+            const bool transparent = object && (finish.role == glassRole || finish.role == elixirRole ||
+                                                finish.role == essenceRole);
+            auto &triangles = object && (finish.role == auraRole || finish.role == haloRole) ? aura
+                              : !transparent                    ? indices
+                              : finish.role == glassRole         ? glass
+                              : finish.role == essenceRole       ? essence : elixir;
+            float low = 1e10f, high = -1e10f;
+            if (transparent)
+                for (V p : m.points) {
+                    low = std::min(low, p.y());
+                    high = std::max(high, p.y());
+                }
             auto color = earStudy ? s.meshes.first().color : celestial() ? finish.color : m.color;
             V c(color.redF(), color.greenF(), color.blueF());
             if (!celestial() && (active || earStudy) && s.anatomy.outfit.isEmpty() &&
@@ -745,7 +790,8 @@ struct Renderer : QVulkanWindowRenderer {
             const auto gradient = celestial() ? eyeColors(s.anatomy, m, c) : QList<V>{};
             const bool skinContact = contact && finish.role == 1 &&
                                      (m.name == "Body" || m.name == "Face.Ears");
-            auto weights = clip.empty() ? QList<Skin>{} : bindSkin(rig, m);
+            auto weights = clip.empty() ? QList<Skin>{}
+                           : clothes ? clothes->skin(rig, m) : bindSkin(rig, m);
             if (i == 0 && w->motionMode && !weights.empty())
                 strain.bind(rig, m, weights);
             if (i == 0 && w->motionMode && w->footSections && !weights.empty())
@@ -802,11 +848,36 @@ struct Renderer : QVulkanWindowRenderer {
                         v.anatomy = QVector4D(across, 0, along, -ribbon);
                     }
                 }
+                if (transparent)
+                    v.anatomy = QVector4D(m.points[j], (m.points[j].y() - low) / std::max(1e-6f, high - low));
+                if (finish.role == 4 && s.anatomy.profile.isEmpty())
+                    v.anatomy.setW(-2.f); // Flat crystal facets for static gemstone objects.
                 vertices.append(v);
                 if (active && s.edit)
                     points.append({v.p, {}, V(.89, .76, 1)});
             }
             const Vertex *temp = vertices.constData() + base;
+            // Short corner marks leave glass and other material previews unobscured.
+            if (w->objectMode && (active || w->selectedPieces.contains(m.name)) && !s.edit && !w->sculptMode && !w->topologyMode && !m.points.empty()) {
+                V lo = m.points.first(), hi = lo;
+                for (const auto &point : m.points)
+                    for (int axis = 0; axis < 3; ++axis) {
+                        lo[axis] = std::min(lo[axis], point[axis]);
+                        hi[axis] = std::max(hi[axis], point[axis]);
+                    }
+                const float pad = (hi - lo).length() * .018f;
+                lo -= V(pad, pad, pad);
+                hi += V(pad, pad, pad);
+                for (int bits = 0; bits < 8; ++bits) {
+                    const V corner(bits & 1 ? hi.x() : lo.x(), bits & 2 ? hi.y() : lo.y(),
+                                   bits & 4 ? hi.z() : lo.z());
+                    for (int axis = 0; axis < 3; ++axis) {
+                        V end = corner;
+                        end[axis] += (bits & (1 << axis) ? -.18f : .18f) * (hi[axis] - lo[axis]);
+                        line(mat.map(corner), mat.map(end), V(1.f, .65f, .12f));
+                    }
+                }
+            }
             const bool solid = s.style != "wire";
             const bool edges =
                 s.style != "solid" || (active && (s.edit || (w->topologyMode && !w->drawing)));
@@ -817,7 +888,10 @@ struct Renderer : QVulkanWindowRenderer {
                     profileCounts[0] = indices.size();
                     profileCounts[1] = lines.size();
                 }
-                for (auto &f : m.faces) {
+                for (int face = 0; face < m.faces.size(); ++face) {
+                    if (!i && clothes && !(fitting && w->showUnderClothes) && clothes->hides(face))
+                        continue;
+                    const auto &f = m.faces.at(face);
                     if (w->torso.active) {
                         const auto &subset = w->torso.geometry.indices;
                         bool arm =
@@ -826,13 +900,13 @@ struct Renderer : QVulkanWindowRenderer {
                             continue;
                     }
                     // Exclude geometry that would occlude a local camera.
-                    if ((w->foot.active || (w->hand.active && w->hand.volume && !w->sculptMode)) &&
+                    if ((w->foot.active || w->legs.active || (w->hand.active && w->hand.volume && !w->sculptMode)) &&
                         std::any_of(f.begin(), f.end(),
                                     [&](int j) { return w->limb().geometry.indices.at(j) < 0; }))
                         continue;
                     if (solid)
                         for (int j = 2; j < f.size(); j++)
-                            indices << base + f[0] << base + f[j - 1] << base + f[j];
+                            triangles << base + f[0] << base + f[j - 1] << base + f[j];
                     if (edges)
                         for (int j = 0; j < f.size(); j++) {
                             line(temp[f[j]].p, temp[f[(j + 1) % f.size()]].p,
@@ -847,6 +921,14 @@ struct Renderer : QVulkanWindowRenderer {
                 }
             }
         }
+        auraCount = aura.size();
+        essenceCount = essence.size();
+        elixirCount = elixir.size();
+        glassCount = glass.size();
+        indices += aura;
+        indices += essence;
+        indices += elixir;
+        indices += glass;
         counts[0] = indices.size();
         capCount = 0;
         if (w->torso.active && s.style != "wire") {
@@ -974,9 +1056,6 @@ struct Renderer : QVulkanWindowRenderer {
         p.save();
         p.setClipping(false);
         p.translate(w->width() - 264, 12);
-        auto font = p.font();
-        font.setPixelSize(12);
-        p.setFont(font);
         p.setPen(QColor("#444960"));
         p.setBrush(QColor(22, 24, 36, 235));
         p.drawRoundedRect(QRectF(0, 0, 250, 54 + labels.size() * 22), 7, 7);
@@ -1003,6 +1082,7 @@ struct Renderer : QVulkanWindowRenderer {
         overlay = QImage(sz, QImage::Format_RGBA8888);
         overlay.fill(Qt::transparent);
         QPainter p(&overlay);
+        p.setFont(QGuiApplication::font());
         p.scale(w->devicePixelRatio(), w->devicePixelRatio());
         p.setRenderHint(QPainter::Antialiasing);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -1031,10 +1111,10 @@ struct Renderer : QVulkanWindowRenderer {
                 if (w->headNeck.active && w->jawReference)
                     r = n >= 0 && w->jawOverlay ? w->jawRefs.at(n) : Reference{};
                 else
-                    r = (n >= 0 && n < int(w->limb().refs.size()) && w->limb().superimpose())
+                    r = (n >= 0 && n < int(w->limb().refs.size()) && w->limb().superimpose() && w->drawnPose())
                             ? w->limb().reference(n)
                             : Reference{};
-                if (n >= 0) {
+                if (n >= 0 && !w->limb().reach) {
                     r.anchor = w->limb().frame(n).center;
                     r.height = w->limb().frame(n).span;
                 }
@@ -1085,7 +1165,7 @@ struct Renderer : QVulkanWindowRenderer {
             else if (s.guides)
                 for (int i = 0; i <= s.divisions; i++) {
                     int y = cy + h * (float(i) / s.divisions - .5f);
-                    p.setPen(QColor(218, 189, 255, 110));
+                    p.setPen(QColor(237, 201, 120, 110));
                     p.drawLine(rect.left() + 30, y, rect.right() - 15, y);
                     p.drawText(rect.left() + 10, y + 4, QString::number(i));
                 }
@@ -1095,7 +1175,7 @@ struct Renderer : QVulkanWindowRenderer {
                     auto a = pane.vp * m.transform.matrix() * QVector4D(m.points[j], 1);
                     if (a.w() <= 0)
                         continue;
-                    p.setPen(QColor("#201632"));
+                    p.setPen(QColor("#141a2c"));
                     p.setBrush(w->missing.contains(j) ? QColor("#ff5252") : QColor("#ffbc63"));
                     p.drawEllipse(QPointF(rect.center().x() + a.x() / a.w() * rect.width() / 2,
                                           rect.center().y() - a.y() / a.w() * rect.height() / 2),
@@ -1105,8 +1185,7 @@ struct Renderer : QVulkanWindowRenderer {
             p.setPen(QColor("#111117"));
             p.setBrush(Qt::NoBrush);
             p.drawRect(rect.adjusted(0, 0, -1, -1));
-            p.setFont(QFont("Sans Serif", 9, QFont::DemiBold));
-            p.setPen(QColor("#d6d3ed"));
+            p.setPen(QColor(lightTheme && !celestial() ? "#36324a" : "#dfe3f0"));
             p.drawText(rect.left() + 17, rect.top() + 26,
                        pane.label + (w->armTest   ? "   ·   Prueba de brazos"
                                      : w->legTest ? "   ·   Prueba de piernas"
@@ -1115,10 +1194,10 @@ struct Renderer : QVulkanWindowRenderer {
             if (w->strandsMode)
                 w->paintGuide(p, pane);
             if (w->sculptMode && w->cursorVisible && rect.contains(w->last.toPoint())) {
-                QColor ink = w->stroke ? QColor("#fff2b0") : QColor("#d1bdff");
+                QColor ink = w->stroke ? QColor("#fff2b0") : QColor(themeSilver);
                 int r = w->radius;
                 p.setBrush(Qt::NoBrush);
-                p.setPen(QPen(QColor(16, 12, 29, 140), 3));
+                p.setPen(QPen(QColor(10, 14, 28, 140), 3));
                 p.drawEllipse(w->last, r, r);
                 p.setPen(QPen(ink, 1.4));
                 p.drawEllipse(w->last, r, r);
@@ -1138,9 +1217,19 @@ struct Renderer : QVulkanWindowRenderer {
         }
         if (measuring())
             paintStrain(p);
+        if (!w->selectionBox.isEmpty()) {
+            p.setClipping(false);
+            p.setPen(QPen(QColor("#ffce71"), 1, Qt::DashLine));
+            p.setBrush(QColor(240, 178, 65, 34));
+            p.drawRect(w->selectionBox);
+        }
         painted = w->revision;
     }
     void startNextFrame() override {
+        const auto ms = orbTimer.elapsed();
+        const float target = w->objectMode && w->property("orbCharge").toBool() ? 1.f : 0.f;
+        charge += (target-charge)*(1-std::exp(-.004f*(ms-previousMs)));
+        previousMs = ms;
         // Serialize presentation on Qt 6.12 when the swapchain has more images than frame slots.
         check(vkQueueWaitIdle(w->graphicsQueue()));
         auto sz = w->swapChainImageSize();
@@ -1170,7 +1259,7 @@ struct Renderer : QVulkanWindowRenderer {
                                  0, 1, &barrier, 0, nullptr, 0, nullptr);
             f.geom = built;
         }
-        const bool hud = !clean() || (!clip.empty() && w->showBones) || measuring();
+        const bool hud = !w->selectionBox.isEmpty() || !clean() || (!clip.empty() && w->showBones) || measuring();
         if (hud && painted != w->revision)
             paint();
         if (!f.hud.handle || (hud && f.revision != painted)) {
@@ -1191,7 +1280,7 @@ struct Renderer : QVulkanWindowRenderer {
             vkUpdateDescriptorSets(d, 1, &wr, 0, nullptr);
         }
         VkClearValue cv[2]{};
-        cv[0].color = {{.114, .119, .152, 1}};
+        cv[0].color = {{.078, .098, .161, 1}};
         cv[1].depthStencil = {1, 0};
         VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
         begin.renderPass = w->defaultRenderPass();
@@ -1215,6 +1304,11 @@ struct Renderer : QVulkanWindowRenderer {
             vkCmdSetScissor(cb, 0, 1, &sc);
             push.dx = 2.f / v.width;
             push.dy = 2.f / v.height;
+            // Cel shading does not use the ink pass pixel size.
+            if (mode == 5 && w->objectMode && !w->scene.edit && w->scene.style == "solid") {
+                push.dx = ms * .001f;
+                push.dy = charge;
+            }
             memcpy(push.vp, mat.constData(), 64);
             push.width = mode == 11 || mode == 12 ? w->selectedBone : sz.width();
             push.mode = mode == 0 && lineMode() == "anatomy"                          ? 9
@@ -1223,7 +1317,7 @@ struct Renderer : QVulkanWindowRenderer {
                                                                                       : mode;
             vkCmdPushConstants(cb, layout, 17, 0, sizeof(push), &push);
             if (pipe < 0)
-                pipe = mode == 6 ? 4 : mode >= 5 ? 0 : mode;
+                pipe = mode == 6 ? backFaces : mode >= 5 ? 0 : mode;
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipes[pipe]);
             if (pipe == translucent) {
                 const float opacity[] = {0, 0, 0, (w->inspectRig() ? w->skinOpacity : w->xrayOpacity) * .01f};
@@ -1241,8 +1335,12 @@ struct Renderer : QVulkanWindowRenderer {
             dst = dst.intersected(QRect({}, sz));
             if (dst.isEmpty())
                 continue;
-            if (celestial())
-                draw(dst, {}, 7, 0, 3);
+            // The high byte is zero for the scene's own cel background.
+            const auto background = push.background;
+            if (!celestial())
+                push.background = (lightTheme ? 2u : 1u) << 24;
+            draw(dst, {}, 7, 0, 3);
+            push.background = background;
             int first = 0;
             for (int i = 0; i < 3; i++) {
                 // A ground grid seen edge-on collapses to a line through the mesh.
@@ -1277,12 +1375,26 @@ struct Renderer : QVulkanWindowRenderer {
                 } else if (i == 0 && w->motionMode && w->showStrain && !clip.empty()) {
                     draw(dst, mat, 10, first, counts[0]);
                 } else if (i == 0 && celestial()) {
-                    int count = profile ? profileCounts[0] : counts[0];
+                    int count = profile ? profileCounts[0] : counts[0] - auraCount - essenceCount - elixirCount - glassCount;
                     draw(dst, mat, 5, first, count);
                     if (profile)
                         draw(dst, mat, 0, counts[0], capCount);
                     if (push.ink >> 24)
                         draw(dst, mat, 6, first, count);
+                    // The far side of the dye absorbs background light. Filaments
+                    // between the walls add light, still occluded by solid pieces.
+                    draw(dst, mat, 5, count + auraCount, essenceCount, backFaces);
+                    draw(dst, mat, 5, count, auraCount, additive);
+                    count += auraCount;
+                    // Resolve the nearest wall of each nested shell only once.
+                    // This keeps the inner glass from darkening the contents.
+                    for (int layer : {essenceCount + elixirCount, glassCount}) {
+                        if (!layer)
+                            continue;
+                        draw(dst, mat, 5, count, layer, depthOnly);
+                        draw(dst, mat, 5, count, layer, surfaceBlend);
+                        count += layer;
+                    }
                 } else {
                     int count = profile && i < 2 ? profileCounts[i] : counts[i];
                     draw(dst, mat, i, first + skip, count - skip);

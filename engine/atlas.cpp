@@ -5,6 +5,7 @@
 #include "anatomy.h"
 #include "intelligence.h"
 #include <QDir>
+#include <QPainter>
 namespace deylam {
 const QStringList atlasFolders{"01_Cuerpo_completo",
                                "02_Cabeza",
@@ -73,6 +74,33 @@ QString atlasKey(int zone) {
     return QString("atlas_%1").arg(zone, 2, 10, QChar('0'));
 }
 namespace {
+QString namedView(int zone, int view) {
+    return atlasFolders.at(zone - 1) + "/" + bodyViewFiles.at(view - 1) + ".png";
+}
+} // namespace
+QString atlasViewFile(const QString &root, int zone, int view) {
+    require(zone >= 1 && zone <= atlasFolders.size() && view >= 1 && view <= bodyViewFiles.size(),
+            "Vista de anatomía desconocida");
+    const QDir dir(root);
+    const auto numbered = atlasFolders.at(zone - 1) + QString("/Vista-0%1.png").arg(view);
+    const auto named = namedView(zone, view);
+    return !dir.exists(numbered) && dir.exists(named) ? named : numbered;
+}
+namespace {
+// Four columns by two rows, using the first view's corner as background.
+QImage composeSheet(const QList<QImage> &views) {
+    constexpr int cell = 400;
+    QImage sheet(4 * cell, 2 * cell, QImage::Format_ARGB32_Premultiplied);
+    sheet.fill(views.first().pixelColor(0, 0));
+    QPainter painter(&sheet);
+    for (int i = 0; i < views.size(); ++i) {
+        const auto view = views.at(i).scaled(cell, cell, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        painter.drawImage(i % 4 * cell + (cell - view.width()) / 2,
+                          i / 4 * cell + (cell - view.height()) / 2, view);
+    }
+    painter.end();
+    return sheet;
+}
 J importAtlas(Scene &s, const J &j) {
     const QDir dir(j["path"].toString());
     require(!j["path"].toString().isEmpty() && dir.exists(), "Selecciona la carpeta referencia");
@@ -84,8 +112,19 @@ J importAtlas(Scene &s, const J &j) {
             throw std::runtime_error((name + " · " + e.what()).toStdString());
         }
     };
+    A guides;
     for (int i = 0; i < atlasFolders.size(); ++i) {
-        auto sheet = loadImage(atlasFolders[i] + "/Lamina.png");
+        const auto file = atlasFolders[i] + "/Lamina.png";
+        QImage sheet;
+        if (!dir.exists(file) && dir.exists(namedView(i + 1, 1))) {
+            QList<QImage> cells;
+            for (int view = 1; view <= bodyViewFiles.size(); ++view)
+                cells << loadImage(namedView(i + 1, view));
+            sheet = composeSheet(cells);
+            guides.append(i + 1);
+        } else {
+            sheet = loadImage(file);
+        }
         if (std::max(sheet.width(), sheet.height()) > 1600)
             sheet = sheet.scaled(1600, 1600, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         refs[atlasKey(i + 1)].image = sheet;
@@ -94,7 +133,7 @@ J importAtlas(Scene &s, const J &j) {
     views << "top";
     for (int i = 0; i < views.size(); i++) {
         Reference r;
-        r.image = loadImage(atlasFolders.first() + QString("/Vista-0%1.png").arg(i + 1));
+        r.image = loadImage(atlasViewFile(dir.path(), 1, i + 1));
         refs["body_" + views[i]] = r;
     }
     s.refs = refs;
@@ -102,7 +141,10 @@ J importAtlas(Scene &s, const J &j) {
     s.atlas = {};
     if (!s.meshes.empty() && loops.isObject())
         s.atlas["loops"] = loops;
-    return {{"zones", atlasFolders.size()}, {"views", views.size()}};
+    // Composed sheets do not follow the framing that fitAtlasRegion measures.
+    if (!guides.isEmpty())
+        s.atlas["guides"] = guides;
+    return {{"zones", atlasFolders.size()}, {"views", views.size()}, {"guides", guides.size()}};
 }
 
 J calibrate(Scene &s, const J &j) {
@@ -114,19 +156,16 @@ J calibrate(Scene &s, const J &j) {
     auto profile = j.value("profile").toString("male");
     require(profile == "male" || profile == "female", "Perfil desconocido");
     J analysis{{"profile", profile}}, views;
-    if (s.atlas.contains("loops"))
-        analysis["loops"] = s.atlas["loops"];
+    for (QString key : {"loops", "guides"})
+        if (s.atlas.contains(key))
+            analysis[key] = s.atlas[key];
     auto refs = s.refs;
     QMap<QString, Silhouette> plates;
     const float h = cm * .01f;
     for (auto key : plateNames) {
         auto &r = refs["body_" + key];
         auto p = silhouette(r.image);
-        r.anchor = {0, h * .5f, 0};
-        r.height = h * r.image.height() / p.bounds.height();
-        r.x = (.5 - p.center) * r.image.width() / r.image.height();
-        r.y = .5 - (p.bounds.top() + p.bounds.height() * .5) / r.image.height();
-        r.scale = 1;
+        standPlate(r, p, h);
         r.opacity = opacity;
         views[key] = J{{"bounds", A{p.bounds.x(), p.bounds.y(), p.bounds.width(), p.bounds.height()}},
                        {"neck", p.neck},
@@ -136,13 +175,7 @@ J calibrate(Scene &s, const J &j) {
     auto f = plates["front"];
     double spanCm = double(f.bounds.width()) * cm / f.bounds.height();
     auto &top = refs["body_top"];
-    QRectF box;
-    overheadMask(top.image, nullptr, &box);
-    top.anchor = {0, h * .5f, 0};
-    top.height = .01 * spanCm * top.image.height() / (top.image.width() * box.width());
-    top.x = (.5 - box.center().x()) * top.image.width() / top.image.height();
-    top.y = .5 - box.center().y();
-    top.scale = 1;
+    layPlate(top, .01 * spanCm, h);
     top.opacity = opacity;
     double disagreement = 0;
     A sections;

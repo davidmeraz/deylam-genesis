@@ -1,6 +1,0 @@
-[
-    {"command":"anatomy.create","profile":"male"},
-    {"command":"anatomy.set","values":{"height":182,"heads":8,"legs":51,"shoulders":106,"chest":104,"waist":95,"hips":96,"arms":101,"depth":100}},
-    {"command":"camera.frame"},
-    {"command":"anatomy.stats"}
-]

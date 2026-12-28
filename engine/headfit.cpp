@@ -23,7 +23,7 @@ J loadHeadSheet(Scene &s, QString path) {
     s.refs = std::move(refs);
     return {{"views", 4}, {"order", A::fromStringList(order)}};
 }
-Comparison compareHead(const Scene &s, bool motion, Registration *frame) {
+Comparison compareHead(const Scene &s, bool motion, Registration *frame, bool tpose) {
     Scene study = s;
     for (const auto &name : plateNames) {
         auto key = "head_" + name;
@@ -37,7 +37,7 @@ Comparison compareHead(const Scene &s, bool motion, Registration *frame) {
     for (auto &m : study.meshes)
         if (m.name.startsWith("Hair."))
             m.visible = false;
-    auto result = compareViews(study, false, motion, frame);
+    auto result = compareViews(study, false, motion, frame, tpose);
     result.report["head"] = true;
     return result;
 }
@@ -153,12 +153,12 @@ bool improved(const J &before, const J &after) {
     return better;
 }
 } // namespace
-J fitHead(Scene &s, bool motion, bool preview, int iterations, int strength) {
+J fitHead(Scene &s, bool motion, bool preview, int iterations, int strength, bool tpose) {
     require(!s.anatomy.identity.empty(), "Crea una identidad facial primero");
     require(!s.anatomy.identity.value("useSculptedHead").toBool(),
             "Desactiva el vínculo con Cabeza y cuello para ajustar el cráneo paramétrico");
     Registration frame;
-    auto before = compareHead(s, motion, &frame).report;
+    auto before = compareHead(s, motion, &frame, tpose).report;
     Study study(s, frame, before["posed"].toBool());
     auto p = s.anatomy.identity;
     double best = study.loss(p);
@@ -195,7 +195,7 @@ J fitHead(Scene &s, bool motion, bool preview, int iterations, int strength) {
             break;
         Scene next = s;
         execute(next, {{"command", "identity.set"}, {"values", values}});
-        auto scores = compareHead(next, motion).report;
+        auto scores = compareHead(next, motion, nullptr, tpose).report;
         if (!improved(before, scores))
             continue;
         require(currentMaster(next) && s.meshes.first().faces == next.meshes.first().faces,

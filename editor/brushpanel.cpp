@@ -1,21 +1,7 @@
 #include "brushpanel.h"
+#include "symbol.h"
 #include <QtWidgets>
-#include <QSvgRenderer>
 namespace deylam {
-static QIcon brushIcon(QString path) {
-    QPixmap image(64, 64);
-    image.fill(Qt::transparent);
-    QPainter p(&image);
-    QSvgRenderer svg(
-        QString(
-            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='%1' fill='none' "
-            "stroke='#d6c7ff' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.8'/></svg>")
-            .arg(path)
-            .toUtf8());
-    svg.render(&p);
-    p.end();
-    return QIcon(image);
-}
 BrushPanel::BrushPanel(View &v) : view(v) {
     auto *layout = new QVBoxLayout(this);
     layout->setSpacing(10);
@@ -37,7 +23,7 @@ BrushPanel::BrushPanel(View &v) : view(v) {
     for (int i = 0; i < names.size(); i++) {
         auto *b = new QToolButton;
         b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        b->setIcon(brushIcon(shapes[i]));
+        b->setIcon(toolIcon(shapes[i], themeGold, "#774f19", 32));
         b->setIconSize({28, 28});
         b->setText(names[i]);
         b->setCheckable(true);

@@ -1,4 +1,6 @@
 #include "motion.h"
+#include "cloth.h"
+#include "strands.h"
 #include "footrig.h"
 #include "master.h"
 #include "identity.h"
@@ -79,6 +81,60 @@ void placeFeet(Rig &rig, const Mesh &body) {
         }
     }
 }
+// The same release point drives guide placement and the skin ramp.
+constexpr float pinned = .36f;
+void attachLocks(const Scene &s, Rig &rig) {
+    QList<HairChain> paths;
+    QStringList names;
+    for (int i = firstLock(s); i < s.meshes.size(); ++i) {
+        const auto &mesh = s.meshes.at(i);
+        const int rings = (mesh.points.size() - 2) / lockSides;
+        if (rings < 2 || rings * lockSides + 2 != mesh.points.size() || mesh.parent != "Cabello")
+            continue;
+        auto center = [&](int ring) {
+            if (ring == rings)
+                return mesh.points.last();
+            V sum;
+            for (int k = 0; k < lockSides; ++k)
+                sum += mesh.points.at(ring * lockSides + k);
+            return sum / lockSides;
+        };
+        HairChain path;
+        const auto mat = mesh.transform.matrix();
+        for (int k = 0; k < hairLinks; ++k) {
+            float u = std::lerp(pinned, 1.f, float(k) / hairLinks) * rings;
+            int a = int(u);
+            path[k] = mat.map(center(a) + (center(a + 1) - center(a)) * (u - a));
+        }
+        path.back() = mat.map(center(rings));
+        paths << path;
+        names << mesh.name;
+    }
+    // Farthest-first sampling covers short bangs as well as long strands.
+    // Compare whole paths so crossing tips do not exchange their anchors.
+    QList<float> nearest(paths.size(), std::numeric_limits<float>::max());
+    int next = 0;
+    while (next >= 0 && next < paths.size() && rig.hairChains.size() < maxChains) {
+        const auto &guide = paths.at(next);
+        const int id = rig.hairChains.size();
+        rig.hairChains << guide;
+        float farthest = 0;
+        next = -1;
+        for (int i = 0; i < paths.size(); ++i) {
+            float d = 0;
+            for (int k = 0; k <= hairLinks; ++k)
+                d += (paths.at(i)[k] - guide[k]).lengthSquared();
+            if (d < nearest[i]) {
+                nearest[i] = d;
+                rig.lockChains.insert(names.at(i), id);
+            }
+            if (nearest[i] > farthest) {
+                farthest = nearest[i];
+                next = i;
+            }
+        }
+    }
+}
 } // namespace
 Rig skeleton(const Scene &s) {
     require(motionReady(s), "Motion requiere un cuerpo nativo activo");
@@ -98,6 +154,8 @@ Rig skeleton(const Scene &s) {
     mark(Head, 0, 1574);
     mark(HairTip, 0, 1675, -32);
     mark(CoatTip, 0, 1010);
+    if (a.outfit["style"] == "aurora" && a.outfit["coat"].toBool())
+        rig.trainLength = a.outfit["length"].toInt() * a.params["height"].toDouble() / 18000.;
     for (int side : {-1, 1}) {
         int arm = side > 0 ? ArmL : ArmR, leg = side > 0 ? ThighL : ThighR;
         mark(side > 0 ? ClavicleL : ClavicleR, side * 22, 1488, 52);
@@ -159,6 +217,11 @@ Rig skeleton(const Scene &s) {
                 rig.soles.append({p,weights[i]});
         }
     }
+    if (!a.hair.locks.empty() && s.motion.physics && s.motion.secondaryDynamics)
+        attachLocks(s,rig);
+    if (s.motion.physics && s.motion.clothSwing && duration(s.motion) &&
+        !a.outfit.empty() && a.outfit["simulate"].toBool(true))
+        attachCloth(s, rig);
     return rig;
 }
 namespace {
@@ -176,14 +239,13 @@ float roll(float a, float b, float x, float linear) {
     float u = std::clamp((x - a) / (b - a), 0.f, 1.f);
     return std::lerp(u * u * (3 - 2 * u), u, linear);
 }
-Skin guidedHinge(int joint, float t, float width) {
+Skin guidedHinge(int joint, float t, float width, float ease) {
     int limb = t < 1 ? parentJoint[joint] : joint;
     float u = std::min(std::abs(t - 1) / width, 1.f);
     float influence = roll(0, 1, u, .8f);
-    // Ease out towards the long thigh and calf. A constant gradient all
-    // the way to the end of the band stretches the shaft at deep flexion.
-    if (joint == KneeL || joint == KneeR)
-        influence = std::lerp(influence, u * (2 - u), .65f);
+    // Ease out towards the shafts. A constant gradient all the way to the end of the band stretches
+    // the thigh and calf at deep flexion, and leaves two corners next to the point of the elbow.
+    influence = std::lerp(influence, u * (2 - u), ease);
     return blend(supportIndex(joint), limb, influence);
 }
 // Transfer equal shares from each half to the intermediate rotation.
@@ -283,7 +345,14 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
     const bool face = m.name.startsWith("Face."), hair = m.name.startsWith("Hair.");
     const bool panel =
         m.name == "Wear.Tabard" || m.name == "Wear.Insignia" || m.name == "Wear.Embroidery";
-    const bool coat = m.name == "Wear.Coat" || m.name == "Wear.Hem" || m.name == "Wear.Piping";
+    const bool coat = m.name == "Wear.TrainLining" || m.name == "Wear.Coat" || m.name == "Wear.Hem" ||
+                      m.name == "Wear.Piping";
+    if ((coat || m.name == "Wear.Ribbons" || m.name == "Wear.RibbonTrim") && r.cloth) {
+        auto weights = clothWeights(r, m);
+        if (!weights.empty())
+            return weights;
+    }
+    const bool mantle = m.name == "Wear.ShoulderMantle" || m.name == "Wear.ShoulderLining";
     const bool arms = m.name == "Body" || m.name == "Wear.Doublet" || m.name == "Wear.Cuffs" ||
                       m.name == "Wear.Brass" || m.name == "Wear.Bracers" ||
                       m.name.startsWith("Wear.Shoulder");
@@ -292,6 +361,27 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
     // the front of the throat when the chin moves towards the chest.
     auto neckWeight = [&](float y) { return ramp(-65, 0, (y - r[Neck].y()) / unit); };
     auto mat = m.transform.matrix();
+    // Native locks contain complete rings followed by the root and tip poles.
+    // Give each ring one weight so the section stays round as the lock bends.
+    const int rings = (m.points.size() - 2) / lockSides;
+    const int chain = hair ? r.lockChains.value(m.name, -1) : -1;
+    if (chain >= 0 && rings > 1 && rings * lockSides + 2 == m.points.size()) {
+        const int first = bodyPalette + chain * hairLinks;
+        auto weight = [&](float t) {
+            const float u = std::clamp((t - pinned) / (1 - pinned), 0.f, 1.f) * hairLinks;
+            const int k = std::min(int(u), hairLinks - 1);
+            return blend(k ? first + k - 1 : int(Head), first + k, u - k);
+        };
+        QList<Skin> weights;
+        weights.reserve(m.points.size());
+        for (int i = 0; i < rings; ++i) {
+            const auto section = weight(float(i) / rings);
+            for (int j = 0; j < lockSides; ++j)
+                weights << section;
+        }
+        weights << weight(0) << weight(1);
+        return weights;
+    }
     const bool segmented = r.toeFit && m.name == "Body" && r.toeFit->owner.size() == m.points.size();
     // Pair a shorter half-angle band with the sliding corrective. Without
     // that extra skin travel a narrow band overstretches the outside fold.
@@ -304,6 +394,17 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
             return blend(Head, Head, 0);
         if (hair)
             return blend(Head, HairTip, ramp(0, 240 * unit, r[HairTip].y() - y));
+        if (mantle) {
+            // Anchor the folded end on the sternum. Across the sleeve, turn the
+            // entire cross-section together, even above the neck's usual cutoff.
+            float across = -p.x() / unit;
+            float edge = -r[ArmR].x() / unit;
+            if (across < edge)
+                return blend(Chest, ClavicleR, ramp(45, edge, across));
+            // Keep the upper edge away from the cheek on overhead reaches.
+            const float high = ramp(0, 110, (y - r[ArmR].y()) / unit);
+            return blend(ClavicleR, ArmR, ramp(edge, edge + 90, across) * (1 - .44f * high));
+        }
         int arm = p.x() > 0 ? ArmL : ArmR, leg = p.x() > 0 ? ThighL : ThighR;
         auto along = [&](int a, int b) {
             auto axis = r[b] - r[a];
@@ -324,9 +425,10 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
             float shoulder = std::lerp(root, rounded, cap);
             if (r.preserveVolume) {
                 // Give the axillary fold more room on the rib cage. Keep the
-                // crown closer to the humerus as the arm swings behind it.
+                // crown closer to the humerus as the arm swings behind it. The
+                // flank below stays on the ribs, or a raised arm swings it out.
                 float axilla =
-                    ramp(-99, 62, lateral) * ramp(-.35f, .36f, t) * (1 - ramp(91, 185, inner));
+                    ramp(-134, 102, lateral) * ramp(-.35f, .36f, t) * (1 - ramp(64, 139, inner));
                 shoulder = std::lerp(axilla, ramp(-.46f, .48f, t), cap);
             }
             float collar = ramp(48, 162, std::abs(p.x()) / unit) * ramp(-160, -8, above) *
@@ -367,9 +469,15 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                     return Skin{{Chest, quint8(clavicle), quint8(arm), Neck},
                                 {quint8(255 - a - c - n), quint8(c), quint8(a), quint8(n)}};
                 }
-                if (t < 1.4f)
-                    return r.preserveVolume ? guidedHinge(arm + 1, t, std::lerp(.39f, .23f, elbowFit))
+                if (t < 1.4f) {
+                    // Turn the inner side of the elbow in a shorter band, so that
+                    // the crease closes instead of opening like a bent hose.
+                    if (r.preserveVolume)
+                        t = 1 + (t - 1) * std::lerp(1.f, 1.48f, ramp(0, 32, (p.z() - r[arm + 1].z()) / unit));
+                    return r.preserveVolume ? guidedHinge(arm + 1, t, std::lerp(.39f, .265f, elbowFit),
+                                                          .61f * elbowFit)
                                             : blend(arm, arm + 1, ramp(.78f, 1.22f, t));
+                }
                 return hinge(arm + 1, arm + 2, ramp(.79f, 1.13f, along(arm + 1, arm + 2)),
                              r.preserveVolume ? .9f : 0.f);
             }
@@ -377,19 +485,29 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
         if (coat || panel) {
             // Gold edging and embroidery follow the cloth. Fade smoothly across
             // the centre so opposite strides cannot split the back seam.
-            float w = ramp(0, 320 * unit, r[CoatTip].y() - y);
+            const float drop = (r[CoatTip].y() - y) / unit;
             if (panel)
-                return blend(Hips, CoatTip, w);
-            int total = qRound(255 * w);
-            int thigh = qRound(total * .78f);
-            int left = qRound(thigh * ramp(-104 * unit, 104 * unit, p.x()));
+                return blend(Hips, CoatTip, ramp(0, 320, drop));
+            // Keep a split train's back on its swing joint, clear of the heels.
+            // Each front panel follows its own thigh past the slit.
+            const float front = r.trainLength > 0 ? ramp(-95, 86, p.z() / unit) : 0;
+            int total = qRound(255 * ramp(0, 320, drop));
+            int thigh = qRound(total * (r.trainLength > 0 ? front : .78f));
+            float seam = std::lerp(104.f, 29.f, front) * unit;
+            int left = qRound(thigh * ramp(-seam, seam, p.x()));
             return Skin{
                 {Hips, CoatTip, ThighL, ThighR},
                 {quint8(255 - total), quint8(total - thigh), quint8(left), quint8(thigh - left)}};
         }
         if (y < r[Hips].y() + 60 * unit) {
             float t = (r[leg].y() - y) / (r[leg].y() - r[leg + 1].y());
-            if (t < .55f) {
+            const float kneeBand = std::lerp(.44f, .26f, kneeFit);
+            // The skin over the patella slides a long way. Let the front share the turn with
+            // more of the thigh and with less of the shin.
+            const float ahead = ramp(0, 45, (p.z() - r[leg + 1].z()) / unit);
+            const float kneeCap = std::lerp(1.f, .864f, ahead);
+            const float shaft = r.preserveVolume ? 1 - kneeBand / kneeCap : .55f;
+            if (t < shaft) {
                 // Keep the central bridge attached to the pelvis, then release
                 // the inner thigh gradually as the two legs separate.
                 float inside = ramp(0, std::abs(r[leg].x()), std::abs(p.x()));
@@ -397,14 +515,21 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 float start = r.preserveVolume ? (r[leg].y() - r[Hips].y() - 60 * unit) /
                                                      (r[leg].y() - r[leg + 1].y())
                                                : -.2f;
-                float flexion = ramp(start, r.preserveVolume ? std::lerp(.53f, .45f, hipFit) : .44f, t);
+                // Ease into the shaft. A short band leaves a hump on a lifted thigh.
+                const float end = std::min(std::lerp(.53f, .65f, hipFit), shaft);
+                float flexion = ramp(start, r.preserveVolume ? end : .44f, t);
                 return blend(Hips, leg, flexion * std::lerp(inside, 1.f, release));
             }
             if (t < 1.45f) {
                 // Spread stretch on both sides. The patella has its own
                 // localized response on top of the central support.
-                if (r.preserveVolume)
-                    return guidedHinge(leg + 1, t, std::lerp(.44f, .26f, kneeFit));
+                if (r.preserveVolume) {
+                    // The calf turns with the shin. Spreading the hinge over it sinks
+                    // the muscle next to the crease and leaves a corner below.
+                    const float behind = ramp(0, 55, (r[leg + 1].z() - p.z()) / unit);
+                    t = 1 + (t - 1) * (t > 1 ? std::lerp(std::lerp(1.f, .8f, ahead), 1.55f, behind) : kneeCap);
+                    return guidedHinge(leg + 1, t, kneeBand, std::lerp(.65f, .8f, kneeFit));
+                }
                 float width = std::lerp(.42f, .26f, ramp(-30, 50, p.z() / unit));
                 return blend(leg, leg + 1, ramp(1 - width, 1 + width, t));
             }
@@ -453,6 +578,8 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 skin.weights[slot] = quint8(share);
                 return skin;
             }
+            if (m.name == "Wear.Vamps" || m.name == "Wear.SoleTrim" || m.name == "Wear.Outsoles")
+                return blend(foot, fore, 1);
             return toeSkin(r, p, fore, segmented ? r.toeFit->owner[index] : -1);
         }
         if (y < r[Spine].y() + 70 * unit)

@@ -9,7 +9,7 @@ class ReferencePlate : public QWidget {
     QString notice;
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
-        p.fillRect(rect(), QColor("#1b1c25"));
+        p.fillRect(rect(), palette().base());
         if (image.isNull()) {
             p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter | Qt::TextWordWrap, notice);
             return;

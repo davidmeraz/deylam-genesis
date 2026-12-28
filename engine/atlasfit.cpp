@@ -175,6 +175,9 @@ J fitAtlasRegion(Scene &s, const J &j) {
     require(supportsAtlasFit(zone), "Selecciona una zona de 11 a 15 o de 23 a 28");
     require(strength >= 1 && strength <= 100 && (!j.contains("preview") || j["preview"].isBool()),
             "Intensidad de 1 a 100 y simulación booleana");
+    require(!s.atlas.value("guides").toArray().contains(zone),
+            "Esta zona se importó desde vistas sueltas y solo sirve de guía visual. "
+            "El ajuste necesita una Lamina.png con el encuadre del atlas.");
     require(motionReady(s) && s.meshes.size() == 1 && !s.anatomy.detailLevel &&
                 s.atlas.contains("volumes") && duration(s.motion) > 0,
             "Usa la base del atlas con clip en nivel cero");

@@ -1,0 +1,1018 @@
+// The main window with its real panels. Its entry point is renamed to build it here.
+#define main editorMain
+#include "character.h"
+#include "../editor/main.cpp"
+#undef main
+#include "plates.h"
+#include <QTemporaryDir>
+#include <QtCore/qtestsupport_core.h>
+#include <iostream>
+#include <memory>
+#include <source_location>
+using namespace deylam;
+// The line names the check that failed.
+static int failed(std::source_location where = std::source_location::current()) {
+    std::cerr << "Editor line " << where.line() << '\n';
+    return 1;
+}
+// Figure in a T pose over a plain background.
+static bool drawFigure(const QString &path, bool profile) {
+    QImage image(400, 600, QImage::Format_RGB32);
+    image.fill(QColor(27, 29, 40));
+    QPainter p(&image);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(236, 190, 160));
+    p.drawEllipse(QPoint(200, 60), 26, 34);
+    p.drawRect(profile ? QRect(180, 90, 40, 460) : QRect(165, 90, 70, 460));
+    if (!profile)
+        p.drawRect(20, 110, 360, 26);
+    p.end();
+    return image.save(path);
+}
+// Spaces that the second toolbar offers for the current stage.
+static QStringList zones(Studio &w) {
+    QStringList names;
+    QApplication::processEvents(); // the toolbar updates its rows with the next layout
+    if (auto *bar = w.findChild<QToolBar *>("zones"))
+        for (auto *button : bar->findChildren<QToolButton *>())
+            if (auto *action = button->defaultAction();
+                action && action->objectName().startsWith("workspace_") && button->isVisibleTo(bar))
+                names << action->objectName().mid(10);
+    return names;
+}
+static void press(Studio &w, const QString &name) {
+    auto *action = w.findChild<QAction *>(name);
+    require(action && action->isVisible(), "Falta " + name);
+    action->trigger();
+}
+static bool marked(Studio &w, const QString &name) {
+    auto *action = w.findChild<QAction *>(name);
+    return action && action->isVisible() && action->isChecked();
+}
+// Room that the toolbars need. A window narrower than this hides their last controls.
+static int span(Studio &w) {
+    int width = 0;
+    for (auto *bar : w.findChildren<QToolBar *>())
+        if (bar->orientation() == Qt::Horizontal)
+            width = std::max(width, bar->sizeHint().width());
+    return width;
+}
+// Tab in front of the right column.
+static QString front(Studio &w) {
+    // A real loop, because it also deletes the tabs that are no longer used.
+    QEventLoop loop;
+    QTimer::singleShot(0, &loop, &QEventLoop::quit);
+    loop.exec();
+    for (auto *bar : w.findChildren<QTabBar *>(Qt::FindDirectChildrenOnly))
+        for (int i = 0; i < bar->count(); ++i)
+            if (bar->tabText(i) == "Escena")
+                return bar->tabText(bar->currentIndex());
+    return {};
+}
+// Returns the number of the first check that fails.
+static int radialNavigation(Studio &w) {
+    if (w.menuWidget() || !w.creationAction->isChecked())
+        return failed();
+    auto keyPress = [](QObject *target, int key) {
+        QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier);
+        QApplication::sendEvent(target, &event);
+    };
+    const auto edits = w.s.edit;
+    keyPress(w.v, Qt::Key_Z);
+    if (w.shading->isVisible())
+        return failed();
+    keyPress(w.v, Qt::Key_Tab);
+    if (!w.radial->isVisible() || w.s.edit != edits)
+        return failed();
+    keyPress(w.radial, Qt::Key_Escape);
+    if (w.radial->isVisible())
+        return failed();
+    auto *brand = w.findChild<QToolButton *>("brand");
+    if (!brand)
+        return failed();
+    brand->click();
+    const auto top = w.radial->rect().center() - QPoint(0, 139);
+    for (auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+        QMouseEvent event(type, top, w.radial->mapToGlobal(top), Qt::LeftButton,
+                          type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, {});
+        QApplication::sendEvent(w.radial, &event);
+    }
+    auto *file = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    if (!file || file->title() != "Archivo" || w.radial->isVisible() ||
+        !w.actions().contains(w.findChild<QAction *>("new")))
+        return failed();
+    file->hide();
+    keyPress(w.v, Qt::Key_Tab);
+    keyPress(w.radial, Qt::Key_Right);
+    keyPress(w.radial, Qt::Key_Right);
+    keyPress(w.radial, Qt::Key_Return);
+    auto *modify = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    if (!modify || modify->title() != "Editar")
+        return failed();
+    modify->hide();
+    keyPress(w.v, Qt::Key_Tab);
+    keyPress(w.radial, Qt::Key_Tab);
+    return w.radial->isHidden() && w.s.edit == edits ? 0 : failed();
+}
+static int objectLibrary(Studio &w, const QString &file) {
+    auto *search = w.library->findChild<QLineEdit *>("findPiece");
+    auto *count = w.library->findChild<QLabel *>("pieceCount");
+    auto *size = w.library->findChild<QDoubleSpinBox *>("shapeSize");
+    auto *make = w.library->findChild<QToolButton *>("make_cube");
+    auto *materials = w.findChild<QToolButton *>("objectMaterials");
+    if (!search || !count || !size || !make || !materials || !w.library->isVisible() ||
+        w.dockWidgetArea(w.scenePanel) != Qt::LeftDockWidgetArea || !w.modelTools->isHidden() ||
+        !w.vertexTools->isHidden() || !w.objectRow->isVisible() || !w.showLibrary->isChecked())
+        return failed();
+    w.showLibrary->click();
+    if (!w.scenePanel->isHidden())
+        return failed();
+    w.showLibrary->click();
+    w.s.selection = {};
+    w.sync();
+    if (w.parts->placeholderText() != "Seleccionar una pieza" || !w.transforms->isHidden() ||
+        w.exportPiece->isEnabled() || !w.exportScene->isEnabled())
+        return failed();
+    search->setText("TAPON");
+    if (count->text() != "4 / 25" || w.tree->topLevelItem(2)->isHidden())
+        return failed();
+    search->setText("corcho");
+    if (count->text() != "1 / 25" || w.s.selection.object != -1 || w.dirty)
+        return failed();
+    w.tree->setCurrentItem(w.tree->topLevelItem(2)->child(0));
+    QApplication::processEvents();
+    if (w.s.active().name != "Corcho" || w.parts->currentText() != "Corcho" ||
+        !w.transforms->isVisible() || w.dirty || !w.exportPiece->isEnabled())
+        return failed();
+    auto click = [&](const QString &name) {
+        auto *button = w.objectPanel->findChild<QAbstractButton *>(name);
+        require(button && button->isVisible(), "Falta el botón " + name);
+        button->click();
+    };
+    const auto original = w.s.cam.span;
+    click("focusPiece");
+    if (w.s.cam.span >= original || w.dirty)
+        return failed();
+    click("togglePiece");
+    if (w.s.active().visible || w.history.cursor != 1)
+        return failed();
+    w.undo->trigger();
+    if (!w.s.active().visible)
+        return failed();
+    materials->click();
+    if (!w.v->celestialMode || materials->text() != "Materiales" || materials->icon().isNull())
+        return failed();
+    auto *back = w.celestial->findChild<QPushButton *>("backToPiece");
+    if (!back || !back->isVisible())
+        return failed();
+    back->click();
+    if (w.v->celestialMode || !w.objectPanel->isVisible())
+        return failed();
+    // A resize may queue several layout requests while Vulkan recreates the swapchain.
+    w.setFixedSize(1152, 742);
+    auto *save = w.primaryBar->findChild<QToolButton *>("saveButton");
+    if (!save || !QTest::qWaitFor([&] {
+            return save->isVisible() && w.primaryBar->rect().contains(save->geometry()) &&
+                   make->toolButtonStyle() == Qt::ToolButtonTextBesideIcon;
+        }, 2000)) {
+        std::cerr << "Object toolbar " << w.primaryBar->width() << " px, needs "
+                  << w.primaryBar->sizeHint().width() << " px, save visible " << (save && save->isVisible())
+                  << ", compact " << (make->toolButtonStyle() == Qt::ToolButtonTextBesideIcon) << '\n';
+        return failed();
+    }
+    w.setFixedSize(1440, 900);
+    if (!QTest::qWaitFor([&] { return make->toolButtonStyle() == Qt::ToolButtonTextUnderIcon; }, 2000))
+        return failed();
+    size->setValue(12);
+    make->click();
+    if (!search->text().isEmpty() || w.s.meshes.size() != 26 || w.s.active().name != "Cubo" ||
+        w.fields[1]->value() != 6. || w.s.active().transform.position.x() < .12f)
+        return failed();
+    w.fields[0]->setValue(15);
+    w.fields[0]->editingFinished();
+    w.fields[7]->setValue(1.5);
+    w.fields[7]->editingFinished();
+    if (w.s.active().transform.position.x() != .15f || w.s.active().transform.scale != V(1.5, 1.5, 1.5))
+        return failed();
+    click("finishOro");
+    click("duplicatePiece");
+    if (w.s.meshes.size() != 27 || w.s.active().name != "Cubo.1" ||
+        w.s.materials["Cubo.1"].toObject()["role"] != "metal")
+        return failed();
+    click("removePiece");
+    if (w.s.meshes.size() != 26 || w.s.selection.object >= 0)
+        return failed();
+    w.undo->trigger();
+    if (w.s.active().name != "Cubo.1" || !w.s.materials.contains("Cubo.1"))
+        return failed();
+    w.edit->trigger();
+    if (!w.vertexTools->isVisible() || !w.transforms->isHidden())
+        return failed();
+    w.edit->trigger();
+    w.run({{"command", "project.save"}, {"path", file}});
+    w.run({{"command", "project.open"}, {"path", file}});
+    if (w.s.meshes.size() != 27 || w.parts->currentText() != "Cubo.1" || w.dirty)
+        return failed();
+    return 0;
+}
+static int environments(Studio &w) {
+    auto check = [&](QAction *current) {
+        QApplication::processEvents();
+        for (auto *action : {w.animationAction, w.creationAction, w.outfitAction, w.objectAction}) {
+            auto *button = w.primaryBar->widgetForAction(action);
+            if (!button || !button->isVisible() || action->isChecked() != (action == current))
+                return false;
+        }
+        return true;
+    };
+    const auto count = w.s.meshes.size();
+    const auto edits = w.history.cursor;
+    const auto modified = w.dirty;
+    const auto characterFile = w.path;
+    const auto first = w.s.meshes.first().points;
+    if (!check(w.creationAction))
+        return failed();
+    press(w, "workspace_outfit");
+    if (!check(w.outfitAction) || w.v->workspace() != "outfit" || !w.outfitTools->isVisible() ||
+        !w.outfitRow->isVisible() || !w.atelier->isVisible() || span(w) > 1440)
+        return failed();
+    press(w, "creationMode");
+    if (!check(w.creationAction) || w.v->workspace() != "hands" || w.outfitRow->isVisible())
+        return failed();
+    press(w, "objectMode");
+    if (!check(w.objectAction) || !w.objectTools->isVisible() || w.v->bodyMode ||
+        !zones(w).isEmpty() || !w.s.meshes.empty() || !w.v->display().meshes.empty() ||
+        w.tree->topLevelItemCount() || !w.path.isEmpty() || w.dirty || w.history.cursor ||
+        w.compare->isVisible() || !w.comparisonDock->isHidden())
+        return failed();
+    press(w, "staff_light");
+    if (w.history.cursor != 1 || w.s.meshes.size() != 24 || w.s.meshes.last().name != "Orbe")
+        return failed();
+    w.run({{"command", "history.undo"}});
+    if (!w.s.meshes.isEmpty())
+        return failed();
+    auto *red = w.library->findChild<QToolButton *>("potion_crimson");
+    auto *blue = w.library->findChild<QToolButton *>("potion_sapphire");
+    auto *lunar = w.library->findChild<QPushButton *>("potion_lunar");
+    auto *level = w.library->findChild<QSpinBox *>("potionFill");
+    auto *brew = w.library->findChild<QPushButton *>("brewPotion");
+    if (!red || !blue || !lunar || !level || !brew || !red->isChecked() || level->value() != 83)
+        return failed();
+    brew->click();
+    if (w.history.cursor != 1 || w.s.meshes.size() != 9 || w.s.active().parent != "Carmesí")
+        return failed();
+    blue->click();
+    level->setValue(34);
+    if (w.s.active().color.name() != "#f10e32" || w.history.cursor != 1)
+        return failed();
+    press(w, "createPotion");
+    if (w.tree->topLevelItemCount() != 2 || w.s.active().parent != "Zafiro" ||
+        w.s.active().color.name() != "#0b50fc" || w.s.active().transform.position.y() >= .05f)
+        return failed();
+    w.run({{"command", "history.undo"}});
+    if (w.s.meshes.size() != 9 || w.s.active().parent != "Carmesí")
+        return failed();
+    w.run({{"command", "history.undo"}});
+    lunar->click();
+    if (!w.s.meshes.empty() || level->value() != 65 || blue->isChecked())
+        return failed();
+    press(w, "createPotion");
+    if (!w.dirty || w.history.cursor != 1 || w.s.meshes.size() != 25 ||
+        w.parts->count() != w.s.meshes.size() || w.s.active().name != "Elixir")
+        return failed();
+    w.run({{"command", "history.undo"}});
+    if (!w.s.meshes.empty() || !w.v->display().meshes.empty())
+        return failed();
+    w.run({{"command", "history.redo"}});
+    w.run({{"command", "scene.select"}, {"object", "Corcho"}});
+    auto sendKey = [](QObject *target, int key) {
+        QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier);
+        QApplication::sendEvent(target, &event);
+    };
+    sendKey(w.v, Qt::Key_Z);
+    if (!w.shading->isVisible())
+        return failed();
+    sendKey(w.shading, Qt::Key_Right);
+    sendKey(w.shading, Qt::Key_Right);
+    sendKey(w.shading, Qt::Key_Return);
+    if (w.shading->isVisible() || w.s.style != "wire" || w.history.cursor != 1)
+        return failed();
+    w.style->setCurrentIndex(0);
+    bool confirmedName = false;
+    QTimer::singleShot(0, &w, [&] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            confirmedName = box->text().contains("Corcho");
+            box->reject();
+        }
+    });
+    sendKey(w.v, Qt::Key_X);
+    if (!confirmedName || w.history.cursor != 1 || w.s.meshes.size() != 25)
+        return failed();
+    sendKey(w.v, Qt::Key_Delete);
+    if (w.s.meshes.size() != 24 || w.s.selection.object != -1)
+        return failed();
+    sendKey(w.v, Qt::Key_Delete);
+    if (w.history.cursor != 2)
+        return failed();
+    w.run({{"command", "history.undo"}});
+    if (w.s.meshes.size() != 25 || w.s.active().name != "Corcho")
+        return failed();
+    const auto click = w.v->panes().first().rect.center();
+    QMouseEvent context(QEvent::MouseButtonPress, click, w.v->mapToGlobal(click), Qt::RightButton,
+                        Qt::RightButton, Qt::NoModifier);
+    QApplication::sendEvent(w.v, &context);
+    auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    if (!menu || menu->actions().size() != 1 || w.s.selection.object < 0 ||
+        !menu->actions().first()->text().contains(w.s.active().name) || w.s.active().name == "Corcho")
+        return failed();
+    const auto picked = w.s.active().name;
+    menu->actions().first()->trigger();
+    menu->close();
+    if (w.s.meshes.size() != 24 || w.history.cursor != 2)
+        return failed();
+    w.run({{"command", "history.undo"}});
+    if (w.s.active().name != picked)
+        return failed();
+    w.run({{"command", "scene.select"}, {"object", "Corcho"}});
+    const auto viewport = w.v->panes().first().rect;
+    auto left = [&](QEvent::Type type, QPoint pos) {
+        QMouseEvent event(type, pos, w.v->mapToGlobal(pos), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                          type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, {});
+        QApplication::sendEvent(w.v, &event);
+    };
+    left(QEvent::MouseButtonPress, viewport.bottomRight());
+    left(QEvent::MouseMove, viewport.topLeft());
+    if (w.v->selectionBox.isEmpty())
+        return failed();
+    left(QEvent::MouseButtonRelease, viewport.topLeft());
+    if (w.v->selectedPieces.size() != 25 || !w.v->selectionBox.isEmpty())
+        return failed();
+    QApplication::sendEvent(w.v, &context);
+    auto *groupMenu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    if (!groupMenu || !groupMenu->actions().first()->text().contains("25 piezas"))
+        return failed();
+    groupMenu->actions().first()->trigger();
+    groupMenu->close();
+    if (!w.s.meshes.empty() || w.history.cursor != 2)
+        return failed();
+    w.run({{"command", "history.undo"}});
+    if (w.s.meshes.size() != 25)
+        return failed();
+    QKeyEvent all(QEvent::KeyPress, Qt::Key_A, Qt::ControlModifier);
+    QApplication::sendEvent(w.v, &all);
+    if (w.v->selectedPieces.size() != 25)
+        return failed();
+    left(QEvent::MouseButtonPress, click);
+    left(QEvent::MouseButtonRelease, click);
+    if (!w.v->selectedPieces.isEmpty() || w.s.active().name != picked)
+        return failed();
+    w.run({{"command", "scene.select"}, {"object", "Corcho"}});
+    w.s.cam.yaw = 42;
+    QTemporaryDir folder;
+    const auto file = folder.filePath("Lunar.dgen");
+    w.run({{"command", "project.save"}, {"path", file}});
+    press(w, "stage_animation");
+    if (!check(w.animationAction) || w.objectTools->isVisible() || !motionReady(w.s) ||
+        w.s.meshes.size() != count || w.history.cursor != edits || w.dirty != modified || w.path != characterFile)
+        return failed();
+    press(w, "stage_animation");
+    if (!check(w.animationAction))
+        return failed();
+    press(w, "objectMode");
+    if (!check(w.objectAction) || !w.objectTools->isVisible() || w.v->motionMode ||
+        w.s.active().name != "Corcho" || w.s.cam.yaw != 42 || w.path != file || w.dirty ||
+        w.history.cursor != 1 || w.parts->currentText() != "Corcho")
+        return failed();
+    press(w, "new");
+    if (!w.objects || !w.s.meshes.empty())
+        return failed();
+    w.run({{"command", "project.open"}, {"path", file}});
+    if (!w.objects || w.s.meshes.size() != 25 || w.v->display().meshes.size() != 25)
+        return failed();
+    if (const int failure = objectLibrary(w, folder.filePath("Objetos.dgen")))
+        return failure;
+    press(w, "new");
+    press(w, "creationMode");
+    if (!check(w.creationAction) || w.v->workspace() != "hands" || w.s.meshes.size() != count ||
+        w.s.meshes.first().points != first || w.history.cursor != edits || w.path != characterFile)
+        return failed();
+    return 0;
+}
+static int organization(Studio &w) {
+    const QList<std::pair<QString, QStringList>> stages{
+        {"stage_body", {"body", "torso", "headNeck", "arms", "hands", "legs", "feet"}},
+        {"stage_face", {"face", "expression", "hair"}},
+        {"stage_animation", {"animation", "rig"}}};
+    // A stage opens on its first space, or where it was left, and offers only its own.
+    for (const auto &[stage, spaces] : stages) {
+        const QString start = stage == "stage_body" ? "hands" : spaces.first();
+        press(w, stage);
+        if (w.v->workspace() != start || zones(w) != spaces || !marked(w, stage)) {
+            std::cerr << stage.toStdString() << " opens " << w.v->workspace().toStdString() << " with "
+                      << zones(w).join(", ").toStdString() << '\n';
+            return failed();
+        }
+        for (const auto &space : spaces) {
+            press(w, "workspace_" + space);
+            if (w.v->workspace() != space || !marked(w, stage) || !marked(w, "workspace_" + space))
+                return failed();
+            // 1440 px is the first size of the window. All the controls stay in sight.
+            if (const int width = span(w); width > 1440) {
+                std::cerr << space.toStdString() << " needs " << width << " px\n";
+                return failed();
+            }
+        }
+    }
+    press(w, "stage_body");
+    if (w.v->workspace() != "feet" || zones(w) != stages.first().second)
+        return failed();
+
+    auto *toggle = w.findChild<QToolButton *>("toggleTools");
+    if (!toggle || !toggle->isVisible() || toggle->icon().isNull() || toggle->width() > 24 ||
+        !w.modelTools->isHidden() || toggle->parentWidget() != w.centralWidget() ||
+        toggle->y() < 8 || toggle->geometry().right() >= w.viewportContainer->x() ||
+        w.findChild<QAction *>("stage_face")->text() != "Cabeza")
+        return failed();
+    for (auto *action : w.primaryBar->actions())
+        if (action->text() == "Vestuario" || action->text() == "Vista final")
+            return failed();
+    for (const auto &id : {"outfit", "preview", "material"}) {
+        press(w, "workspace_" + QString(id));
+        if (w.v->workspace() != id || !zones(w).empty())
+            return failed();
+    }
+    toggle->click();
+    if (w.modelTools->isHidden())
+        return failed();
+    toggle->click();
+    if (!w.modelTools->isHidden())
+        return failed();
+    toggle->click();
+    // Extremities name their own cameras. The rest of the character shares five.
+    press(w, "workspace_hands");
+    auto *second = w.findChild<QAction *>("view_1");
+    if (!second || second->text() != "Palma")
+        return failed();
+    press(w, "view_1");
+    if (w.v->hand.angle != 1 || !marked(w, "view_1") || marked(w, "view_0"))
+        return failed();
+    press(w, "workspace_body");
+    press(w, "view_1");
+    if (second->text() != "Perfil" || w.s.cam.side != "side" || !marked(w, "view_1"))
+        return failed();
+    // Turning the character with the mouse leaves the fixed view.
+    w.s.cam.side = "orbit";
+    w.v->refresh(false);
+    if (marked(w, "view_1") || !marked(w, "view_4"))
+        return failed();
+    w.quad->trigger();
+    if (!w.s.quad || marked(w, "view_4"))
+        return failed();
+    press(w, "view_0");
+    if (w.s.quad || w.s.cam.side != "front" || !marked(w, "view_0"))
+        return failed();
+
+    // The modelling tools stand together on the left.
+    const auto *left = w.findChild<QToolBar *>("tools");
+    auto *add = w.findChild<QToolButton *>("addMesh");
+    if (!add || !add->menu() || add->menu()->actions().isEmpty() ||
+        !left || left->toolButtonStyle() != Qt::ToolButtonTextUnderIcon)
+        return failed();
+    auto *mainBar = w.findChild<QToolBar *>("main");
+    if (!mainBar || !mainBar->widgetForAction(w.undo) || !mainBar->widgetForAction(w.redo) ||
+        !mainBar->findChild<QToolButton *>("saveButton"))
+        return failed();
+    for (auto *tool : {w.sculpt, w.edit, w.topologyMode})
+        if (!left || !left->actions().contains(tool) || tool->icon().isNull())
+            return failed();
+    return 0;
+}
+// The comparison and the guides of the zones share the left panel. Each one keeps its own width.
+static int guideWidth(Studio &w) {
+    auto width = [&](const QString &space) {
+        press(w, "workspace_" + space);
+        if (w.comparisonDock->isHidden())
+            w.compare->trigger();
+        QApplication::processEvents();
+        require(w.comparisonDock->geometry().right() < w.centralWidget()->geometry().left(),
+                "El panel izquierdo cubre el visor en " + space);
+        return w.comparisonDock->width();
+    };
+    const int guide = width("hands"), board = width("body");
+    if (guide >= board || !w.compare->isChecked()) {
+        std::cerr << "Guide " << guide << " px, comparison " << board << " px\n";
+        return failed();
+    }
+    // Drag the edge of the guide.
+    width("hands");
+    const QPointF edge(w.comparisonDock->geometry().right() + 2, w.comparisonDock->geometry().center().y());
+    auto mouse = [&](QEvent::Type type, QPointF at, Qt::MouseButtons buttons) {
+        QMouseEvent e(type, at, w.mapToGlobal(at), Qt::LeftButton, buttons, Qt::NoModifier);
+        QApplication::sendEvent(&w, &e);
+        QApplication::processEvents();
+    };
+    mouse(QEvent::MouseButtonPress, edge, Qt::LeftButton);
+    mouse(QEvent::MouseMove, edge + QPointF(40, 0), Qt::LeftButton);
+    mouse(QEvent::MouseButtonRelease, edge + QPointF(40, 0), Qt::NoButton);
+    if (w.comparisonDock->width() != guide + 40 || width("body") != board || width("hands") != guide + 40) {
+        std::cerr << "Guide " << width("hands") << " px, comparison " << width("body") << " px\n";
+        return failed();
+    }
+    press(w, "workspace_body");
+    w.compare->trigger();
+    return w.comparisonDock->isHidden() ? 0 : failed();
+}
+// The lower drawer only opens for the timeline or on request.
+static int drawer(Studio &w) {
+    press(w, "stage_body");
+    if (!w.studyDock->isHidden())
+        return failed();
+    w.run({{"command", "motion.create"}, {"clip", "run"}});
+    if (w.studyDock->isHidden() || w.tabs->currentWidget() != w.motion->sheet)
+        return failed();
+    press(w, "stage_body");
+    if (!w.studyDock->isHidden())
+        return failed();
+    // Opened by hand, it stays and recovers its tab.
+    w.run({{"command", "intelligence.mode"}});
+    if (w.studyDock->isHidden() || !w.v->comparePlates)
+        return failed();
+    w.s.cam.yaw = 37;
+    press(w, "stage_animation");
+    QApplication::processEvents();
+    if (w.clipDock->isHidden() || !w.toggleTools->isHidden() || !w.modelTools->isHidden() || !w.scenePanel->isHidden() ||
+        !w.tabs->tabBar()->isHidden() || !w.animationTools->isVisible() ||
+        !w.animationAction->isChecked() || !w.skeletonTree->isEnabled())
+        return failed();
+    auto nodes = w.skeletonTree->findItems("Head", Qt::MatchExactly | Qt::MatchRecursive);
+    if (nodes.isEmpty())
+        return failed();
+    w.skeletonTree->setCurrentItem(nodes.first());
+    w.skeletonTree->itemClicked(nodes.first(), 0);
+    if (w.v->selectedBone != Head || !w.v->showBones)
+        return failed();
+    auto *tools = w.findChild<QWidget *>("animationTools");
+    auto *group = tools ? tools->findChild<QButtonGroup *>() : nullptr;
+    if (!group || !group->button(1))
+        return failed();
+    group->button(1)->click();
+    if (!w.v->ikMode || w.poseTabs->currentIndex() != 1)
+        return failed();
+    group->button(0)->click();
+    if (w.v->ikMode || w.tabs->currentWidget() != w.motion->sheet || w.v->comparePlates)
+        return failed();
+    press(w, "creationMode");
+    if (w.v->motionMode || w.s.cam.yaw != 37 || w.v->workspace() != "body" ||
+        !w.clipDock->isHidden() || w.modelTools->isHidden() || w.tabs->tabBar()->isHidden())
+        return failed();
+    if (w.studyDock->isHidden() || w.tabs->currentWidget() != w.intelligence)
+        return failed();
+    // The plates of a closed drawer leave the viewport.
+    w.studyDock->hide();
+    if (w.v->comparePlates)
+        return failed();
+    return 0;
+}
+static int bodyPanel(Studio &w) {
+    press(w, "workspace_body");
+    // Let Qt finish restoring the dock tabs before measuring the creation layout.
+    if (front(w) != "Propiedades" || w.animationTools->isVisible() || zones(w).size() != 7)
+        return failed();
+    auto *panel = w.anatomy;
+    auto *poses = panel->findChild<QToolButton *>("section_poses");
+    auto *arms = panel->findChild<QComboBox *>("armTest");
+    auto *height = panel->findChild<QSlider *>("height");
+    auto *create = panel->findChild<QToolButton *>("createBody");
+    if (!poses || !create || !arms || !height || !height->isVisibleTo(panel) || arms->isVisibleTo(panel) ||
+        create->isChecked())
+        return failed();
+    // With the first sections open it fits in a 1080 px screen that keeps 72 px for the desktop.
+    int room = 1008 - w.statusBar()->sizeHint().height();
+    for (auto *bar : w.findChildren<QToolBar *>())
+        if (bar->orientation() == Qt::Horizontal)
+            room -= bar->sizeHint().height();
+    for (auto *bar : w.findChildren<QTabBar *>(Qt::FindDirectChildrenOnly))
+        if (bar->isVisible())
+            room -= bar->sizeHint().height();
+    if (panel->sizeHint().height() > room) {
+        std::cerr << "Panel " << panel->sizeHint().height() << " px, room " << room << " px\n";
+        return failed();
+    }
+    poses->click();
+    if (!arms->isVisibleTo(panel))
+        return failed();
+
+    // The tools of a panel come to the front when they start, even from the scene tab.
+    w.findChild<QDockWidget *>("Escena")->raise();
+    if (front(w) != "Escena")
+        return failed();
+    w.v->setSculpt(true);
+    if (front(w) != "Propiedades")
+        return failed();
+    // The status bar tells that the brushes are active.
+    if (!w.stats->text().contains("Esculpir"))
+        return failed();
+    w.v->setSculpt(false);
+    return w.stats->text().contains("Esculpir") ? failed() : 0;
+}
+// The scene can leave its tab, and the first layout is always at hand.
+static int layout(Studio &w) {
+    // A panel shows its own title only while it stands alone.
+    auto titled = [&](QDockWidget *dock) { return !dock->isHidden() && !dock->titleBarWidget(); };
+    w.apart->trigger();
+    if (!front(w).isEmpty() || !titled(w.scenePanel) || !titled(w.properties) ||
+        w.scenePanel->geometry().intersects(w.properties->geometry()))
+        return failed();
+    w.scenePanel->setFloating(true);
+    w.studyDock->show();
+    press(w, "resetLayout");
+    if (front(w) != "Propiedades" || titled(w.scenePanel) || titled(w.properties) || w.apart->isChecked() ||
+        w.scenePanel->isFloating() || !w.studyDock->isHidden() || !w.modelTools->isHidden())
+        return failed();
+    // Floating one of the two gives both their titles back.
+    w.scenePanel->setFloating(true);
+    QApplication::processEvents();
+    if (!titled(w.scenePanel) || !titled(w.properties))
+        return failed();
+    press(w, "resetLayout");
+    return front(w) == "Propiedades" ? 0 : failed();
+}
+static bool checkSavePrompt(Studio &w, bool discard) {
+    QScopedValueRollback<bool> restore(w.dirty, true);
+    bool valid = false;
+    QTimer::singleShot(0, &w, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box)
+            return;
+        auto *save = box->button(QMessageBox::Save);
+        auto *remove = box->button(QMessageBox::Discard);
+        auto *cancel = box->button(QMessageBox::Cancel);
+        valid = save && remove && cancel && !box->iconPixmap().isNull() &&
+                !save->icon().isNull() && !remove->icon().isNull() && !cancel->icon().isNull() &&
+                save->text() == "Guardar" && remove->text() == "Descartar" && cancel->text() == "Cancelar" &&
+                box->defaultButton() == save && box->escapeButton() == cancel;
+        if (discard && remove)
+            remove->click();
+        else {
+            QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+            QApplication::sendEvent(box, &escape);
+        }
+    });
+    return w.discard() == discard && valid && w.dirty;
+}
+// Icons and controls painted by code follow both themes.
+static int theme(Studio &w) {
+    w.openSpace("body");
+    QApplication::processEvents();
+    for (QWidget *widget : QList<QWidget *>{w.primaryBar, w.radial, w.stats, w.log, w.motion->sheet,
+                                              w.anatomy, w.skeletonTree}) {
+        const auto font = widget->font();
+        if (!font.italic() || font.pixelSize() != 12 || font.weight() != QFont::DemiBold ||
+            font.families().first() != "Rubik")
+            return failed();
+    }
+    if (!checkSavePrompt(w, false))
+        return failed();
+    const auto image = w.grab().toImage();
+    const auto cursor = w.history.cursor;
+    const auto dirty = w.dirty;
+    if (!w.themeSwitch->isVisible() || lightTheme || qApp->styleSheet().contains('@'))
+        return failed();
+    w.themeSwitch->click();
+    QApplication::processEvents();
+    if (!checkSavePrompt(w, true))
+        return failed();
+    auto dawn = w.grab().toImage();
+    const auto moon = w.themeSwitch->icon().pixmap(24).toImage();
+    if (!moon.hasAlphaChannel() || moon.pixelColor(0, 0).alpha() != 0)
+        return failed();
+    if (!lightTheme || !w.settings.value("lightTheme").toBool() || dawn == image ||
+        w.palette().color(QPalette::Window).lightness() < 200 ||
+        w.stats->palette().color(QPalette::WindowText).lightness() > 140)
+        return failed();
+    w.themeSwitch->click();
+    QApplication::processEvents();
+    if (lightTheme || w.settings.value("lightTheme").toBool() || w.dirty != dirty ||
+        w.history.cursor != cursor || w.palette().color(QPalette::Window).lightness() > 90)
+        return failed();
+    int gold = 0, violet = 0;
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x) {
+            const QColor c(image.pixel(x, y));
+            const int chroma = std::max({c.red(), c.green(), c.blue()}) - std::min({c.red(), c.green(), c.blue()});
+            violet += chroma > 21 && c.hue() > 246 && c.hue() < 326;
+            gold += chroma > 90 && c.hue() > 34 && c.hue() < 50;
+        }
+    // Font smoothing can tint a few edges.
+    if (violet > 60 || gold < 3000) {
+        std::cerr << violet << " violet pixels, " << gold << " gold\n";
+        return failed();
+    }
+    return 0;
+}
+// Arms and legs: the drawing stays over the model, and each part is measured.
+static int limbs(Studio &w) {
+    // On the factory body every measure has a known answer. The legs of the character only
+    // reach 85 % in profile against a drawing of themselves. The cause is still open.
+    w.openDocument({}, {});
+    w.run({{"command", "anatomy.create"}, {"profile", "male"}});
+    QTemporaryDir dir;
+    {
+        // Draw the body itself in T, so every measure has a known answer.
+        const auto study = bodyStudy(w.s);
+        const auto rig = skeleton(study);
+        const auto pose = armTestPose(rig, armTests.indexOf("horizontal"));
+        const auto skin = bindSkin(rig, study.meshes.first());
+        Mesh body = study.meshes.first();
+        for (int i = 0; i < body.points.size(); ++i)
+            body.points[i] = SkinPoint{body.points[i], skin[i]}.position(pose);
+        drawing(body, 0).save(dir.filePath("01_Frente.png"));
+        drawing(body, 180).save(dir.filePath("02_Espalda.png"));
+        drawing(body, 90).save(dir.filePath("03_Perfil_izquierdo.png"));
+        drawing(body, 270).save(dir.filePath("04_Perfil_derecho.png"));
+        plan(body, false).save(dir.filePath("05_Superior.png"));
+        plan(body, true).save(dir.filePath("06_Inferior.png"));
+    }
+    w.run({{"command", "intelligence.load"}, {"body", true}, {"folder", dir.path()}});
+    for (const bool legs : {false, true}) {
+        const QString name = legs ? "legs" : "arms";
+        press(w, "workspace_" + name);
+        auto *panel = legs ? w.legs : w.arms;
+        auto &zone = w.v->limb();
+        QApplication::processEvents();
+        if (!zone.reach || zone.feet != legs || w.guides->currentWidget() != panel->reference ||
+            !panel->isVisibleTo(&w) || w.v->sculptRegion != name || !w.v->drawnPose())
+            return failed();
+        if (w.v->viewLabels() != (legs ? torsoLabels : armViewLabels))
+            return failed();
+        const auto report = w.run({{"command", name + ".compare"}})["views"].toObject();
+        for (const auto &view : (legs ? torsoViews : armViews).first(4))
+            if (const double match = report[view].toObject()["iou"].toDouble(); match < 93) {
+                std::cerr << name.toStdString() << ' ' << view.toStdString() << ": " << match << " %\n";
+                return failed();
+            }
+        // With the drawing opaque only its figure is left, right where the model was.
+        auto frame = [&](bool overlay) {
+            zone.overlay = overlay;
+            for (auto &r : zone.refs)
+                r.opacity = 1;
+            w.v->refresh(false);
+            QApplication::processEvents();
+            return w.v->grab().convertToFormat(QImage::Format_RGB32);
+        };
+        w.s.grid = w.s.axes = false;
+        for (int view : {0, 2}) {
+            press(w, "view_" + QString::number(view));
+            const auto model = frame(false), drawn = frame(true);
+            // Even the shadowed clay is brighter than the charcoal gradient.
+            int both = 0, any = 0;
+            for (int y = model.height() / 6; y < model.height() * 5 / 6; ++y)
+                for (int x = model.width() / 5; x < model.width() * 4 / 5; ++x) {
+                    const auto c = model.pixelColor(x, y);
+                    const bool solid = qGray(c.rgb()) > 40;
+                    const bool ink = qGray(drawn.pixel(x, y)) < 90;
+                    both += solid && ink;
+                    any += solid || ink;
+                }
+            if (both < .88 * any) {
+                std::cerr << name.toStdString() << " view " << view << ": " << both << " of " << any << '\n';
+                return failed();
+            }
+        }
+        // A bent joint has no drawing. Asking for it goes back to the drawn pose.
+        auto *pose = panel->findChild<QComboBox *>("reachPose");
+        auto *overlay = panel->reference->findChild<QCheckBox *>("plateOverlay");
+        const int bent = legs ? legTests.indexOf("kneeFold") : armTests.indexOf("elbowFold");
+        pose->setCurrentIndex(pose->findData(bent));
+        if ((legs ? w.v->legTest : w.v->armTest) != bent || w.v->drawnPose() || overlay->isChecked())
+            return failed();
+        overlay->click();
+        if (!w.v->drawnPose() || !zone.overlay || !overlay->isChecked())
+            return failed();
+        // The brush works at rest over the chosen part and comes back to the same place.
+        auto *part = panel->findChild<QComboBox *>("reachZone");
+        part->setCurrentIndex(3);
+        w.v->setSculpt(true);
+        if (w.v->sculptRegion != (legs ? legZones : armZones)[3] || w.v->armTest || w.v->workspace() != name)
+            return failed();
+        w.v->setSculpt(false);
+        if (w.v->workspace() != name || !w.v->drawnPose())
+            return failed();
+        // A detail enters as one step of the history.
+        const auto guide = dir.filePath(name + ".png"), key = name + "_front";
+        w.run({{"command", name + ".guide"}, {"view", "front"}, {"path", guide}, {"width", 900}});
+        const auto size = QImage(guide).size();
+        if (size != (legs ? QSize(900, 1350) : QSize(900, 600)) || w.s.refs.contains(key))
+            return failed();
+        const auto placed = w.run({{"command", name + ".detail"}, {"view", "front"}, {"path", guide}});
+        if (placed["match"].toDouble() < 96 || zone.refs[0].image.size() != size)
+            return failed();
+        w.run({{"command", "history.undo"}});
+        if (w.s.refs.contains(key) || zone.refs[0].image.size() == size)
+            return failed();
+    }
+    // The arms leave the view of the legs. Each arm keeps its own cameras.
+    if (!w.v->legs.geometry.indices.contains(-1))
+        return failed();
+    press(w, "workspace_arms");
+    const float left = w.v->arms.frames[0].center.x();
+    w.arms->findChild<QPushButton *>("reachRight")->click();
+    if (w.v->arms.left || std::abs(w.v->arms.frames[0].center.x() + left) > .01f)
+        return failed();
+    press(w, "workspace_feet");
+    return 0;
+}
+int main(int argc, char **argv) {
+    QTemporaryDir folder;
+    // Keep the preferences of the user out of the test.
+    qputenv("XDG_CONFIG_HOME", folder.path().toUtf8());
+    QApplication app(argc, argv);
+    app.setFont(interfaceFont());
+    installIconStyle(app);
+    if (!applyTheme(false))
+        return failed();
+    QVulkanInstance instance;
+    instance.setApiVersion({1, 2, 0});
+    if (!instance.create() || !drawFigure(folder.filePath("Frente.png"), false) ||
+        !drawFigure(folder.filePath("Espalda.png"), false) || !drawFigure(folder.filePath("Perfil.png"), true))
+        return failed();
+    try {
+        Studio w(instance, false);
+        // A tiling desktop would choose another size, and the panels are measured below.
+        w.setFixedSize(1440, 900);
+        w.show();
+        w.openDocument(character(), {});
+        w.run({{"command", "intelligence.load"}, {"body", true}, {"folder", folder.path()}});
+
+        // The guides of hands and feet are taller than the comparison. While they stay
+        // hidden, the editor has to fit in a 1080 px screen.
+        if (w.run({{"command", "intelligence.compare"}})["views"].toObject().size() != 3 ||
+            w.guides->currentWidget() != w.comparison || w.comparisonDock->isHidden())
+            return failed();
+        const int guide = w.hands->reference->minimumSizeHint().height();
+        if (w.guides->minimumSizeHint().height() >= guide || w.minimumSizeHint().height() > 900)
+            return failed();
+
+        // The body workspace completes the command. It must not add empty options to it.
+        w.run({{"command", "workspace.set"}, {"name", "body"}});
+        if (w.run({{"command", "intelligence.compare"}})["references"] != "body")
+            return failed();
+
+        // A visible guide keeps its own height.
+        w.run({{"command", "workspace.set"}, {"name", "hands"}});
+        if (w.guides->currentWidget() != w.hands->reference ||
+            w.guides->minimumSizeHint().height() < w.hands->reference->minimumSizeHint().height())
+            return failed();
+
+        for (auto *part : {radialNavigation, environments, organization, guideWidth, drawer, bodyPanel, layout, theme, limbs})
+            if (const int failure = part(w))
+                return failure;
+
+        // An empty document starts the stage over and offers to create the body.
+        press(w, "workspace_hands");
+        w.openDocument({}, {});
+        press(w, "stage_body");
+        if (w.v->workspace() != "body")
+            return failed();
+        // A new one begins there.
+        press(w, "workspace_preview");
+        w.dirty = false;
+        press(w, "new");
+        if (w.v->workspace() != "body" || !w.anatomy->findChild<QToolButton *>("createBody")->isChecked() ||
+            w.anatomy->findChild<QSlider *>("height")->isVisibleTo(w.anatomy))
+            return failed();
+        press(w, "stage_animation");
+        QApplication::processEvents();
+        if (w.studyDock->isHidden() || w.tabs->currentWidget() != w.motion->sheet ||
+            !w.startBody->isVisible() || w.motion->sheet->isEnabled())
+            return failed();
+        w.startBody->click();
+        if (w.v->workspace() != "body" || !w.studyDock->isHidden())
+            return failed();
+        w.run({{"command", "anatomy.create"}, {"profile", "female"}});
+        if (w.anatomy->findChild<QToolButton *>("createBody")->isChecked() ||
+            !w.anatomy->findChild<QSlider *>("height")->isVisibleTo(w.anatomy))
+            return failed();
+
+        // Adding a primitive from Body starts a separate object history.
+        const auto count = w.s.meshes.size();
+        auto *add = w.findChild<QToolButton *>("addMesh");
+        add->menu()->actions().first()->trigger();
+        if (!w.objectAction->isChecked() || w.v->bodyMode || w.s.meshes.size() != 1 ||
+            w.s.selection.object != 0 || !w.undo->isEnabled() || w.redo->isEnabled())
+            return failed();
+        w.undo->trigger();
+        if (!w.s.meshes.empty() || !w.redo->isEnabled() || w.undo->isEnabled())
+            return failed();
+        w.redo->trigger();
+        if (w.s.selection.object != 0 || w.s.meshes.size() != 1)
+            return failed();
+        press(w, "creationMode");
+        if (w.s.meshes.size() != count || !motionReady(w.s) || !w.dirty || !w.v->bodyMode)
+            return failed();
+        // The fitting room can animate a garment without replacing the active clip or its history.
+        w.run({{"command", "motion.create"}, {"clip", "rest"}});
+        press(w, "workspace_outfit");
+        w.run({{"command", "atelier.create"}, {"style", "aurora"}});
+        const auto clip = w.s.motion;
+        const auto clipDataBefore = motionData(clip);
+        auto *silk = w.atelier->findChild<QPushButton *>("clothSeda");
+        auto *toggle = w.atelier->findChild<QCheckBox *>("simulate");
+        auto *fan = w.atelier->findChild<QSlider *>("tryWind");
+        if (!silk || !toggle || !fan)
+            return failed();
+        silk->click();
+        if (w.s.anatomy.outfit["weight"] != 15 || !toggle->isChecked())
+            return failed();
+        toggle->click();
+        if (w.s.anatomy.outfit["simulate"].toBool() || silk->isEnabled())
+            return failed();
+        toggle->click();
+        const auto edits = w.history.cursor;
+        w.run({{"command","atelier.preview"},{"pose","breeze"},{"wind",84}});
+        if (fan->value()!=84 || w.v->fittingMotion.wind!=84)
+            return failed();
+        fan->setValue(65);
+        if (w.v->fittingMotion.wind!=65 || motionData(w.s.motion)!=clipDataBefore ||
+            w.history.cursor!=edits)
+            return failed();
+        for (QString pose : {"down", "raised", "elbowBend", "squat", "current", "wave", "walk", "run"}) {
+            auto report = w.run({{"command", "atelier.preview"}, {"pose", pose}});
+            if (report["pose"] != pose || report["frames"].toInt() < 1)
+                return failed();
+        }
+        auto *seek = w.atelier->findChild<QSlider *>("tryFrame");
+        if (!seek || seek->maximum() <= 1 || !w.exportOutfit->isEnabled())
+            return failed();
+        seek->setValue(1);
+        press(w, "onlyClothes");
+        if (!w.v->garmentsOnly || w.underClothes->isEnabled() || w.v->fittingFrame != 1 ||
+            w.s.motion.clip != clip.clip || w.s.motion.frame != clip.frame || w.history.cursor != edits)
+            return failed();
+        press(w, "stage_animation");
+        if (!w.animating || w.v->garmentsOnly || duration(w.v->fittingMotion) || w.v->fittingFrame)
+            return failed();
+        press(w, "creationMode");
+        // Closing the window must also protect the unsaved, inactive document.
+        w.dirty = false;
+        QTimer::singleShot(0, &w, [] {
+            if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                box->button(QMessageBox::Cancel)->click();
+        });
+        if (w.close() || !w.objects || !w.dirty || w.s.meshes.size() != 1)
+            return failed();
+        w.dirty = false;
+        press(w, "creationMode");
+
+        // The next session keeps the open sections and the panels, and starts with the drawer closed.
+        w.apart->trigger();
+        w.run({{"command", "motion.create"}, {"clip", "rest"}});
+        w.dirty = false;
+        if (!w.close())
+            return failed();
+        auto next = std::make_unique<Studio>(instance, false);
+        if (!next->anatomy->findChild<QToolButton *>("section_poses")->isChecked() ||
+            !next->studyDock->isHidden() || !next->apart->isChecked())
+            return failed();
+        // Opening an animated project can grow a restored, narrow window
+        // when the library and timeline first become visible together.
+        next->resize(950, 650);
+        next->show();
+        QApplication::processEvents();
+        next->openDocument(w.s, {});
+        QApplication::processEvents();
+        if (!next->animating || !next->clipDock->isVisible() || !next->studyDock->isVisible() ||
+            next->dockWidgetArea(next->clipDock) != Qt::LeftDockWidgetArea ||
+            next->tabs->currentWidget() != next->motion->sheet)
+            return failed();
+        next->workspace("hair");
+        auto *createHair = next->strands->findChild<QPushButton *>("createHair");
+        auto *previewHair = next->strands->findChild<QPushButton *>("previewHair");
+        if (!createHair || !previewHair || !createHair->isVisible())
+            return failed();
+        createHair->click();
+        if (next->s.anatomy.hair.style != "vivo" || !previewHair->isVisible())
+            return failed();
+        previewHair->click();
+        if (!next->v->motionMode || !next->s.motion.secondaryDynamics || next->s.motion.clip != "rest")
+            return failed();
+        next->motion->play(false);
+        // Quitting destroys the window while it is still on screen. Its panels must not
+        // reach for members that are gone.
+        bool whole = true, told = false;
+        QObject::connect(next->properties, &QDockWidget::visibilityChanged, &app,
+                         [&, window = static_cast<QWidget *>(next.get())] {
+                             told = true;
+                             whole = whole && dynamic_cast<Studio *>(window);
+                         });
+        next.reset();
+        if (!told || !whole)
+            return failed();
+    } catch (const std::exception &e) {
+        std::cerr << e.what() << '\n';
+        return failed();
+    }
+    std::cout << "OK Comparison from the animation and body workspaces, height of the hidden guides\n"
+                 "OK Stages with their spaces and cameras, lower drawer, folding sections of the body panel\n";
+    return 0;
+}

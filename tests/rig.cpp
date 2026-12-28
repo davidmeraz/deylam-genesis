@@ -95,7 +95,7 @@ static void checkMuscle(Scene s) {
     auto r = skeleton(s);
     auto rest = sampleClip(r, s.motion).first();
     CHECK(r.jointCount() == 113);
-    for (int j = muscleStart; j < maxPalette; ++j) {
+    for (int j = muscleStart; j < bodyPalette; ++j) {
         CHECK(rest.translation(j).isNull());
         CHECK(rest.skin[j].isIdentity());
     }
@@ -113,7 +113,7 @@ static void checkMuscle(Scene s) {
                 used.at(skin.joints[k]) += skin.weights[k];
         }
     }
-    for (int j = muscleStart; j < maxPalette; ++j) {
+    for (int j = muscleStart; j < bodyPalette; ++j) {
         CHECK(used[j] > 0);
         CHECK(std::any_of(poses.begin(), poses.end(),
                           [&](const Pose &p) { return p.translation(j).length() > .00005f; }));
@@ -129,7 +129,7 @@ static void checkMuscle(Scene s) {
         QJsonDocument::fromJson(bytes.mid(20, qFromLittleEndian<quint32>(bytes.constData() + 12)))
             .object();
     auto channels = json["animations"].toArray().first().toObject()["channels"].toArray();
-    CHECK(channels.size() == maxPalette + 1 + int(muscleDrivers.size()));
+    CHECK(channels.size() == bodyPalette + 1 + int(muscleDrivers.size()));
     CHECK(motionData(readMotion(motionData(s.motion))) == motionData(s.motion));
 }
 static void checkDynamicResponse(Scene s) {
@@ -141,9 +141,9 @@ static void checkDynamicResponse(Scene s) {
     CHECK(keys == s.motion.keys);
     for (int j : {ElbowL, ElbowR, KneeL, KneeR}) {
         int helper = muscleStart;
-        while (helper < maxPalette && pivot(helper) != j)
+        while (helper < bodyPalette && pivot(helper) != j)
             ++helper;
-        CHECK(helper < maxPalette);
+        CHECK(helper < bodyPalette);
         V local = pose.rotations[helper].conjugated().rotatedVector(pose.translation(helper));
         CHECK((j == ElbowL || j == ElbowR) ? local.z() < 0 : local.z() > 0);
         CHECK(local.length() < .02f);
@@ -382,6 +382,10 @@ int main() {
         for (QString profile : {"male", "female"}) {
             Scene s;
             execute(s, {{"command", "atelier.create"}, {"profile", profile}, {"style", "astral"}});
+            // This suite checks the exact body-only palette and its GLB layout.
+            // The combined body, hair and fabric palette is checked in Atelier.
+            execute(s, {{"command", "strands.clear"}});
+            execute(s, {{"command", "atelier.set"}, {"values", J{{"simulate", false}}}});
             execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
             checkLimits(s);
             checkTwist(s);

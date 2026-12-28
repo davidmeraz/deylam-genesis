@@ -37,7 +37,10 @@ void View::setSculpt(bool enabled) {
     }
     if (!enabled && bodyMode)
         anatomyMode = true;
+    const bool back = sculptMode && !enabled;
     sculptMode = enabled;
+    if (back && arms.active)
+        armTest = arms.drawnTest;
     if (enabled) {
         scene.edit = false;
         scene.selection.vertices.clear();

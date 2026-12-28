@@ -40,39 +40,138 @@ QSpinBox *MotionPanel::amount(QFormLayout *form, const QString &key, const QStri
     amounts.insert(key, spin);
     return spin;
 }
+namespace {
+QString searchKey(QString s) {
+    s = s.normalized(QString::NormalizationForm_D).toCaseFolded();
+    static const QRegularExpression marks("\\p{M}+");
+    return s.remove(marks).replace('_', ' ').replace('-', ' ').replace(QChar(0xb7), ' ').simplified();
+}
+QString clipGroup(const QString &name, const Motion &motion) {
+    const auto words = searchKey(name).split(' ');
+    auto has = [&](QStringList terms) {
+        return std::ranges::any_of(terms, [&](const QString &term) { return words.contains(term); });
+    };
+    if (has({"tela", "cloth", "brisa", "viento"}))
+        return "Tela";
+    if (has({"cast", "magia", "spell", "hechizo", "ataque", "combat", "combate"}))
+        return "Magia y combate";
+    if (has({"manos", "mano", "hand", "gesto", "gestos", "saludo"}))
+        return "Gestos";
+    if (motion.clip == "capture")
+        return "Capturas";
+    if (motion.clip == "walk" || motion.clip == "run" || has({"sprint", "salto", "jump", "vuelo"}))
+        return "Movimiento";
+    if (motion.clip == "idle" || motion.clip == "rest")
+        return "Reposo y poses";
+    return "Otros";
+}
+} // namespace
+
+void MotionPanel::filterLibrary() {
+    const auto &s = view.scene;
+    const auto needle = searchKey(search->text());
+    const bool filtered = category->currentIndex() > 0 || !needle.isEmpty();
+    QSignalBlocker block(library);
+    library->clear();
+    int matches = 0;
+    for (auto it = s.clips.cbegin(); it != s.clips.cend(); ++it) {
+        const auto &name = it.key();
+        const auto &clip = name == s.clipName ? s.motion : it.value();
+        const auto group = clipGroup(name, clip);
+        if (category->currentIndex() > 0 && category->currentText() != group)
+            continue;
+        if (!searchKey(name + " " + group + " " + clip.clip).contains(needle))
+            continue;
+        const auto seconds = QString::number(double(duration(clip)) / motionFps, 'f', 1);
+        library->addItem(name + "  ·  " + seconds + " s", name);
+        library->setItemData(matches++, name + " · " + group + " · " +
+                             QString::number(duration(clip)) + " fotogramas", Qt::ToolTipRole);
+    }
+    int index = library->findData(s.clipName);
+    if (index < 0) {
+        const QString placeholder = filtered ? (matches ? QString("Elegir clip (%1)").arg(matches)
+                                                         : "Sin coincidencias")
+                                    : duration(s.motion) ? "Animación sin guardar" : "Animaciones guardadas";
+        library->insertItem(0, placeholder, "");
+        index = 0;
+    }
+    library->setCurrentIndex(index);
+    library->setEnabled(motionReady(s) && matches > 0);
+    forget->setEnabled(!s.clipName.isEmpty() && library->currentData() == s.clipName);
+}
 MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     setObjectName("motion");
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(6, 6, 6, 6);
+    auto *browser = new QWidget;
+    browser->setObjectName("clipBrowser");
+    box->addWidget(browser);
+    auto *clipsLayout = new QVBoxLayout(browser);
+    clipsLayout->setContentsMargins(0, 0, 0, 0);
     status = new QLabel;
     status->setWordWrap(true);
-    box->addWidget(status);
+    clipsLayout->addWidget(status);
+    search = new QLineEdit;
+    search->setObjectName("clipSearch");
+    search->setPlaceholderText("Buscar animación…");
+    search->setClearButtonEnabled(true);
+    category = new QComboBox;
+    category->setObjectName("clipCategory");
+    category->addItems({"Todas las categorías", "Movimiento", "Reposo y poses", "Magia y combate",
+                        "Gestos", "Tela", "Capturas", "Otros"});
+    clipsLayout->addWidget(search);
+    clipsLayout->addWidget(category);
+    connect(search, &QLineEdit::textChanged, this, &MotionPanel::filterLibrary);
+    connect(category, &QComboBox::currentIndexChanged, this, &MotionPanel::filterLibrary);
+    library = new QComboBox;
+    library->setObjectName("savedClips");
+    library->setToolTip("Animaciones guardadas en este proyecto. Al elegir otra se conservan los cambios de la actual.");
+    store = new QPushButton("Guardar…");
+    store->setObjectName("storeClip");
+    store->setToolTip("Guarda la animación actual con un nombre dentro del proyecto.");
+    forget = new QPushButton("Quitar");
+    forget->setObjectName("forgetClip");
+    forget->setToolTip("Retira de la lista la animación elegida y la deja en pantalla sin nombre. Se puede deshacer.");
+    auto *saved = new QHBoxLayout;
+    clipsLayout->addLayout(saved);
+    clipsLayout->insertWidget(3, library);
+    library->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    saved->addWidget(store);
+    saved->addWidget(forget);
+    connect(library, &QComboBox::activated, this, [this] {
+        const auto name = library->currentData().toString();
+        if (name == view.scene.clipName)
+            return;
+        play(false);
+        if (name.isEmpty() || !dispatch({{"command", "motion.recall"}, {"name", name}}))
+            sync();
+    });
+    connect(store, &QPushButton::clicked, this, [this] {
+        play(false);
+        bool ok = false;
+        const auto name = QInputDialog::getText(this, "Guardar animación", "Nombre de la animación",
+                                                QLineEdit::Normal, view.scene.clipName, &ok);
+        if (ok)
+            dispatch({{"command", "motion.store"}, {"name", name}});
+    });
+    connect(forget, &QPushButton::clicked, this,
+            [this] { dispatch({{"command", "motion.forget"}, {"name", view.scene.clipName}}); });
     clips = new QComboBox;
-    clips->addItem("Respiración", "idle");
-    clips->addItem("Saludo", "wave");
-    clips->addItem("Caminata", "walk");
-    clips->addItem("Carrera", "run");
+    clips->setObjectName("motionClips");
     clips->addItem("Pose base", "rest");
-    clips->addItem("Carrera estable", "stableRun");
-    clips->setItemData(clips->count() - 1,
-                       "Genera una carrera con apoyos fijos y correctores de piel. Reemplaza las claves.",
-                       Qt::ToolTipRole);
     create = new QPushButton("Crear clip");
+    create->setProperty("primary", true);
     create->setObjectName("createClip");
     auto *row = new QHBoxLayout;
-    box->addLayout(row);
+    clipsLayout->addLayout(row);
     row->addWidget(clips, 1);
     row->addWidget(create);
     connect(create, &QPushButton::clicked, this, [this] {
-        const auto clip = clips->currentData().toString();
-        if (clip == "stableRun")
-            dispatch({{"command", "motion.create"}, {"clip", "run"}, {"stable", true}});
-        else
-            dispatch({{"command", "motion.create"}, {"clip", clip}});
+        dispatch({{"command", "motion.create"}, {"clip", clips->currentData().toString()}});
     });
     importTake = new QPushButton("Importar captura BVH…");
     importTake->setObjectName("importBvh");
-    box->addWidget(importTake);
+    clipsLayout->addWidget(importTake);
     connect(importTake, &QPushButton::clicked, this, [this] {
         play(false);
         auto path = QFileDialog::getOpenFileName(this, "Captura de movimiento", {}, "Biovision (*.bvh *.BVH)");
@@ -115,7 +214,7 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     inPlace = new QCheckBox("Captura en el sitio");
     inPlace->setObjectName("captureInPlace");
     inPlace->setToolTip("Conserva el movimiento vertical y oculta el recorrido horizontal de la pelvis.");
-    box->addWidget(inPlace);
+    clipsLayout->addWidget(inPlace);
     connect(inPlace, &QCheckBox::clicked, this, [this](bool on) {
         if (!dispatch({{"command","motion.set"},{"values",J{{"inPlace",on}}}}))
             sync();
@@ -131,15 +230,15 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     strip->setSpacing(4);
     auto *transport = new QHBoxLayout;
     strip->addLayout(transport);
-    playback = new QPushButton("Reproducir");
+    playback = new QPushButton(sheet->style()->standardIcon(QStyle::SP_MediaPlay), "Reproducir");
     playback->setObjectName("play");
     playback->setToolTip("Espacio en el visor");
     frame = new QSpinBox;
     frame->setObjectName("frame");
     frame->setKeyboardTracking(false);
-    previous = new QPushButton("‹ Anterior");
+    previous = new QPushButton(sheet->style()->standardIcon(QStyle::SP_MediaSkipBackward), "Anterior");
     previous->setObjectName("previousKey");
-    next = new QPushButton("Siguiente ›");
+    next = new QPushButton(sheet->style()->standardIcon(QStyle::SP_MediaSkipForward), "Siguiente");
     next->setObjectName("nextKey");
     speed = new QComboBox;
     speed->setObjectName("playSpeed");
@@ -350,6 +449,7 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     layout->addWidget(strain);
     auto *legend = new QLabel("<span style='color:#59caff'>● Compresión</span> · <span "
                               "style='color:#ff9067'>● Estiramiento</span>");
+    legend->setObjectName("comparisonLegend");
     legend->setWordWrap(true);
     layout->addWidget(legend);
     legend->setVisible(false);
@@ -609,24 +709,27 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     damping = number("Amortiguación", "damping");
     dynamics = new QCheckBox("Usar aceleración del cuerpo");
     dynamics->setObjectName("secondaryDynamics");
+    dynamics->setToolTip("Hasta 24 cadenas articuladas responden al movimiento, la gravedad y el viento.");
     form->addRow(dynamics);
     connect(dynamics, &QCheckBox::clicked, this, [this](bool on) {
         if (!dispatch({{"command", "motion.set"}, {"values", J{{"secondaryDynamics", on}}}}))
             sync();
     });
     amount(form, "hairSwing", "Cabello", "Movimiento adicional en las puntas. Cero conserva las claves.");
-    amount(form, "clothSwing", "Faldón", "Afecta al faldón y sus adornos en las prendas compatibles.");
+    amount(form, "clothSwing", "Tela", "Afecta al faldón o a las tiras de la faja en las prendas compatibles.");
     amount(form, "stiffness", "Rigidez", "Con más rigidez el material tarda menos en seguir el cuerpo.");
     auto *fit = new QPushButton("Encuadrar cuerpo");
     layout->addWidget(fit);
     connect(fit, &QPushButton::clicked, this,
             [this] { dispatch({{"command", "celestial.frame"}, {"region", "full"}}); });
     auto *save = new QPushButton("Exportar GLB animado…");
+    save->setObjectName("exportMotion");
     layout->addWidget(save);
     connect(save, &QPushButton::clicked, this, [this] {
         play(false);
-        auto path = QFileDialog::getSaveFileName(this, "Exportar animación",
-                                                 view.scene.motion.clip + ".glb", "GLB (*.glb)");
+        const auto &s = view.scene;
+        auto path = QFileDialog::getSaveFileName(
+            this, "Exportar animación", (s.clipName.isEmpty() ? s.motion.clip : s.clipName) + ".glb", "GLB (*.glb)");
         if (path.isEmpty())
             return;
         if (!path.endsWith(".glb", Qt::CaseInsensitive))
@@ -716,6 +819,7 @@ void MotionPanel::play(bool on) {
         view.motionFraction = 0;
         view.updatePose();
     }
+    playback->setIcon(playback->style()->standardIcon(timer.isActive() ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
     playback->setText(timer.isActive() ? "Pausa" : "Reproducir");
     bone->parentWidget()->setEnabled(!timer.isActive());
     limb->parentWidget()->setEnabled(!timer.isActive());
@@ -795,6 +899,16 @@ void MotionPanel::sync() {
     const auto &m = view.scene.motion;
     bool ready = motionReady(view.scene), active = ready && duration(m);
     create->setEnabled(ready);
+    const auto &name = view.scene.clipName;
+    search->setEnabled(ready && !view.scene.clips.empty());
+    category->setEnabled(search->isEnabled());
+    if (view.scene.clips.empty()) {
+        search->clear();
+        category->setCurrentIndex(0);
+    }
+    filterLibrary();
+    store->setText(name.isEmpty() ? "Guardar…" : "Guardar como…");
+    store->setEnabled(active);
     importTake->setEnabled(ready);
     const bool captured = active && m.clip == "capture";
     inPlace->setVisible(captured);
@@ -805,12 +919,16 @@ void MotionPanel::sync() {
     }
     create->setText(active ? "Reemplazar" : "Crear clip");
     if (active && !captured)
-        clips->setCurrentIndex(clips->findData(m.clip));
+        clips->setCurrentIndex(std::max(0, int(clips->findData(m.clip))));
     status->setText(
-        !ready ? "Crea un cuerpo nativo en Anatomía o Vestuario."
+        !ready ? "Necesitas un cuerpo editable para animar."
         : active
-            ? QString("%1 · %2 huesos · %3 fps").arg(clips->currentText()).arg(JointCount).arg(motionFps)
-            : "Elige una animación para el cuerpo.");
+            ? QString("%1 · %2 huesos · %3 fps")
+                  .arg(!name.isEmpty()                 ? name
+                       : clips->findData(m.clip) < 0 ? "Clip sin guardar: " + m.clip
+                                                     : clips->currentText())
+                  .arg(JointCount).arg(motionFps)
+            : "Crea un clip o importa una captura BVH.");
     status->setTextFormat(Qt::PlainText);
     if (captured)
         status->setText(QString("%1 · %2 pistas BVH · %3 → %4 fps")

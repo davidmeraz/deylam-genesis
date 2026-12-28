@@ -1,8 +1,179 @@
 #include "strands.h"
 #include <numbers>
 namespace deylam {
+namespace {
+void shapeLayers(Hair &h, int baseCount) {
+    // Arc the crown over the ear, then release each layer at a different
+    // height. Keep the inner lining wide enough to cover the back of the skull.
+    for (int i = 0; i < h.locks.size(); ++i) {
+        auto &g = h.locks[i];
+        const float phase = std::sin(i * 2.4f);
+        if (i < 16 || i >= baseCount) {
+            g.thickness = i < 6 ? 64 : 54;
+            g.taper = 28;
+            if (i >= 6) {
+                g.width = qRound(g.width * .78f);
+                for (auto &p : g.points) {
+                    float t = std::clamp((140.f - p.y()) / 225.f, 0.f, 1.f);
+                    p.setX(p.x() * (1 - .12f * t) + phase * 9 * t * t);
+                    p.setY(p.y() + t * (16 + phase * 24));
+                }
+            }
+            continue;
+        }
+        const int layer = g.layer;
+        g.taper = layer == 4 ? 0 : 15;
+        g.thickness = layer == 4 ? 75 : 66;
+        const float sweep = std::clamp((g.points.last().z() + 166) / 65, 0.f, 1.f);
+        for (auto &p : g.points) {
+            float t = std::clamp((175 - p.y()) / 108.f, 0.f, 1.f);
+            float end = std::clamp((38 - p.y()) / 160.f, 0.f, 1.f);
+            float side = std::copysign(1.f, p.x());
+            if (layer != 4) {
+                const float tuck = std::clamp((std::abs(p.x()) - 53) / 40.f, 0.f, 1.f);
+                p.setZ(p.z() - t * tuck * std::max(0.f, p.z() + 79) * .96f);
+                p.setX(p.x() - side * t * tuck * (1 - end) * 10);
+            }
+            const float lift = layer == 4 ? 15 : layer * 24;
+            p.setY(p.y() + end * (lift + 12 * phase - 13 + 8 * sweep));
+            p.setX(p.x() + end * end * phase * 9);
+        }
+        // Ease the S-curve along the ends and avoid sharp elbows.
+        const auto line = g.points;
+        for (int k = 1; k + 1 < line.size(); ++k) {
+            if (line[k].y() > 60)
+                continue;
+            const V middle = (line[k - 1] + line[k + 1]) * .5f;
+            g.points[k] += (middle - line[k]) * .45f;
+        }
+    }
+}
+void sweepCrown(Hair &h) {
+    // Fine swept locks break up the part without an exposed patch of cap.
+    for (int sign : {-1, 1}) {
+        const float s = sign;
+        for (int i = 0; i < 5; ++i) {
+            const float t = i / 4.f;
+            Guide g;
+            g.points = {{-16, 234, 42 - 73 * t},
+                        {-16 + 30 * s, 239 - 2 * t, 49 - 75 * t},
+                        {48 * s, 224, 61 - 107 * t},
+                        {(86 - 15 * t) * s, 199, 62 - 137 * t},
+                        {(102 - 27 * t) * s, 166 - 22 * t, 34 - 134 * t},
+                        {(103 - 25 * t) * s, 140 - 58 * t, -24 - 83 * t},
+                        {(94 - 14 * t) * s, 114 - 110 * t, -70 - 51 * t},
+                        {(93 - 12 * t) * s, 78 - 142 * t, -104 - 39 * t}};
+            g.axis = {0, 0, 1};
+            g.layer = 2;
+            g.width = i % 2 ? 18 : 25;
+            g.thickness = 53;
+            g.follow = 85;
+            g.taper = 30;
+            g.shade = 105 + (i % 3) * 5;
+            h.locks << g;
+        }
+    }
+}
+// Reuse the long cut's guide layout (16 face locks, three crown layers,
+// then the nape). Shorten the fall and add loose face-framing strands.
+void shoulderCut(Hair &h) {
+    h.color = QColor("#cc925b");
+    h.wave = 9;
+    const int baseCount = h.locks.size();
+    for (int i = 0; i < h.locks.size(); i++) {
+        auto &g = h.locks[i];
+        g.follow = 60;
+        if (i == 8 || i == 13)
+            g.points.last().setY(-104);
+        if (i == 9 || i == 14)
+            g.points.last().setY(-89);
+        if (i >= 16) {
+            g.layer = i < 35 ? 0 : i < 51 ? 1 : i < 63 ? 2 : 4;
+            for (auto &p : g.points)
+                if (p.y() < 25) {
+                    float t = (25 - p.y()) / 265;
+                    p.setY(25 - (25 - p.y()) * .59f);
+                    p.setZ(p.z() + t * 21);
+                    p.setX(p.x() * (1 + .07 * t) + std::sin(i * 3.5f) * t * 14);
+                }
+            if (i < 63) {
+                // Lift the outer layers above the crown and sweep behind the ear.
+                auto root = g.points.first();
+                auto crest = root * .53f + g.points[1] * .47f;
+                crest.setY(239 + (i % 4) * 1.4f - std::abs(crest.z()) * .19f);
+                g.points[1].setY(g.points[1].y() + 10);
+                float sweep = std::max(0.f, (g.points[3].z() + 77) / 100);
+                for (int j = 3; j < 9; ++j) {
+                    float t = float(j - 3) / 6;
+                    auto &p = g.points[j];
+                    p.setZ(std::lerp(
+                        p.z(), std::lerp(g.points[3].z(), g.points.last().z(), t * t * (3 - 2 * t)),
+                        sweep));
+                    if (j <= 5)
+                        p.setX(p.x() * (1 + .12f * sweep));
+                }
+                g.points.insert(1, crest);
+            }
+        }
+    }
+    for (int side : {-1, 1}) {
+        float x = side;
+        auto lock = [&](int w, int shade, int twist, QList<V> pts) {
+            for (auto &p : pts)
+                p.setX(x * p.x());
+            Guide g{pts, {x, 0, -.3f}, w, twist * side, shade};
+            g.layer = 3;
+            g.follow = 50;
+            h.locks << g;
+        };
+        lock(13, 118, 19,
+             {{21, 235, 22},
+              {55, 222, 72},
+              {79, 181, 90},
+              {84, 122, 87},
+              {70, 76, 89},
+              {67, 30, 97},
+              {75, -8, 101}});
+        lock(12, 107, -33,
+             {{60, 209, 38},
+              {87, 171, 62},
+              {98, 119, 52},
+              {98, 66, 45},
+              {96, 12, 61},
+              {109, -44, 91},
+              {116, -90, 100}});
+        lock(16, 112, 26,
+             {{40, 219, -46},
+              {89, 190, -62},
+              {111, 115, -72},
+              {119, 39, -76},
+              {125, -36, -80},
+              {139, -76, -94}});
+        lock(9, 121, -12,
+             {{37, 224, 41},
+              {76, 201, 74},
+              {100, 134, 62},
+              {107, 83, 49},
+              {103, 35, 56},
+              {95, -24, 69},
+              {109, -65, 84}});
+        lock(8, 123, 12,
+             {{51, 195, -74},
+              {91, 143, -97},
+              {109, 70, -99},
+              {123, 22, -100},
+              {124, -33, -110},
+              {114, -79, -108},
+              {116, -108, -100}});
+    }
+    h.locks[3].points = {{-21, 231, 42}, {-19, 208, 98}, {-2, 173, 122}, {4, 131, 122}, {-10, 94, 119}};
+    h.locks[3].width = 18;
+    shapeLayers(h, baseCount);
+    sweepCrown(h);
+}
+} // namespace
 Hair hairstyle(QString style) {
-    const bool crop = style == "short", flowing = style == "long";
+    const bool crop = style == "short", flowing = style == "long" || style == "vivo";
     require(crop || flowing || style == "bob", "Peinado desconocido");
     Hair hair;
     hair.style = style;
@@ -180,6 +351,8 @@ Hair hairstyle(QString style) {
                 -sign * 28);
         }
     }
+    if (style == "vivo")
+        shoulderCut(hair);
     return hair;
 }
 } // namespace deylam

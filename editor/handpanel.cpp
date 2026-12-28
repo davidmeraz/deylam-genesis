@@ -1,10 +1,10 @@
 #include "handpanel.h"
+#include "theme.h"
 #include <QtWidgets>
 
 namespace deylam {
 namespace {
 const QStringList zones{"hands", "wrists", "fingers", "thumbs", "index", "middle", "ring", "little"};
-const QStringList captions{"Dorso", "Palma", "Perfil del pulgar", "Perfil del meñique"};
 } // namespace
 class HandPlate : public QWidget {
     View::LimbStudy &study;
@@ -17,7 +17,7 @@ class HandPlate : public QWidget {
     HandPlate(View::LimbStudy &v) : study(v) { setMinimumSize(200, 160); }
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
-        p.fillRect(rect(), QColor("#1b1c25"));
+        p.fillRect(rect(), QColor(tone("#0b0c0e", "#f1f2f3")));
         if (study.volume) {
             plot(p);
             return;
@@ -57,7 +57,7 @@ class HandPlate : public QWidget {
         const QRectF chart = QRectF(rect()).adjusted(14, 31, -14, -82);
         const double scale = std::min(chart.width() / std::max(1., bounds.width()),
                                       chart.height() / std::max(1., bounds.height()));
-        p.setPen(QColor("#c7c6d8"));
+        p.setPen(QColor(tone("#c5cce0", "#4c4e63")));
         p.drawText(rect().adjusted(0, 8, 0, 0), Qt::AlignHCenter | Qt::AlignTop,
                    study.feet ? "Empeine   ·   cuadrícula de 10 mm" : "Dorso   ·   cuadrícula de 10 mm");
         p.save();
@@ -66,13 +66,13 @@ class HandPlate : public QWidget {
         p.translate(chart.center());
         p.scale(scale, scale);
         p.translate(-bounds.center());
-        p.setPen(QPen(QColor("#353543"), 0));
+        p.setPen(QPen(QColor(tone("#33353b", "#bcc1c7")), 0));
         auto area = p.transform().inverted().mapRect(chart);
         for (int x = qCeil(area.left() / 10); x <= area.right() / 10; ++x)
             p.drawLine(QLineF(x * 10, area.top(), x * 10, area.bottom()));
         for (int y = qCeil(area.top() / 10); y <= area.bottom() / 10; ++y)
             p.drawLine(QLineF(area.left(), y * 10, area.right(), y * 10));
-        const QColor active("#32e1cc"), other("#be9bff");
+        const QColor active(tone("#32e1cc", "#007269")), other(tone("#edc978", "#85571e"));
         auto trace = [&](const HandSection &section, QColor color, float width) {
             QPen pen(color, width, Qt::SolidLine, Qt::RoundCap);
             pen.setCosmetic(true);
@@ -136,6 +136,7 @@ LimbPanel::LimbPanel(View &v, std::function<bool(J)> fn, bool feet)
         pose->addItems({"Reposo", "Paso izquierdo", "Paso derecho", "Elevar izquierda", "Elevar derecha",
                         "Sentadilla", "Flexión del tobillo", "Extensión del tobillo"});
         pose->addItems(footGestureLabels.mid(1));
+        pose->addItem("Rodillas flexionadas");
     } else
         pose->addItems({"Reposo", "Dedos abiertos", "Agarre", "Flexión de muñeca", "Extensión de muñeca",
                         "Oposición del pulgar", "Pinza pulgar–índice"});
@@ -243,7 +244,7 @@ LimbPanel::LimbPanel(View &v, std::function<bool(J)> fn, bool feet)
     guide->addLayout(tabs);
     auto *buttons = new QGridLayout;
     guide->addLayout(buttons);
-    for (const auto &name : feet ? footLabels : captions) {
+    for (const auto &name : feet ? footLabels : handLabels) {
         int i = angles.size();
         auto *b = new QPushButton(name);
         b->setCheckable(true);
@@ -321,6 +322,7 @@ LimbPanel::LimbPanel(View &v, std::function<bool(J)> fn, bool feet)
     guide->addWidget(picture, 1);
     legend = new QLabel("<span style='color:#2cd5c1'>■ Solo modelo</span> &nbsp; "
                         "<span style='color:#ff7768'>■ Solo referencia</span>");
+    legend->setObjectName("comparisonLegend");
     legend->setAlignment(Qt::AlignCenter);
     guide->addWidget(legend);
     source = new QLabel;
@@ -560,7 +562,7 @@ void LimbPanel::displayComparison() {
         const auto metrics = views.value(key).toObject();
         auto score = metrics.value("iou");
         QString text = study.feet ? (study.volume ? footVolumeLabels : footLabels)[i]
-                                  : (study.volume ? volumeLabels[i] : captions[i]);
+                                  : (study.volume ? volumeLabels[i] : handLabels[i]);
         if (comparing && score.isDouble())
             text += "  " + QString::number(score.toDouble(), 'f', 1).replace('.', ',') + " %";
         angles[i]->setText(text);

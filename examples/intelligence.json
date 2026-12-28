@@ -1,5 +1,0 @@
-[
-    {"command":"intelligence.load","front":"projects/Intelligence/Elfo/plates/front_ortho.png","side":"projects/Intelligence/Elfo/plates/side_ortho.png","back":"projects/Intelligence/Elfo/plates/back_ortho.png"},
-    {"command":"intelligence.analyze","profile":"male"},
-    {"command":"intelligence.fit","profile":"male","height":180,"strength":100,"pose":true}
-]

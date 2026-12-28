@@ -7,6 +7,11 @@ QString paletteName(int j) {
         return "Volume." + boneNames[pivot(j)];
     if (j < paletteSize + 2)
         return j == paletteSize ? "Scapula.L" : "Scapula.R";
+    if (j >= bodyPalette) {
+        return QString("Hair.%1.%2")
+            .arg((j - bodyPalette) / hairLinks + 1)
+            .arg((j - bodyPalette) % hairLinks + 1);
+    }
     if (j >= muscleStart) {
         static const QStringList names{"Biceps.L",    "Biceps.R",   "Quadriceps.L", "Quadriceps.R",
                                        "Patella.L",   "Patella.R",  "Palm.L",       "Palm.R",

@@ -34,7 +34,7 @@ void View::paintRig(QPainter &p, const Pane &pane, const Rig &rig, const Pose &p
         return;
     p.save();
     auto joint = [&](int i) { return project(pane, pose.skin[i].map(rig[i])); };
-    const QColor edge("#1b182c"), gold("#ffcc68"), mint("#58edcf");
+    const QColor edge("#141a2c"), gold("#ffcc68"), mint("#58edcf");
     if (ikMode) {
         for (int end : effectors) {
             bool active = end == effectors[effector];

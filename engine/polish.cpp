@@ -105,6 +105,12 @@ struct Landmark {
             return band(y, 1544, 1620, 22) * ease(52, 19, x) * ease(46, 80, z);
         case 31:
             return band(y, 1480, 1624, 43) * ease(0, -34, z) * ease(103, 48, x);
+        case 32: // The arm by sections. The elbow lies 302 mm from the shoulder.
+            return arm * band(along, 52, 292, 48);
+        case 33:
+            return arm * band(along, 236, 368, 46);
+        case 34:
+            return arm * band(along, 312, 548, 50);
         }
         return 0;
     }

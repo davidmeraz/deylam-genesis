@@ -4,6 +4,7 @@
 #include "strands.h"
 #include "identity.h"
 #include "scene.h"
+#include "projectsize.h"
 #include "anatomy.h"
 #include <QJsonDocument>
 #include <QSaveFile>
@@ -12,6 +13,7 @@
 #include <archive_entry.h>
 #include <assimp/Importer.hpp>
 #include <assimp/Exporter.hpp>
+#include <assimp/GltfMaterial.h>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 namespace deylam {
@@ -85,12 +87,23 @@ void exportModel(const Scene &s, QString path) {
         if (glb && enabled) {
             aiString name((m.name + "." + finishes.at(finish.role)).toStdString());
             material->AddProperty(&name, AI_MATKEY_NAME);
-            float metal = finish.role == 3 ? 1.f : 0.f;
+            float metal = (finish.role == 3 || finish.role == polishedRole) ? 1.f : 0.f;
             float roughness = 1.f - finish.shine * .009f;
             auto glow = c * (finish.emission * .01f);
             material->AddProperty(&metal, 1, AI_MATKEY_METALLIC_FACTOR);
             material->AddProperty(&roughness, 1, AI_MATKEY_ROUGHNESS_FACTOR);
             material->AddProperty(&glow, 1, AI_MATKEY_COLOR_EMISSIVE);
+            if (finish.role == glassRole || finish.role == elixirRole || finish.role == essenceRole ||
+                finish.role == auraRole || finish.role == haloRole) {
+                aiString mode("BLEND");
+                float opacity = finish.role == glassRole     ? .22f
+                                : finish.role == essenceRole ? .58f
+                                : finish.role == haloRole    ? .06f
+                                : finish.role == auraRole    ? .45f
+                                                             : .81f;
+                material->AddProperty(&mode, AI_MATKEY_GLTF_ALPHAMODE);
+                material->AddProperty(&opacity, 1, AI_MATKEY_OPACITY);
+            }
         }
         material->AddProperty(&c, 1, AI_MATKEY_COLOR_DIFFUSE);
         b->mNumVertices = m.points.size();
@@ -138,7 +151,9 @@ void save(const Scene &s, QString path, QImage preview) {
                 },
                 nullptr) == ARCHIVE_OK,
             "Error de escritura");
+    ProjectSize projectSize;
     auto put = [&](QString name, QByteArray data) {
+        projectSize.add(data.size());
         auto *e = archive_entry_new();
         archive_entry_set_pathname(e, name.toUtf8());
         archive_entry_set_filetype(e, AE_IFREG);
@@ -151,6 +166,8 @@ void save(const Scene &s, QString path, QImage preview) {
     };
     if (!s.motion.clip.isEmpty())
         put("motion.json", json(motionData(s.motion)));
+    if (!s.clips.empty())
+        put("clips.json", json(clipData(s)));
     if (!s.celestial.empty() || !s.materials.empty())
         put("celestial.json", json({{"lighting", lighting(s)}, {"materials", s.materials}}));
     put("manifest.json", json({{"format", 1}, {"version", GENESIS_VERSION}}));
@@ -246,11 +263,10 @@ Scene load(QString path) {
     QHash<QString, QByteArray> files;
     archive_entry *e;
     int status;
-    qint64 total = 0;
+    ProjectSize projectSize;
     while ((status = archive_read_next_header(r, &e)) == ARCHIVE_OK) {
         auto size = archive_entry_size(e);
-        require(size >= 0 && size <= 256 * 1024 * 1024 && (total += size) <= 512 * 1024 * 1024,
-                "Proyecto demasiado grande");
+        projectSize.add(size);
         QByteArray data(size, Qt::Uninitialized);
         require(archive_read_data(r, data.data(), size) == size, "ZIP incompleto");
         files.insert(archive_entry_pathname(e), data);
@@ -266,6 +282,8 @@ Scene load(QString path) {
     Scene s;
     if (files.contains("motion.json"))
         s.motion = readMotion(get("motion"));
+    if (files.contains("clips.json"))
+        readClips(s, get("clips"));
     if (files.contains("celestial.json"))
         loadCelestial(s, get("celestial"));
     auto &c = s.cam;
@@ -322,6 +340,7 @@ Scene load(QString path) {
         }
         if (files.contains("anatomy/atelier.json")) {
             a.outfit = get("anatomy/atelier");
+            fillFabricDefaults(a.outfit);
             checkOutfit(a.outfit);
             const int first = wardrobeStart(s);
             require(nativeBody(s) && first < bodyParts, "Vestuario incompleto");

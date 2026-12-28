@@ -19,6 +19,11 @@ inline void require(bool ok, QString message) {
     if (!ok)
         throw std::runtime_error(message.toStdString());
 }
+// Checks inside loops over a mesh must not build their message while they pass.
+inline void require(bool ok, const char *message) {
+    if (!ok)
+        throw std::runtime_error(message);
+}
 inline A arr(V v) { return {v.x(), v.y(), v.z()}; }
 V vec(QJsonValue);
 struct Transform {
@@ -142,6 +147,8 @@ struct Motion {
 struct Scene {
     Anatomy anatomy;
     Motion motion;
+    QMap<QString, Motion> clips; // Saved by name. The active one is refreshed when it leaves the screen
+    QString clipName;            // Empty while the active clip has no name
     J celestial, materials, atlas;
     QList<Mesh> meshes;
     Selection selection;

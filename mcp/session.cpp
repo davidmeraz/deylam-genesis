@@ -9,6 +9,7 @@
 #include "handvolume.h"
 #include "feet.h"
 #include "torso.h"
+#include "reach.h"
 #include <QBuffer>
 #include <QDir>
 #include <QJsonDocument>
@@ -23,7 +24,8 @@ const QStringList edits{"anatomy.detail", "anatomy.sculpt",  "anatomy.create", "
                         "atelier.set",    "celestial.apply", "celestial.set",  "celestial.material",
                         "motion.ik", "motion.removeIK", "motion.rig", "motion.pivot", "motion.preset",
                         "motion.create",  "motion.key", "motion.tangent",      "motion.set",     "motion.seek",
-                        "motion.remove",  "motion.transfer", "motion.handPose", "motion.footPose"};
+                        "motion.remove",  "motion.transfer", "motion.handPose", "motion.footPose",
+                        "motion.store",   "motion.recall",   "motion.forget"};
 A tools(bool attached) {
     A list;
     auto add = [&](QString name, QString description, J properties = J{}, A required = A{}) {
@@ -54,26 +56,37 @@ A tools(bool attached) {
         "Revisa el clip sin editar. Mide apoyos, giros, pelvis, huesos y piel. Por defecto devuelve "
         "un resumen. Activa frames para ver cada cuadro.",
         {{"frames", J{{"type", "boolean"}}}});
+    J views{{"body", body}};
+    for (const auto &view : bodyViews)
+        views[view] = str;
     add("genesis_views",
-        "Carga frente, perfil, espalda y opcionalmente vista superior (top). Rutas relativas a la "
-        "carpeta de "
-        "trabajo.",
-        {{"body", body}, {"front", str}, {"side", str}, {"back", str}, {"top", str}},
-        A::fromStringList(plateNames));
+        "Carga frente, perfil izquierdo y espalda. Las demás vistas son opcionales: arriba (top), abajo "
+        "(bottom), perfil derecho (sideRight) y tres cuartos (quarterFront, quarterBack). Rutas relativas "
+        "a la carpeta de trabajo.",
+        views, A::fromStringList(plateNames));
     add("genesis_head_sheet",
         "Carga un PNG o JPEG sin cabello en cuadrantes. Frente y espalda arriba, perfil y vista "
         "superior abajo. Conserva las vistas con cabello.",
         {{"path", str}}, {"path"});
+    const J tpose{{"type", "boolean"},
+                  {"description", "Levantar los brazos del modelo para medir dibujos en T"}};
     J comparisonOptions{{"body", body},
                         {"head", J{{"type", "boolean"},
                                    {"description", "Comparar sin cabello usando la lámina craneal"}}},
                         {"outfit", J{{"type", "boolean"}}},
-                        {"motion", J{{"type", "boolean"}}}};
+                        {"motion", J{{"type", "boolean"}}},
+                        {"tpose", tpose}};
     if (attached) {
         comparisonOptions["headNeck"] =
             J{{"type", "boolean"}, {"description", "Cabeza y cuello con los recortes del torso."}};
         comparisonOptions["torso"] =
             J{{"type", "boolean"}, {"description", "Siluetas del torso de frente, espalda y ambos perfiles disponibles."}};
+        comparisonOptions["arms"] =
+            J{{"type", "boolean"},
+              {"description", "Brazo activo en T, por tramos en mm. PNG front, back, top y bottom."}};
+        comparisonOptions["legs"] =
+            J{{"type", "boolean"},
+              {"description", "Piernas por tramos en mm. PNG front, back, side y sideRight."}};
         comparisonOptions["feet"] =
             J{{"type", "boolean"},
               {"description", "Pie activo. PNG de empeine, planta, perfil interno y externo."}};
@@ -87,8 +100,10 @@ A tools(bool attached) {
     comparisonOptions["hair"] =
         J{{"type", "boolean"}, {"description", "Compara el cabello visible en las cuatro vistas."}};
     add("genesis_compare",
-        "Compara frente, perfil, espalda y, si está disponible, arriba. Devuelve los PNG en ese orden "
-        "y el porcentaje de intersección sobre unión. Turquesa solo modelo, coral solo referencia.",
+        "Compara el modelo con cada vista cargada. Devuelve los PNG en el orden front, side, back, top, "
+        "sideRight, bottom, quarterFront y quarterBack, el porcentaje de intersección sobre unión y el "
+        "error medio en milímetros. Turquesa solo modelo, coral solo referencia. Usa tpose si el informe "
+        "indica referenceTpose.",
         comparisonOptions);
     add("genesis_analyze", "Estima proporciones en las tres vistas sin modificar la escena.",
         {{"profile", profile}, {"body", body}});
@@ -110,6 +125,7 @@ A tools(bool attached) {
          {"strength", J{{"type", "integer"}, {"minimum", 1}, {"maximum", 100}}},
          {"top", J{{"type", "boolean"}}},
          {"motion", J{{"type", "boolean"}}},
+         {"tpose", tpose},
          {"preview", J{{"type", "boolean"}}}});
     J region{{"type", "string"}, {"enum", A::fromStringList(bodyRegions)}};
     add("genesis_diagnose",
@@ -182,12 +198,17 @@ A tools(bool attached) {
         add("genesis_view", "Encuadra la escena en el editor sin modificar la geometría.",
             {{"reliefMap", J{{"type", "boolean"}}},
              {"workspace", J{{"type", "string"},
-                             {"enum", A{"body", "torso", "headNeck", "hands", "feet", "face", "hair", "expression", "outfit",
-                                        "material", "rig", "animation", "preview"}}}},
+                             {"enum", A{"body", "torso", "headNeck", "arms", "hands", "legs", "feet", "face", "hair", "expression", "outfit",
+                                        "material", "rig", "animation", "preview", "objects", "characters"}}}},
              {"headNeckView", J{{"type", "string"}, {"enum", A::fromStringList(torsoViews)}}},
              {"headNeckOverlay", J{{"type", "boolean"}}},
              {"torsoView", J{{"type", "string"}, {"enum", A::fromStringList(torsoViews)}}},
              {"torsoOverlay", J{{"type", "boolean"}}},
+             {"armsSide", J{{"type", "string"}, {"enum", A{"left", "right"}}}},
+             {"armsView", J{{"type", "string"}, {"enum", A::fromStringList(armViews)}}},
+             {"armsOverlay", J{{"type", "boolean"}, {"description", "Solo se ve en la pose del dibujo."}}},
+             {"legsView", J{{"type", "string"}, {"enum", A::fromStringList(torsoViews)}}},
+             {"legsOverlay", J{{"type", "boolean"}, {"description", "Solo se ve de pie."}}},
              {"footSide", J{{"type", "string"}, {"enum", A{"left", "right"}}}},
              {"footView",
               J{{"type", "string"}, {"enum", A::fromStringList(footViews + footVolumeViews)}}},
@@ -273,7 +294,9 @@ class Session {
                    {"anatomy", scene.anatomy.params},
                    {"detailLevel", scene.anatomy.detailLevel},
                    {"views", A::fromStringList(scene.refs.keys())},
-                   {"motion", motionData(scene.motion)}};
+                   {"motion", motionData(scene.motion)},
+                   {"clipName", scene.clipName},
+                   {"clips", A::fromStringList(scene.clips.keys())}};
             if (editor.status)
                 info["editor"] = editor.status();
             return info;
@@ -307,6 +330,12 @@ class Session {
             if (space != "torso")
                 require(!args.contains("torsoView") && !args.contains("torsoOverlay"),
                         "Abre Torso para elegir la referencia del torso");
+            if (space != "arms")
+                require(!args.contains("armsView") && !args.contains("armsSide") && !args.contains("armsOverlay"),
+                        "Abre Brazos para elegir una vista del brazo");
+            if (space != "legs")
+                require(!args.contains("legsView") && !args.contains("legsOverlay"),
+                        "Abre Piernas para elegir una vista de las piernas");
             if (space != "feet")
                 require(!args.contains("footSide") && !args.contains("footView") &&
                             !args.contains("footSlice") && !args.contains("footOverlay"),
@@ -338,6 +367,11 @@ class Session {
                                 args.value("region").toString("current") == "current" &&
                                 torsoViews.contains(args.value("headNeckView").toString("front")),
                             "En Cabeza y cuello usa headNeckView con el cuerpo en reposo");
+                } else if (space == "arms" || space == "legs") {
+                    require(motionReady(scene) && !args.contains(space == "arms" ? "legTest" : "armTest") &&
+                                !args.contains("bodyPose") && !args.contains("view") &&
+                                args.value("region").toString("current") == "current",
+                            "En Brazos usa armsView, armsSide y armTest. En Piernas, legsView y legTest");
                 } else if (space == "torso") {
                     require(motionReady(scene) && !args.contains("legTest") &&
                             !args.contains("bodyPose") && !args.contains("view") &&
@@ -365,10 +399,9 @@ class Session {
                                    {"path", path(args["path"].toString(), {"png", "jpg", "jpeg"})}});
         }
         if (name == "genesis_views") {
-            for (auto &view : plateNames)
-                args[view] = path(args.value(view).toString(), {"png", "jpg", "jpeg"});
-            if (args.contains("top"))
-                args["top"] = path(args["top"].toString(), {"png", "jpg", "jpeg"});
+            for (const auto &view : bodyViews)
+                if (plateNames.contains(view) || args.contains(view))
+                    args[view] = path(args.value(view).toString(), {"png", "jpg", "jpeg"});
             args["command"] = "intelligence.load";
             return execute(scene, args);
         }
@@ -537,7 +570,7 @@ class Session {
                     } else if (name == "genesis_capture")
                         appendImage(editor.capture());
                     else if (args["hair"].toBool()) {
-                        for (QString key : {"hands", "feet", "torso", "headNeck"})
+                        for (QString key : {"hands", "feet", "torso", "headNeck", "arms", "legs"})
                             require(!args[key].toBool(), "Elige una sola zona para comparar");
                         QMap<QString, QImage> images;
                         report(compareHair(scene, &images));
@@ -545,21 +578,25 @@ class Session {
                             if (images.contains(k))
                                 appendImage(images[k]);
                     } else if (args["hands"].toBool() || args["feet"].toBool() ||
-                               args["torso"].toBool() || args["headNeck"].toBool()) {
+                               args["torso"].toBool() || args["headNeck"].toBool() ||
+                               args["arms"].toBool() || args["legs"].toBool()) {
                         const bool headNeck = args["headNeck"].toBool();
                         const bool torso = args["torso"].toBool();
                         const bool foot = args["feet"].toBool();
-                        require(foot + torso + headNeck + args["hands"].toBool() == 1,
+                        const bool arms = args["arms"].toBool(), legs = args["legs"].toBool();
+                        require(foot + torso + headNeck + arms + legs + args["hands"].toBool() == 1,
                                 "Elige una sola zona para comparar");
                         auto &compare = headNeck ? editor.compareHeadNeck : torso ? editor.compareTorso
+                                       : arms ? editor.compareArms : legs ? editor.compareLegs
                                        : foot ? editor.compareFeet : editor.compareHands;
                         require(bool(compare), "La comparación requiere el editor conectado");
                         require(!args["body"].toBool() && !args["head"].toBool() &&
-                                    !args["outfit"].toBool() && !args.contains("motion"),
+                                    !args["outfit"].toBool() && !args.contains("motion") &&
+                                    !args.contains("tpose"),
                                 "La comparación usa la pose activa del visor");
                         auto comparison = compare(args["show"].toBool());
                         report(comparison.report);
-                        for (const auto &name : ((torso || headNeck) ? torsoViews : foot ? footViews : handViews))
+                        for (const auto &name : ((torso || headNeck || legs) ? torsoViews : arms ? armViews : foot ? footViews : handViews))
                             if (comparison.images.contains(name))
                                 appendImage(comparison.images.value(name));
                     } else {
@@ -567,10 +604,9 @@ class Session {
                         if (args.value("show").toBool() && editor.commit)
                             editor.commit(scene, name, args);
                         report(comparison.report);
-                        for (const auto &view : plateNames)
-                            appendImage(comparison.images.value(view));
-                        if (comparison.images.contains("top"))
-                            appendImage(comparison.images.value("top"));
+                        for (const auto &view : bodyViews)
+                            if (comparison.images.contains(view))
+                                appendImage(comparison.images.value(view));
                     }
                     result["content"] = content;
                     result["isError"] = false;

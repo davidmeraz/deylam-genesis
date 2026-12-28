@@ -1,4 +1,5 @@
 #include "cliptime.h"
+#include "cloth.h"
 #include "motion.h"
 #include "running.h"
 #include "curves.h"
@@ -156,6 +157,11 @@ void liftShoulders(Pose &pose, const Rig &rig, bool preserveVolume) {
             // of the swing. Counter-rotate the arm to retain its direction.
             float drop = std::clamp((axis.y() - up) / std::max(.1f, 1 + axis.y()), 0.f, 1.f);
             lift -= 6.f * drop * drop * (3 - 2 * drop);
+            // The collar starts to rise before the arm is level. Reach the full
+            // share just above the horizontal, from any diagonal rest axis.
+            const float rest = std::asin(std::clamp(axis.y(), -1.f, 1.f)) * 180 / std::numbers::pi_v<float>;
+            const float rise = std::clamp((elevation - rest) / std::max(20.f, 8 - rest), 0.f, 1.f);
+            lift = std::min(24.f, lift + 7.f * rise * rise * (3 - 2 * rise));
         }
         if (lift == 0)
             continue;
@@ -307,6 +313,15 @@ Pose armTestPose(const Rig &rig, int test) {
     if (test < int(angles.size())) {
         m.keys[ArmL][0] = V(0, 0, angles[test]);
         m.keys[ArmR][0] = V(0, 0, -angles[test]);
+    } else if (armTests.at(test).startsWith("elbow")) {
+        // With level arms the forearm closes forward, towards the chest.
+        for (int arm : {ArmL, ArmR}) {
+            m.keys[arm][0] = V(0, 0, arm == ArmL ? angles[3] : -angles[3]);
+            const auto axis = V::crossProduct(rig[arm + 2] - rig[arm + 1], V(0, 0, 1)).normalized();
+            m.keys[arm + 1][0] =
+                QQuaternion::fromAxisAndAngle(axis, armTests.at(test) == "elbowBend" ? 90 : 135)
+                    .toEulerAngles();
+        }
     } else
         for (int first : {0, 5}) {
             if (test == 7 || test == 8) {
@@ -370,6 +385,14 @@ Pose legTestPose(const Rig &rig, int test) {
             keyFoot(m, left, legTests.at(test), 0, 1);
         return sampleClip(rig, m).first();
     }
+    if (legTests.at(test) == "kneeFold") {
+        // The deepest bend of a run, close to 120 degrees.
+        for (int leg : {ThighL, ThighR}) {
+            m.keys[leg][0] = V(-25, 0, 0);
+            m.keys[leg + 1][0] = V(120, 0, 0);
+        }
+        return sampleClip(rig, m).first();
+    }
     if (test >= 6) {
         for (int foot : {FootL, FootR})
             m.keys[foot][0] = V(test == 6 ? -20 : 30, 0, 0);
@@ -399,15 +422,15 @@ Pose legTestPose(const Rig &rig, int test) {
     return pose;
 }
 static void buildSkin(Pose &p, const Rig &rig) {
-    for (int j = 0; j < maxPalette; j++) {
-        const int pivot = deylam::pivot(j);
+    for (int j = 0; j < std::max(bodyPalette, rig.jointCount()); j++) {
+        const int parent = rig.driverParent(j);
         auto &mat = p.skin[j];
         mat.setToIdentity();
-        if (parentJoint[pivot] >= 0)
-            mat = p.skin[parentJoint[pivot]];
-        mat.translate(rig[pivot] + p.translation(j));
+        if (parent >= 0)
+            mat = p.skin[parent];
+        mat.translate(rig.jointPosition(j) + p.translation(rig, j));
         mat.rotate(p.rotations[j]);
-        mat.translate(-rig[pivot]);
+        mat.translate(-rig.jointPosition(j));
     }
     p.dualMix = rig.dualMix;
     p.updateDual();
@@ -448,6 +471,9 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
         p.rotations[j] = QQuaternion::slerp(a.rotations[j], b.rotations[j], fraction);
     for (int i=0;i<int(p.muscleOffsets.size());++i)
         p.muscleOffsets[i]=a.muscleOffsets[i]+(b.muscleOffsets[i]-a.muscleOffsets[i])*fraction;
+    if (rig.cloth)
+        for (int i = 0; i < clothCount; ++i)
+            p.clothOffsets[i] = a.clothOffsets[i] + (b.clothOffsets[i] - a.clothOffsets[i]) * fraction;
     if (a.curves.empty())
         buildSkin(p, rig);
     else {
@@ -480,8 +506,14 @@ Pose playbackPose(const Rig &rig, const QList<Pose> &poses, int frame, float fra
 QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
     int count = duration(m);
     require(count > 0, "Falta un clip Motion");
-    if (m.layer.source && m.layer.amount)
-        return blendClip(rig, m);
+    if (m.layer.source && m.layer.amount) {
+        // Only the final, blended trajectory drives the fabric.
+        auto body = rig;
+        body.cloth.reset();
+        auto poses = blendClip(body, m);
+        simulateCloth(rig, m, poses);
+        return poses;
+    }
     QList<Pose> result(count);
     for (int i = 0; i < count; i++) {
         auto &p = result[i];
@@ -548,6 +580,7 @@ QList<Pose> sampleClip(const Rig &rig, const Motion &m) {
         solveContacts(rig, m, result);
     if (m.physics && (m.secondaryDynamics || openTake(m)))
         secondaryMotion(rig, m, result);
+    simulateCloth(rig, m, result);
     if (!m.tangents.empty())
         sampleCurves(m, result);
     return result;
@@ -672,7 +705,15 @@ J motionCommand(Scene &s, const J &j) {
     }
     if (cmd == "motion.import") {
         require(motionReady(s), "Motion requiere una base nativa activa");
-        return importBvh(s, j);
+        Scene next = s;
+        leaveClip(next);
+        auto result = importBvh(next, j);
+        s = next;
+        return result;
+    }
+    if (cmd == "motion.store" || cmd == "motion.recall" || cmd == "motion.forget") {
+        clipCommand(s, j);
+        return {{"name", s.clipName}, {"clip", s.motion.clip}, {"frames", duration(s.motion)}};
     }
     if (cmd == "motion.create") {
         require(motionReady(s), "Motion requiere una base nativa activa");
@@ -682,6 +723,7 @@ J motionCommand(Scene &s, const J &j) {
         // The multiview fitter uses rest clips to register its reference
         // silhouette. Keep that construction pose on the original weights.
         m.preserveVolume = m.clip != "rest";
+        m.secondaryDynamics = s.anatomy.hair.style == "vivo" && m.clip != "rest";
         require(duration(m) > 0, "Clip desconocido");
         require(!j.contains("stable") || (j["stable"].isBool() && m.clip == "run"),
                 "stable requiere un booleano y el clip run");
@@ -717,6 +759,8 @@ J motionCommand(Scene &s, const J &j) {
         result["frames"] = duration(m);
         result["fps"] = motionFps;
         result["bones"] = A::fromStringList(boneNames);
+        result["name"] = s.clipName;
+        result["clips"] = A::fromStringList(s.clips.keys());
         return result;
     } else {
         require(duration(m) > 0 && motionReady(s), "Crea un clip en una base nativa activa");
@@ -828,6 +872,8 @@ J motionCommand(Scene &s, const J &j) {
         } else
             require(false, "Comando Motion desconocido");
     }
+    if (cmd == "motion.create" || cmd == "motion.clear")
+        leaveClip(s);
     s.motion = m;
     return {{"clip", m.clip}, {"frame", m.frame}, {"frames", duration(m)}};
 }

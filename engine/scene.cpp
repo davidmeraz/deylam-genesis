@@ -1,3 +1,4 @@
+#include "reach.h"
 #include "atlas.h"
 #include "intelligence.h"
 #include "motion.h"
@@ -9,9 +10,13 @@
 #include "anatomy.h"
 #include "topology.h"
 #include "sculpt.h"
+#include "potion.h"
+#include "staff.h"
 #include <QQuaternion>
+#include <algorithm>
 #include <map>
 #include <numbers>
+#include <numeric>
 namespace deylam {
 V vec(QJsonValue v) {
     auto a = v.toArray();
@@ -29,17 +34,19 @@ QMatrix4x4 Transform::matrix() const {
 }
 J Mesh::update() {
     normals = QList<V>(points.size());
-    QSet<int> used;
-    QHash<Edge, int> edges;
-    int bad = 0, non = 0, bound = 0;
+    // Group every edge under its lower vertex. Each group stays tiny, so counting
+    // the faces around an edge needs no hash table.
+    std::vector<int> first(points.size() + 1);
+    std::vector<bool> used(points.size());
+    int bad = 0, non = 0, bound = 0, isolated = 0;
     for (const auto &f : std::as_const(faces)) {
         require(f.size() >= 3, "Polígono incompleto");
         V n;
         for (int i = 0; i < f.size(); i++) {
             int a = f[i], b = f[(i + 1) % f.size()];
             require(a >= 0 && b >= 0 && a < points.size() && b < points.size(), "Índice fuera de malla");
-            used.insert(a);
-            edges[std::minmax(a, b)]++;
+            used[a] = true;
+            ++first[std::min(a, b) + 1];
             n += V::crossProduct(points[a] - points[f[0]], points[b] - points[f[0]]);
         }
         if (n.lengthSquared() < 1e-24f)
@@ -52,12 +59,26 @@ J Mesh::update() {
         if (l > 0)
             n /= l;
     }
-    for (int count : edges) {
-        non += count > 2;
-        bound += count == 1;
+    std::partial_sum(first.begin(), first.end(), first.begin());
+    std::vector<int> upper(first.back()), next(first.begin(), first.end() - 1);
+    for (const auto &f : std::as_const(faces))
+        for (int i = 0; i < f.size(); i++) {
+            const auto [low, high] = std::minmax(f[i], f[(i + 1) % f.size()]);
+            upper[next[low]++] = high;
+        }
+    for (int i = 0; i < points.size(); i++) {
+        isolated += !used[i];
+        const auto end = upper.begin() + first[i + 1];
+        std::sort(upper.begin() + first[i], end);
+        for (auto it = upper.begin() + first[i]; it != end;) {
+            const auto other = std::upper_bound(it, end, *it);
+            non += other - it > 2;
+            bound += other - it == 1;
+            it = other;
+        }
     }
     return {{"object", name},
-            {"isolated", points.size() - used.size()},
+            {"isolated", isolated},
             {"degenerate", bad},
             {"nonManifold", non},
             {"boundary", bound}};
@@ -237,8 +258,32 @@ static QSet<int> indices(const Mesh &m, QJsonValue value) {
     }
     return result;
 }
+// Use world-space bounds so rotated, mirrored and imported pieces also clear the scene.
+static void placeBeside(const Scene &s, Mesh &piece) {
+    if (s.meshes.isEmpty() || piece.points.isEmpty())
+        return;
+    auto boundsX = [](const Mesh &m) {
+        const auto transform = m.transform.matrix();
+        float lo = std::numeric_limits<float>::max(), hi = -lo;
+        for (auto p : m.points) {
+            const auto x = transform.map(p).x();
+            lo = std::min(lo, x);
+            hi = std::max(hi, x);
+        }
+        return std::pair{lo, hi};
+    };
+    const auto [lo, hi] = boundsX(piece);
+    float right = -std::numeric_limits<float>::max();
+    for (const auto &m : s.meshes)
+        right = std::max(right, boundsX(m).second);
+    if (right > -std::numeric_limits<float>::max())
+        piece.transform.position += V(right - lo + std::max(.005f, (hi - lo) * .12f), 0, 0);
+}
+
 J execute(Scene &s, J j) {
     QString cmd = j["command"].toString();
+    if (cmd.startsWith("arms.") || cmd.startsWith("legs."))
+        return reachCommand(s, j);
     if (cmd.startsWith("atlas."))
         return atlasCommand(s, j);
     if (cmd.startsWith("intelligence."))
@@ -268,8 +313,29 @@ J execute(Scene &s, J j) {
             result["warning"] = "Importación estática. Se omiten huesos, animación y morphs.";
         return result;
     }
+    if (cmd == "staff.create")
+        return createStaff(s, j);
+    if (cmd == "potion.create")
+        return createPotion(s, j);
     if (cmd == "mesh.create") {
-        s.append(primitive(j["type"].toString()));
+        const auto type = j["type"].toString();
+        auto piece = primitive(type);
+        const double size = j.value("size").toDouble(1);
+        if (j.contains("size")) {
+            require(j.value("size").isDouble() && size >= .01 && size <= 100, "Usa un tamaño entre 1 cm y 100 m");
+            for (auto &p : piece.points)
+                p *= float(size);
+        }
+        if (j.contains("name")) {
+            piece.name = j["name"].toString().trimmed();
+            require(!piece.name.isEmpty(), "Falta el nombre de la pieza");
+        }
+        if (j.value("beside").toBool()) {
+            if (type != "plane")
+                piece.transform.position.setY(float(size * .5));
+            placeBeside(s, piece);
+        }
+        s.append(std::move(piece));
         s.frame();
         return s.stats();
     }
@@ -288,6 +354,31 @@ J execute(Scene &s, J j) {
             r.append(m.update());
         return {{"results", r}};
     }
+    if (cmd == "object.duplicate" || cmd == "object.delete")
+        require(s.anatomy.profile.isEmpty(), "Esta operación solo está disponible en Objetos");
+    if (cmd == "object.delete" && j.contains("objects")) {
+        const auto list = j["objects"].toArray();
+        require(!list.empty() && !j.contains("object"), "Indica una lista de piezas");
+        QSet<QString> names;
+        for (const auto &item : list) {
+            require(!item.toString().isEmpty(), "Nombre de pieza inválido");
+            names.insert(item.toString());
+        }
+        int matches = 0;
+        for (const auto &piece : std::as_const(s.meshes)) {
+            if (names.contains(piece.name))
+                ++matches;
+            else
+                require(!names.contains(piece.source), "La pieza se usa como superficie de retopología");
+        }
+        require(matches == names.size(), "Objeto desconocido");
+        s.meshes.removeIf([&](const Mesh &piece) { return names.contains(piece.name); });
+        for (const auto &name : names)
+            s.materials.remove(name);
+        s.selection = {};
+        s.edit = false;
+        return {{"removed", list}};
+    }
     if (j.contains("object")) {
         int idx = -1;
         for (int i = 0; i < s.meshes.size(); i++)
@@ -300,6 +391,30 @@ J execute(Scene &s, J j) {
     if (cmd.startsWith("topology."))
         return topologyCommand(s, j);
     auto &m = s.active();
+    if (cmd == "object.duplicate") {
+        auto copy = m;
+        copy.source.clear(); // A translated copy is no longer projected on its source.
+        copy.visible = true;
+        const auto material = surface(s, m).settings();
+        placeBeside(s, copy);
+        s.append(std::move(copy));
+        const auto name = s.active().name;
+        s.materials[name] = material;
+        s.edit = false;
+        s.frame();
+        return {{"selected", name}};
+    }
+    if (cmd == "object.delete") {
+        const auto name = m.name;
+        require(std::ranges::none_of(std::as_const(s.meshes), [&](const Mesh &other) {
+            return other.source == name;
+        }), "La pieza se usa como superficie de retopología");
+        s.materials.remove(name);
+        s.meshes.removeAt(s.selection.object);
+        s.selection = {};
+        s.edit = false;
+        return {{"removed", name}};
+    }
     if (cmd == "sculpt.dab")
         return sculptCommand(m, j, s.sym);
     if (j.contains("vertices"))

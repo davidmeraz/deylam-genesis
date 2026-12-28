@@ -19,10 +19,6 @@ LayerPanel::LayerPanel(std::function<bool(J)> command, std::function<void()> pau
     stack->addLayout(row);
     auto *source = new QComboBox;
     source->setObjectName("layerClip");
-    source->addItem("Saludo", "wave");
-    source->addItem("Respiración", "idle");
-    source->addItem("Carrera", "run");
-    source->addItem("Caminata", "walk");
     source->addItem("Pose base", "rest");
     auto *use = new QPushButton("Usar");
     use->setObjectName("addLayer");

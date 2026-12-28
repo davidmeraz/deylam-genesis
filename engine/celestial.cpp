@@ -107,9 +107,9 @@ static int category(QString name) {
 Surface surface(const Scene &s, const Mesh &m) {
     const auto a = s.materials.value(m.name).toObject();
     int role = a.contains("role") ? int(finishes.indexOf(a["role"].toString())) : category(m.name);
-    static constexpr int shine[]{14, 12, 68, 95, 100, 37, 50, 0};
+    static constexpr int shine[]{14, 12, 68, 95, 100, 37, 50, 0, 95, 80, 88, 75, 100, 100, 95, 60};
     return {a.contains("color") ? QColor(a["color"].toString()) : m.color, role,
-            a["shine"].toInt(shine[role]), a["emission"].toInt(role == 4 ? 24 : 0),
+            a["shine"].toInt(shine[role]), a["emission"].toInt(role == auraRole ? 80 : role == 4 ? 24 : 0),
             a["outline"].toBool(role < 6)};
 }
 J Surface::settings() const {
@@ -256,7 +256,14 @@ J celestialCommand(Scene &s, J j) {
             s.materials.remove(name);
         else {
             require(!values.empty(), "Faltan ajustes de material");
+            const auto role = values.value("role").toString();
+            require(s.anatomy.profile.isEmpty() || finishes.indexOf(role) < glassRole,
+                    "Este material requiere un objeto estático");
             s.materials[name] = merge(s.materials.value(name).toObject(), values, true);
+            if (j.value("enable").toBool()) {
+                s.celestial = lighting(s);
+                s.celestial["enabled"] = true;
+            }
         }
         return {{"object", name}, {"material", surface(s, *m).settings()}};
     } else if (cmd == "celestial.reset") {

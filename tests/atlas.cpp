@@ -54,6 +54,63 @@ int main(int argc, char **argv) {
         CHECK(s.refs.size() == 35);
         for (int n = 1; n <= 31; n++)
             CHECK(!s.refs.value(atlasKey(n)).image.isNull());
+        CHECK(!s.atlas.contains("guides"));
+
+        // Folders with eight named views and no Lamina.png or Vista-0N.png.
+        if (argc == 1) {
+            QTemporaryDir extra;
+            CHECK(extra.isValid());
+            const QDir named(extra.path());
+            const QStringList files{"01_Frente",         "03_Perfil_izquierdo",
+                                    "02_Espalda",        "05_Superior",
+                                    "04_Perfil_derecho", "06_Inferior",
+                                    "07_Tres_cuartos_frontal", "08_Tres_cuartos_posterior"};
+            auto shade = [](int i) { return QColor(20 + 25 * i, 60, 90); };
+            for (auto folder : atlasFolders) {
+                CHECK(named.mkdir(folder));
+                for (int i = 0; i < files.size(); ++i) {
+                    const auto target = named.filePath(folder + "/" + files[i] + ".png");
+                    if (folder == atlasFolders.first() && i < 4) {
+                        CHECK(QFile::copy(
+                            root.filePath(folder + QString("/Vista-0%1.png").arg(i + 1)), target));
+                        continue;
+                    }
+                    QImage view(300, 300, QImage::Format_RGB32);
+                    view.fill(shade(i));
+                    CHECK(view.save(target));
+                }
+            }
+            Scene views;
+            J load{{"command", "atlas.import"}, {"path", named.path()}};
+            auto result = execute(views, load);
+            CHECK(result["zones"] == 31 && result["guides"] == 31 && views.refs.size() == 35);
+            for (QString side : {"front", "side", "back", "top"})
+                CHECK(views.refs["body_" + side].image == s.refs["body_" + side].image);
+            const auto sheet = views.refs[atlasKey(25)].image;
+            CHECK(sheet.size() == QSize(1600, 800));
+            for (int i = 0; i < files.size(); ++i)
+                CHECK(sheet.pixelColor(200 + 400 * (i % 4), 200 + 400 * (i / 4)) == shade(i));
+
+            execute(views, {{"command", "atlas.calibrate"}, {"height", 174}});
+            CHECK(views.atlas["guides"].toArray().size() == 31);
+            QString reason;
+            try {
+                execute(views, {{"command", "atlas.fitRegion"}, {"zone", 25}});
+            } catch (const std::runtime_error &e) {
+                reason = e.what();
+            }
+            CHECK(reason.contains("guía visual"));
+
+            CHECK(QFile::remove(named.filePath(atlasFolders[24] + "/06_Inferior.png")));
+            const auto kept = views.atlas;
+            reason.clear();
+            try {
+                execute(views, load);
+            } catch (const std::runtime_error &e) {
+                reason = e.what();
+            }
+            CHECK(reason.contains("06_Inferior") && views.atlas == kept);
+        }
 
         auto metrics = execute(s, {{"command", "atlas.calibrate"}, {"height", 174}});
         CHECK(metrics["sectionsCm"].toArray().size() == 5);

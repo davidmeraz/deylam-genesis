@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include "scene.h"
 namespace deylam {
 struct Morph {
@@ -14,6 +15,8 @@ inline constexpr Morph controls[] = {
     {"hips", "Cadera", 80, 120, 1, " %"},       {"arms", "Brazos", 85, 115, 1, " %"},
     {"depth", "Profundidad", 80, 120, 1, " %"}};
 V bodyLandmark(const Anatomy &, V);
+// The same map prepared once, for loops over a whole body.
+std::function<V(V)> bodyMap(const Anatomy &);
 bool currentMaster(const Scene &);
 // Temporary surface for framing, ray hits, strokes and silhouette measurement.
 Scene bodyStudy(const Scene &);

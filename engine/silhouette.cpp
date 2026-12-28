@@ -46,7 +46,7 @@ double Silhouette::width(double f) const {
     }
     return double(median(widths)) / bounds.height();
 }
-enum class Subject { Body, Overhead, Region };
+enum class Subject { Body, Overhead, Region, Any, Limb };
 static Silhouette extract(const QImage &source, QImage *mask, Subject subject, QImage *plate = nullptr) {
     require(source.height() >= 96 && source.width() >= 24, "Vista demasiado pequeña");
     auto image = (std::max(source.width(), source.height()) > 1024
@@ -68,7 +68,8 @@ static Silhouette extract(const QImage &source, QImage *mask, Subject subject, Q
     }
     // Turnaround crops may have a full-height separator touching a hand.
     // Remove such columns only at the outside margins.
-    for (int x = 0; x < w; x++) {
+    // A picture of one limb has none, and there the edge can cut the trunk.
+    for (int x = 0; x < w && subject != Subject::Limb; x++) {
         if (x > w * .1 && x < w * .9)
             continue;
         int filled = 0;
@@ -138,6 +139,8 @@ static Silhouette extract(const QImage &source, QImage *mask, Subject subject, Q
         centers << (a + b) / 2;
     }
     out.bounds = QRect(QPoint(left, top), QPoint(right, bottom));
+    if (subject == Subject::Any || subject == Subject::Limb)
+        return out;
     if (subject == Subject::Region) {
         require(out.bounds.height() >= h * .55 && out.bounds.width() > w * .06,
                 "Falta una silueta vertical aislada en la lámina");
@@ -213,6 +216,9 @@ static Silhouette extract(const QImage &source, QImage *mask, Subject subject, Q
 Silhouette silhouette(const QImage &source, QImage *mask) { return extract(source, mask, Subject::Body); }
 QRect regionMask(const QImage &source, QImage &mask) {
     return extract(source, &mask, Subject::Region).bounds;
+}
+QRect figureMask(const QImage &source, QImage &mask, bool limb) {
+    return extract(source, &mask, limb ? Subject::Limb : Subject::Any).bounds;
 }
 QImage overheadMask(const QImage &source, QImage *plate, QRectF *normalizedBounds) {
     QImage mask;

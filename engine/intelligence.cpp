@@ -1,7 +1,70 @@
 #include "intelligence.h"
 #include "identity.h"
+#include "motion.h"
+#include <QDir>
 namespace deylam {
+void standPlate(Reference &r, const Silhouette &p, float height) {
+    r.anchor = {0, height / 2, 0};
+    r.height = height * r.image.height() / p.bounds.height();
+    r.scale = 1;
+    r.x = (.5 - p.center) * r.image.width() / r.image.height();
+    r.y = .5 - (p.bounds.top() + .5 * p.bounds.height()) / r.image.height();
+}
+void layPlate(Reference &r, double span, float height) {
+    QRectF box;
+    overheadMask(r.image, nullptr, &box);
+    r.anchor = {0, height / 2, 0};
+    r.height = span * r.image.height() / (r.image.width() * box.width());
+    r.scale = 1;
+    r.x = (.5 - box.center().x()) * r.image.width() / r.image.height();
+    r.y = .5 - box.center().y();
+}
+// A numbered name wins over a short one.
+QMap<QString, QString> folderViews(const QString &path) {
+    const QDir dir(path);
+    require(!path.isEmpty() && dir.exists(), "Selecciona la carpeta de las vistas");
+    const QMap<QString, QStringList> aliases{{"front", {"frente", "front", "front_ortho"}},
+                                             {"side", {"perfil", "side", "side_ortho"}},
+                                             {"back", {"atras", "atrás", "espalda", "back", "back_ortho"}},
+                                             {"top", {"arriba", "top", "top_ortho"}}};
+    const auto files = dir.entryInfoList(QDir::Files | QDir::Readable, QDir::Name);
+    QMap<QString, QString> found;
+    for (int i = 0; i < bodyViews.size(); ++i) {
+        const auto &view = bodyViews[i];
+        for (const auto &name : QStringList{bodyViewFiles[i].toLower()} + aliases.value(view)) {
+            for (const auto &file : files)
+                if (!found.contains(view) && file.completeBaseName().toLower() == name &&
+                    QStringList{"png", "jpg", "jpeg"}.contains(file.suffix().toLower()))
+                    found[view] = file.absoluteFilePath();
+        }
+        require(found.contains(view) || !plateNames.contains(view),
+                QString("Falta %1.png en la carpeta").arg(bodyViewFiles[i]));
+    }
+    return found;
+}
 namespace {
+// Fit a complete set to the body. An optional drawing without a clear figure
+// keeps its default placement.
+void placeViews(QMap<QString, Reference> &refs, const QString &prefix, float height) {
+    double span = 0;
+    for (const auto &view : bodyViews) {
+        auto it = refs.find(prefix + view);
+        if (it == refs.end())
+            continue;
+        try {
+            if (view == "top" || view == "bottom") {
+                layPlate(*it, span, height);
+                continue;
+            }
+            auto figure = silhouette(it->image);
+            standPlate(*it, figure, height);
+            if (view == "front")
+                span = double(figure.bounds.width()) * height / figure.bounds.height();
+        } catch (const std::exception &e) {
+            require(!plateNames.contains(view), view + ": " + QString::fromUtf8(e.what()));
+        }
+    }
+}
 struct Study {
     QMap<QString, Silhouette> plates;
     J report;
@@ -91,22 +154,36 @@ J intelligenceCommand(Scene &s, const J &j) {
         return compareSelection(s, j).report;
     if (cmd == "intelligence.load") {
         require(!j.contains("body") || j["body"].isBool(), "body debe ser booleano");
-        QString prefix = j["body"].toBool() ? "body_" : "";
+        const bool body = j["body"].toBool(), folder = j.contains("folder");
+        QString prefix = body ? "body_" : "";
+        QMap<QString, QString> files;
+        if (folder)
+            files = folderViews(j["folder"].toString());
+        else
+            for (const auto &name : bodyViews)
+                if (plateNames.contains(name) || j.contains(name))
+                    files[name] = j[name].toString();
         auto refs = s.refs;
-        auto names = plateNames;
-        if (j.contains("top"))
-            names << "top";
-        for (auto &name : names) {
+        // The optional views of the previous set belong to other drawings.
+        for (const auto &name : bodyViews)
+            refs.remove(prefix + name);
+        for (auto it = files.cbegin(); it != files.cend(); ++it) {
             Reference r;
-            r.image = readPlate(j[name].toString());
+            r.image = readPlate(it.value());
             r.anchor = s.cam.target;
             r.height = s.cam.span / 1.28f;
-            refs.insert(prefix + name, r);
+            refs.insert(prefix + it.key(), r);
         }
-        if (!j.contains("top"))
-            refs.remove(prefix + "top");
+        if (folder && motionReady(s)) {
+            placeViews(refs, prefix, s.anatomy.params["height"].toDouble() * .01);
+            // The anatomy calibration measured the drawings that this set replaces.
+            if (body)
+                for (const auto &key : s.atlas.keys())
+                    if (key != "loops" && key != "guides")
+                        s.atlas.remove(key);
+        }
         s.refs = refs;
-        return {{"views", names.size()}};
+        return {{"views", files.size()}};
     }
     require(cmd == "intelligence.analyze" || cmd == "intelligence.fit",
             "Comando de inteligencia desconocido");
@@ -146,13 +223,8 @@ J intelligenceCommand(Scene &s, const J &j) {
     float h = next.anatomy.params["height"].toDouble() * .01;
     for (auto &name : plateNames) {
         auto &r = next.refs[prefix + name];
-        auto &p = study.plates[name];
-        r.anchor = {0, h / 2, 0};
-        r.height = h * r.image.height() / p.bounds.height();
-        r.scale = 1;
+        standPlate(r, study.plates[name], h);
         r.opacity = .34;
-        r.x = (.5 - p.center) * r.image.width() / r.image.height();
-        r.y = .5 - (p.bounds.top() + .5 * p.bounds.height()) / r.image.height();
     }
     if (pose) {
         int angle = report["armAngle"].toInt();

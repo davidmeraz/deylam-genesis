@@ -12,18 +12,21 @@ La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un 
 | scene.import | path de una malla estática |
 | scene.select | object por nombre y vertices opcional con índices desde cero |
 | scene.export | path con extensión .obj o .glb |
-| mesh.create | type entre cube, plane, cylinder y sphere |
+| mesh.create | type entre cube, plane, cylinder, sphere y sculpt_sphere. Admite name, size en metros y beside |
+| potion.create | Crea una poción por piezas en Objetos. Admite preset, fill y color |
 | mesh.move_vertices | object, vertices, offset XYZ y symmetry opcional |
 | mesh.transform | Igual que move_vertices con rotation en grados y scale XYZ opcionales alrededor del centro de selección |
 | mesh.validate | Devuelve aislados, degenerados, aristas con más de dos caras y bordes abiertos por pieza |
 | object.set | object y una o más propiedades entre position, rotation, scale y visible |
+| object.duplicate | Copia la pieza activa o la indicada en object a la derecha de la escena y selecciona la copia |
+| object.delete | Elimina la pieza activa, la indicada en object o una lista de nombres en objects, junto con sus materiales. Si falla una pieza, se conserva el conjunto. |
 | camera.set | view entre front, side (perfil izquierdo), sideRight (perfil derecho), back, top y orbit |
 | view.set | quad, grid, guides opcionales y style entre solid, wire y edges |
 | reference.load | path de imagen y view ortográfica |
 | view.capture | path PNG del visor |
 | history.undo y history.redo | Retroceder o avanzar un paso |
 | project.new | Reiniciar la escena |
-| project.open y project.save | path de proyecto .dgen |
+| project.open y project.save | path de proyecto .dgen. Máximo de 256 MiB por archivo interno y 512 MiB en total, medidos sin comprimir. Si se supera un límite al guardar, se conserva el archivo anterior. |
 
 ```json
 {"command":"mesh.move_vertices","object":"Body","vertices":[120,121,122],"offset":[0.01,0,0],"symmetry":true}
@@ -63,24 +66,93 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 - `{"command":"topology.project","object":"Body.Retopo"}` ajusta los vértices del resultado a los puntos más cercanos de la superficie de origen en coordenadas locales. Requiere que ambas piezas conserven la misma transformación.
 - `{"command":"camera.frame","activeOnly":true}` encuadra la selección. Sin `activeOnly` encuadra la escena visible.
 
+## Objetos y poción mágica
+
+En el editor, `workspace.set` con `name` igual a `objects` abre un documento independiente del personaje. Usa `characters` para regresar al personaje, `outfit` para vestirlo y `animation` para animarlo. El editor conserva cada archivo, cámara, selección e historial durante la sesión. Guardar, exportar, deshacer y rehacer operan sobre el documento visible. En MCP conectado al editor, usa el argumento `workspace` de `genesis_view` para alternar entre documentos.
+
+`mesh.create` admite un nombre opcional (`name`) y un lado o diámetro (`size`) de 0,01 a 100 metros. Por consola, la forma predeterminada mide un metro y queda centrada en el origen. Con `beside: true` la base se apoya en Y = 0 y, si ya hay piezas, la forma se coloca a la derecha. La biblioteca empieza con formas de 10 cm y esta colocación activa. El panel de Objetos muestra la posición en centímetros. Tanto `size` como `object.set` con `position` usan metros en la consola.
+
+En el visor de Objetos, haz clic izquierdo en una pieza para seleccionarla o en el fondo para quitar la selección. Arrastra con el botón izquierdo para seleccionar las piezas que toca el rectángulo, incluidas las que quedan detrás de otras. Shift + arrastre añade piezas y Shift + clic alterna una pieza. Ctrl+A selecciona todas las piezas visibles. Las esquinas doradas marcan la selección. El borrado de varias piezas se deshace en un solo paso. Haz clic derecho sobre la pieza en el visor o en la lista y elige **Eliminar**. Esc cierra el menú sin borrar. Supr elimina la pieza activa, X pide confirmación y Ctrl+Z permite recuperarla. Durante una transformación, pulsa X, Y o Z para restringirla al eje correspondiente. Fuera de una transformación, Z abre la rueda de visualización con Sólido, Alambre y Con aristas. Elige con clic o flechas y Entrar. Esc cancela.
+
+`object.duplicate` y `object.delete` requieren una escena sin base anatómica vinculada. La copia independiente conserva geometría, grupo, giro, escala y acabado. Se hace visible y se desvincula de la superficie de retopología. Genesis protege los originales que aún usa otra malla para su proyección. El borrado deja la escena sin selección. Cada operación se deshace en un paso.
+
+```json
+[
+  {"command":"workspace.set","name":"objects"},
+  {"command":"mesh.create","type":"cylinder","name":"Base","size":0.12,"beside":true},
+  {"command":"celestial.material","enable":true,"values":{"role":"metal","color":"#efb747"}},
+  {"command":"object.duplicate"},
+  {"command":"object.delete","object":"Base.1"}
+]
+```
+
+### Báculo del Alba
+
+En **Objetos → Báculo** elige un elemento para crear un báculo de 1,83 m. Cada creación forma un grupo de piezas editables y se deshace en un paso. En la vista Sólido con materiales activos, **Previsualizar carga** aumenta el brillo de los orbes. El movimiento del orbe y el resplandor son efectos del visor de Genesis. El GLB conserva geometría y materiales estáticos.
+
+`staff.create` admite `element` con los valores `light` (luz, predeterminado), `fire`, `water`, `nature`, `arcane` e `ice`. Cada variante cambia el color de los cristales, el orbe y el halo.
+
+```json
+[
+  {"command":"staff.create","element":"light"},
+  {"command":"project.save","path":"Alba.dgen"},
+  {"command":"scene.export","path":"Alba.glb"}
+]
+```
+
+### Pociones
+
+`potion.create` abre Objetos y añade un frasco en un solo paso de historial. Selecciona el elixir y encuadra la escena. Si ya hay piezas, coloca el frasco a la derecha. El motor requiere una escena sin base anatómica vinculada.
+
+El valor inicial de `preset` es `crimson`. Los seis frascos altos miden 20 cm, tienen 9 piezas por grupo y parten del 83 % de llenado. Para reproducir el diseño anterior en un script, usa `"preset":"lunar"` (21,1 cm, 25 piezas y 65 %). Los proyectos guardados mantienen sus mallas originales.
+
+| preset | Receta | Color inicial |
+|---|---|---|
+| `crimson` | Carmesí | `#f10e32` |
+| `sapphire` | Zafiro | `#0b50fc` |
+| `emerald` | Esmeralda | `#60d90a` |
+| `amethyst` | Amatista | `#a610f4` |
+| `amber` | Ámbar | `#ff9704` |
+| `aqua` | Aguamarina | `#02d5dd` |
+| `lunar` | Elixir lunar | `#19dfdc` |
+
+Puedes cambiar la altura del líquido con `fill` (entero de 25 a 90) y el tinte con `color` (`#RRGGBB`). En los seis frascos altos, el tinte también determina el color de la lágrima y del borde del líquido.
+
+```json
+[
+  {"command":"workspace.set","name":"objects"},
+  {"command":"potion.create"},
+  {"command":"potion.create","preset":"sapphire","fill":55},
+  {"command":"potion.create","preset":"lunar","color":"#19dfdc"},
+  {"command":"project.save","path":"Pociones.dgen"},
+  {"command":"scene.export","path":"Pociones.glb"}
+]
+```
+
+Con Celestial activo, el visor dibuja el borde del líquido (`aura`), la esencia (`essence`) y el cristal (`glass`). Los proyectos anteriores conservan las piezas decorativas que ya tenían. El GLB conserva las piezas y usa materiales con transparencia y emisión. Los reflejos, la mezcla aditiva y el degradado se calculan en Genesis. Para seguir editando la poción, abre el archivo `.dgen`.
+
 ## Espacios y cuerpo
 
-Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin crear un paso de historial. Desde MCP conectado al editor usa `genesis_view` con el argumento `workspace`. Los espacios comparten el personaje, la visibilidad guardada y el nivel de escultura del cuerpo nativo. En Rig y Animación el visor aplica la pose al nivel activo. El GLB animado incluye el detalle activo. La edición directa de vértices y la topología conservan la malla base.
+Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin crear un paso de historial. Desde MCP conectado al editor usa `genesis_view` con el argumento `workspace`. Los espacios de personaje, vestimenta y animación comparten el personaje, la visibilidad guardada y el nivel de escultura del cuerpo nativo. En Rig y Animación el visor aplica la pose al nivel activo. El GLB animado incluye el detalle activo. La edición directa de vértices y la topología conservan la malla base.
+
+La barra superior da acceso a Animación, Personajes, Vestimenta y Objetos. Personajes recuerda la última zona de Cuerpo y Cabeza. El comando abre cualquiera de ellos sin pasar por su etapa.
 
 | name o workspace | Panel y vista |
 |---|---|
 | body | Cuerpo nativo aislado en gris y controles de anatomía |
 | torso | Cuello, hombros y tórax con cuatro referencias, cinco cámaras y pulido regional |
 | headNeck | Cabeza y cuello en reposo, con recortes de las láminas del torso y escultura regional |
+| arms | Un brazo del hombro a la muñeca, con sus dibujos, error por tramo y pruebas de codo |
+| legs | Las dos piernas de la pelvis al tobillo, con sus dibujos, error por tramo y pruebas de rodilla |
 | feet | Pie activo, cuatro siluetas y cuatro cámaras de volumen, escultura local y pruebas de tobillo, antepié y dedos |
 | hands | Mano derecha o izquierda, referencias locales, pruebas de pose y pinceles por dedo |
-| face | Identidad con pestaña Rostro y cabello oculto |
+| face | Rostro con el cabello oculto |
 | hair | Cabello y guías |
-| expression | Identidad con pestaña Expresión y peinado visible |
-| outfit | Vestuario |
-| material | Celestial |
-| rig | Motion con huesos al disponer de un clip |
-| animation | Motion sin la superposición de huesos |
+| expression | Rostro con la pestaña Expresión y el peinado visible |
+| outfit | Vestimenta, con controles de corte, piezas, color y pruebas de movimiento |
+| material | Luz y material, con el sombreado Celestial |
+| rig | Animación con huesos al disponer de un clip |
+| animation | Animación sin la superposición de huesos |
 | preview | Personaje completo en reposo con las piezas visibles y el nivel de escultura activo en el cuerpo nativo |
 
 Ejemplo de consola para una escena vacía. El destino del GLB debe ser una ruta de salida disponible.
@@ -124,6 +196,35 @@ En MCP conectado, usa `genesis_view` con `{"workspace":"headNeck","headNeckView"
 La pestaña **Mandíbula** se activa al detectar `referencia/mandibula.png` en el directorio del DGEN. Genesis separa los tres dibujos por los espacios verticales de la lámina y abre el perfil. Usa un fondo uniforme o transparente. Los ajustes de superposición son temporales e independientes de los recortes de torso. El ángulo de la cámara inferior es una aproximación.
 
 Usa `genesis_compare` con `{"headNeck":true,"show":true}` para obtener el informe y los mapas de las láminas del torso. Los dibujos parciales de la mandíbula se reservan para la inspección visual. La opción anterior `head` sigue usando la lámina craneal de IA multivista.
+
+### Brazos y piernas
+
+Con una base nativa, abre `{"command":"workspace.set","name":"arms"}` o `{"command":"workspace.set","name":"legs"}`. Las dos zonas usan los dibujos de cuerpo completo cargados en Cuerpo, en la misma posición y escala, así que las medidas de cada parte coinciden con las del conjunto. Los dibujos y los brazos se comparan en T si las láminas están en T.
+
+| Espacio | Vistas con dibujo | Partes medidas |
+|---|---|---|
+| arms | `front`, `back`, `top`, `bottom` | `shoulder`, `upperArm`, `elbow`, `forearm`, `wrist` |
+| legs | `front`, `back`, `side`, `sideRight` | `pelvis`, `thigh`, `knee`, `calf`, `ankle` |
+
+`oblique` muestra el modelo en tres cuartos, sin dibujo. En las vistas superior e inferior, la profundidad del dibujo se ajusta al eje del brazo, porque esas láminas carecen de suelo.
+
+`{"command":"arms.compare","show":true}` y `{"command":"legs.compare","show":true}` devuelven por vista `iou` en porcentaje, `meanErrorMm`, `zoneErrorsMm` con el error de cada parte y `source`, que indica si se usó el dibujo del cuerpo (`body`) o una lámina propia (`detail`). `pixelMm` es el tamaño de un píxel del dibujo. Un error menor queda por debajo de su resolución.
+
+Una lámina de detalle aporta la forma del músculo sin cambiar las proporciones:
+
+```json
+[
+    {"command":"arms.guide","view":"front","path":"brazo-guia.png","width":1536},
+    {"command":"arms.detail","view":"front","path":"brazo-frente.png"},
+    {"command":"arms.detail","view":"front","remove":true}
+]
+```
+
+- `arms.guide` y `legs.guide` guardan el recorte ampliado del dibujo del cuerpo. Sirve de guía para dibujar o generar la lámina. El ancho va de 256 a 4096 píxeles.
+- `arms.detail` y `legs.detail` ajustan la escala y la posición de la imagen sobre ese recorte y devuelven `match`, `scale` y `shiftMm`. Con menos del 85 % de coincidencia, la lámina se rechaza y se conserva la anterior.
+- Usa fondo uniforme. La lámina de los brazos muestra el izquierdo y sirve también para el derecho, reflejada. Las láminas se guardan en el proyecto.
+
+En MCP conectado, usa `genesis_view` con `{"workspace":"arms","armsSide":"left","armsView":"top","armsOverlay":true}` o `{"workspace":"legs","legsView":"side","legsOverlay":true}`. `armTest` y `legTest` prueban las articulaciones. La superposición solo se ve en la pose del dibujo. `genesis_compare` admite `{"arms":true}` y `{"legs":true}`.
 
 ### Taller de pies
 
@@ -216,7 +317,7 @@ En `pelvis`, el suavizado redistribuye las filas de la cadera. La definición mo
 
 En el editor conectado usa `genesis_view` con `{"workspace":"body","region":"legs","view":"orbit","legTest":"squat"}`. Para revisar la cadera llama a `genesis_view` con `{"region":"pelvis","view":"back","legTest":"normal"}` y a `genesis_polish` con `{"region":"glutes","strength":100,"iterations":8,"definition":30,"review":true}`.
 
-`legTest` admite `strideLeft`, `strideRight`, `liftLeft`, `liftRight`, `squat`, `ankleFlex`, `ankleExtend`, `toeCurl`, `toeLift`, `toeSpread`, `toePush`, `heelIn`, `heelOut` y `normal`. Requiere un cuerpo nativo en Cuerpo. Solo puede estar activa una prueba de brazos o piernas. Elegir otra la sustituye. Enviar `bodyPose` sin prueba, entrar en escultura o salir de Cuerpo la cancela. La prueba se ve en capturas y giros, sin modificar el diagnóstico en reposo, el historial, el clip ni la exportación.
+`legTest` admite `strideLeft`, `strideRight`, `liftLeft`, `liftRight`, `squat`, `ankleFlex`, `ankleExtend`, `toeCurl`, `toeLift`, `toeSpread`, `toePush`, `heelIn`, `heelOut`, `kneeFold` (rodillas a unos 120°) y `normal`. Requiere un cuerpo nativo en Cuerpo. Solo puede estar activa una prueba de brazos o piernas. Elegir otra la sustituye. Enviar `bodyPose` sin prueba, entrar en escultura o salir de Cuerpo la cancela. La prueba se ve en capturas y giros, sin modificar el diagnóstico en reposo, el historial, el clip ni la exportación.
 
 En `neckBase`, el suavizado redistribuye vértices entre el cuello y el tórax con compensación de volumen. La definición positiva desplaza la parte frontal hacia delante y mantiene una pequeña depresión entre las clavículas. Los valores negativos profundizan el surco. La máscara sigue la base anatómica aunque cambien la altura y las proporciones. Los proyectos anteriores conservan su geometría hasta aplicar el pulido.
 
@@ -229,7 +330,7 @@ En `neckBase`, el suavizado redistribuye vértices entre el cuello y el tórax c
 
 Desde MCP usa `genesis_view` con `{"workspace":"body","region":"neckBase","view":"orbit"}` y después `genesis_polish` con `{"region":"neckBase","strength":55,"iterations":3,"definition":30,"review":true}`. El encuadre solo mueve la cámara. Selecciona la zona de trabajo en cada operación.
 
-Para revisar los hombros en el visor conectado, llama a `genesis_view` con `{"workspace":"body","region":"shoulders","armTest":"raised"}`. El argumento `armTest` acepta `down` (brazos bajos), `rest` (pose A), `horizontal` (pose T), `raised` (elevados), `spread`, `grip`, `wristFlex`, `wristExtend` y `normal` (salir de la prueba). Requiere una base nativa. La prueba se refleja en las capturas, los giros y la revisión visual del pulido. El diagnóstico usa la superficie en reposo y el ajuste a referencias usa la pose indicada por `motion`. El clip, el historial y la exportación quedan intactos. Al entrar en escultura, salir de Cuerpo o enviar `bodyPose` sin `armTest`, se cancela la prueba.
+Para revisar los hombros en el visor conectado, llama a `genesis_view` con `{"workspace":"body","region":"shoulders","armTest":"raised"}`. El argumento `armTest` acepta `down` (brazos bajos), `rest` (pose A), `horizontal` (pose T), `raised` (elevados), `spread`, `grip`, `wristFlex`, `wristExtend`, `elbowBend` (codos a 90°), `elbowFold` (codos cerrados) y `normal` (salir de la prueba). Requiere una base nativa. La prueba se refleja en las capturas, los giros y la revisión visual del pulido. El diagnóstico usa la superficie en reposo y el ajuste a referencias usa la pose indicada por `motion`. El clip, el historial y la exportación quedan intactos. Al entrar en escultura, salir de Cuerpo o enviar `bodyPose` sin `armTest`, se cancela la prueba.
 
 Con MCP, abre Cuerpo con `genesis_view` y `{"workspace":"body","region":"full","view":"front","bodyPose":true}`. Pide `genesis_polish` con `{"region":"shoulders","review":true}`. Por defecto **MCP solo simula**. Devuelve el informe y ocho imágenes, antes a la izquierda y propuesta a la derecha. Se usa el encuadre actual, con proyección ortográfica, desde 0° hasta 315° en pasos de 45°. Para aplicar repite con `preview:false`. Un cambio aceptado constituye una entrada de historial. Una simulación o rechazo deja el documento intacto. Para subir de nivel usa `genesis_edit` con `{"commands":[{"command":"anatomy.detail","level":1}]}`.
 
@@ -271,7 +372,26 @@ Pasa `body` en `true` a `intelligence.load`, `intelligence.analyze`, `intelligen
 ]
 ```
 
-Se priorizan las vistas `body_*` y luego las de la lámina `head_*`. Si faltan ambos conjuntos se usan las vistas generales. Completa el conjunto corporal con las tres vistas verticales antes de comparar. La vista superior es opcional y solo interviene en el grosor de los brazos. La comparación corporal excluye vestuario, cabello e identidad. El ajuste facial `region` igual a `head` se solicita por separado. El parámetro `motion` controla la pose de medición.
+Para cargar un giro completo indica su carpeta con `folder`:
+
+```json
+{"command":"intelligence.load","body":true,"folder":"Personaje/Referencias/01_Cuerpo_completo"}
+```
+
+| Vista | Archivo PNG o JPEG | Orientación del dibujo |
+|---|---|---|
+| front | `01_Frente` | De frente |
+| back | `02_Espalda` | De espaldas |
+| side | `03_Perfil_izquierdo` | Mira hacia la izquierda |
+| sideRight | `04_Perfil_derecho` | Mira hacia la derecha |
+| top | `05_Superior` | La cara apunta al borde inferior |
+| bottom | `06_Inferior` | Los dedos de los pies apuntan al borde superior |
+| quarterFront | `07_Tres_cuartos_frontal` | Mira hacia la izquierda |
+| quarterBack | `08_Tres_cuartos_posterior` | De espaldas, girado hacia la izquierda |
+
+Las tres vistas `front`, `back` y `side` son obligatorias y las otras cinco, opcionales. La carpeta también admite los nombres cortos `Frente`, `Espalda` o `Atras`, `Perfil` y `Arriba`. Con un cuerpo nativo vinculado, `folder` apoya cada dibujo en el suelo y lo ajusta a la estatura. Con `body` retira además la calibración del atlas, porque medía los dibujos sustituidos. Conserva los anillos de las articulaciones y las zonas guía.
+
+Se priorizan las vistas `body_*` y luego las de la lámina `head_*`. Si faltan ambos conjuntos se usan las vistas generales. Completa el conjunto corporal con las tres vistas obligatorias antes de comparar. De las opcionales, solo la superior interviene en el ajuste, para el grosor de los brazos. La comparación corporal excluye vestuario, cabello e identidad, salvo las orejas visibles, que también aparecen en los dibujos. El ajuste facial `region` igual a `head` se solicita por separado. Los parámetros `motion` y `tpose` controlan la pose de medición.
 
 ## Anatomía
 
@@ -402,7 +522,7 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 
 ```json
 [
-    {"command":"strands.create","profile":"female","style":"long"},
+    {"command":"strands.create","profile":"female","style":"vivo"},
     {"command":"strands.set","values":{"length":103,"volume":108,"wave":20,"color":"#a393c6"}},
     {"command":"strands.edit","index":0,"values":{"width":28,"twist":-20,"shade":114}},
     {"command":"strands.add","points":[[-18,234,55],[-4,209,105],[20,162,127],[8,111,128]],"width":18},
@@ -414,7 +534,7 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 
 | Comando | Parámetros y efecto |
 |---|---|
-| strands.create | style admite short, bob o long. En una escena vacía, profile male o female crea también cuerpo y rostro. Si ya hay cabello, sustituye el peinado |
+| strands.create | Usa `style: "vivo"` para la melena hasta los hombros con raíces ajustadas y físicas en el clip activo. Se conservan short, bob y long para proyectos y scripts anteriores. En una escena vacía, profile male o female crea también cuerpo y rostro. Si ya hay cabello, sustituye el peinado |
 | strands.mode | enabled abre o cierra el panel. guides controla la curva visible. Ambos valen true por defecto. `hairOnly` activa **Solo cabello**. `hairXray` admite `off`, `character` o `hair`. `xrayOpacity` fija la opacidad de la capa elegida entre 5 y 95 %. |
 | strands.references | Importa una lámina 2 × 2 desde `path`. Arriba van frente y perfil izquierdo y debajo espalda y vista superior. `splitY` indica la altura porcentual de la primera fila, de 10 a 90, con 50 por defecto. Conserva las referencias del rostro y del cuerpo. |
 | strands.frame | Encuadra el cabello en vista sólida. `view` admite las vistas de camera.set y usa front por defecto. |
@@ -491,7 +611,7 @@ El motor conserva las capas exteriores 0 a 3. Añade guías interiores en la cap
 
 ### Inspección del contacto
 
-Activa **Solo cabello** en el panel de **Cabello** para ocultar el personaje y conservar el casquete y los mechones visibles. Puedes ocultar también `Hair.Cap` desde el árbol de escena para trabajar por dentro. La casilla de aislamiento solo afecta a este modo y se conserva al volver a él durante la sesión del documento. No cambia el historial ni la visibilidad guardada o exportada. En MCP conectado usa `genesis_view` con `{"workspace":"hair","hairOnly":true}` y cambia a `false` para volver a ver al personaje.
+Activa **Solo cabello** en el panel de **Cabello** para ver únicamente los mechones visibles. El personaje y el casquete `Hair.Cap` se ocultan en el visor y en el árbol de escena hasta que desactives la casilla o salgas de Cabello. La casilla de aislamiento solo afecta a este modo y se conserva al volver a él durante la sesión del documento. No cambia el historial ni la visibilidad guardada o exportada. En MCP conectado usa `genesis_view` con `{"workspace":"hair","hairOnly":true}` y cambia a `false` para volver a ver al personaje.
 
 Para revisar la unión con la piel en vista sólida, desactiva **Solo cabello** y elige **Personaje translúcido** para ver los mechones a través de la cabeza o **Cabello translúcido** para seguir la superficie de la piel bajo el flequillo. Ajusta **Opacidad** y gira el visor. Los mechones de la nuca también pueden verse a través de la cara. Comprueba el perfil antes de interpretar una superposición como un cruce. **Vista normal** desactiva la transparencia. Cada documento abre con vista normal, sin aislamiento y con opacidad de inspección del 45 %. Estos ajustes solo afectan al visor de Cabello.
 
@@ -510,26 +630,27 @@ En **Cabello**, elige una vista y activa **Superponer** para alinear la imagen. 
 
 En `strands.add` y `strands.edit`, `thickness` controla el espesor relativo de la sección (20 a 140 %), `taper` afina la punta con valores positivos y conserva más ancho con valores negativos (−50 a 80). `follow` orienta la sección tangente al cráneo antes del giro (0 a 100 %). Los proyectos sin estos campos conservan los valores 100, 0 y 0. En el visor con iluminación Celestial, reducir el espesor también suaviza el volumen de la luz y dibuja reflejos en función de la posición dentro del mechón.
 
-## Vestuario
+## Vestimenta
 
-El ejemplo [atelier.json](../examples/atelier.json) parte de una escena vacía. Sobre una base nativa con vínculo activo, omite `profile` para vestir al personaje actual. Ejecutar `atelier.create` otra vez reemplaza el conjunto y sus ajustes.
+En una escena vacía, indica el perfil y el conjunto. Sobre una base nativa con vínculo activo, omite `profile` para vestir al personaje actual. Ejecutar `atelier.create` otra vez reemplaza el conjunto y sus ajustes.
 
 ```json
 [
-    {"command":"atelier.create","profile":"female","style":"ranger"},
-    {"command":"atelier.set","values":{"length":48,"sleeve":5,"fabric":"#23726d","brooch":false}},
-    {"command":"atelier.frame","region":"waist"},
+    {"command":"atelier.create","profile":"male","style":"aurora"},
+    {"command":"atelier.set","values":{"length":80,"sleeve":12,"fabric":"#f2eff9","stone":"#55d9ff"}},
+    {"command":"atelier.frame","region":"full"},
     {"command":"atelier.stats"}
 ]
 ```
 
 | Operación | Efecto |
 |---|---|
-| atelier.create | style admite astral, ranger o academy. En una escena vacía se requiere profile male o female, que también crea rostro y cabello |
-| atelier.mode | enabled activa o desactiva el panel. Al activarlo encuadra la figura |
+| atelier.create | style admite aurora, astral, ranger o academy. En una escena vacía se requiere profile male o female, que también crea rostro y cabello |
+| atelier.mode | En el editor, enabled activa Vestimenta y encuadra la figura o vuelve a Personajes |
+| atelier.preview | Solo en el editor con Vestimenta y un traje activos. Elige pose, frame entero desde 0 y play booleano. Por defecto usa base, 0 y false. Acepta wind en pruebas animadas con físicas. Devuelve pose, frame y frames |
 | atelier.frame | region admite full, bust, waist o boots. Por defecto usa full |
 | atelier.set | values actualiza una o más propiedades de la tabla siguiente |
-| atelier.reset | Restablece el corte, los accesorios y colores del conjunto actual |
+| atelier.reset | Restablece el corte, los accesorios, el tejido y los colores del conjunto actual |
 | atelier.clear | Retira todo el vestuario |
 | atelier.stats | Devuelve current, values y parts, el número de mallas de vestuario vinculadas |
 
@@ -540,8 +661,30 @@ El ejemplo [atelier.json](../examples/atelier.json) parte de una escena vacía. 
 | length | Longitud del faldón de 22 a 84. El bajo se limita según la altura disponible |
 | flare, folds | Vuelo e intensidad de los pliegues de 0 a 100 |
 | jewel | Tamaño del broche de 60 a 140 % |
+| simulate | Booleano. Activa la simulación del faldón o las tiras de Aurora ligera. Por defecto true, también al abrir conjuntos anteriores |
+| weight, flexibility, dissipation | Peso, flexibilidad y amortiguación del tejido. Enteros de 0 a 100, con valor inicial 50 |
 | coat, collar, belt, bracers, boots, brooch | Booleanos para faldón, cuello y hombros, cinturón, brazales, botas y broche |
 | fabric, lining, leather, metal, stone | Colores #RRGGBB de tela, forro, cuero, metal y piedra |
+
+En `atelier.preview`, las poses fijas son `base`, `down`, `raised`, `elbowBend` y `squat`. Las pruebas animadas son `breeze`, `walk`, `run`, `wave` y `current`. Esta última requiere un clip activo. `breeze` usa el reposo animado con viento 72. El parámetro opcional `wind` admite enteros de 0 a 100 y solo afecta a la prueba actual. Reproduce o detén la prueba en el panel sin cambiar el clip ni el historial. Salir de Vestimenta o elegir `base` cancela la prueba.
+
+```json
+[
+    {"command":"workspace.set","name":"outfit"},
+    {"command":"atelier.set","values":{"simulate":true,"weight":15,"flexibility":85,"dissipation":20}},
+    {"command":"atelier.preview","pose":"breeze","wind":85,"frame":25},
+    {"command":"atelier.preview","pose":"run","frame":4},
+    {"command":"atelier.preview","pose":"base"}
+]
+```
+
+Las prendas ajustadas toman las influencias de las articulaciones del cuerpo nativo. El visor y `motion.export` omiten las caras interiores cubiertas por las piezas visibles. El archivo DGEN conserva la malla completa. Los cuatro cortes nativos comparten la simulación del faldón. El editor ofrece los ajustes de seda (15, 85, 20), lino (50, 50, 50) y paño (90, 20, 85) en el orden `weight`, `flexibility`, `dissipation`.
+
+En Aurora sin faldón, activa `belt` y `simulate` para que las dos tiras de la faja se muevan de forma independiente. Cada tira tiene diez segmentos. El borde superior sigue la cintura y el adorno dorado acompaña la punta. Los parámetros del tejido y del clip también se aplican a las tiras.
+
+Con `coat` y `simulate` activos, `motion.set` controla el movimiento del faldón mediante `physics`, `clothSwing`, `stiffness`, `damping` y `wind`. Usa `physics: true` y un `clothSwing` mayor que cero. Los ajustes del tejido se guardan en el conjunto y los del clip en la animación. La simulación se calcula a 120 Hz sobre la pose final. Mantiene 15 anclajes de cintura y mueve 45 puntos compartidos por tela, forro y ribetes. La exportación animada GLB guarda rotaciones y traslaciones en los canales `Cloth.1.1` a `Cloth.15.3`.
+
+Los contactos aproximan las piernas y el calzado con cápsulas. Comprueba manualmente los giros y posturas extremas. La simulación no considera la autocolisión, el contacto con las manos ni los objetos de la escena.
 
 Los controles numéricos aceptan enteros. Las distancias de corte se refieren a la base de 180 cm y se escalan con la estatura. La holgura usa milímetros de referencia y el largo usa centímetros.
 
@@ -566,7 +709,7 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 | celestial.mode | Abre el panel. Usa enabled false para cerrarlo sin afectar al sombreado |
 | celestial.apply | Activa el sombreado y sustituye los ajustes globales con preset studio (predeterminado), sunset o moon. Conserva los ajustes por pieza |
 | celestial.set | Cambia solo los campos de iluminación y líneas indicados en values |
-| celestial.material | Modifica los campos de values de la malla object o de la selección actual |
+| celestial.material | Modifica los campos de values de la malla object o de la selección actual. El parámetro opcional `enable: true` activa el sombreado en el mismo paso |
 | celestial.clearMaterial | Restaura el material automático de object o de la selección |
 | celestial.frame | `region` admite `portrait` para retrato, `shoulders` para los hombros, `neckBase` para la unión del cuello con el pecho, `pelvis` para la cadera, `legs` para ambas piernas y `full` para la escena completa. Para primeros planos usa `handLeft`, `handRight`, `footLeft` o `footRight`. Los pies se muestran a tres cuartos |
 | celestial.stats | Devuelve lighting, materials y, si hay selección, object y el material resuelto |
@@ -586,7 +729,7 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 | width | De 0 a 40 décimas de píxel. Cero desactiva el pase de tinta |
 | light, shade, ink, background | #RRGGBB para luz, sombra, contornos y fondo |
 
-**Material por pieza** admite role (cloth, skin, hair, metal, gem, leather, eye o ink), color (#RRGGBB), shine y emission (enteros de 0 a 100) y outline (booleano). Un cambio parcial conserva las propiedades que ya se editaron. El resto sigue el tipo de acabado y el color de la malla. El proyecto conserva los ajustes por nombre, incluso si una prenda se oculta o se regenera. Si otra pieza reutiliza ese nombre, heredará sus ajustes.
+**Material por pieza** admite role (cloth, skin, hair, metal, gem, leather, eye, ink y, para objetos estáticos, glass, elixir, essence, aura, cabochon o polished), color (#RRGGBB), shine y emission (enteros de 0 a 100) y outline (booleano). Un cambio parcial conserva las propiedades que ya se editaron. El resto sigue el tipo de acabado y el color de la malla. El proyecto conserva los ajustes por nombre, incluso si una prenda se oculta o se regenera. Si otra pieza reutiliza ese nombre, heredará sus ajustes.
 
 En un proyecto anterior utiliza celestial.apply o activa enabled mediante celestial.set para visualizar los cambios. Al desactivar enabled se recuperan también los colores originales en la exportación. GLB incluye el nombre de pieza y acabado, color, metalicidad, rugosidad y emisión aproximadas. OBJ utiliza el color difuso. Las bandas, el contorno y la iluminación del visor se conservan en el .dgen y se ven en las capturas PNG.
 
@@ -629,10 +772,15 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 ]
 ```
 
+En **Animación → Animaciones**, el buscador filtra los clips guardados por nombre, categoría o tipo de movimiento. Ignora las mayúsculas, los acentos y los separadores. Por ejemplo, busca `run relaxed` para encontrar `Run_Relaxed`. Las categorías se deducen del nombre y del movimiento de base. El selector muestra la duración en segundos. Filtrar mantiene la animación actual hasta que elijas otra.
+
 | Operación | Efecto |
 |---|---|
 | motion.mode | enabled abre o cierra el panel. bones muestra el esqueleto y `strain` activa el mapa de deformación en el visor. Ambos están desactivados por defecto |
-| motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física. Admite deshacer. En `run`, el booleano opcional `stable` activa Carrera estable |
+| motion.create | Crea y encuadra un clip. Reemplaza el anterior, incluidas claves y física, salvo que tenga nombre: en ese caso queda guardado. Admite deshacer. En `run`, el booleano opcional `stable` activa Carrera estable |
+| motion.store | Guarda el clip activo dentro del proyecto con `name`, de 1 a 60 caracteres. Desde ese momento sus cambios se conservan con ese nombre. Si ya tenía otro, crea una copia y sigue en ella. Admite hasta 64 |
+| motion.recall | Pone en pantalla la animación guardada `name`. Conserva los cambios de la que estaba activa y mantiene los pivotes del esqueleto actual, para que todas sigan al mismo cuerpo |
+| motion.forget | Quita `name` de la lista. Si es la activa, sigue en pantalla sin nombre. Admite deshacer |
 | motion.import | Importa una toma BVH local. Admite tramo, escala, eje vertical, nombres de huesos y desplazamiento de raíz |
 | motion.blend, motion.unblend | Mezcla y retira una segunda toma del proyecto activo |
 | motion.contacts | Mide avance y deslizamiento en todos los apoyos de la carrera o caminata. Solo lectura |
@@ -640,7 +788,7 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 | motion.preset | `name` igual a `run` aplica el ajuste de carrera y conserva las claves |
 | motion.footRig | Mide los 34 pivotes de los pies y las alturas de apoyo en reposo o en un instante del clip |
 | motion.strain | Consulta las deformaciones de la piel en `frame` o en el cuadro actual. Disponible en la consola del editor |
-| motion.stats | Devuelve ready, clip, frame, frames, fps, bones, keys, ik, interpolation, preserveVolume, physics, wind y damping |
+| motion.stats | Devuelve ready, clip, name, clips, frame, frames, fps, bones, keys, ik, interpolation, preserveVolume, physics, wind y damping |
 | motion.play | Reproduce con la velocidad y el bucle elegidos en el editor. enabled false pausa. En lotes con --quit usa motion.seek para elegir el fotograma de cada captura |
 | motion.seek | Pausa y muestra frame. La navegación no genera entradas de historial |
 | motion.key | Añade o sustituye una clave para bone en frame. rotation es el ajuste local [X,Y,Z] en grados de −120 a 120 por eje |
@@ -714,7 +862,11 @@ La IK compensa el desplazamiento en los apoyos y los objetivos manuales antes de
 
 Con `physics` activo, `secondaryDynamics` selecciona la respuesta a la aceleración del cuerpo. Por defecto conserva el cálculo anterior. La intensidad de las puntas del cabello (`hairSwing`) y del faldón (`clothSwing`), la rigidez (`stiffness`), el viento y el amortiguamiento admiten enteros de 0 a 100. Una intensidad de cero conserva el giro de la pista original sin añadir oscilación en esa zona.
 
-El motor resuelve las condiciones iniciales periódicas del resorte a 120 Hz a partir del movimiento corregido de los puntos de anclaje. Los giros se suman a HairSwing y CoatSwing. Las sondas de la nuca y el faldón limitan la oscilación cerca del cuello y los muslos. Son aproximaciones geométricas. Los mechones y las prendas aún pueden cruzarse. El GLB guarda los giros resultantes.
+Desde **Cabeza → Cabello**, crea la melena viva o reemplaza el peinado actual. **Probar movimiento** activa la física del clip actual y abre la reproducción en Animación. Si no hay clip, crea una caminata. Los clips nuevos de esta melena activan la dinámica salvo en la pose de reposo. Ajusta **Cabello y faldón** y **Usar aceleración del cuerpo** en **Animación → Física**.
+
+Genesis agrupa los mechones nativos por la trayectoria de sus guías en hasta 24 cadenas de cuatro articulaciones. Las raíces siguen la cabeza. Los resortes se integran a 120 Hz con gravedad, inercia y viento. Las cápsulas de la cabeza, el cuello, la espalda alta y los hombros limitan la penetración de las guías. No se simulan choques entre mechones. Las claves de `HairSwing` mueven todas las cadenas. El GLB guarda los giros calculados en canales desde `Hair.1.1` hasta `Hair.24.4`. Para comprobar el resultado, usa Espacio o recorre los fotogramas con `motion.seek`.
+
+Las sondas de frente, laterales, nuca y faldón limitan la oscilación cerca de la cara, los hombros, el cuello y los muslos. Son aproximaciones geométricas. Los mechones y las prendas aún pueden cruzarse. El GLB guarda los giros resultantes.
 
 ### Captura de movimiento BVH
 
@@ -789,7 +941,9 @@ Activa suelo, fijación de pies, conservación de volumen, física y movimiento 
 
 ### Correctores por pose
 
-`{"command":"motion.set","values":{"shoulderShape":80,"elbowShape":90,"kneeShape":100,"hipShape":85,"toeShape":100}}` regula la respuesta de cada par de articulaciones entre 0 y 100. Por defecto las cinco intensidades son cero. Prueba el cuadro 2 de la carrera para comparar la rodilla de apoyo y la que se recoge. El descenso del brazo impulsa el corrector del hombro. La flexión impulsa los de rodilla y codo. La cadera responde al avance del muslo. Los diez pesos se evalúan por separado y respetan la pose neutra.
+`{"command":"motion.set","values":{"shoulderShape":80,"elbowShape":90,"kneeShape":100,"hipShape":85,"toeShape":100}}` regula la respuesta de cada par de articulaciones entre 0 y 100. Por defecto las cinco intensidades son cero. Prueba el cuadro 2 de la carrera para comparar la rodilla de apoyo y la que se recoge. El descenso del brazo impulsa el corrector del hombro. Con `preserveVolume` activo, la elevación aplica la forma opuesta para comprimir menos la parte alta y sostener la axila. La flexión impulsa los de rodilla y codo. La cadera responde al avance del muslo. Los diez pesos se evalúan por separado y respetan la pose neutra.
+
+Con `preserveVolume` activo, los perfiles de hombro, codo, rodilla y cadera equilibran el cambio de área de la piel con el volumen del cuerpo cerrado. El hombro limita además el ancho del deltoides y se desvanece antes del trapecio. La cadera reparte la flexión hasta el 65 % del muslo cuando `kneeShape` y `hipShape` están activos y mantiene continua la línea frontal al elevar la pierna. Los clips guardados conservan sus valores y usan estos perfiles al abrirse, por lo que la silueta de esas articulaciones puede variar respecto a versiones anteriores. El mapa de deformación mide solo el área: revisa también el grosor de la articulación desde el perfil. Detrás de la rodilla, la flexión se concentra en el pliegue y el gemelo acompaña a la tibia, así que conserva su volumen al doblarse. Con `elbowShape` y `kneeShape` activos, la piel interior del codo y de la rodilla se encuentra en una línea al doblarse, en lugar de dejar un hueco redondo, y el codo conserva su punta y el grosor del brazo. El pliegue se calcula al vincular la piel con el esqueleto, según el grosor de cada extremidad. Está ajustado hasta unos 105° en el codo y 120° en la rodilla: con el codo más cerrado, la piel puede cruzarse dentro del pliegue. La forma de la rodilla espera el pivote a la altura de la rótula y cerca del centro de la pierna. Si la esculpes, acércalo con `motion.pivot`.
 
 `{"command":"motion.set","values":{"toeShape":100}}` activa la corrección del despegue sobre la malla `Body`. La extensión media de las cinco cadenas de dedos de cada pie controla su propia forma. El giro del tobillo por sí solo no la activa. El ajuste reduce los cambios de área de la piel en la base de los dedos sin alterar las claves. Compara el cuadro 6 de la carrera con `toeShape` a 0 y a 100 usando el mapa de deformación. Los proyectos anteriores se abren con este valor a 0. El ajuste de grosor de las puntas del rig depende de `adaptiveFeet` y funciona por separado.
 
@@ -885,7 +1039,7 @@ Para comparar el mismo fotograma de una carrera existente en la consola del edit
 ]
 ```
 
-Con `preserveVolume` activo, la clavícula desciende hasta 6° cuando el brazo baja desde la postura de reposo. El húmero compensa ese giro. Los diez soportes reciben la mitad del giro local alrededor de sus respectivos pivotes. Una franja central guía la piel de cada rodilla y codo. El talón se separa de la influencia de la tibia en la planta y los auxiliares `Volume.Foot.L` y `Volume.Foot.R` guían el tobillo. En cada dedo se estima la punta sobre la superficie para iniciar la flexión a partir del antepié. El visor y el GLB combinan hasta cuatro influencias por vértice. Al exportar, los nodos `Volume.` siguen a los 83 huesos editables. Se generan a partir de la pose, así que no aceptan claves propias. Si desactivas `preserveVolume`, recuperas la distribución clásica. El GLB tiene 83 huesos cuando también están desactivadas la torsión y la respuesta muscular. El ajuste está activo en los clips nuevos salvo `rest`. El lector lo deja desactivado si falta en el proyecto.
+Con `preserveVolume` activo, la clavícula desciende hasta 6° cuando el brazo baja desde la postura de reposo. El húmero compensa ese giro. Al subir desde esa postura, la clavícula se eleva hasta 7° antes de llegar 8° por encima de la horizontal y el costado del tórax permanece en su lugar. Los diez soportes reciben la mitad del giro local alrededor de sus respectivos pivotes. Una franja central guía la piel de cada rodilla y codo. El talón se separa de la influencia de la tibia en la planta y los auxiliares `Volume.Foot.L` y `Volume.Foot.R` guían el tobillo. En cada dedo se estima la punta sobre la superficie para iniciar la flexión a partir del antepié. El visor y el GLB combinan hasta cuatro influencias por vértice. Al exportar, los nodos `Volume.` siguen a los 83 huesos editables. Se generan a partir de la pose, así que no aceptan claves propias. Si desactivas `preserveVolume`, recuperas la distribución clásica. El GLB tiene 83 huesos cuando también están desactivadas la torsión y la respuesta muscular. El ajuste está activo en los clips nuevos salvo `rest`. El lector lo deja desactivado si falta en el proyecto.
 
 En `run` con `preserveVolume`, el motor distribuye hasta el 32 % de la extensión de la base del dedo entre las falanges siguientes, conservando la orientación final de la punta antes de los límites. El reparto se omite para todo el dedo cuando una de esas falanges tiene pista propia. Las claves originales se conservan.
 
@@ -939,7 +1093,7 @@ Las claves se suman como rotaciones locales a la acción del clip. Cada articula
 
 El rig incorpora `Clavicle.L` y `Clavicle.R` entre el pecho y los brazos. Al elevar el brazo más de 4° por encima de la horizontal, la clavícula absorbe el 40 % del exceso hasta 24°. El brazo compensa el giro automático para conservar su dirección. Las claves manuales de la clavícula se suman al movimiento. Los clips antiguos se leen por nombre. Para los dedos de la mano usa `Thumb`, `Index`, `Middle`, `Ring` o `Little`, el segmento de 1 a 3 desde la palma y el lado `L` o `R`, separados por puntos. Por ejemplo, en un clip activo, `{"command":"motion.key","frame":0,"bone":"Index.2.L","rotation":[12,0,0]}` crea una clave del índice izquierdo. Si un importador externo depende de índices fijos, actualiza la asignación por nombre.
 
-El archivo .dgen guarda en motion.json el clip, la duración, la interpolación, el fotograma, las claves y los ajustes físicos. Los pesos y las transformaciones se recalculan con las proporciones actuales. Si se pierde el vínculo nativo, se conserva el clip y se desactiva su evaluación. Para recuperar el vínculo deshaz la edición o abre una copia previa. La exportación animada muestrea las rotaciones y la traslación de la pelvis, con una muestra final que repite la primera. scene.export mantiene su comportamiento estático.
+El archivo .dgen guarda en motion.json el clip, la duración, la interpolación, el fotograma, las claves y los ajustes físicos. Las demás animaciones guardadas están en clips.json, que es opcional. Las versiones anteriores del programa abren el proyecto con la animación activa, pero al guardarlo descartan las otras. Los pesos y las transformaciones se recalculan con las proporciones actuales. Si se pierde el vínculo nativo, se conserva el clip y se desactiva su evaluación. Para recuperar el vínculo deshaz la edición o abre una copia previa. La exportación animada muestrea las rotaciones y la traslación de la pelvis, con una muestra final que repite la primera. scene.export mantiene su comportamiento estático.
 
 ## Intelligence
 
@@ -957,18 +1111,18 @@ El [ejemplo del elfo](../examples/intelligence.json) usa tres archivos locales q
 | Operación | Efecto |
 |---|---|
 | intelligence.mode | Abre la pestaña IA multivista en Estudio. enabled false vuelve a Referencias |
-| intelligence.load | Carga front, side, back y opcionalmente top en una operación. Al omitir top se retira la vista superior del conjunto anterior. Un error de lectura conserva las vistas anteriores. También puedes cargarlas una a una con reference.load |
+| intelligence.load | Carga front, side, back y opcionalmente top, sideRight, bottom, quarterFront y quarterBack en una operación. folder las toma de una [carpeta](#referencias-corporales). Al omitir una vista opcional se retira la del conjunto anterior. Un error de lectura conserva las vistas anteriores. También puedes cargar las cuatro primeras una a una con reference.load |
 | intelligence.headSheet | Importa las cuatro vistas sin cabello desde path. Conserva las vistas habituales |
-| intelligence.compare | Con head activado compara la figura sin cabello ni vestuario contra la lámina. Superpone las tres siluetas verticales y la superior cuando está disponible. outfit incluye vestuario, desactivado por defecto. motion usa el fotograma del clip activo si lo hay, activado por defecto |
+| intelligence.compare | Con head activado compara la figura sin cabello ni vestuario contra la lámina. Superpone las tres siluetas obligatorias y las opcionales disponibles. outfit incluye vestuario, desactivado por defecto. motion usa el fotograma del clip activo si lo hay, activado por defecto. tpose levanta los brazos de un cuerpo nativo hasta la T sin crear un clip y tiene prioridad sobre motion |
 | intelligence.analyze | Estima las proporciones sin cambiar la escena ni crear historial. profile puede ser male o female. Por defecto usa el perfil activo o male en una escena vacía |
 | intelligence.fit | Aplica la propuesta en una operación reversible y alinea las imágenes en cuatro vistas. Acepta profile, height, strength y pose |
-| intelligence.refine | Afina una base nativa existente por regiones. Acepta region, iterations, strength, motion, top y preview |
+| intelligence.refine | Afina una base nativa existente por regiones. Acepta region, iterations, strength, motion, tpose, top y preview |
 
 **Parámetros de ajuste inicial de intelligence.fit**
 
 - height establece una estatura de 130 a 220 cm. Si se omite, conserva la actual o la predeterminada del perfil.
 - strength es un entero de 0 a 100. Cero solo alinea referencias y aplica la estatura indicada. El valor predeterminado de 100 aplica la predicción completa. Los cambios parciales se calculan desde el estado actual.
-- pose vale false inicialmente. Con true crea un clip rest con rotaciones de hombros simétricas y física desactivada. Rechaza la operación si ya existe un clip. Cierra Motion para revisar la geometría en la pose de trabajo.
+- pose vale false inicialmente. Con true crea un clip rest con rotaciones de hombros simétricas y física desactivada. Rechaza la operación si ya existe un clip. Sal de Animación para revisar la geometría en la pose de trabajo.
 - Una escena con geometría requiere un cuerpo nativo activo del mismo perfil. El ajuste conserva la longitud de brazos, apariencia, ropa, materiales y claves. En el visor la pestaña de comparación muestra las imágenes incluso con la vista limpia de Celestial.
 
 **Informe**. values propone heads, legs, shoulders, chest, waist, hips y depth. applied contiene los valores anatómicos finales tras ajustar. views registra los rectángulos en píxeles y la posición relativa del cuello y la separación de las piernas. Un gap de cero indica falta de detección. features contiene esas dos posiciones, cuatro anchuras frontales y tres medidas de perfil, normalizadas por estatura. disagreement es la mayor diferencia porcentual entre anchos de frente y espalda. armAngle estima la rotación de hombros. warnings señala medidas ambiguas y límites del cuerpo.
@@ -979,15 +1133,34 @@ Usa una sola figura vertical por imagen, con pies y cabeza visibles, fondo unifo
 
 ### Comparación automática
 
-En el editor, pulsa **Comparar** en IA multivista. El panel se actualiza al confirmar una edición o cambiar de fotograma manualmente. **Actualizar** fuerza un nuevo cálculo. En consola interactiva, `{"command":"intelligence.compare"}` abre el panel. En un lote con `--quit` o al indicar opciones explícitas, devuelve el informe sin abrir paneles.
+En el editor, pulsa **Comparar** en IA multivista. La ventana muestra una vista ampliada, el error de cada zona y una tira con todas las vistas cargadas. Se actualiza al confirmar una edición o cambiar de fotograma manualmente. **Actualizar** fuerza un nuevo cálculo. En consola interactiva, `{"command":"intelligence.compare"}` abre la ventana. En un lote con `--quit` o al indicar opciones explícitas, devuelve el informe sin abrir paneles.
 
-La comparación separa la figura principal en cada referencia y proyecta las mallas visibles en vista ortográfica. En las tres vistas verticales alinea ambas figuras por altura y centro horizontal. Los píxeles comunes muestran la referencia, los exclusivos del modelo se pintan en turquesa y los exclusivos de la referencia en coral. El campo `views` siempre contiene `front`, `side` y `back`. Para cada vista vertical, `iou` es la intersección dividida por la unión en porcentaje y `headIoU` aplica el mismo cálculo al 15 % superior. La pose, el cabello y las prendas afectan al resultado. El cálculo ignora el parecido de ojos, boca y texturas y no modifica la malla.
+| Control | Uso |
+|---|---|
+| Vista ampliada | Acerca con la rueda, mueve arrastrando y vuelve a encuadrar con doble clic. Conserva la posición al actualizar |
+| **Diferencia** | Muestra el dibujo donde ambas figuras coinciden, turquesa donde solo hay modelo y coral donde solo hay dibujo |
+| **Superponer** | Mezcla el dibujo con el volumen del modelo según el deslizador y traza los dos contornos, en blanco donde coinciden |
+| Zonas | Encuadran su franja y atenúan el resto. El borde coral marca la de mayor error a partir de 5 mm |
+| Pose del modelo | **Modelo en T**, **Modelo en reposo** o **Fotograma actual**. La ventana elige la T si el dibujo de frente tiene los brazos en T y avisa cuando usas otra pose |
+| **Cargar carpeta…** | Sustituye el conjunto por las vistas de una [carpeta](#referencias-corporales) |
+| **Afinar silueta** | Despliega el [ajuste de la malla](#ajuste-de-la-malla-maestra). En Cuerpo requiere el nivel Base |
 
-Si el conjunto seleccionado incluye una vista superior válida, el panel muestra **Arriba** a todo el ancho y el informe añade `views.top.iou`. El dibujo debe estar en pose T con la cara hacia el borde inferior. La proyección conserva la proporción entre anchura y profundidad, iguala la envergadura y alinea la mediana de los centros de las columnas ocupadas. Así se evita que la longitud de los pies desplace las dos líneas de brazos. La medida abarca la silueta completa y se mantiene al seleccionar una franja. Si la referencia superior es inválida se informa en `topWarning` y siguen disponibles las tres vistas verticales.
+La comparación separa la figura principal en cada referencia y proyecta las mallas visibles en vista ortográfica. En las vistas de frente, espalda y perfil alinea ambas figuras por altura y centro horizontal. Los píxeles comunes muestran la referencia, los exclusivos del modelo se pintan en turquesa y los exclusivos de la referencia en coral. El campo `views` siempre contiene `front`, `side` y `back`. Para cada vista vertical, `iou` es la intersección dividida por la unión en porcentaje y `headIoU` aplica el mismo cálculo al 15 % superior. La pose, el cabello y las prendas afectan al resultado. El cálculo ignora el parecido de ojos, boca y texturas y no modifica la malla.
+
+Los dibujos de tres cuartos giran el modelo hasta igualar la envergadura que muestran respecto al frente. El ángulo estimado aparece en `yaw`. Ambas figuras se alinean por el eje del cuerpo, porque cada brazo sobresale una distancia distinta.
+
+| Campo de cada vista | Significado |
+|---|---|
+| `meanErrorMm` | Área que no coincide repartida a lo largo del contorno del dibujo, en milímetros |
+| `zoneErrorsMm` | La misma medida en cada franja de altura |
+| `pixelMm` | Milímetros que cubre un píxel del dibujo. Un error menor queda por debajo de su resolución |
+| `warning` | Motivo por el que no se pudo medir una vista opcional |
+
+Si el conjunto seleccionado incluye una vista superior válida, la tira muestra **Arriba** y el informe añade `views.top.iou`. El dibujo debe estar en pose T con la cara hacia el borde inferior. La proyección conserva la proporción entre anchura y profundidad, iguala la envergadura y alinea la mediana de los centros de las columnas ocupadas. Así se evita que la longitud de los pies desplace las dos líneas de brazos. La vista inferior sigue el mismo método. Ambas miden la silueta completa y carecen de franjas. Si la referencia superior es inválida se informa en `topWarning` y siguen disponibles las demás vistas.
 
 La opción **Usar arriba** y el parámetro `top` de `intelligence.refine` determinan si se usa esa guía para afinar el grosor de los brazos. La cuarta puntuación se muestra también al simular. El criterio automático de aceptación sigue evaluando las tres vistas verticales.
 
-El campo `referenceIoU` compara las máscaras de frente y espalda alineadas por altura y centro, con la espalda reflejada. En cada vista vertical, `regions` desglosa la puntuación por franjas horizontales aproximadas. Para la altura normalizada de 512 píxeles, los límites superiores incluidos son 0, 77, 125, 258, 383 y 480. Las claves respectivas son `head`, `arms`, `torso`, `thighs`, `calves` y `feet`. Las franjas son orientativas para una figura vertical en pose T. Una mano baja puede aparecer en la franja del torso.
+El campo `referenceIoU` compara las máscaras de frente y espalda alineadas por altura y centro, con la espalda reflejada. `profileIoU` hace lo mismo con los dos perfiles. `referenceTpose` indica que el dibujo de frente tiene los brazos en T. En cada vista vertical, `regions` desglosa la puntuación por franjas horizontales aproximadas. Para la altura normalizada de 512 píxeles, los límites superiores incluidos son 0, 77, 125, 258, 383 y 480. Las claves respectivas son `head`, `arms`, `torso`, `thighs`, `calves` y `feet`. Las franjas son orientativas para una figura vertical en pose T. Una mano baja puede aparecer en la franja del torso.
 
 ### Ajuste del cráneo
 
@@ -1021,6 +1194,7 @@ Sobre una escena con base nativa activa, cuerpo visible y las tres vistas vertic
 | iterations | De 1 a 6 pasos, con 3 por defecto. Se detiene antes si no hay mejora segura. |
 | strength | Intensidad inicial entera de 1 a 100, con 75 por defecto. En un intento fallido se reduce a la mitad. |
 | motion | `true` por defecto. Usa el fotograma activo si existe y devuelve los desplazamientos a la malla de reposo. Con `false` trabaja directamente en reposo. |
+| tpose | `false` por defecto. Levanta los brazos del modelo hasta la T para medir dibujos en esa pose y devuelve los desplazamientos a la malla de reposo. Tiene prioridad sobre `motion`. |
 | top | Activa la imagen superior para el grosor de los brazos en `all`, `shoulders` o `arms`. Se activa por defecto cuando está cargada. Requiere brazos extendidos en el modelo y los dibujos. Usa `false` para omitirla. |
 | preview | `true` calcula el informe sin modificar la escena ni su historial. Con `false`, valor predeterminado, se aplica el mejor resultado aceptado. |
 
@@ -1049,7 +1223,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 |---|---|
 | genesis_foot_rig | Consulta de ambos pies con los mismos argumentos opcionales que `motion.footRig` |
 | genesis_inspect | Sin argumentos. Consulta objetos, referencias, anatomía, rostro y clip. La conexión al editor incluye archivo, PID, cámara, workspace, bodyPose, número de pasos de deshacer, estado de cambios, dispositivo Vulkan en `editor.device` y FPS medidos en `editor.viewportFps` |
-| genesis_views | front, side y back en PNG o JPEG. top es opcional |
+| genesis_views | front, side y back en PNG o JPEG. top, sideRight, bottom, quarterFront y quarterBack son opcionales |
 | genesis_head_sheet | path de la lámina 2×2 sin cabello, relativo a la carpeta de trabajo |
 | genesis_analyze | profile opcional |
 | genesis_fit | profile, height, strength y pose opcionales |
@@ -1064,7 +1238,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_save | path de un nuevo .dgen sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion o bodyOnly true para la base estática |
 | genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. armTest permite probar brazos, muñecas y dedos. legTest permite probar piernas, tobillos y dedos del pie. region puede ser current, full, portrait, shoulders, neckBase, pelvis, legs, handLeft, handRight, footLeft, footRight o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
-| genesis_compare | Devuelve el informe y los PNG en orden frontal, lateral y posterior. Añade un cuarto PNG si el informe incluye `views.top`. Admite outfit, motion, head y body. Con editor, show activa el panel en la misma ventana |
+| genesis_compare | Devuelve el informe y un PNG por vista medida, en el orden front, side, back, top, sideRight, bottom, quarterFront y quarterBack. Admite outfit, motion, tpose, head y body. Con editor, show activa el panel en la misma ventana |
 | genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |
 
 El servidor intercambia JSON-RPC 2.0 mediante [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Implementa [inicialización](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), ping y operaciones de [herramientas MCP](https://modelcontextprotocol.io/specification/2025-11-25/server/tools). El proceso no carga imágenes en servicios externos. El cliente que lo inicia gestiona el contexto y las respuestas de las herramientas.
@@ -1220,6 +1394,8 @@ Para MCP utiliza `genesis_section` y `genesis_volume` respectivamente, omitiendo
 ## Atlas anatómico
 
 Abre **Herramientas → Anatomía · 31 zonas**. Con `{"command":"atlas.import","path":"/ruta/referencia"}` se leen las 31 carpetas numeradas del atlas, de `01_Cuerpo_completo` a `31_Dedos_de_los_pies`. Cada `Lamina.png` queda en el proyecto con hasta 1600 px por lado. Las cuatro primeras vistas de cuerpo se guardan a su resolución original en `body_front`, `body_side`, `body_back` y `body_top`. Las vistas individuales, el recorte y la escala se consultan en disco. La reimportación sustituye el atlas y reinicia su calibración en un paso de historial. Un error de lectura conserva el estado anterior.
+
+Si una zona no tiene `Lamina.png`, se admiten ocho vistas sueltas: `01_Frente.png`, `02_Espalda.png`, `03_Perfil_izquierdo.png`, `04_Perfil_derecho.png`, `05_Superior.png`, `06_Inferior.png`, `07_Tres_cuartos_frontal.png` y `08_Tres_cuartos_posterior.png`. Genesis compone con ellas una lámina de 1600 × 800 px. En `01_Cuerpo_completo` también sustituyen a los archivos `Vista-0N.png` ausentes. Las zonas compuestas son guías visuales. `atlas.fitRegion` las rechaza porque su encuadre no coincide con las ventanas de medición. El resultado indica en `guides` cuántas zonas se importaron de esta forma.
 
 `atlas.calibrate` recibe `height` entero en cm (130–220), `profile` (`male` predeterminado o `female`) y `opacity` de 0 a 1. Registra frente, perfil y espalda por estatura y la planta superior por envergadura. `sectionsCm` mide el ancho total visible, incluyendo ambas piernas, y la profundidad a cinco alturas. Revisa `warnings` y `disagreement` antes de modelar. Recalibrar reemplaza las medidas y puntos del atlas.
 

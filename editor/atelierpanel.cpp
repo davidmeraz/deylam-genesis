@@ -1,13 +1,19 @@
 #include "atelierpanel.h"
 #include "atelier.h"
 #include "identity.h"
+#include "motion.h"
+#include "section.h"
 #include <QtWidgets>
 namespace deylam {
 AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     setObjectName("atelier");
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(5, 5, 5, 5);
+    pattern = new QLabel;
+    pattern->setObjectName("patternTitle");
+    layout->addWidget(pattern);
     status = new QLabel;
+    status->setObjectName("fitNote");
     status->setWordWrap(true);
     layout->addWidget(status);
     profile = new QComboBox;
@@ -17,11 +23,14 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     auto *preset = new QHBoxLayout;
     layout->addLayout(preset);
     style = new QComboBox;
+    style->setObjectName("pattern");
+    style->addItem("Manto de Aurora", "aurora");
     style->addItem("Astral", "astral");
     style->addItem("Explorador", "ranger");
     style->addItem("Academia", "academy");
     preset->addWidget(style, 1);
     create = new QPushButton;
+    create->setObjectName("dress");
     preset->addWidget(create);
     connect(create, &QPushButton::clicked, this, [this] {
         dispatch({{"command", "atelier.create"},
@@ -32,18 +41,7 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     layout->addWidget(tools);
     auto *box = new QVBoxLayout(tools);
     box->setContentsMargins(0, 0, 0, 0);
-    auto *frames = new QHBoxLayout;
-    box->addLayout(frames);
-    for (QString key : {"full", "bust", "waist", "boots"}) {
-        auto *btn = new QPushButton(key == "full"    ? "Todo"
-                                    : key == "bust"  ? "Pecho"
-                                    : key == "waist" ? "Cintura"
-                                                     : "Botas");
-        frames->addWidget(btn);
-        connect(btn, &QPushButton::clicked, this,
-                [this, key] { dispatch({{"command", "atelier.frame"}, {"region", key}}); });
-    }
-    auto *tabs = new QTabWidget;
+    tabs = new QTabWidget;
     box->addWidget(tabs);
     auto tab = [&](QString name) {
         auto *page = new QWidget;
@@ -56,8 +54,10 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
         return grid;
     };
     auto *cut = tab("Corte"), *piecesTab = tab("Piezas"), *palette = tab("Color");
+    auto *cloth = tab("Tela");
     int row = 0;
-    for (auto c : tailoring) {
+    auto control = [&](QGridLayout *grid, Adjustment c) {
+        const bool material = grid == cloth;
         auto *slider = new QSlider(Qt::Horizontal);
         slider->setRange(c.min, c.max);
         slider->setMinimumWidth(48);
@@ -67,15 +67,20 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
         spin->setFixedWidth(47);
         spin->setAlignment(Qt::AlignCenter);
         spin->setRange(c.min, c.max);
-        cut->addWidget(new QLabel(c.label), row, 0);
-        cut->addWidget(slider, row, 1);
-        cut->addWidget(spin, row++, 2);
+        grid->addWidget(new QLabel(c.label), row, 0);
+        grid->addWidget(slider, row, 1);
+        grid->addWidget(spin, row++, 2);
         rows[c.key] = {slider, spin};
-        connect(slider, &QSlider::sliderPressed, this, [this] { before = view.scene; });
-        connect(slider, &QSlider::valueChanged, this, [this, c, slider, spin](int n) {
+        if (material) {
+            // Recompute the clip once on release, even on long recordings.
+            slider->setTracking(false);
+            connect(slider, &QSlider::sliderMoved, spin, &QSpinBox::setValue);
+        } else
+            connect(slider, &QSlider::sliderPressed, this, [this] { before = view.scene; });
+        connect(slider, &QSlider::valueChanged, this, [this, c, slider, spin, material](int n) {
             spin->setValue(n);
             J cmd{{"command", "atelier.set"}, {"values", J{{c.key, n}}}};
-            if (!slider->isSliderDown()) {
+            if (material || !slider->isSliderDown()) {
                 if (!dispatch(cmd))
                     sync();
                 return;
@@ -87,16 +92,52 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
                 view.info(e.what());
             }
         });
-        connect(slider, &QSlider::sliderReleased, this, [this, c] {
-            if (before.anatomy.outfit != view.scene.anatomy.outfit)
-                view.commit(before, QString("Vestuario · %1").arg(c.label));
-            else
-                sync();
-            before = {};
-        });
+        if (!material)
+            connect(slider, &QSlider::sliderReleased, this, [this, c] {
+                if (before.anatomy.outfit != view.scene.anatomy.outfit)
+                    view.commit(before, QString("Vestuario · %1").arg(c.label));
+                else
+                    sync();
+                before = {};
+            });
         connect(spin, &QSpinBox::editingFinished, this,
                 [spin, slider] { slider->setValue(spin->value()); });
-    }
+    };
+    for (auto c : tailoring)
+        control(cut, c);
+    row = 0;
+    simulate = new QCheckBox("Simular faldón");
+    simulate->setObjectName("simulate");
+    cloth->addWidget(simulate, row++, 0, 1, 3);
+    connect(simulate, &QCheckBox::clicked, this, [this](bool on) {
+        if (!dispatch({{"command", "atelier.set"}, {"values", J{{"simulate", on}}}}))
+            sync();
+    });
+    materials = new QWidget;
+    auto *presets = new QHBoxLayout(materials);
+    presets->setContentsMargins(0, 0, 0, 0);
+    auto fabric = [&](QString label, int weight, int flexibility, int dissipation) {
+        auto *button = new QPushButton(label);
+        button->setObjectName("cloth" + label);
+        presets->addWidget(button);
+        button->setCheckable(true);
+        const J values{{"weight", weight}, {"flexibility", flexibility}, {"dissipation", dissipation}};
+        fabrics[button] = values;
+        connect(button, &QPushButton::clicked, this, [this, values](bool checked) {
+            if (!checked || !dispatch({{"command", "atelier.set"}, {"values", values}}))
+                sync();
+        });
+    };
+    fabric("Seda", 15, 85, 20);
+    fabric("Lino", 50, 50, 50);
+    fabric("Paño", 90, 20, 85);
+    cloth->addWidget(materials, row++, 0, 1, 3);
+    for (auto c : fabricSettings)
+        control(cloth, c);
+    clothNote = new QLabel;
+    clothNote->setWordWrap(true);
+    clothNote->setObjectName("fitNote");
+    cloth->addWidget(clothNote, row++, 0, 1, 3);
     const QStringList labels{"Faldón", "Cuello y hombros", "Cinturón", "Brazales", "Botas", "Broche"};
     row = 0;
     for (QString key : pieces) {
@@ -131,14 +172,171 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
         connect(b, &QPushButton::clicked, this,
                 [this, action] { dispatch({{"command", "atelier." + action}}); });
     }
+    auto *test = new Section("fitting", "Probar en movimiento");
+    box->addWidget(test);
+    trial = new QComboBox;
+    trial->setObjectName("tryPose");
+    trial->addItem("Pose base", "base");
+    trial->addItem("Brazos relajados", "down");
+    trial->addItem("Brazos elevados", "raised");
+    trial->addItem("Flexionar codos", "elbowBend");
+    trial->addItem("Agacharse", "squat");
+    trial->addItem("Brisa en reposo", "breeze");
+    trial->addItem("Caminar", "walk");
+    trial->addItem("Correr", "run");
+    trial->addItem("Saludar", "wave");
+    trial->addItem("Clip del personaje", "current");
+    test->content->addWidget(trial);
+    fan = new QWidget;
+    auto *fanBox = new QHBoxLayout(fan);
+    fanBox->setContentsMargins(0, 0, 0, 0);
+    fanBox->addWidget(new QLabel("Viento"));
+    wind = new QSlider(Qt::Horizontal);
+    wind->setRange(0, 100);
+    wind->setTracking(false);
+    wind->setObjectName("tryWind");
+    wind->setToolTip("Solo para esta prueba. El clip guardado conserva su viento.");
+    fanBox->addWidget(wind, 1);
+    auto *strength = new QLabel("0");
+    strength->setMinimumWidth(32);
+    strength->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    fanBox->addWidget(strength);
+    test->content->addWidget(fan);
+    connect(wind, &QSlider::sliderMoved, strength, qOverload<int>(&QLabel::setNum));
+    connect(wind, &QSlider::valueChanged, this, [this, strength](int n) {
+        strength->setNum(n);
+        if (duration(view.fittingMotion) && n != view.fittingMotion.wind) {
+            view.fittingMotion.wind = n;
+            view.refresh();
+        }
+    });
+    auto *transport = new QHBoxLayout;
+    test->content->addLayout(transport);
+    play = new QPushButton("Reproducir");
+    play->setObjectName("tryPlay");
+    play->setCheckable(true);
+    progress = new QLabel;
+    progress->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    transport->addWidget(play);
+    transport->addWidget(progress, 1);
+    seek = new QSlider(Qt::Horizontal);
+    seek->setObjectName("tryFrame");
+    test->content->addWidget(seek);
+    auto *note = new QLabel("La prueba no cambia el clip guardado. Usa Ver piel cubierta para localizar "
+                            "cruces con la tela.");
+    note->setObjectName("fitNote");
+    note->setWordWrap(true);
+    test->content->addWidget(note);
+    timer = new QTimer(this);
+    timer->setTimerType(Qt::PreciseTimer);
+    connect(timer, &QTimer::timeout, this, [this] {
+        const int count = duration(view.fittingMotion);
+        if (!count || !view.atelierMode) {
+            stopPreview();
+            return;
+        }
+        const double dt = clock.nsecsElapsed() * 1.e-9;
+        clock.restart();
+        view.fittingFrame = std::fmod(view.fittingFrame + motionFps * dt, count);
+        showTime();
+        view.requestUpdate();
+    });
+    connect(play, &QPushButton::toggled, this, [this](bool running) {
+        if (running) {
+            clock.start();
+            timer->start(16);
+        } else
+            timer->stop();
+        play->setText(running ? "Pausar" : "Reproducir");
+    });
+    connect(seek, &QSlider::sliderPressed, this, [this] { play->setChecked(false); });
+    connect(seek, &QSlider::valueChanged, this, [this](int frame) {
+        play->setChecked(false);
+        view.fittingFrame = frame;
+        showTime();
+        view.requestUpdate();
+    });
+    connect(trial, &QComboBox::activated, this, [this](int index) {
+        const QString id = trial->itemData(index).toString();
+        if (!dispatch({{"command", "atelier.preview"}, {"pose", id}, {"play", true}})) {
+            stopPreview();
+            view.refresh();
+        }
+    });
+    stopPreview();
     layout->addStretch();
     sync();
+}
+void AtelierPanel::showTime() {
+    const int count = duration(view.fittingMotion);
+    QSignalBlocker block(seek);
+    seek->setRange(0, qMax(0, count - 1));
+    seek->setValue(int(view.fittingFrame));
+    fan->setVisible(count > 1 && view.fittingMotion.physics);
+    seek->setVisible(count > 1);
+    play->setVisible(count > 1);
+    progress->setVisible(count > 1);
+    progress->setText(QString("%1 / %2").arg(seek->value() + 1).arg(count));
+}
+void AtelierPanel::stopPreview() {
+    play->setChecked(false);
+    trial->setCurrentIndex(0);
+    view.fittingArm = view.fittingLeg = 0;
+    view.fittingMotion = {};
+    view.fittingFrame = 0;
+    showTime();
+}
+J AtelierPanel::preview(const J &j) {
+    require((!j.contains("pose") || j.value("pose").isString()) &&
+                (!j.contains("play") || j.value("play").isBool()),
+            "Usa un nombre de pose y un valor booleano para play");
+    const auto id = j.value("pose").toString("base");
+    const int index = trial->findData(id);
+    require(index >= 0, "Prueba de vestimenta desconocida");
+    require(motionReady(view.scene) && !view.scene.anatomy.outfit.empty(), "Viste al personaje primero");
+    const int arm = armTests.indexOf(id), leg = legTests.indexOf(id);
+    Motion motion;
+    if (id == "current") {
+        motion = view.scene.motion;
+        require(duration(motion), "El personaje no tiene un clip activo");
+    } else if (id != "base" && arm < 0 && leg < 0) {
+        Scene copy = view.scene;
+        motionCommand(copy, {{"command", "motion.create"}, {"clip", id == "breeze" ? "idle" : id}});
+        motion = copy.motion;
+        if (id == "breeze")
+            motion.wind = 72;
+    }
+    if (j.contains("wind")) {
+        const int n = j.value("wind").toInt(-1);
+        require(duration(motion) && motion.physics && n >= 0 && n <= 100,
+                "Usa viento de 0 a 100 en una prueba animada con físicas");
+        motion.wind = n;
+    }
+    const int count = qMax(1, duration(motion));
+    const int frame = j.value("frame").toInt(j.contains("frame") ? -1 : 0);
+    require(frame >= 0 && frame < count, "Fotograma fuera de la prueba");
+    stopPreview();
+    trial->setCurrentIndex(index);
+    view.fittingMotion = motion;
+    wind->setValue(motion.wind);
+    if (id == "breeze")
+        tabs->setCurrentWidget(simulate->parentWidget());
+    sync();
+    view.fittingArm = qMax(0, arm);
+    view.fittingLeg = qMax(0, leg);
+    view.fittingFrame = frame;
+    showTime();
+    play->setChecked(count > 1 && j.value("play").toBool());
+    view.refresh();
+    return {{"pose", id}, {"frame", frame}, {"frames", count}};
 }
 void AtelierPanel::sync() {
     const Scene &s = view.scene;
     const J &p = s.anatomy.outfit;
     bool empty = s.meshes.empty(), ready = nativeBody(s) && currentMaster(s),
          active = ready && !p.isEmpty();
+    pattern->setText(active ? QString("Conjunto · %1 piezas").arg(wardrobeEnd(s) - wardrobeStart(s))
+                            : "Nuevo conjunto");
     profile->setVisible(empty);
     style->setVisible(ready || empty);
     create->setVisible(ready || empty);
@@ -149,20 +347,45 @@ void AtelierPanel::sync() {
                     : ready ? "Elige un conjunto para este personaje."
                             : "Usa un cuerpo nativo de Anatomy. Si editaste la malla, deshaz el cambio "
                               "para recuperar los controles.");
-    if (!active)
+    if (!active) {
+        style->setProperty("worn", {});
         return;
-    style->setCurrentIndex(style->findData(p["style"].toString()));
-    for (auto c : tailoring) {
+    }
+    if (style->property("worn") != p["style"].toString()) {
+        style->setProperty("worn", p["style"].toString());
+        style->setCurrentIndex(style->findData(p["style"].toString()));
+    }
+    const bool skirt = p["coat"].toBool();
+    const bool ribbons = !skirt && p["style"] == "aurora" && p["belt"].toBool();
+    const bool activeCloth = (skirt || ribbons) && p["simulate"].toBool();
+    simulate->setText(ribbons ? "Simular tiras de la faja" : "Simular faldón");
+    simulate->setEnabled(skirt || ribbons);
+    simulate->setChecked(p["simulate"].toBool());
+    materials->setEnabled(activeCloth);
+    for (auto [button, preset] : std::as_const(fabrics).asKeyValueRange())
+        button->setChecked(std::ranges::all_of(fabricSettings,
+                                               [&](auto c) { return p[c.key] == preset.value(c.key); }));
+    const auto &clip = view.fittingMotion;
+    clothNote->setText(
+        !skirt && !ribbons ? "Activa Faldón en Piezas para probar la tela."
+        : !activeCloth ? "La tela sigue la pose del personaje."
+        : duration(clip) && (!clip.physics || !clip.clothSwing)
+            ? "El clip tiene las físicas o el balanceo de tela desactivados."
+            : "Prueba Brisa en reposo o Correr y cambia de tejido para comparar la caída.");
+    auto syncRow = [&](Adjustment c, bool enable) {
         auto row = rows[c.key];
         QSignalBlocker block(row.slider);
         row.field->setValue(p[c.key].toInt());
         row.slider->setValue(row.field->value());
-        bool enable = QString(c.key) == "jewel"                                 ? p["brooch"].toBool()
-                      : QStringList{"length", "folds", "flare"}.contains(c.key) ? p["coat"].toBool()
-                                                                                : true;
         row.slider->setEnabled(enable);
         row.field->setEnabled(enable);
-    }
+    };
+    for (auto c : tailoring)
+        syncRow(c, QString(c.key) == "jewel"                                 ? p["brooch"].toBool()
+                   : QStringList{"length", "folds", "flare"}.contains(c.key) ? skirt
+                                                                             : true);
+    for (auto c : fabricSettings)
+        syncRow(c, activeCloth);
     for (QString key : pieces)
         items[key]->setChecked(p[key].toBool());
     for (QString key : dyes) {
