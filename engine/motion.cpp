@@ -156,6 +156,11 @@ void liftShoulders(Pose &pose, const Rig &rig, bool preserveVolume) {
             // of the swing. Counter-rotate the arm to retain its direction.
             float drop = std::clamp((axis.y() - up) / std::max(.1f, 1 + axis.y()), 0.f, 1.f);
             lift -= 6.f * drop * drop * (3 - 2 * drop);
+            // The collar starts to rise before the arm is level. Reach the full
+            // share just above the horizontal, from any diagonal rest axis.
+            const float rest = std::asin(std::clamp(axis.y(), -1.f, 1.f)) * 180 / std::numbers::pi_v<float>;
+            const float rise = std::clamp((elevation - rest) / std::max(20.f, 8 - rest), 0.f, 1.f);
+            lift = std::min(24.f, lift + 7.f * rise * rise * (3 - 2 * rise));
         }
         if (lift == 0)
             continue;

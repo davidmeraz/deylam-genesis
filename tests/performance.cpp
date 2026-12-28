@@ -94,7 +94,9 @@ void checkShapes(Scene s) {
         if (w.shape.toVector3D().isNull())
             continue;
         int id = int(w.shape.w());
-        CHECK(id >= 0 && id < shapeCount && w.shape.toVector3D().length() < .017f);
+        // The inner fold of elbows and knees feeds more skin than the other regions.
+        const float limit = id >= 2 && id <= 5 ? .035f : .017f;
+        CHECK(id >= 0 && id < shapeCount && w.shape.toVector3D().length() < limit);
         ++touched[id];
         CHECK((SkinPoint{p, w}.position(poses[2]) - poses[2].transform(w).map(p)).length() < 1.e-5f);
     }

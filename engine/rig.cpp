@@ -176,14 +176,13 @@ float roll(float a, float b, float x, float linear) {
     float u = std::clamp((x - a) / (b - a), 0.f, 1.f);
     return std::lerp(u * u * (3 - 2 * u), u, linear);
 }
-Skin guidedHinge(int joint, float t, float width) {
+Skin guidedHinge(int joint, float t, float width, float ease) {
     int limb = t < 1 ? parentJoint[joint] : joint;
     float u = std::min(std::abs(t - 1) / width, 1.f);
     float influence = roll(0, 1, u, .8f);
-    // Ease out towards the long thigh and calf. A constant gradient all
-    // the way to the end of the band stretches the shaft at deep flexion.
-    if (joint == KneeL || joint == KneeR)
-        influence = std::lerp(influence, u * (2 - u), .65f);
+    // Ease out towards the shafts. A constant gradient all the way to the end of the band stretches
+    // the thigh and calf at deep flexion, and leaves two corners next to the point of the elbow.
+    influence = std::lerp(influence, u * (2 - u), ease);
     return blend(supportIndex(joint), limb, influence);
 }
 // Transfer equal shares from each half to the intermediate rotation.
@@ -324,9 +323,10 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
             float shoulder = std::lerp(root, rounded, cap);
             if (r.preserveVolume) {
                 // Give the axillary fold more room on the rib cage. Keep the
-                // crown closer to the humerus as the arm swings behind it.
+                // crown closer to the humerus as the arm swings behind it. The
+                // flank below stays on the ribs, or a raised arm swings it out.
                 float axilla =
-                    ramp(-99, 62, lateral) * ramp(-.35f, .36f, t) * (1 - ramp(91, 185, inner));
+                    ramp(-134, 102, lateral) * ramp(-.35f, .36f, t) * (1 - ramp(64, 139, inner));
                 shoulder = std::lerp(axilla, ramp(-.46f, .48f, t), cap);
             }
             float collar = ramp(48, 162, std::abs(p.x()) / unit) * ramp(-160, -8, above) *
@@ -367,9 +367,15 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                     return Skin{{Chest, quint8(clavicle), quint8(arm), Neck},
                                 {quint8(255 - a - c - n), quint8(c), quint8(a), quint8(n)}};
                 }
-                if (t < 1.4f)
-                    return r.preserveVolume ? guidedHinge(arm + 1, t, std::lerp(.39f, .23f, elbowFit))
+                if (t < 1.4f) {
+                    // Turn the inner side of the elbow in a shorter band, so that
+                    // the crease closes instead of opening like a bent hose.
+                    if (r.preserveVolume)
+                        t = 1 + (t - 1) * std::lerp(1.f, 1.48f, ramp(0, 32, (p.z() - r[arm + 1].z()) / unit));
+                    return r.preserveVolume ? guidedHinge(arm + 1, t, std::lerp(.39f, .265f, elbowFit),
+                                                          .61f * elbowFit)
                                             : blend(arm, arm + 1, ramp(.78f, 1.22f, t));
+                }
                 return hinge(arm + 1, arm + 2, ramp(.79f, 1.13f, along(arm + 1, arm + 2)),
                              r.preserveVolume ? .9f : 0.f);
             }
@@ -389,7 +395,13 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
         }
         if (y < r[Hips].y() + 60 * unit) {
             float t = (r[leg].y() - y) / (r[leg].y() - r[leg + 1].y());
-            if (t < .55f) {
+            const float kneeBand = std::lerp(.44f, .26f, kneeFit);
+            // The skin over the patella slides a long way. Let the front share the turn with
+            // more of the thigh and with less of the shin.
+            const float ahead = ramp(0, 45, (p.z() - r[leg + 1].z()) / unit);
+            const float kneeCap = std::lerp(1.f, .864f, ahead);
+            const float shaft = r.preserveVolume ? 1 - kneeBand / kneeCap : .55f;
+            if (t < shaft) {
                 // Keep the central bridge attached to the pelvis, then release
                 // the inner thigh gradually as the two legs separate.
                 float inside = ramp(0, std::abs(r[leg].x()), std::abs(p.x()));
@@ -397,14 +409,21 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
                 float start = r.preserveVolume ? (r[leg].y() - r[Hips].y() - 60 * unit) /
                                                      (r[leg].y() - r[leg + 1].y())
                                                : -.2f;
-                float flexion = ramp(start, r.preserveVolume ? std::lerp(.53f, .45f, hipFit) : .44f, t);
+                // Ease into the shaft. A short band leaves a hump on a lifted thigh.
+                const float end = std::min(std::lerp(.53f, .65f, hipFit), shaft);
+                float flexion = ramp(start, r.preserveVolume ? end : .44f, t);
                 return blend(Hips, leg, flexion * std::lerp(inside, 1.f, release));
             }
             if (t < 1.45f) {
                 // Spread stretch on both sides. The patella has its own
                 // localized response on top of the central support.
-                if (r.preserveVolume)
-                    return guidedHinge(leg + 1, t, std::lerp(.44f, .26f, kneeFit));
+                if (r.preserveVolume) {
+                    // The calf turns with the shin. Spreading the hinge over it sinks
+                    // the muscle next to the crease and leaves a corner below.
+                    const float behind = ramp(0, 55, (r[leg + 1].z() - p.z()) / unit);
+                    t = 1 + (t - 1) * (t > 1 ? std::lerp(std::lerp(1.f, .8f, ahead), 1.55f, behind) : kneeCap);
+                    return guidedHinge(leg + 1, t, kneeBand, std::lerp(.65f, .8f, kneeFit));
+                }
                 float width = std::lerp(.42f, .26f, ramp(-30, 50, p.z() / unit));
                 return blend(leg, leg + 1, ramp(1 - width, 1 + width, t));
             }
