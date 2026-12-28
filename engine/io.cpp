@@ -5,6 +5,7 @@
 #include "identity.h"
 #include "scene.h"
 #include "projectsize.h"
+#include "wardrobe.h"
 #include "anatomy.h"
 #include <QJsonDocument>
 #include <QSaveFile>
@@ -63,6 +64,9 @@ void exportModel(const Scene &s, QString path) {
     require(!s.meshes.empty(), "Escena vacía");
     bool glb = path.endsWith(".glb", Qt::CaseInsensitive);
     require(glb || path.endsWith(".obj", Qt::CaseInsensitive), "Usa .obj o .glb");
+    // A slim cut lies inside the body, so the covered skin stays out of the file.
+    const bool slim = s.anatomy.outfit["slim"].toInt() > 0;
+    const WardrobeBinding fit(slim ? s : Scene{}, slim ? s.meshes.first() : Mesh{});
     aiScene a;
     a.mRootNode = new aiNode("Genesis");
     auto n = s.meshes.size();
@@ -113,10 +117,11 @@ void exportModel(const Scene &s, QString path) {
             auto p = mat.map(m.points[j]);
             b->mVertices[j] = {p.x(), p.y(), p.z()};
         }
-        b->mNumFaces = m.faces.size();
-        b->mFaces = new aiFace[b->mNumFaces];
+        b->mFaces = new aiFace[m.faces.size()];
         for (int j = 0; j < m.faces.size(); j++) {
-            auto &f = b->mFaces[j];
+            if (i == 0 && slim && fit.hides(j))
+                continue;
+            auto &f = b->mFaces[b->mNumFaces++];
             f.mNumIndices = m.faces[j].size();
             f.mIndices = new unsigned[f.mNumIndices];
             std::copy(m.faces[j].begin(), m.faces[j].end(), f.mIndices);

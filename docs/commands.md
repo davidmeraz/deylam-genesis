@@ -661,6 +661,7 @@ En una escena vacía, indica el perfil y el conjunto. Sobre una base nativa con 
 | length | Longitud del faldón de 22 a 84. El bajo se limita según la altura disponible |
 | flare, folds | Vuelo e intensidad de los pliegues de 0 a 100 |
 | jewel | Tamaño del broche de 60 a 140 % |
+| slim | Entalle de 0 a 100. Corta la ropa sobre un maniquí con brazos, hombros y torso más delgados, sin modificar el cuerpo. Aurora empieza en 70 y los demás conjuntos en 0, igual que los proyectos anteriores. Con un valor mayor que 0, `scene.export` omite la piel que cubre la ropa |
 | simulate | Booleano. Activa la simulación del faldón o las tiras de Aurora ligera. Por defecto true, también al abrir conjuntos anteriores |
 | weight, flexibility, dissipation | Peso, flexibilidad y amortiguación del tejido. Enteros de 0 a 100, con valor inicial 50 |
 | coat, collar, belt, bracers, boots, brooch | Booleanos para faldón, cuello y hombros, cinturón, brazales, botas y broche |

@@ -278,6 +278,69 @@ static void checkLightAurora(Scene s) {
     validate(s);
     CHECK(!skeleton(s).cloth);
 }
+// Thickness of the sleeves, without the hands: mean distance to the axis of each ring.
+static double sleeveRadius(const Mesh &shirt) {
+    V centre;
+    int count = 0;
+    double total = 0;
+    auto each = [&](auto visit) {
+        for (int i = 0; i < shirt.points.size() / 2; ++i)
+            if (shirt.points[i].x() > .33f && shirt.points[i].x() < .36f)
+                visit(shirt.points[i]);
+    };
+    each([&](V p) { centre += p; ++count; });
+    CHECK(count > 8);
+    centre /= count;
+    each([&](V p) { total += (p - centre).length(); });
+    return total / count;
+}
+static int exportedTriangles(const Scene &s) {
+    QTemporaryDir dir;
+    const auto path = dir.filePath("still.glb");
+    exportModel(s, path);
+    QFile file(path);
+    CHECK(file.open(QIODevice::ReadOnly));
+    const auto bytes = file.readAll();
+    const auto size = qFromLittleEndian<quint32>(bytes.constData() + 12);
+    const auto doc = QJsonDocument::fromJson(bytes.mid(20, size)).object();
+    for (const auto &mesh : doc["meshes"].toArray())
+        if (mesh.toObject()["name"].toString().startsWith("Body")) {
+            const auto first = mesh.toObject()["primitives"].toArray().first().toObject();
+            return doc["accessors"].toArray().at(first["indices"].toInt()).toObject()["count"].toInt() / 3;
+        }
+    CHECK(false);
+    return 0;
+}
+static void checkSlim(Scene s) {
+    CHECK(s.anatomy.outfit["slim"] == 70 && outfitPreset("ranger")["slim"] == 0);
+    auto old = s.anatomy.outfit;
+    old.remove("slim");
+    fillFabricDefaults(old);
+    CHECK(old["slim"] == 0);
+    for (int bad : {-1, 101})
+        reject(s, {{"command", "atelier.set"}, {"values", J{{"slim", bad}}}});
+    const auto slim = s;
+    execute(s, {{"command", "atelier.set"}, {"values", J{{"slim", 0}}}});
+    // Only the clothes change. The body, its topology and the shoes keep every point.
+    CHECK(s.meshes.first().points == slim.meshes.first().points);
+    CHECK(piece(s, "Vamps").points == piece(slim, "Vamps").points);
+    CHECK(piece(s, "Doublet").faces == piece(slim, "Doublet").faces);
+    const double full = sleeveRadius(piece(s, "Doublet")), thin = sleeveRadius(piece(slim, "Doublet"));
+    CHECK(thin < .82 * full && thin > .5 * full);
+    auto shoulder = [](const Mesh &m) {
+        float x = 0;
+        for (const V &p : m.points)
+            if (p.y() > 1.44f)
+                x = std::max(x, p.x());
+        return x;
+    };
+    CHECK(shoulder(piece(slim, "Doublet")) < shoulder(piece(s, "Doublet")) - .015f);
+    // The covered skin would cross the slim cloth, so a still export leaves it out.
+    const auto &body = s.meshes.first();
+    const int covered = WardrobeBinding(slim, slim.meshes.first()).coveredFaces();
+    CHECK(covered > 0 && exportedTriangles(s) == body.faces.size() * 2);
+    CHECK(exportedTriangles(slim) == (body.faces.size() - covered) * 2);
+}
 // What the viewport needs to draw folds and braids on the garments.
 static void checkDrapery(Scene s) {
     auto &shirt = piece(s, "Doublet");
@@ -319,7 +382,10 @@ static void checkDrapery(Scene s) {
 static void checkFit(Scene s) {
     execute(s, {{"command", "atelier.create"}, {"style", "aurora"}});
     validate(s);
+    checkSlim(s);
     checkDrapery(s);
+    // The checks below compare the cloth with the skin, so they need the plain cut.
+    execute(s, {{"command", "atelier.set"}, {"values", J{{"slim", 0}}}});
     checkLightAurora(s);
     const auto &body = s.meshes.first();
     const auto rig = skeleton(s);

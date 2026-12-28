@@ -3,6 +3,9 @@
 #include "strands.h"
 namespace deylam {
 void fillFabricDefaults(J &p) {
+    // Outfits saved before this setting keep the cut they had.
+    if (!p.contains("slim"))
+        p["slim"] = 0;
     if (!p.contains("simulate"))
         p["simulate"] = true;
     for (auto c : fabricSettings)
@@ -30,6 +33,7 @@ J outfitPreset(QString style) {
         for (auto key : pieces)
             p[key] = true;
         p["bracers"] = style != "academy";
+        p["slim"] = style == "aurora" ? 70 : 0;
         fillFabricDefaults(p);
         return p;
     }

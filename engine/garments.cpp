@@ -97,15 +97,101 @@ QList<QList<int>> seamPaths(const Mesh &body, const J &p, bool sleeve, bool lega
     }
     return paths;
 }
+// The clothes can be cut on a slimmer form than the body they cover. Every point
+// keeps its place in the topology, so the garments still move with the skin.
+// Hands, neck and legs stay as they are, and the form meets them without a step.
+Mesh dressForm(const Mesh &body, float slim) {
+    if (slim <= 0)
+        return body;
+    Mesh form = body;
+    const auto &patches = bodyPatches();
+    const int count = body.points.size();
+    // Ring position of each point: whole numbers in the middle of a patch, halves between two.
+    QList<float> trunk(count), arm(count);
+    QList<int> trunkHits(count), armHits(count);
+    for (int k = 0; k < patches.size(); ++k) {
+        const auto &q = patches.at(k);
+        if (q.zone != Zone::Torso && q.zone != Zone::Arm)
+            continue;
+        const bool limb = q.zone == Zone::Arm;
+        QSet<int> ids;
+        for (int f = 4 * k; f < 4 * k + 4; ++f)
+            for (int id : body.faces.at(f))
+                ids.insert(id);
+        for (int id : ids) {
+            (limb ? arm : trunk)[id] += q.row;
+            ++(limb ? armHits : trunkHits)[id];
+        }
+    }
+    auto ramp = [](float from, float to, float x) {
+        const float t = std::clamp((x - from) / (to - from), 0.f, 1.f);
+        return t * t * (3 - 2 * t);
+    };
+    constexpr int rings = 32;
+    std::array<std::array<V, rings>, 2> centre{};
+    std::array<std::array<int, rings>, 2> hits{};
+    auto ring = [&](int i) { return std::min(rings - 1, qRound(2 * arm[i] / armHits[i])); };
+    float armhole = 0;
+    int seam = 0;
+    for (int i = 0; i < count; ++i) {
+        const V p = body.points.at(i);
+        if (!armHits[i])
+            continue;
+        const int side = p.x() > 0;
+        centre[side][ring(i)] += p;
+        ++hits[side][ring(i)];
+        if (trunkHits[i]) {
+            armhole += std::abs(p.x());
+            ++seam;
+        }
+    }
+    if (!seam)
+        return form;
+    armhole /= seam;
+    for (int side = 0; side < 2; ++side)
+        for (int r = 0; r < rings; ++r)
+            if (hits[side][r])
+                centre[side][r] /= hits[side][r];
+    for (int i = 0; i < count; ++i) {
+        V p = body.points.at(i);
+        const int side = p.x() > 0;
+        float shift = 0;
+        if (armHits[i]) {
+            const int r = ring(i);
+            const float row = arm[i] / armHits[i];
+            const int before = r > 0 && hits[side][r - 1] ? r - 1 : r;
+            const int after = r + 1 < rings && hits[side][r + 1] ? r + 1 : r;
+            const V axis = (centre[side][after] - centre[side][before]).normalized();
+            V away = p - centre[side][r];
+            away -= axis * V::dotProduct(away, axis);
+            const float thin = .46f * ramp(-.5f, 3.5f, row) * (1 - ramp(10, 14, row));
+            p -= away * slim * thin;
+            shift = 1 - ramp(1, 13, row);
+        } else if (trunkHits[i]) {
+            const float row = trunk[i] / trunkHits[i];
+            shift = ramp(1, 6, row) * (1 - ramp(16.5f, 19, row));
+            p.setZ(p.z() * (1 - .12f * slim * shift));
+        }
+        const float x = std::min(std::abs(body.points.at(i).x()), armhole);
+        p.setX(p.x() - (side ? 1 : -1) * .27f * slim * shift * x);
+        form.points[i] = p;
+    }
+    form.update();
+    return form;
+}
 struct Tailor {
-    const Mesh &body;
+    const Mesh body;
     const J &p;
     QList<Mesh> parts;
     int torso[21][32]{};
     float unit, ease;
     bool academy, ranger;
     QMap<QString, Cut> cuts;
-    Tailor(const Scene &s) : body(s.meshes.first()), p(s.anatomy.outfit) {
+    Tailor(const Scene &s)
+        : body(nativeBody(s) && currentMaster(s)
+                   ? dressForm(s.meshes.first(), s.anatomy.outfit["slim"].toInt() * .01f)
+                   : s.meshes.first()),
+          p(s.anatomy.outfit) {
         cuts = pattern(p);
         unit = s.anatomy.params["height"].toDouble() / 180000.;
         ease = p["ease"].toInt();
@@ -341,9 +427,11 @@ struct Tailor {
             float cut = side < .21f   ? .27f + 1.78f * side
                         : side < .34f ? .644f + 2.72f * (side - .21f)
                                       : .998f - 1.20f * (side - .34f);
-            float drop = length * (cut + .053f * std::sin(4 * pi * u));
+            // Each long point is a corner of the cloth, not the crest of a wave.
+            const float point = std::max(0.f, 1 - std::abs(side - .34f) / .085f);
+            float drop = length * (cut + .085f * point + .053f * std::sin(4 * pi * u));
             float h = down * std::min(waist.y() / unit - 46, drop);
-            float fold = .31f * p["folds"].toInt() * std::cos(12 * angle);
+            float fold = .31f * p["folds"].toInt() * std::cos(12 * angle) * (1 - .8f * point);
             float width = ease + 22 + lift + (p["flare"].toInt() * 1.72f + fold) * h / 740;
             V lower(x * (hip + width), 0, z * (depth + width * .72f + 8) - 8);
             float t = 1 - std::pow(std::max(0.f, 1 - h / 225), 2.f);
