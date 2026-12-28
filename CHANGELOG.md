@@ -1,5 +1,13 @@
 # Historial
 
+## 0.69.0 · Faldón en paneles
+
+- Corta el faldón del **Manto encapuchado** en cinco paneles independientes: dos delanteros, dos laterales y uno trasero. Cada uno tiene sus propios puntos en la simulación, choca con las piernas y conserva su lugar sobre el panel vecino, por lo que los pliegues ya no se abren al correr.
+- Añade la pestaña **Faldón** en Vestimenta, con la forma de la espalda (en V, recta o dos colas), **Puntas**, **Abertura**, **Escalones** y **Ribete**. Los paneles también están disponibles en Aurora.
+- Añade **Capucha hacia atrás**. La tela descansa sobre la espalda con el forro a la vista, y el cabello recupera su forma y su movimiento.
+- Los faldones en paneles usan 85 puntos de simulación y dejan 14 cadenas para el cabello. Los demás conjuntos conservan 24.
+- Los proyectos anteriores conservan su faldón y su capucha.
+
 ## 0.68.0 · Manto encapuchado
 
 - Añade el conjunto **Manto encapuchado**: túnica cruzada con broche, camisa oscura, fajín con hebilla hexagonal, faldón en paneles escalonados, brazales y rodilleras en punta y botas con tacón.
