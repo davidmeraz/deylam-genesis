@@ -804,6 +804,21 @@ int main(int argc, char **argv) {
     lightingPanel.sync();
     if (hairInk->value() != 0 || !same(grab(), lit))
         return failed();
+    // Folds are drawn on the garments, without touching their mesh.
+    auto *folds = lightingPanel.findChild<QSlider *>("clothFolds");
+    if (!folds || folds->value() != 80)
+        return failed();
+    const auto garments = s.meshes;
+    folds->setValue(0);
+    if (same(grab(), lit) || s.meshes.last().points != garments.last().points)
+        return failed();
+    changes.step(s, -1);
+    lightingPanel.sync();
+    if (folds->value() != 80 || !same(grab(), lit))
+        return failed();
+    // Braids and ink lines are thinner than a pixel at this distance.
+    if (v.supportedSampleCounts().contains(4) && v.sampleCountFlagBits() != VK_SAMPLE_COUNT_4_BIT)
+        return failed();
     step = changes.cursor;
     inkWidth->setSliderDown(true);
     inkWidth->setValue(20);

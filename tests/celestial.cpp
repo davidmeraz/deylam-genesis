@@ -30,6 +30,7 @@ int main() {
         save(s, path, {});
         s = load(path);
         CHECK(s.celestial.empty() && s.materials.empty());
+        CHECK(lighting(s)["clothFolds"] == 80 && QColor(lighting(s)["clothShade"].toString()).isValid());
         CHECK(surface(s, s.meshes.front()).settings()["role"] == "skin");
         for (auto preset : {"studio", "sunset", "moon"}) {
             execute(s, {{"command", "celestial.apply"}, {"preset", preset}});
@@ -37,7 +38,7 @@ int main() {
         }
         reject(s, {{"command", "celestial.apply"}, {"preset", "fog"}});
         for (auto bad : {J{{"width", 41}}, J{{"enabled", 1}}, J{{"angle", 2}}, J{{"softness", 1.5}},
-                         J{{"ink", "#xyz"}}})
+                         J{{"ink", "#xyz"}}, J{{"clothFolds", 101}}, J{{"clothFolds", -1}}, J{{"clothShade", "lila"}}})
             reject(s, {{"command", "celestial.set"}, {"values", bad}});
         execute(s, {{"command", "celestial.set"}, {"values", J{{"azimuth", -95}, {"ink", "#112233"}}}});
         CHECK(lighting(s)["lineMode"] == "auto" && lighting(s)["jawShadow"] == 0 &&

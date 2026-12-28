@@ -2,6 +2,7 @@
 #include "volume.h"
 #include "motion.h"
 #include "wardrobe.h"
+#include "drapery.h"
 #include "osteology.h"
 #include "strainlabels.h"
 #include "footprobe.h"
@@ -197,8 +198,26 @@ struct Renderer : QVulkanWindowRenderer {
         // One small, host-coherent block per frame. The camera, pose and brush
         // can change without rebuilding the mesh or growing the push constants.
         struct Lines {
-            float tint[4], controls[4], regions[8], proportions[4], jawStyle[4], points[maxInkPoints][4];
+            float tint[4], controls[4], regions[8], proportions[4], jawStyle[4], cloth[4], braid[4],
+                points[maxInkPoints][4];
         } data{};
+        if (celestial() && !w->scene.anatomy.outfit.empty()) {
+            const auto style = lighting(w->scene);
+            const QColor shade(style["clothShade"].toString());
+            const float depth = style["shadow"].toInt() * .01f;
+            const float rgb[]{float(shade.redF()), float(shade.greenF()), float(shade.blueF())};
+            for (int k = 0; k < 3; ++k)
+                data.cloth[k] = 1 - depth * (1 - rgb[k]);
+            data.cloth[3] = style["clothFolds"].toInt() * .01f;
+            const auto gold = std::ranges::find(w->scene.meshes, "Wear.Braid", &Mesh::name);
+            if (gold != w->scene.meshes.end()) {
+                const auto color = surface(w->scene, *gold).color;
+                data.braid[0] = color.redF();
+                data.braid[1] = color.greenF();
+                data.braid[2] = color.blueF();
+                data.braid[3] = 1;
+            }
+        }
         auto mode = lineMode();
         if (mode == "anatomy" || mode == "anime") {
             const auto &s = w->scene;
@@ -479,6 +498,15 @@ struct Renderer : QVulkanWindowRenderer {
     float charge = 0;
     qint64 previousMs = 0;
     Renderer(View *v) : w(v) { orbTimer.start(); }
+    // Thin braids and ink lines need several samples per pixel, or they break into dots.
+    void preInitResources() override {
+        const auto supported = w->supportedSampleCounts();
+        for (int samples : {4, 2})
+            if (supported.contains(samples)) {
+                w->setSampleCount(samples);
+                break;
+            }
+    }
     void initResources() override {
         d = w->device();
         VkDescriptorSetLayoutBinding binding[] = {
@@ -786,6 +814,8 @@ struct Renderer : QVulkanWindowRenderer {
             const bool inkBody = i == 0 && m.name == "Body" && nativeBody(w->scene) &&
                                  (lineMode() == "anatomy" || lineMode() == "anime");
             const auto bends = inkBody ? curvature(m) : QList<float>{};
+            const auto drape = celestial() && !earStudy ? drapery(s, m) : Drapery{};
+            const int braid = celestial() && !earStudy ? paintedBraid(s, m) : -1;
             const uint32_t base = vertices.size();
             const auto gradient = celestial() ? eyeColors(s.anatomy, m, c) : QList<V>{};
             const bool skinContact = contact && finish.role == 1 &&
@@ -805,6 +835,12 @@ struct Renderer : QVulkanWindowRenderer {
                 }
                 if (inkBody)
                     v.anatomy = QVector4D(linePosition(w->scene.anatomy, m.points[j]), bends[j] * .001f);
+                if (drape.kind != Drape::None) {
+                    // W names the garment. Skin, hair and crystals never go below -2.
+                    const float down = drape.down.empty() ? 0 : .9f * drape.down.at(j);
+                    v.anatomy = QVector4D(linePosition(s.anatomy, m.points[j]), -10 - int(drape.kind) - down);
+                    v.fiber = drape.field.at(j);
+                }
                 if (!relief.empty())
                     v.fiber = relief[j];
                 if (!weights.empty())
@@ -892,6 +928,8 @@ struct Renderer : QVulkanWindowRenderer {
                     if (!i && clothes && !(fitting && w->showUnderClothes) && clothes->hides(face))
                         continue;
                     const auto &f = m.faces.at(face);
+                    if (drawnByShader(m, f, braid))
+                        continue;
                     if (w->torso.active) {
                         const auto &subset = w->torso.geometry.indices;
                         bool arm =
@@ -1279,14 +1317,14 @@ struct Renderer : QVulkanWindowRenderer {
             wr.pBufferInfo = &info;
             vkUpdateDescriptorSets(d, 1, &wr, 0, nullptr);
         }
-        VkClearValue cv[2]{};
-        cv[0].color = {{.078, .098, .161, 1}};
+        VkClearValue cv[3]{};
+        cv[0].color = cv[2].color = {{.078, .098, .161, 1}};
         cv[1].depthStencil = {1, 0};
         VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
         begin.renderPass = w->defaultRenderPass();
         begin.framebuffer = w->currentFramebuffer();
         begin.renderArea.extent = {unsigned(sz.width()), unsigned(sz.height())};
-        begin.clearValueCount = 2;
+        begin.clearValueCount = w->sampleCountFlagBits() > VK_SAMPLE_COUNT_1_BIT ? 3 : 2;
         begin.pClearValues = cv;
         vkCmdBeginRenderPass(cb, &begin, VK_SUBPASS_CONTENTS_INLINE);
         VkDeviceSize offset = 0;

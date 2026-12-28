@@ -1,4 +1,5 @@
 #include "atelier.h"
+#include "drapery.h"
 #include "identity.h"
 #include "master.h"
 #include "wardrobe.h"
@@ -277,10 +278,48 @@ static void checkLightAurora(Scene s) {
     validate(s);
     CHECK(!skeleton(s).cloth);
 }
+// What the viewport needs to draw folds and braids on the garments.
+static void checkDrapery(Scene s) {
+    auto &shirt = piece(s, "Doublet");
+    const auto cloth = drapery(s, shirt);
+    CHECK(cloth.kind == Drape::Doublet && cloth.field.size() == shirt.points.size() && cloth.down.empty());
+    // The braid passes through the points of its seam, and both sides of it exist.
+    CHECK(std::ranges::any_of(cloth.field, [](float d) { return std::abs(d) < .5f; }));
+    CHECK(std::ranges::any_of(cloth.field, [](float d) { return d > 5 && d < 30; }));
+    CHECK(std::ranges::any_of(cloth.field, [](float d) { return d < -5 && d > -30; }));
+    const auto &coat = piece(s, "Coat");
+    const auto train = drapery(s, coat);
+    CHECK(train.kind == Drape::Skirt && train.field.size() == coat.points.size() &&
+          train.down.size() == coat.points.size());
+    const auto [top, hem] = std::ranges::minmax(train.down);
+    CHECK(top == 0 && hem == 1);
+    for (int i = 0; i < coat.points.size(); ++i)
+        if (train.down[i] == 0)
+            CHECK(coat.points[i].y() > 1);
+    CHECK(drapery(s, piece(s, "ShoulderMantle")).kind == Drape::Mantle);
+    for (QString name : {"Belt", "Jewels", "Braid"})
+        CHECK(drapery(s, piece(s, name)).kind == Drape::None);
+    CHECK(drapery(s, s.meshes.first()).kind == Drape::None);
+    // A braid keeps its mesh when there is no garment to draw it on.
+    CHECK(paintedBraid(s, piece(s, "SleeveTrim")) == 0 && paintedBraid(s, piece(s, "Braid")) > 0);
+    CHECK(paintedBraid(s, piece(s, "Piping")) > 0 && paintedBraid(s, piece(s, "Lapels")) < 0);
+    const auto &braid = piece(s, "Braid");
+    const int first = paintedBraid(s, braid);
+    CHECK(!drawnByShader(braid, braid.faces.first(), first) && drawnByShader(braid, {first, first + 1}, first));
+    for (auto &m : s.meshes)
+        if (m.name == "Wear.Doublet" || m.name == "Wear.Coat")
+            m.visible = false;
+    for (QString name : {"SleeveTrim", "Braid", "Piping"})
+        CHECK(paintedBraid(s, piece(s, name)) < 0);
+    execute(s, {{"command", "atelier.create"}, {"style", "ranger"}});
+    const auto plain = drapery(s, piece(s, "Doublet"));
+    CHECK(plain.kind == Drape::Doublet && std::ranges::none_of(plain.field, [](float d) { return std::abs(d) < 30; }));
+}
 // Fitted shells must keep their body's influences even where two limbs approach one another.
 static void checkFit(Scene s) {
     execute(s, {{"command", "atelier.create"}, {"style", "aurora"}});
     validate(s);
+    checkDrapery(s);
     checkLightAurora(s);
     const auto &body = s.meshes.first();
     const auto rig = skeleton(s);

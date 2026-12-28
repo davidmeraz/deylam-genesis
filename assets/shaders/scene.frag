@@ -21,6 +21,7 @@ float band(float x, float threshold, float feather) {
     return smoothstep(threshold-w,threshold+w,x);
 }
 #include "lineart.glsl"
+#include "cloth.glsl"
 vec3 celestial() {
     int role=int(material.x);
     vec3 n=length(viewNormal)>.0001 ? normalize(viewNormal) : vec3(0,0,1);
@@ -111,6 +112,19 @@ vec3 celestial() {
         // Round off bright reflections without losing the hue of gold or gemstones.
         vec3 excess=max(result-.78,vec3(0));
         result=min(result,vec3(.78))+.22*excess/(.22+excess);
+    }
+    if (garment()) {
+        // Flat colour with one tone of shade. The folds belong to the same tone.
+        int kind=garmentKind();
+        float fill=band(diffuse+.10*n.y,split+.13,.012)*(1.-folded(kind));
+        vec3 flat_=tint*mix(lines.cloth.rgb,light,fill)+tint*material.z;
+        result=mix(result,flat_+rim*pc.style.z*.10,lines.cloth.a);
+        if (kind!=MANTLE && lines.braid.a>0.) {
+            vec2 line=cutEdge(kind) ? vec2(1.) : braid(kind);
+            vec3 gold=lines.braid.rgb*mix(vec3(1.),lines.cloth.rgb,.55*(1.-fill));
+            result=mix(result,unpackUnorm4x8(pc.ink).rgb,.55*line.y);
+            result=mix(result,gold,line.x);
+        }
     }
     result=mix(result,unpackUnorm4x8(pc.ink).rgb,lockLine);
     return result*mix(vec3(1.),vec3(.56,.44,.42),underJaw);

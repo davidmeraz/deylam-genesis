@@ -274,8 +274,10 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
     slider(style, "rim", "Contraluz");
     slider(style, "gloss", "Reflejos");
     slider(style, "hairInk", "Trazo del pelo");
+    slider(style, "clothFolds", "Pliegues de tela");
     slider(style, "width", "Trazo ×0,1 px", 0, 40);
     color(style, "ink", "Tinta");
+    color(style, "clothShade", "Sombra de tela");
     color(style, "background", "Fondo");
     style->addWidget(check("clean", "Ocultar guías y referencias"), style->rowCount(), 0, 1, 3);
     auto *name = new QLabel;

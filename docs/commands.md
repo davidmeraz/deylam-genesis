@@ -727,6 +727,8 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 | hairShadow | De 0 a 100. **Material → Luz → Sombra del pelo** oscurece la piel y las orejas junto a los mechones visibles. El valor inicial es 0. La sombra de contacto se calcula en el visor Celestial y se guarda como ajuste en el proyecto. No se hornea en las exportaciones. |
 | softness, shadow, rim, gloss | De 0 a 100 para transición, intensidad de sombra, contraluz y reflejos |
 | width | De 0 a 40 décimas de píxel. Cero desactiva el pase de tinta |
+| clothFolds | De 0 a 100, inicialmente 80. **Material → Estilo → Pliegues de tela** dibuja los pliegues y una sombra plana sobre las prendas de tela. El valor 0 conserva el sombreado anterior. Solo afecta al visor |
+| clothShade | #RRGGBB para la sombra de las prendas. **shadow** regula su intensidad |
 | light, shade, ink, background | #RRGGBB para luz, sombra, contornos y fondo |
 
 **Material por pieza** admite role (cloth, skin, hair, metal, gem, leather, eye, ink y, para objetos estáticos, glass, elixir, essence, aura, cabochon o polished), color (#RRGGBB), shine y emission (enteros de 0 a 100) y outline (booleano). Un cambio parcial conserva las propiedades que ya se editaron. El resto sigue el tipo de acabado y el color de la malla. El proyecto conserva los ajustes por nombre, incluso si una prenda se oculta o se regenera. Si otra pieza reutiliza ese nombre, heredará sus ajustes.

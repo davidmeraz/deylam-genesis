@@ -9,6 +9,8 @@ layout(binding=2,std430) readonly buffer LineSettings {
     vec4 lower;          // hands, legs, feet, freehand
     vec4 proportions;    // head scale, hip height, number of brush samples, softness
     vec4 jawStyle;       // x = shadow strength
+    vec4 cloth;          // shade of the garments and strength of their folds
+    vec4 braid;          // colour of the drawn braids, w=0 without them
     vec4 points[];       // w=0 starts a new path
 } lines;
 
@@ -31,7 +33,7 @@ float jawEdge(float depth, float ny) {
     return -4.+u*(29.+u*(5.+10.*u))+2.2*ny;
 }
 float jawPlane(inout vec3 normal) {
-    if (lines.jawStyle.x<=0. || body.y==0.) return 0.;
+    if (lines.jawStyle.x<=0. || body.y==0. || body.w< -9.) return 0.;
     float scale=lines.proportions.x;
     float h=(body.y-1800.)*scale+225.;
     float depth=body.z*scale, side=abs(body.x)*scale;
@@ -47,7 +49,7 @@ float jawPlane(inout vec3 normal) {
 }
 
 vec3 lineArt(vec3 base) {
-    if (lines.color.a==0. || lines.pen.x<=0. || body.y==0.) return base;
+    if (lines.color.a==0. || lines.pen.x<=0. || body.y==0. || body.w< -9.) return base;
     vec3 p=body.xyz;
     vec3 n=normalize(localNormal);
     vec3 eye=normalize(viewNormal);
