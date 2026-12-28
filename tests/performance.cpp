@@ -1,3 +1,4 @@
+#include "strands.h"
 #include "locomotion.h"
 #include <QFile>
 #include <QJsonDocument>
@@ -291,6 +292,8 @@ void checkInertia(Scene s) {
         reject(s, {{"command", "motion.set"}, {"values", J{{name, -1}}}});
 }
 void checkSecondary(Scene s) {
+    // Without native locks, the legacy HairSwing track drives secondary motion.
+    execute(s, {{"command", "strands.clear"}});
     auto old = motionData(s.motion);
     old.remove("secondaryDynamics");
     CHECK(!readMotion(old).secondaryDynamics);

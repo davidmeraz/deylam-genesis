@@ -46,14 +46,14 @@ float axisDistance(V p, V a, V b) {
 // Conservative proxy, not a cloth solver. Test nape and front hem probes
 // against the animated skeleton and only attenuate the added swing.
 float allowedSwing(const Rig &r, const Pose &p, int bone, V swing) {
-    const bool hair = bone == HairTip;
-    const auto pivot = r[bone];
+    const int driver = pivot(bone);
+    const auto origin = r[driver];
     const float scale = r[Hips].y() / .93f;
     auto world = [&](int j) { return p.skin[j].map(r[j]); };
     auto clearance = [&](float factor) {
         QQuaternion delta = QQuaternion::fromEulerAngles(swing * factor);
-        auto at = [&](V v) { return p.skin[bone].map(pivot + delta.rotatedVector(v * scale)); };
-        if (hair)
+        auto at = [&](V v) { return p.skin[driver].map(origin + delta.rotatedVector(v * scale)); };
+        if (driver == HairTip)
             return axisDistance(at({0, -.165f, -.073f}), world(Neck), world(Chest)) - .073f * scale;
         float gap = 1.e5f;
         for (int thigh : {ThighL, ThighR}) {
@@ -79,14 +79,18 @@ float allowedSwing(const Rig &r, const Pose &p, int bone, V swing) {
 void follow(const Rig &r, const Motion &m, QList<Pose> &poses, int bone, int strength) {
     if (!strength)
         return;
-    bool hair = bone == HairTip;
-    int parent = parentJoint[bone], n = poses.size();
+    const int driver = pivot(bone);
+    const bool hair = driver == HairTip;
+    int parent = parentJoint[driver], n = poses.size();
+    // Sample the motion of each attachment in head space. Turning the head
+    // accelerates the temples in opposite directions even without any wind.
+    V anchor = r[driver];
     QList<V> targets;
     const float size = std::max(.1f, r[Hips].y() / .93f);
     for (int i = 0; i < n; ++i) {
         const auto &p = poses.at(i);
         const auto &a = poses.at(clipIndex(m, i - 1, n)), &b = poses.at(clipIndex(m, i + 1, n));
-        auto pivot = [&](const Pose &x) { return x.skin[parent].map(r[bone]); };
+        auto pivot = [&](const Pose &x) { return x.skin[parent].map(anchor); };
         auto rotation = [&](const Pose &x) {
             return QQuaternion::fromRotationMatrix(x.skin[parent].normalMatrix()).normalized();
         };
@@ -145,9 +149,108 @@ void follow(const Rig &r, const Motion &m, QList<Pose> &poses, int bone, int str
         poses[i].rotations[bone] *= QQuaternion::fromEulerAngles(result[i] * fraction);
     }
 }
+// Simulate link directions in HairSwing space. Filter from root to tip so
+// changes in direction reach the ends later, even on short looping clips.
+void springHair(const Rig &r, const Motion &m, QList<Pose> &poses) {
+    if (!m.hairSwing || poses.empty())
+        return;
+    const int n = poses.size();
+    const float scale = std::max(.1f, r[Hips].y() / .93f);
+    QList<QQuaternion> toLocal;
+    toLocal.reserve(n);
+    for (const auto &pose : std::as_const(poses))
+        toLocal << QQuaternion::fromRotationMatrix(pose.skin[HairTip].normalMatrix())
+                       .normalized()
+                       .conjugated();
+    for (int c = 0; c < r.hairChains.size(); ++c) {
+        const auto &path = r.hairChains.at(c);
+        float length = 0;
+        for (int k = 0; k < hairLinks; ++k)
+            length += (path[k + 1] - path[k]).length();
+        const float flex = std::clamp(length / (.20f * scale), .20f, 1.f);
+        QList<V> force, origins(n, path[0]), lag(n);
+        QList<QQuaternion> parent(n);
+        for (int i = 0; i < n; ++i) {
+            const auto &p = poses.at(i);
+            auto at = [&](int frame) {
+                return poses.at(clipIndex(m, frame, n)).skin[HairTip].map(path[0]);
+            };
+            V accel;
+            if (!openTake(m) || (i > 0 && i + 1 < n))
+                accel = (at(i - 1) + at(i + 1) - 2 * at(i)) * (motionFps * motionFps / scale);
+            const float phase = 2 * std::numbers::pi_v<float> * i / n;
+            const float gust = std::sin(phase) + .28f * std::sin(phase * 3 + .65f * c);
+            V world =
+                V(.10f * m.wind * gust, -3.f, -.035f * m.wind - 1.8f * p.travel * motionFps) - accel;
+            force << toLocal.at(i).rotatedVector(world);
+        }
+        for (int k = 0; k < hairLinks; ++k) {
+            const V segment = path[k + 1] - path[k];
+            const float len = segment.length();
+            if (len < 1.e-6f)
+                continue;
+            QList<V> targets;
+            for (int i = 0; i < n; ++i) {
+                const V f = force.at(i);
+                const float gain = (.018f + .005f * k) * flex * (1.4f - .01f * m.stiffness);
+                V bend = f * (gain / (1 + gain * f.length()));
+                targets << (k ? .52f * bend + .65f * lag.at(i) : bend);
+            }
+            const float omega = (20.f + .22f * m.stiffness) * (1.55f - .55f * flex) * (1.f - .09f * k);
+            const float damping = .4f + .007f * m.damping;
+            if (openTake(m)) {
+                Spring state{targets.first(), {}};
+                for (int i = 0; i < n; ++i) {
+                    if (i)
+                        integrate(state, targets[i - 1], targets[i], omega, damping);
+                    lag[i] = state.angle;
+                }
+            } else
+                lag = periodic(targets, omega, damping);
+            for (int i = 0; i < n; ++i) {
+                auto &pose = poses[i];
+                const auto &head = pose.skin[HairTip];
+                V bend = lag.at(i);
+                bend *= .01f * m.hairSwing * std::min(1.f, .48f / std::max(.001f, bend.length()));
+                V direction = (segment / len + bend).normalized();
+                const V start = head.map(origins.at(i));
+                V end = start + head.mapVector(direction) * len;
+                auto joint = [&](int j) { return pose.skin[j].map(r[j]); };
+                // Project against posed capsules, preserving the bind length.
+                // Respect the artist's original clearance on close-cut styles.
+                auto capsule = [&](int a, int b, float radius) {
+                    const V from = joint(a), axis = joint(b) - from;
+                    const float t = std::clamp(V::dotProduct(end - from, axis) /
+                                                   std::max(1.e-8f, axis.lengthSquared()),
+                                               0.f, 1.f);
+                    const V radial = end - from - t * axis;
+                    float gap = std::min(radius * scale, axisDistance(path[k + 1], r[a], r[b])) -
+                                radial.length();
+                    if (gap > 0)
+                        end = start +
+                              len * (end - start + radial.normalized() * gap * (.01f * m.hairSwing))
+                                        .normalized();
+                };
+                capsule(Head, HairTip, .108f);
+                capsule(Neck, Head, .066f);
+                capsule(Chest, Neck, .091f);
+                capsule(ClavicleL, ArmL, .063f);
+                capsule(ClavicleR, ArmR, .063f);
+                const V local = toLocal.at(i).rotatedVector(end - start);
+                const auto turn = QQuaternion::rotationTo(segment, local);
+                pose.rotations[bodyPalette + c * hairLinks + k] = parent.at(i).conjugated() * turn;
+                parent[i] = turn;
+                origins[i] += turn.rotatedVector(segment);
+            }
+        }
+    }
+}
 } // namespace
 void secondaryMotion(const Rig &r, const Motion &m, QList<Pose> &poses) {
-    follow(r, m, poses, HairTip, m.hairSwing);
+    if (!r.hairChains.empty())
+        springHair(r, m, poses);
+    else
+        follow(r, m, poses, HairTip, m.hairSwing);
     follow(r, m, poses, CoatTip, m.clothSwing);
     if (m.hairSwing || m.clothSwing)
         for (auto &p : poses)

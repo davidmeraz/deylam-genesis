@@ -184,20 +184,20 @@ struct Glb {
         roots.append(Hips);
         const int count = rig.jointCount();
         for (int i = 0; i < count; i++) {
-            const int driver = pivot(i);
-            V rest = rig[driver] - (i == Hips ? V() : rig[parentJoint[driver]]);
+            const int parent = rig.driverParent(i);
+            V rest = rig.jointPosition(i) - (i == Hips ? V() : rig.jointPosition(parent));
             const QString name = paletteName(i);
             J joint{{"name", name}, {"translation", arr(rest)}};
             A children;
             for (int k = 0; k < count; k++)
-                if (parentJoint[pivot(k)] == i)
+                if (rig.driverParent(k) == i)
                     children.append(k);
             if (!children.empty())
                 joint["children"] = children;
             nodes.append(joint);
             joints.append(i);
             QMatrix4x4 inverse;
-            inverse.translate(-rig[driver]);
+            inverse.translate(-rig.jointPosition(i));
             for (int k = 0; k < 16; k++)
                 matrices << inverse.constData()[k];
             QList<float> rotations, positions;
@@ -205,7 +205,7 @@ struct Glb {
                 auto &pose = poses.at(k % poses.size());
                 auto q = pose.rotations[i].normalized();
                 rotations << q.x() << q.y() << q.z() << q.scalar();
-                if (i == Hips || i >= muscleStart) {
+                if (i == Hips || muscleChannel(i)) {
                     V p = rest + pose.translation(i);
                     positions << p.x() << p.y() << p.z();
                 }
@@ -230,7 +230,7 @@ struct Glb {
                 }
                 int clock = stream(ticks, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{ticks.last()}}});
                 channel(i, "translation", stream(positions, "VEC3", 3), clock);
-            } else if (i == Hips || i >= muscleStart)
+            } else if (i == Hips || muscleChannel(i))
                 channel(i, "translation", stream(positions, "VEC3", 3));
         }
         for (int d = 0; d < int(rig.tips.size()); ++d) {

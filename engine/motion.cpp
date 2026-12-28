@@ -421,15 +421,15 @@ Pose legTestPose(const Rig &rig, int test) {
     return pose;
 }
 static void buildSkin(Pose &p, const Rig &rig) {
-    for (int j = 0; j < maxPalette; j++) {
-        const int pivot = deylam::pivot(j);
+    for (int j = 0; j < std::max(bodyPalette, rig.jointCount()); j++) {
+        const int parent = rig.driverParent(j);
         auto &mat = p.skin[j];
         mat.setToIdentity();
-        if (parentJoint[pivot] >= 0)
-            mat = p.skin[parentJoint[pivot]];
-        mat.translate(rig[pivot] + p.translation(j));
+        if (parent >= 0)
+            mat = p.skin[parent];
+        mat.translate(rig.jointPosition(j) + p.translation(j));
         mat.rotate(p.rotations[j]);
-        mat.translate(-rig[pivot]);
+        mat.translate(-rig.jointPosition(j));
     }
     p.dualMix = rig.dualMix;
     p.updateDual();
@@ -712,6 +712,7 @@ J motionCommand(Scene &s, const J &j) {
         // The multiview fitter uses rest clips to register its reference
         // silhouette. Keep that construction pose on the original weights.
         m.preserveVolume = m.clip != "rest";
+        m.secondaryDynamics = s.anatomy.hair.style == "vivo" && m.clip != "rest";
         require(duration(m) > 0, "Clip desconocido");
         require(!j.contains("stable") || (j["stable"].isBool() && m.clip == "run"),
                 "stable requiere un booleano y el clip run");

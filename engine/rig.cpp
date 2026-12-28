@@ -1,4 +1,5 @@
 #include "motion.h"
+#include "strands.h"
 #include "footrig.h"
 #include "master.h"
 #include "identity.h"
@@ -75,6 +76,60 @@ void placeFeet(Rig &rig, const Mesh &body) {
             for (int k = 0; k < toeSegments(d); k++) {
                 float t = k == 0 ? 0.f : i == 0 ? .54f : k == 1 ? .43f : .72f;
                 rig[toeJoint(d, k)] = root + (end - root) * t;
+            }
+        }
+    }
+}
+// The same release point drives guide placement and the skin ramp.
+constexpr float pinned = .36f;
+void attachLocks(const Scene &s, Rig &rig) {
+    QList<HairChain> paths;
+    QStringList names;
+    for (int i = firstLock(s); i < s.meshes.size(); ++i) {
+        const auto &mesh = s.meshes.at(i);
+        const int rings = (mesh.points.size() - 2) / lockSides;
+        if (rings < 2 || rings * lockSides + 2 != mesh.points.size() || mesh.parent != "Cabello")
+            continue;
+        auto center = [&](int ring) {
+            if (ring == rings)
+                return mesh.points.last();
+            V sum;
+            for (int k = 0; k < lockSides; ++k)
+                sum += mesh.points.at(ring * lockSides + k);
+            return sum / lockSides;
+        };
+        HairChain path;
+        const auto mat = mesh.transform.matrix();
+        for (int k = 0; k < hairLinks; ++k) {
+            float u = std::lerp(pinned, 1.f, float(k) / hairLinks) * rings;
+            int a = int(u);
+            path[k] = mat.map(center(a) + (center(a + 1) - center(a)) * (u - a));
+        }
+        path.back() = mat.map(center(rings));
+        paths << path;
+        names << mesh.name;
+    }
+    // Farthest-first sampling covers short bangs as well as long strands.
+    // Compare whole paths so crossing tips do not exchange their anchors.
+    QList<float> nearest(paths.size(), std::numeric_limits<float>::max());
+    int next = 0;
+    while (next >= 0 && next < paths.size() && rig.hairChains.size() < maxChains) {
+        const auto &guide = paths.at(next);
+        const int id = rig.hairChains.size();
+        rig.hairChains << guide;
+        float farthest = 0;
+        next = -1;
+        for (int i = 0; i < paths.size(); ++i) {
+            float d = 0;
+            for (int k = 0; k <= hairLinks; ++k)
+                d += (paths.at(i)[k] - guide[k]).lengthSquared();
+            if (d < nearest[i]) {
+                nearest[i] = d;
+                rig.lockChains.insert(names.at(i), id);
+            }
+            if (nearest[i] > farthest) {
+                farthest = nearest[i];
+                next = i;
             }
         }
     }
@@ -159,6 +214,8 @@ Rig skeleton(const Scene &s) {
                 rig.soles.append({p,weights[i]});
         }
     }
+    if (!a.hair.locks.empty() && s.motion.physics && s.motion.secondaryDynamics)
+        attachLocks(s,rig);
     return rig;
 }
 namespace {
@@ -291,6 +348,27 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
     // the front of the throat when the chin moves towards the chest.
     auto neckWeight = [&](float y) { return ramp(-65, 0, (y - r[Neck].y()) / unit); };
     auto mat = m.transform.matrix();
+    // Native locks contain complete rings followed by the root and tip poles.
+    // Give each ring one weight so the section stays round as the lock bends.
+    const int rings = (m.points.size() - 2) / lockSides;
+    const int chain = hair ? r.lockChains.value(m.name, -1) : -1;
+    if (chain >= 0 && rings > 1 && rings * lockSides + 2 == m.points.size()) {
+        const int first = bodyPalette + chain * hairLinks;
+        auto weight = [&](float t) {
+            const float u = std::clamp((t - pinned) / (1 - pinned), 0.f, 1.f) * hairLinks;
+            const int k = std::min(int(u), hairLinks - 1);
+            return blend(k ? first + k - 1 : int(Head), first + k, u - k);
+        };
+        QList<Skin> weights;
+        weights.reserve(m.points.size());
+        for (int i = 0; i < rings; ++i) {
+            const auto section = weight(float(i) / rings);
+            for (int j = 0; j < lockSides; ++j)
+                weights << section;
+        }
+        weights << weight(0) << weight(1);
+        return weights;
+    }
     const bool segmented = r.toeFit && m.name == "Body" && r.toeFit->owner.size() == m.points.size();
     // Pair a shorter half-angle band with the sliding corrective. Without
     // that extra skin travel a narrow band overstretches the outside fold.

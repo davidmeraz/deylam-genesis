@@ -99,8 +99,17 @@ inline constexpr std::array extraDrivers{ClavicleL, ClavicleR, ArmL,   ArmR,  El
 inline constexpr int muscleStart = paletteSize + int(extraDrivers.size());
 inline constexpr std::array muscleDrivers{ArmL, ArmR, ThighL, ThighR, KneeL, KneeR, HandL, HandR,
                                           ElbowL, ElbowR};
-inline constexpr int maxPalette = muscleStart + int(muscleDrivers.size());
+// Append derived hair channels after the existing body palette. No new editable IDs.
+inline constexpr int bodyPalette = muscleStart + int(muscleDrivers.size());
+inline constexpr int hairLinks = 4, maxChains = 24;
+inline constexpr int hairPaletteEnd = bodyPalette + hairLinks * maxChains;
+inline constexpr int maxPalette = hairPaletteEnd;
+static_assert(maxPalette <= 256);
+using HairChain = std::array<V, hairLinks + 1>;
+constexpr bool muscleChannel(int j) { return j >= muscleStart && j < bodyPalette; }
 constexpr int pivot(int j) {
+    if (j >= bodyPalette)
+        return HairTip;
     if (j >= muscleStart)
         return muscleDrivers[j - muscleStart];
     return j < JointCount    ? j
@@ -130,8 +139,22 @@ struct Rig : std::array<V, JointCount> {
     float muscle = 0;
     QList<SkinPoint> soles;
     std::shared_ptr<const ToeFit> toeFit;
+    QList<HairChain> hairChains;
+    QHash<QString, int> lockChains;
+    int driverParent(int j) const {
+        if (j < bodyPalette)
+            return parentJoint[pivot(j)];
+        return (j - bodyPalette) % hairLinks ? j - 1 : int(HairTip);
+    }
+    V jointPosition(int j) const {
+        if (j < bodyPalette)
+            return (*this)[pivot(j)];
+        return hairChains.at((j-bodyPalette)/hairLinks)[(j-bodyPalette)%hairLinks];
+    }
     int jointCount() const {
-        return muscle           ? maxPalette
+        if (!hairChains.empty())
+            return bodyPalette + hairLinks * int(hairChains.size());
+        return muscle           ? bodyPalette
                : twist          ? muscleStart
                : preserveVolume ? paletteSize
                                 : int(JointCount);
@@ -160,7 +183,7 @@ struct Pose {
     bool supportLimits = false;
     std::array<V, muscleDrivers.size()> muscleOffsets;
     V translation(int j) const {
-        return j == Hips ? offset : j >= muscleStart ? muscleOffsets[j - muscleStart] : V{};
+        return j == Hips ? offset : muscleChannel(j) ? muscleOffsets[j - muscleStart] : V{};
     }
     std::array<QQuaternion, maxPalette> rotations;
     std::array<QMatrix4x4, maxPalette> skin;

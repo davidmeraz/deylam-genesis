@@ -452,7 +452,7 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 
 ```json
 [
-    {"command":"strands.create","profile":"female","style":"long"},
+    {"command":"strands.create","profile":"female","style":"vivo"},
     {"command":"strands.set","values":{"length":103,"volume":108,"wave":20,"color":"#a393c6"}},
     {"command":"strands.edit","index":0,"values":{"width":28,"twist":-20,"shade":114}},
     {"command":"strands.add","points":[[-18,234,55],[-4,209,105],[20,162,127],[8,111,128]],"width":18},
@@ -464,7 +464,7 @@ El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. 
 
 | Comando | Parámetros y efecto |
 |---|---|
-| strands.create | style admite short, bob o long. En una escena vacía, profile male o female crea también cuerpo y rostro. Si ya hay cabello, sustituye el peinado |
+| strands.create | Usa `style: "vivo"` para la melena hasta los hombros con raíces ajustadas y físicas en el clip activo. Se conservan short, bob y long para proyectos y scripts anteriores. En una escena vacía, profile male o female crea también cuerpo y rostro. Si ya hay cabello, sustituye el peinado |
 | strands.mode | enabled abre o cierra el panel. guides controla la curva visible. Ambos valen true por defecto. `hairOnly` activa **Solo cabello**. `hairXray` admite `off`, `character` o `hair`. `xrayOpacity` fija la opacidad de la capa elegida entre 5 y 95 %. |
 | strands.references | Importa una lámina 2 × 2 desde `path`. Arriba van frente y perfil izquierdo y debajo espalda y vista superior. `splitY` indica la altura porcentual de la primera fila, de 10 a 90, con 50 por defecto. Conserva las referencias del rostro y del cuerpo. |
 | strands.frame | Encuadra el cabello en vista sólida. `view` admite las vistas de camera.set y usa front por defecto. |
@@ -769,7 +769,11 @@ La IK compensa el desplazamiento en los apoyos y los objetivos manuales antes de
 
 Con `physics` activo, `secondaryDynamics` selecciona la respuesta a la aceleración del cuerpo. Por defecto conserva el cálculo anterior. La intensidad de las puntas del cabello (`hairSwing`) y del faldón (`clothSwing`), la rigidez (`stiffness`), el viento y el amortiguamiento admiten enteros de 0 a 100. Una intensidad de cero conserva el giro de la pista original sin añadir oscilación en esa zona.
 
-El motor resuelve las condiciones iniciales periódicas del resorte a 120 Hz a partir del movimiento corregido de los puntos de anclaje. Los giros se suman a HairSwing y CoatSwing. Las sondas de la nuca y el faldón limitan la oscilación cerca del cuello y los muslos. Son aproximaciones geométricas. Los mechones y las prendas aún pueden cruzarse. El GLB guarda los giros resultantes.
+Desde **Cabeza → Cabello**, crea la melena viva o reemplaza el peinado actual. **Probar movimiento** activa la física del clip actual y abre la reproducción en Animación. Si no hay clip, crea una caminata. Los clips nuevos de esta melena activan la dinámica salvo en la pose de reposo. Ajusta **Cabello y faldón** y **Usar aceleración del cuerpo** en **Animación → Física**.
+
+Genesis agrupa los mechones nativos por la trayectoria de sus guías en hasta 24 cadenas de cuatro articulaciones. Las raíces siguen la cabeza. Los resortes se integran a 120 Hz con gravedad, inercia y viento. Las cápsulas de la cabeza, el cuello, la espalda alta y los hombros limitan la penetración de las guías. No se simulan choques entre mechones. Las claves de `HairSwing` mueven todas las cadenas. El GLB guarda los giros calculados en canales desde `Hair.1.1` hasta `Hair.24.4`. Para comprobar el resultado, usa Espacio o recorre los fotogramas con `motion.seek`.
+
+Las sondas de frente, laterales, nuca y faldón limitan la oscilación cerca de la cara, los hombros, el cuello y los muslos. Son aproximaciones geométricas. Los mechones y las prendas aún pueden cruzarse. El GLB guarda los giros resultantes.
 
 ### Captura de movimiento BVH
 
