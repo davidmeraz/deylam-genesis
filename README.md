@@ -307,7 +307,6 @@ En Arch Linux las dependencias se distribuyen en los paquetes gcc, cmake, ninja,
 ./scripts/deylam-genesis
 ./scripts/deylam-genesis --script examples/motion.json
 ./scripts/deylam-genesis --script examples/celestial.json
-./scripts/deylam-genesis --script examples/atelier.json
 ./scripts/deylam-genesis --script examples/strands.json
 ./scripts/deylam-genesis --script examples/identity.json
 ./scripts/deylam-genesis --script examples/anatomy.json
@@ -319,7 +318,7 @@ El lanzador compila Release si falta el ejecutable. Para recompilar tras realiza
 ```sh
 cmake --preset release
 cmake --build --preset release
-ctest --test-dir build/release --output-on-failure
+./scripts/run-tests release
 ```
 
 El preset debug utiliza el mismo procedimiento. La prueba del visor se registra al configurar con DISPLAY o WAYLAND_DISPLAY. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio.

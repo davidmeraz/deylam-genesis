@@ -1,6 +1,0 @@
-[
-    {"command":"strands.create","profile":"male","style":"short"},
-    {"command":"identity.set","values":{"ears":84,"smile":31,"irisColor":"#43d1ce","inkColor":"#23263d"}},
-    {"command":"strands.set","values":{"color":"#496180","volume":106,"wave":12}},
-    {"command":"strands.stats","index":0}
-]

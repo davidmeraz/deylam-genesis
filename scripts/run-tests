@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Runs the tests of a preset without showing their windows.
+# Usage: scripts/run-tests [release|debug] [ctest options]
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+preset=release
+if [[ ${1:-} == release || ${1:-} == debug ]]; then
+    preset=$1
+    shift
+fi
+
+# Hyprland sends every window of a test to a hidden workspace that never takes the focus.
+# The rule lives in memory, only matches the tests and is turned off at the end.
+if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && command -v hyprctl >/dev/null; then
+    rule=genesis_tests_$$
+    answer=$(hyprctl eval "$rule = hl.window_rule({ name = \"$rule\", match = { class = \"^check-.*\" }, workspace = \"special:tests silent\", no_initial_focus = true, render_unfocused = true })" 2>&1) || true
+    if [[ $answer == ok ]]; then
+        trap 'hyprctl eval "$rule:set_enabled(false); $rule = nil" >/dev/null' EXIT
+    else
+        echo "Hidden workspace unavailable ($answer). The windows will be visible." >&2
+    fi
+fi
+ctest --test-dir "$root/build/$preset" -j 8 --output-on-failure "$@"

@@ -1,8 +1,0 @@
-[
-  {"command":"mesh.create","type":"cube"},
-  {"command":"scene.select","object":"cube","vertices":[5,6]},
-  {"command":"mesh.move_vertices","offset":[-0.2,0.3,0],"symmetry":true},
-  {"command":"view.set","style":"edges","quad":true},
-  {"command":"mesh.validate"},
-  {"command":"scene.stats"}
-]
