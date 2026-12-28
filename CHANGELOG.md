@@ -1,5 +1,16 @@
 # Historial
 
+## 0.66.0 · Brazos, piernas, telas y objetos
+
+- Añade los espacios **Brazos** y **Piernas**, con la lámina junto al modelo desde el mismo ángulo, el error en milímetros y pruebas con la articulación doblada.
+- Pliega codos, rodillas, caderas y hombros sin huecos redondeados, con pruebas de calidad por articulación.
+- Guarda varios clips con nombre en un mismo proyecto.
+- Incorpora el peinado `vivo` y cadenas de pelo con movimiento propio.
+- Simula el faldón y las tiras de Aurora. Las prendas siguen los pesos de la piel que cubren.
+- Añade pociones, báculos y materiales de vidrio, elixir, gema y aura en **Objetos**.
+- Renueva el tema, los iconos, el menú radial y el panel de comparación.
+- Comprueba el tamaño del proyecto al guardar y al abrir. `scripts/run-tests` ejecuta las pruebas sin mostrar sus ventanas.
+
 ## 0.65.0 · Ajuste regional del atlas
 
 - Añade simulación y ajuste de ancho y profundidad en 11 regiones con las láminas guardadas. El editor y la consola usan el mismo comando `atlas.fitRegion`.
