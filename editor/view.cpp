@@ -8,6 +8,7 @@
 #include <QMouseEvent>
 #include <QKeyEvent>
 #include <QCursor>
+#include <QPolygonF>
 namespace deylam {
 void View::turn(int step) {
     auto &cam = limb().active ? limb().camera : scene.cam;
@@ -43,6 +44,8 @@ QList<QImage> View::turntable() {
 QString View::workspace() const {
     if (headNeck.active) return "headNeck";
     if (torso.active) return "torso";
+    if (arms.active) return "arms";
+    if (legs.active) return "legs";
     if (limb().active)
         return foot.active ? "feet" : "hands";
     if (bodyMode && (anatomyMode || sculptMode))
@@ -75,6 +78,42 @@ void View::focusLimb(int angle) {
     limb().quad = false;
     limb().camera = {0, 0, 1, {}, true, limb().names()[angle]};
     refresh(false);
+}
+QStringList View::viewLabels() const {
+    const auto &part = limb();
+    if (!part.active)
+        return cameraLabels;
+    if (part.upperBody) {
+        auto labels = torsoLabels;
+        if (headNeck.active && jawReference) {
+            labels[1] = labels[3] = QString{};
+            labels[4] = "Contrapicado";
+        }
+        return labels;
+    }
+    if (part.reach)
+        return part.zone().labels();
+    if (part.feet)
+        return part.volume ? footVolumeLabels : footLabels;
+    return part.volume ? volumeLabels : handLabels;
+}
+int View::viewIndex() const {
+    const auto &part = limb();
+    if (part.active)
+        return !part.quad && part.camera.side == part.names()[part.angle] ? part.angle : -1;
+    if (scene.quad)
+        return -1;
+    return cameraViews.indexOf(scene.cam.side == "sideRight" ? "side" : scene.cam.side);
+}
+void View::lookFrom(int index) {
+    finish(false);
+    if (limb().active)
+        focusLimb(index);
+    else {
+        scene.quad = false;
+        execute(scene, {{"command", "camera.set"}, {"view", cameraViews.at(index)}});
+    }
+    changed();
 }
 void View::setLimbVolume(bool enabled, int angle) {
     bool switched = limb().volume != enabled;
@@ -158,6 +197,27 @@ void View::updateBody() {
             torso.geometry.indices = torsoProfileSubset(body);
             return;
         }
+        if (limb().reach) {
+            auto &study = limb();
+            const auto rig = skeleton(body);
+            auto test = [&](int i) {
+                return !i ? Pose{} : study.feet ? legTestPose(rig, i) : armTestPose(rig, i);
+            };
+            study.drawnTest = study.feet ? 0 : drawnArms(body);
+            study.plates = reachFrames(rig, study.zone(), test(study.drawnTest));
+            const auto cameras =
+                drawnPose() ? study.plates
+                            : reachFrames(rig, study.zone(), test(study.feet ? legTest : armTest));
+            std::copy(cameras.begin(), cameras.end(), study.frames.begin());
+            auto drawings = reachDrawings(body, study.zone(), study.details);
+            for (int i = 0; i < 4; ++i)
+                drawings[i].opacity = study.refs[i].opacity;
+            study.refs = drawings;
+            study.geometry = {};
+            if (study.feet) // The hands would cover the hips from the side.
+                study.geometry.indices = torsoProfileSubset(body);
+            return;
+        }
         if (limb().active) {
             auto rig = skeleton(body);
             limb().markers.clear();
@@ -220,19 +280,27 @@ void View::updateBody() {
             // At base resolution there is no display copy yet.
             if (body.meshes.empty())
                 body = scene;
-            const int cap = firstLock(scene) - 1;
-            for (int i = 0; i < cap; ++i)
+            const int first = firstLock(scene);
+            for (int i = 0; i < first; ++i)
                 body.meshes[i].visible = false;
         }
     }
 }
+void View::showDrawnPose() {
+    if (!limb().reach)
+        return;
+    armTest = legTest = 0;
+    (limb().feet ? legTest : armTest) = limb().drawnTest;
+    refresh();
+}
 void View::setWorkspace(QString name) {
-    if (name == "headNeck" || name == "torso" || name == "hands" || name == "feet") {
+    const QMap<QString, LimbStudy *> studies{{"headNeck", &headNeck}, {"torso", &torso}, {"arms", &arms},
+                                             {"legs", &legs},         {"hands", &hand},  {"feet", &foot}};
+    if (studies.contains(name)) {
         require(motionReady(scene), "Se necesita un cuerpo nativo vinculado");
         if (limb().active && workspace() != name)
             leaveLimb();
-        auto &study = name == "headNeck" ? headNeck : name == "torso" ? torso
-                                               : name == "feet" ? foot : hand;
+        auto &study = *studies[name];
         if (!study.active) {
             study.previousMask = sculptRegion;
             study.previousPose = bodyPose;
@@ -242,7 +310,7 @@ void View::setWorkspace(QString name) {
         }
         study.active = true;
         trackedBone = -1;
-        armTest = torso.active ? armTests.indexOf("horizontal") : 0;
+        armTest = torso.active ? armTests.indexOf("horizontal") : arms.active ? drawnArms(scene) : 0;
         legTest = 0;
         showBones = bodyPose = false;
         focusLimb(study.angle);
@@ -317,32 +385,30 @@ QList<Pane> View::panes() const {
         else
             vp.perspective(35, aspect, h * .005, h * 100);
         vp.lookAt(c.target + dir * (h * 1.5858f), c.target, up);
-        static QMap<QString, QString> names = {{"front", "Frontal"},
-                                               {"side", "Lateral"},
-                                              {"sideRight", "Perfil derecho"},
-                                               {"back", "Trasera"},
-                                               {"top", "Superior"},
-                                               {"orbit", "Libre"}};
-        QString label = names.value(c.side);
+        QString label = c.side == "orbit"       ? QString("Libre")
+                        : c.side == "sideRight" ? QString("Perfil derecho")
+                                                : cameraLabels.value(cameraViews.indexOf(c.side));
         if (limb().upperBody) {
             label = (headNeck.active ? "Cabeza y cuello   ·   " : "Torso   ·   ") +
                     (c.side == "orbit" ? QString("Libre") : torsoLabels[angle]);
             if (headNeck.active && jawReference && c.side != "orbit" && angle == 4)
                 label = "Mandíbula   ·   Contrapicado";
+        } else if (limb().reach && limb().active) {
+            label = (limb().feet   ? QString("Piernas")
+                     : limb().left ? QString("Brazo izquierdo")
+                                   : QString("Brazo derecho")) +
+                    "   ·   " + (c.side == "orbit" ? QString("Libre") : viewLabels()[angle]);
         } else if (limb().active) {
-            const QStringList labels = {"Dorso", "Palma", "Perfil del pulgar", "Perfil del meñique"};
             label = (foot.active   ? (foot.left ? QString("Pie izquierdo") : QString("Pie derecho"))
                      : limb().left ? QString("Izquierda")
                                    : QString("Derecha")) +
                     "   ·   " +
-                    (c.side == "orbit" ? QString("Libre")
-                     : foot.active     ? (foot.volume ? footVolumeLabels : footLabels)[angle]
-                     : limb().volume   ? volumeLabels[angle]
-                                       : labels[angle]);
+                    (c.side == "orbit" ? QString("Libre") : viewLabels()[angle]);
         }
         result.append({r, vp, label + (c.ortho ? "   ·   Ortográfica" : "   ·   Perspectiva"), c.side,
                        right, up, h / std::max(1, r.height()),
-                       foot.active ? foot.geometry.indices
+                       foot.active   ? foot.geometry.indices
+                       : legs.active ? legs.geometry.indices
                        : torso.active && (c.side == "side" || c.side == "sideRight")
                            ? torso.geometry.indices
                            : QList<int>{}});
@@ -355,6 +421,70 @@ Pane View::at(QPointF pos) const {
             return p;
     return panes().last();
 }
+void View::selectPieces(const QSet<QString> &names) {
+    selectedPieces.clear();
+    int active = -1;
+    for (int i = 0; i < scene.meshes.size(); ++i) {
+        const auto &mesh = scene.meshes.at(i);
+        if (!mesh.visible || !names.contains(mesh.name))
+            continue;
+        selectedPieces.insert(mesh.name);
+        if (active < 0 || i == scene.selection.object)
+            active = i;
+    }
+    if (selectedPieces.size() < 2)
+        selectedPieces.clear();
+    scene.selection = {active, {}};
+    missing.clear();
+    changed();
+}
+
+void View::selectBox(const Pane &pane, QRect box, bool additive) {
+    QSet<QString> names;
+    if (additive && scene.selection.object >= 0) {
+        names = selectedPieces;
+        names.insert(scene.active().name);
+    }
+    const auto rect = pane.rect;
+    const QPolygonF region{QRectF(box)};
+    for (const auto &mesh : std::as_const(scene.meshes)) {
+        if (!mesh.visible || names.contains(mesh.name))
+            continue;
+        const auto matrix = pane.vp * mesh.transform.matrix();
+        QList<QPointF> projected;
+        projected.reserve(mesh.points.size());
+        for (const auto &point : mesh.points) {
+            const auto p = matrix * QVector4D(point, 1);
+            if (p.w() <= 0) {
+                projected.append(QPointF(qQNaN(), qQNaN()));
+                continue;
+            }
+            const QPointF pos(rect.x() + (1 + p.x()/p.w()) * rect.width()/2,
+                              rect.y() + (1 - p.y()/p.w()) * rect.height()/2);
+            if (QRectF(box).contains(pos)) {
+                names.insert(mesh.name);
+                break;
+            }
+            projected.append(pos);
+        }
+        if (names.contains(mesh.name))
+            continue;
+        // A small box can cross a face without enclosing a single vertex.
+        QPolygonF polygon;
+        for (const auto &face : mesh.faces) {
+            polygon.clear();
+            for (int index : face)
+                if (qIsFinite(projected.at(index).x()))
+                    polygon << projected.at(index);
+            if (polygon.size() >= 3 && polygon.boundingRect().intersects(box) && polygon.intersects(region)) {
+                names.insert(mesh.name);
+                break;
+            }
+        }
+    }
+    selectPieces(names);
+}
+
 void View::pick(QPointF pos, bool multi) {
     if (bodyMode)
         return;
@@ -431,6 +561,7 @@ void View::setAtelier(bool enable) {
     finish(false);
     atelierMode = enable;
     if (enable) {
+        hideHair = showBones = false;
         scene.edit = motionMode = celestialMode = strandsMode = identityMode = anatomyMode = drawing =
             topologyMode = sculptMode = cursorVisible = false;
         corners = {};
@@ -791,8 +922,10 @@ void View::keyPressEvent(QKeyEvent *e) {
         if (k == Qt::Key_7)
             side = "top";
         if (limb().active) {
-            if (!side.isEmpty())
-                focusLimb(QStringList{"front", "back", "side", "top"}.indexOf(side));
+            const auto &fixed =
+                limb().reach ? limb().names() : QStringList{"front", "back", "side", "top"};
+            if (fixed.contains(side))
+                focusLimb(fixed.indexOf(side));
             if (k == Qt::Key_Period || k == Qt::Key_Comma)
                 focusLimb(limb().angle);
             changed();
@@ -810,9 +943,8 @@ void View::keyPressEvent(QKeyEvent *e) {
         refresh(false);
         return;
     }
-    if (e->modifiers() & Qt::ControlModifier)
-        return;
-    if (k == Qt::Key_Tab && scene.selection.object >= 0) {
+    if (k == Qt::Key_Tab && e->modifiers() == Qt::ControlModifier && !e->isAutoRepeat() &&
+        scene.selection.object >= 0) {
         motionMode = celestialMode = atelierMode = strandsMode = identityMode = anatomyMode =
             topologyMode = drawing = false;
         corners = {};
@@ -820,6 +952,8 @@ void View::keyPressEvent(QKeyEvent *e) {
         scene.edit = !scene.edit;
         changed();
     }
+    if (e->modifiers() & Qt::ControlModifier)
+        return;
     if (k == Qt::Key_G || k == Qt::Key_S || k == Qt::Key_R)
         begin(QString(QChar(k)));
 }

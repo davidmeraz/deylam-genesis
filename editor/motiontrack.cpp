@@ -1,5 +1,6 @@
 #include "motiontrack.h"
 #include "blend.h"
+#include "theme.h"
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -63,27 +64,27 @@ int MotionTrack::adjacent(bool all, bool forward) const {
 void MotionTrack::paintEvent(QPaintEvent *) {
     QPainter p(this);
     const int row = (height() - ruler) / 2;
-    p.fillRect(rect(), QColor("#1b1b26"));
-    p.fillRect(0, ruler, width(), row, QColor("#272735"));
-    p.fillRect(0, ruler + row, width(), row, QColor("#21212f"));
-    p.setPen(QColor("#bdbbce"));
+    p.fillRect(rect(), QColor(tone("#101113", "#e7e8ea")));
+    p.fillRect(0, ruler, width(), row, QColor(tone("#1b1c20", "#dedfe2")));
+    p.fillRect(0, ruler + row, width(), row, QColor(tone("#151619", "#ebedee")));
+    p.setPen(QColor(tone("#b9c1d6", "#484661")));
     p.drawText(9, ruler, margin - 20, row, Qt::AlignVCenter, "Todas las claves");
-    p.setPen(QColor("#6ae8d7"));
+    p.setPen(QColor(tone("#6ae8d7", "#185f59")));
     p.drawText(9, ruler + row, margin - 20, row, Qt::AlignVCenter,
                fontMetrics().elidedText(label, Qt::ElideRight, margin - 20));
     const int space = std::max(1, width() - margin - right);
     const int step = std::max(1, qCeil(maximum() * 42.0 / space / 5)) * 5;
     for (int f = 0; f <= maximum(); f += step) {
         int x = xAt(f);
-        p.setPen(QColor("#424255"));
+        p.setPen(QColor(tone("#3b3e45", "#b8bdc4")));
         p.drawLine(x, ruler - 4, x, height());
-        p.setPen(QColor("#bdbbce"));
+        p.setPen(QColor(tone("#b9c1d6", "#484661")));
         if (qAbs(x - xAt(value())) > 32)
             p.drawText(x - 18, 0, 36, ruler - 4, Qt::AlignCenter, QString::number(f));
     }
     p.setRenderHint(QPainter::Antialiasing);
     if (!weights.empty()) {
-        QColor edge("#81baec");
+        QColor edge(tone("#81baec", "#245774"));
         p.setPen(edge);
         p.drawText(9, 0, margin - 20, ruler, Qt::AlignVCenter,
                    QString("Mezcla %1 %").arg(qRound(100 * weights.value(value()))));
@@ -99,15 +100,15 @@ void MotionTrack::paintEvent(QPaintEvent *) {
     }
     auto diamond = [&](int f, bool all, QColor color) {
         int x = xAt(f), y = ruler + row / 2 + (all ? 0 : row);
-        p.setPen(QPen(QColor("#171722"), 1));
+        p.setPen(QPen(QColor("#10141f"), 1));
         p.setBrush(color);
         p.drawPolygon(QPolygon{{x, y - 6}, {x + 6, y}, {x, y + 6}, {x - 6, y}});
     };
-    const QColor gold("#ffc474");
+    const QColor gold(tone("#ffc474", "#b77720"));
     for (auto it = poses.cbegin(); it != poses.cend(); ++it) {
-        diamond(it.key(), true, it.key() == value() ? gold : QColor("#bca1ff"));
+        diamond(it.key(), true, it.key() == value() ? gold : QColor(tone("#9fadde", "#596791")));
         if (joint.contains(it.key()))
-            diamond(it.key(), false, it.key() == value() ? gold : QColor("#58dace"));
+            diamond(it.key(), false, it.key() == value() ? gold : QColor(tone("#58dace", "#248979")));
     }
     if (source >= 0 && source != destination)
         diamond(destination, whole, gold);
@@ -116,7 +117,7 @@ void MotionTrack::paintEvent(QPaintEvent *) {
     p.drawLine(x, ruler - 4, x, height());
     p.setBrush(gold);
     p.drawRoundedRect(x - 15, 2, 30, ruler - 6, 4, 4);
-    p.setPen(QColor("#191925"));
+    p.setPen(QColor(tone("#10141f", "#fffdfa")));
     p.drawText(x - 15, 2, 30, ruler - 6, Qt::AlignCenter, QString::number(value()));
 }
 void MotionTrack::mousePressEvent(QMouseEvent *e) {

@@ -1,3 +1,4 @@
+#include "theme.h"
 #include "curveeditor.h"
 #include <QtWidgets>
 namespace deylam {
@@ -151,27 +152,26 @@ void CurveEditor::paintEvent(QPaintEvent *) {
     QPainter p(this);
     auto g = graph();
     const Motion &m = drag == None || drag == Scrub ? clip : draft;
-    p.fillRect(g, QColor("#1a1924"));
-    p.setFont(QFont(font().family(), 9));
+    p.fillRect(g, QColor(tone("#0b0c0e", "#f1f2f3")));
     const int step = std::max(1, int(std::ceil(span * 58 / std::max(1., g.width()))));
     for (int i = std::ceil(first / step) * step; i <= first + span; i += step) {
         double x = point(i, center).x();
-        p.setPen(QColor("#333143"));
+        p.setPen(QColor(tone("#26282d", "#d9dcdf")));
         p.drawLine(QPointF(x, g.top()), QPointF(x, g.bottom()));
-        p.setPen(QColor("#afaabe"));
+        p.setPen(QColor(tone("#a7b0c8", "#575771")));
         p.drawText(QRectF(x - 18, g.bottom() + 3, 36, 17), Qt::AlignCenter, QString::number(i));
     }
     for (float v : {center - radius, center, center + radius}) {
         auto y = point(0, v).y();
-        p.setPen(QColor("#393749"));
+        p.setPen(QColor(tone("#373940", "#bcc1c7")));
         p.drawLine(QPointF(g.left(), y), QPointF(g.right(), y));
-        p.setPen(QColor("#d8d4ea"));
+        p.setPen(QColor(tone("#d5daea", "#34314b")));
         p.drawText(QRectF(0, y - 8, 48, 16), Qt::AlignRight | Qt::AlignVCenter,
                    QString::number(v, 'f', 1) + "°");
     }
     p.setRenderHint(QPainter::Antialiasing);
     p.setClipRect(g.adjusted(-6, -7, 6, 7));
-    QColor colors[3] = {QColor("#ff858b"), QColor("#6ee2ab"), QColor("#80bafa")};
+    QColor colors[3] = {QColor(tone("#ff858b", "#af3950")), QColor(tone("#6ee2ab", "#197458")), QColor(tone("#80bafa", "#295dab"))};
     QPainterPath lines[3];
     const int n = std::max(int(std::ceil(span * 4)), int(g.width() / 3));
     for (int i = 0; i <= n; ++i) {
@@ -192,18 +192,18 @@ void CurveEditor::paintEvent(QPaintEvent *) {
         p.drawPath(lines[k]);
     }
     double cursor = point(m.frame, 0).x();
-    p.setPen(QPen(QColor("#e9deff"), 1, Qt::DashLine));
+    p.setPen(QPen(QColor(tone("#ffe7ae", "#75502b")), 1, Qt::DashLine));
     p.drawLine(QPointF(cursor, g.top()), QPointF(cursor, g.bottom()));
     const auto keys = m.keys.value(joint);
     if (keys.empty()) {
-        p.setPen(QColor("#c2bfd8"));
+        p.setPen(QColor(tone("#bcc4da", "#515572")));
         p.drawText(g.adjusted(0, 9, 0, 0), Qt::AlignHCenter | Qt::AlignTop,
                    "Doble clic para crear una clave FK");
     }
     if (m.tangents.value(joint).value(m.frame)[axis].mode == "manual") {
         const auto key = point(m.frame, keys.value(m.frame)[axis]);
-        p.setPen(QPen(QColor("#f8d078"), 1.5));
-        p.setBrush(QColor("#21212b"));
+        p.setPen(QPen(QColor(tone("#f8d078", "#966223")), 1.5));
+        p.setBrush(QColor(tone("#101113", "#e7e8ea")));
         for (int sign : {-1, 1}) {
             auto h = handle(m, sign);
             p.drawLine(key, h);
@@ -214,7 +214,7 @@ void CurveEditor::paintEvent(QPaintEvent *) {
         QPointF pt = point(it.key(), (*it)[axis]);
         double r = it.key() == m.frame ? 6 : 4;
         p.setPen(QPen(QColor("#12131d"), 1));
-        p.setBrush(it.key() == m.frame ? QColor("#ffdd89") : colors[axis]);
+        p.setBrush(it.key() == m.frame ? QColor(tone("#ffdd89", "#ae7221")) : colors[axis]);
         p.drawPolygon(
             QPolygonF{pt - QPointF(0, r), pt + QPointF(r, 0), pt + QPointF(0, r), pt - QPointF(r, 0)});
     }

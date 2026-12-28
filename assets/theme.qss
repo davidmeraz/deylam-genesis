@@ -1,63 +1,179 @@
-* {font-family:"Inter","Noto Sans";font-size:13px;color:#d9d9e6;}
-QMainWindow,QDialog,QMenuBar,QStatusBar,QWidget#panel,QTabWidget::pane {background:#21212b;}
-QMainWindow::separator {background:#13131a;width:3px;height:3px;}
-QDockWidget::title {background:#292936;padding:9px;color:#c3b5fb;font-weight:600;}
-QDockWidget::close-button,QDockWidget::float-button {background:#444457;}
+* {color:@text@;}
+QMainWindow,QDialog,QMenuBar,QStatusBar,QWidget#panel,QTabWidget::pane {background:@window@;}
+QWidget#panel, QWidget#clipPanel, QDialog {background:qlineargradient(x1:0,y1:0,x2:0.35,y2:1,stop:0 @window@,stop:1 @barMid@);}
+QToolTip {background:@menu@;color:@text@;border:1px solid @goldLine@;padding:5px;}
+QLabel[axis="0"] {color:@warning@;}
+QLabel[axis="1"] {color:@jade@;}
+QLabel[axis="2"] {color:@ice@;}
+QLabel[topologyHeading="true"] {color:@gold@;padding-top:5px;}
+QLineEdit:focus,QComboBox:focus,QSpinBox:focus,QDoubleSpinBox:focus,QPlainTextEdit:focus {border-color:@goldLine@;}
+QTabWidget::pane {border:1px solid @line@;}
+QMainWindow::separator {background:@edge@;width:3px;height:3px;}
+QDockWidget::title {background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 @barStart@,stop:1 @panel@);padding:9px;color:@gold@;}
+QDockWidget::close-button,QDockWidget::float-button {background:@button@;}
 QMenuBar {padding:3px;} QMenuBar::item {padding:5px 9px;}
-QMenuBar::item:selected,QMenu::item:selected,QToolButton:hover,QPushButton:hover {background:#423858;}
-QMenu {background:#2a2936;border:1px solid #4a465c;padding:6px;}
+QMenuBar::item:selected,QMenu::item:selected,QToolButton:hover,QPushButton:hover {background:@hover@;}
+QMenu {background:@menu@;border:1px solid @goldLine@;padding:6px;}
 QMenu::item {padding:7px 22px;}
-QToolBar {background:#252530;spacing:6px;padding:6px;border:0;}
-QToolButton,QPushButton,QTabBar::tab {padding:6px 10px;background:#323240;border:1px solid transparent;border-radius:5px;}
-QToolButton:checked,QPushButton:checked,QTabBar::tab:selected {background:#503e78;color:#e3d8ff;border-color:#8566ca;}
-QTreeWidget,QListWidget,QPlainTextEdit,QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox {background:#191922;selection-background-color:#504078;border:1px solid #363544;padding:5px;border-radius:4px;}
+QMenu::item:disabled {color:@disabled@;}
+QMenu::separator {height:1px;background:@line@;margin:5px 8px;}
+QToolBar {background:@panel@;spacing:6px;padding:6px;border:0;}
+QToolBar::separator {background:@line@;width:1px;height:1px;margin:7px 5px;}
+QToolButton,QPushButton,QTabBar::tab {padding:6px 10px;background:@button@;border:1px solid transparent;border-radius:5px;}
+QToolButton:checked,QPushButton:checked,QTabBar::tab:selected {background:@goldFill@;color:@goldText@;border-color:@goldLine@;}
+/* One golden button per panel: its main action. */
+QPushButton#confirmSave:enabled, QPushButton[primary="true"]:enabled, #motionSheet QPushButton#play:enabled, #intelligence QPushButton#fit:enabled, QPushButton#follow:enabled, #motionReview QPushButton#applyRunPreset:enabled, #motionReview QPushButton#reviewSeek:enabled, QPushButton#generate:enabled {background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #f3d48c,stop:1 #cf9f45);border-color:#f7e0a6;color:#1c1606;}
+QPushButton#confirmSave:hover:enabled, QPushButton[primary="true"]:hover:enabled, #motionSheet QPushButton#play:hover:enabled, #intelligence QPushButton#fit:hover:enabled, QPushButton#follow:hover:enabled, #motionReview QPushButton#applyRunPreset:hover:enabled, #motionReview QPushButton#reviewSeek:hover:enabled, QPushButton#generate:hover:enabled {background:#f7dd9d;}
+QToolBar#main {background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 @barStart@,stop:0.52 @barMid@,stop:1 @barEnd@);}
+QToolBar#main QToolButton#themeSwitch {padding:6px;border-radius:13px;}
+QToolBar#main QToolButton#themeSwitch:hover {background:@hover@;}
+QToolBar#main QToolButton {padding:9px 20px;background:transparent;}
+QToolBar#main QToolButton#undoButton,QToolBar#main QToolButton#redoButton {padding:7px;}
+QToolBar#main QToolButton#saveButton {color:@gold@;border:1px solid @goldLine@;padding:7px 14px;}
+QToolBar#tools {background:@window@;spacing:3px;padding:4px;}
+QToolBar#tools QToolButton {min-width:64px;padding:6px 3px;background:transparent;color:@muted@;}
+QToolBar#tools QToolButton:hover {background:@hover@;color:@bright@;}
+QToolBar#tools QToolButton:checked {background:@goldFill@;color:@goldText@;border-color:@goldLine@;}
+QToolBar#tools QToolButton#addMesh {background:@panel@;color:@gold@;}
+QToolBar#tools QToolButton#addMesh:hover {background:@hover@;}
+QToolBar#tools::separator {height:1px;margin:5px 6px;}
+QToolBar#main QToolButton:hover {background:@hover@;}
+QToolBar#main QToolButton:checked {background:@goldFill@;}
+QToolBar#zones {background:@window@;spacing:4px;padding:3px 6px;border-bottom:1px solid @edge@;}
+QToolBar#zones QToolButton {padding:6px 7px;background:@panel@;}
+QToolBar#zones QToolButton:hover {background:@hover@;}
+QToolBar#zones QToolButton:checked {background:@goldFill@;}
+QToolButton#toggleTools {padding:0;border:0;background:transparent;}
+QToolButton#toggleTools:hover {background:@hover@;}
+QToolBar#zones QToolButton[zone="true"] {padding:7px 6px;background:transparent;color:@muted@;border:0;border-bottom:2px solid transparent;border-radius:0;}
+QToolBar#zones QToolButton[zone="true"]:hover {color:@goldText@;}
+QToolBar#zones QToolButton[zone="true"]:checked {background:transparent;color:@goldText@;border-bottom:2px solid @track@;}
+QToolButton[section="true"] {padding:8px 9px;background:@panel@;color:@gold@;text-align:left;}
+QToolButton[section="true"]:hover {background:@button@;}
+QToolButton[section="true"]:checked {background:@panel@;color:@gold@;border-color:transparent;}
+QStatusBar QToolButton {padding:1px 10px;}
+#bodyPanel QDoubleSpinBox {padding:3px;}
+QTreeWidget,QListWidget,QPlainTextEdit,QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox {background:@base@;selection-background-color:@goldFill@;selection-color:@goldText@;border:1px solid @line@;padding:5px;border-radius:4px;}
 QTreeView::item,QListView::item{height:24px;}
-QComboBox QAbstractItemView {background:#282833;}
-QStatusBar {color:#b4aec8;padding:3px;}
-QLabel#brand {font-weight:700;font-size:15px;padding:0 13px 0 4px;color:#f4efff;}
-QLabel#sub {color:#aba7bf;font-size:12px;}
+QComboBox QAbstractItemView {background:@menu@;selection-background-color:@goldFill@;selection-color:@goldText@;}
+QCheckBox::indicator, QGroupBox::indicator, QTreeView::indicator {width:13px;height:13px;border:1px solid @outline@;border-radius:3px;background:@base@;}
+QCheckBox::indicator:hover {border-color:@goldLine@;}
+QCheckBox::indicator:checked, QGroupBox::indicator:checked, QTreeView::indicator:checked {background:#e2b552;border-color:#f7e0a6;image:url(:/assets/check.svg);}
+QCheckBox::indicator:disabled {background:@inactive@;border-color:@line@;}
+QCheckBox::indicator:checked:disabled {background:#6b5a30;border-color:#6b5a30;}
+QStatusBar {color:@muted@;padding:3px;}
+QToolBar#main QToolButton#brand {padding:5px 10px;color:@gold@;}
+QToolBar#main QToolButton[environment="true"] {background:@panel@;color:@muted@;padding:7px 10px;}
+QToolBar#main QToolButton[environment="true"]:hover {background:@hover@;color:@bright@;}
+QToolBar#main QToolButton#stage_animationButton:checked {background:@iceFill@;border-color:@iceLine@;color:@ice@;}
+QToolBar#main QToolButton#creationModeButton:checked {background:@goldFill@;border-color:@goldLine@;color:@goldText@;}
+QToolBar#main QToolButton#objectModeButton:checked {background:@jadeFill@;border-color:@jadeLine@;color:@jade@;}
+QToolBar#main #primitives QToolButton {padding:7px 10px;}
+#primitives QLabel {color:@jade@;padding:0 6px;}
+QLabel#sub {color:@muted@;}
+QTabBar {qproperty-drawBase:0;}
 QTabBar::tab {margin:3px;}
-QPlainTextEdit {font-family:monospace;font-size:12px;}
-QScrollBar:vertical {width:10px;background:#20202b;}
-QScrollBar::handle:vertical {background:#514f66;border-radius:4px;min-height:24px;}
-QToolButton#brush {padding:7px 2px;font-size:12px;}
-QSlider::groove:horizontal {background:#181821;border-radius:2px;height:5px;}
-QSlider::sub-page:horizontal {background:#9974f6;border-radius:2px;}
-QSlider::handle:horizontal {background:#e6dcff;width:13px;margin:-4px 0;border-radius:6px;}
-QScrollArea, QScrollArea > QWidget > QWidget {background:#21212b;}
-QWidget#faceTab {background:#21212b;}
-#identityPanel QPushButton, #identityPanel QTabBar::tab {padding:4px 5px;font-size:12px;}
+QScrollBar:vertical {width:10px;background:@base@;}
+QScrollBar::handle:vertical {background:@outline@;border-radius:4px;min-height:24px;}
+QToolButton#brush {padding:7px 2px;}
+QSlider::groove:horizontal {background:@line@;border-radius:2px;height:5px;}
+QSlider::sub-page:horizontal {background:@track@;border-radius:2px;}
+QSlider::handle:horizontal {background:@knob@;width:13px;margin:-4px 0;border-radius:6px;}
+QScrollArea, QScrollArea > QWidget > QWidget {background:@window@;}
+QWidget#faceTab {background:@window@;}
+#identityPanel QPushButton, #identityPanel QTabBar::tab {padding:4px 5px;}
 #identityPanel QSpinBox {padding:3px;}
-#strandPanel QPushButton, #strandPanel QComboBox {padding:4px 5px;font-size:12px;}
-QWidget#clothTab {background:#21212b;}
-#atelier QPushButton, #atelier QTabBar::tab, #atelier QComboBox {padding:4px 5px;font-size:12px;}
+#strandPanel QPushButton, #strandPanel QComboBox {padding:4px 5px;}
+QWidget#clothTab {background:@window@;}
+#atelier QPushButton, #atelier QTabBar::tab, #atelier QComboBox {padding:4px 5px;}
 #atelier QSpinBox {padding:3px;}
-QWidget#lightTab {background:#21212b;}
-#celestial QPushButton, #celestial QTabBar::tab, #celestial QComboBox {padding:5px 6px;font-size:12px;}
+QWidget#lightTab {background:@window@;}
+#celestial QPushButton, #celestial QTabBar::tab, #celestial QComboBox {padding:5px 6px;}
 #celestial QSpinBox {padding:3px;}
-#celestial QLabel {font-size:12px;}
-#motionSheet QPushButton:disabled, #motion QPushButton:disabled {color:#81818f;background:#292933;}
-QWidget#motionTab {background:#21212b;}
-#motion QPushButton, #motion QTabBar::tab, #motion QComboBox {padding:5px 6px;font-size:12px;}
-#motion QSpinBox {padding:4px;font-size:12px;}
-#motion QLabel {font-size:12px;}
-#motionSheet QPushButton#play {background:#534281;border-color:#9272d9;}
-#intelligence QPushButton, #intelligence QToolButton, #intelligence QComboBox, #intelligence QSpinBox {padding:4px;font-size:12px;}
-#intelligence QLabel, #intelligence QCheckBox {font-size:12px;}
-#intelligence QPushButton#fit:enabled {background:#534281;border-color:#9272d9;}
-QLabel#liveBadge { background:#25433e; color:#91f5cf; border-radius:5px; font-size:12px; font-weight:700; padding:7px 10px; }
-QPushButton#follow {background:#534281;border-color:#9272d9;}
-#handTools QLabel#handTitle {color:#c5b1fa;font-weight:600;padding-top:5px;}
+#motionSheet QPushButton:disabled, #motion QPushButton:disabled {color:@disabled@;background:@inactive@;}
+QWidget#motionTab {background:@window@;}
+#motion QPushButton, #motion QTabBar::tab, #motion QComboBox {padding:5px 6px;}
+#motion QSpinBox {padding:4px;}
+#intelligence QPushButton, #intelligence QToolButton, #intelligence QComboBox, #intelligence QSpinBox {padding:4px;}
+#comparison QPushButton, #comparison QToolButton, #comparison QComboBox {padding:5px 7px;}
+#comparison QToolButton[thumb="true"] {padding:5px 1px;}
+#comparison QPushButton[zone="true"] {padding:5px 8px;text-align:left;}
+#comparison QPushButton[worst="true"] {border-color:@warning@;}
+#comparison QPushButton:disabled {color:@disabled@;background:@inactive@;}
+#comparison QLabel#comparisonNotice {color:@warning@;}
+QLabel#liveBadge { background:@jadeFill@; color:@jade@; border-radius:5px;  padding:7px 10px; }
+#handTools QLabel#handTitle {color:@gold@;padding-top:5px;}
 #handGuide QPushButton, #handTools QPushButton {padding:5px 6px;}
-#handTools QPushButton:disabled {color:#81818f;background:#292933;}
-#motionReview QLabel#reviewSummary {font-size:14px;color:#e6defe;padding:8px;background:#2b293a;border-radius:5px;}
-#motionReview QTableWidget {background:#1a1a23;alternate-background-color:#23232f;selection-background-color:#504078;border:1px solid #393746;}
-#motionReview QHeaderView::section {background:#302d41;color:#e7e1fa;border:0;padding:6px 3px;}
-#motionReview QScrollBar:horizontal {background:#21212b;height:10px;}
-#motionReview QScrollBar::handle:horizontal {background:#524f68;min-width:24px;border-radius:4px;}
+#handTools QPushButton:disabled {color:@disabled@;background:@inactive@;}
+#motionReview QLabel#reviewSummary {color:@goldText@;padding:8px;background:@panel@;border-radius:5px;}
+#motionReview QTableWidget {background:@base@;alternate-background-color:@panel@;selection-background-color:@goldFill@;selection-color:@goldText@;border:1px solid @line@;}
+#motionReview QHeaderView::section {background:@button@;color:@gold@;border:0;padding:6px 3px;}
+#motionReview QScrollBar:horizontal {background:@window@;height:10px;}
+#motionReview QScrollBar::handle:horizontal {background:@outline@;min-width:24px;border-radius:4px;}
 #motionReview QScrollBar::add-line:horizontal, #motionReview QScrollBar::sub-line:horizontal {width:0;}
-#motionReview QPushButton:disabled {color:#81818f;background:#292933;}
-#motionReview QPushButton#applyRunPreset:enabled, #motionReview QPushButton#reviewSeek:enabled {background:#534281;border-color:#9272d9;}
-QPushButton#generate {background:#503e78;border-color:#8566ca;color:#efe9ff;}
-QPushButton#generate:hover {background:#634c94;}
-QPushButton#apply:disabled, QPushButton#generate:disabled {color:#81818f;background:#292933;border-color:transparent;}
+#motionReview QPushButton:disabled {color:@disabled@;background:@inactive@;}
+QPushButton#apply:disabled, QPushButton#generate:disabled {color:@disabled@;background:@inactive@;border-color:transparent;}
+
+/* Animation workspace */
+QLabel#skeletonTitle {color:@ice@;padding:5px 9px;}
+QWidget#animationTools QPushButton {background:transparent;padding:8px 7px;}
+QWidget#animationTools QPushButton:hover {background:@hover@;}
+QWidget#animationTools QPushButton:checked, #motionTabs QTabBar::tab:selected,
+#motionSheet QPushButton:checked {background:@iceFill@;border:1px solid @iceLine@;color:@ice@;}
+QWidget#animationTools QPushButton:disabled {color:@disabled@;}
+QDockWidget#animationLibrary::title {color:@ice@;}
+#animationLibrary QTreeWidget {selection-background-color:#235878;selection-color:#f2faff;}
+#animationLibrary QTreeWidget::item {padding:3px;}
+#animationLibrary QPushButton#createClip:enabled, #motionSheet QPushButton#play:enabled,
+#motion QPushButton#startBody {background:#86d4fa;border:1px solid #bbeaff;color:#102037;}
+#animationLibrary QPushButton#createClip:hover:enabled, #motionSheet QPushButton#play:hover:enabled,
+#motion QPushButton#startBody:hover {background:#b2e7ff;}
+#motion QLabel#motionHint {color:@muted@;padding:10px;background:@panel@;border-radius:5px;}
+#clipPanel QPushButton:disabled, #clipPanel QComboBox:disabled, #motionSheet QComboBox:disabled,
+#motionSheet QCheckBox:disabled, #motionSheet QSpinBox:disabled {color:@disabled@;}
+
+/* Keep the overlay colours legible against both palettes. */
+QLabel#comparisonLegend {background:#191b20;color:#e0e1e4;border-radius:4px;}
+QMessageBox QLabel#qt_msgbox_label {color:@bright@;padding-top:3px;}
+QMessageBox QLabel#qt_msgbox_informativelabel {color:@muted@;padding-bottom:8px;}
+QMessageBox QPushButton {padding:7px 12px;}
+QMessageBox QPushButton:focus {border-color:@goldLine@;}
+QDockWidget::close-button:hover,QDockWidget::float-button:hover {background:@hover@;}
+
+/* Object library and piece inspector */
+QToolBar#main #primitives QToolButton {padding:7px 10px;color:@muted@;}
+QToolBar#main #primitives QToolButton:hover {color:@bright@;background:@hover@;}
+QToolBar#main #primitives QToolButton:checked {color:@jade@;background:@jadeFill@;border-color:@jadeLine@;}
+QToolBar#main #primitives QToolButton#objectExport {padding-right:16px;}
+QToolBar#zones #pieceTools QToolButton {background:transparent;padding:5px 6px;color:@muted@;}
+QToolBar#zones #pieceTools QToolButton:hover {background:@hover@;color:@bright@;}
+QToolBar#zones #pieceTools QToolButton:checked {background:@jadeFill@;color:@jade@;border-color:@jadeLine@;}
+#objectLibrary QToolButton[section="true"], #objectInspector QToolButton[section="true"], QToolButton#section_pieceTransform {color:@jade@;padding:6px;background:@panel@;}
+#objectLibrary QToolButton[section="true"]:hover,#objectInspector QToolButton[section="true"]:hover, QToolButton#section_pieceTransform:hover {background:@hover@;}
+#objectLibrary QToolButton[tile="true"], #objectInspector QToolButton[tile="true"] {padding:5px 2px;border:1px solid @line@;border-radius:7px;background:qlineargradient(x1:0,y1:0,x2:.6,y2:1,stop:0 @button@,stop:1 @panel@);}
+#objectLibrary QToolButton[tile="true"]:hover,#objectInspector QToolButton[tile="true"]:hover {color:@jade@;border-color:@jadeLine@;background:@jadeFill@;}
+#objectLibrary QToolButton[tile="true"]:pressed,#objectInspector QToolButton[tile="true"]:pressed {background:@hover@;}
+#objectLibrary QToolButton[vial="true"] {padding:3px 0px;border:1px solid @line@;border-radius:6px;background:@panel@;}
+#objectLibrary QToolButton[vial="true"]:hover {background:@jadeFill@;border-color:@jadeLine@;}
+#objectLibrary QToolButton[vial="true"]:checked {background:@goldFill@;border-color:@goldLine@;}
+#objectLibrary QPushButton#brewPotion {background:@goldFill@;border-color:@goldLine@;color:@goldText@;padding:7px;}
+#objectLibrary QPushButton#brewPotion:hover {background:@hover@;color:@gold@;}
+#objectLibrary QLabel#piecesHeading, #objectInspector QLabel#pieceHeading {color:@jade@;padding:4px 2px;}
+#objectLibrary QLabel#pieceCount {color:@jade@;border-radius:7px;background:@jadeFill@;padding:3px 8px;}
+#objectLibrary QLineEdit:focus,#objectInspector QComboBox:focus {border-color:@jadeLine@;}
+#objectInspector QPushButton {padding:5px;}
+#objectInspector QLabel#selectionHint {color:@muted@;padding:10px;border-radius:6px;background:@panel@;}
+QTreeWidget#pieceTree {border:none;padding:4px 5px;background:@window@;selection-background-color:@jadeFill@;selection-color:@jade@;}
+QTreeWidget#pieceTree::item {height:26px;padding:1px 3px;}
+QTreeWidget#pieceTree::item:has-children {color:@gold@;background:@panel@;border-radius:4px;}
+QTreeWidget#pieceTree::item:hover {background:@hover@;border-radius:4px;}
+QTreeWidget#pieceTree::item:selected {background:@jadeFill@;color:@jade@;border-radius:4px;}
+QTreeWidget#pieceTree::indicator {width:17px;height:17px;border:none;background:transparent;image:url(:/assets/eye-closed.svg);}
+QTreeWidget#pieceTree::indicator:checked {image:url(:/assets/eye-open.svg);}
+QTreeWidget#pieceTree::indicator:hover {background:@hover@;border-radius:4px;}
+#objectInspector QLabel#keyHint {background:@button@;color:@gold@;border-radius:4px;padding:4px 8px;}
+QToolBar#main QToolButton#workspace_outfitButton:checked {background:@silkFill@;border-color:@silkLine@;color:@silk@;}
+QToolBar#main #outfitFocus QToolButton {padding:7px 10px;}
+#atelier QLabel#patternTitle {color:@silk@;padding:5px 0;}
+#atelier QPushButton#dress, #atelier QPushButton#tryPlay:checked {color:@silk@;background:@silkFill@;border:1px solid @silkLine@;}
+#atelier QLabel#fitNote {background:@panel@;color:@muted@;padding:7px;border-radius:5px;}

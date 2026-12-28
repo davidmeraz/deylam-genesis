@@ -10,11 +10,11 @@ namespace deylam {
 class StrandPanel : public QWidget {
     View &view;
     std::function<bool(J)> dispatch;
-    QComboBox *profile, *style, *lock, *xray;
+    QComboBox *profile, *lock, *xray;
     QSlider *opacity;
     QLabel *opacityValue;
     QCheckBox *show, *solo, *protect;
-    QPushButton *create, *color;
+    QPushButton *create, *preview, *color;
     QLabel *status;
     QWidget *tools, *part;
     Scene before;

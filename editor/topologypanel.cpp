@@ -1,5 +1,6 @@
 #include "topologypanel.h"
 #include "topology.h"
+#include "theme.h"
 #include <QtWidgets>
 namespace deylam {
 TopologyPanel::TopologyPanel(View &v, std::function<bool(J)> command) : view(v) {
@@ -7,7 +8,7 @@ TopologyPanel::TopologyPanel(View &v, std::function<bool(J)> command) : view(v) 
     layout->setSpacing(7);
     auto section = [layout](QString text) {
         auto *label = new QLabel(text);
-        label->setStyleSheet("color:#baa3ff; font-weight:600; padding-top:5px;");
+        label->setProperty("topologyHeading", true);
         layout->addWidget(label);
     };
     auto row = [layout]() {

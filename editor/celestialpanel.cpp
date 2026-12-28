@@ -159,7 +159,16 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
         updates.append([=](const J &p, const J &m) { box->setChecked((local ? m : p)[key].toBool()); });
         return box;
     };
-    layout->addWidget(check("enabled", "Sombreado anime"));
+    auto *back = new QPushButton("Volver a propiedades");
+    back->setObjectName("backToPiece");
+    connect(back, &QPushButton::clicked, this, [this] { view.setCelestial(false); });
+    layout->addWidget(back);
+    auto *enabled = check("enabled", "Sombreado anime");
+    layout->addWidget(enabled);
+    updates.append([this, back, enabled](const J &, const J &) {
+        back->setVisible(objects);
+        enabled->setText(objects ? "Activar luz y materiales" : "Sombreado anime");
+    });
     auto *presets = new QHBoxLayout;
     layout->addLayout(presets);
     for (QString key : {"studio", "sunset", "moon"}) {
@@ -171,6 +180,7 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
     }
     auto *tabs = new QTabWidget;
     layout->addWidget(tabs);
+    tabs->setObjectName("surfaceTabs");
     auto tab = [&](QString name) {
         auto *page = new QWidget;
         page->setObjectName("lightTab");
@@ -193,9 +203,17 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
         spin->setFixedWidth(43);
         spin->setAlignment(Qt::AlignCenter);
         int r = grid->rowCount();
-        grid->addWidget(new QLabel(label), r, 0);
+        auto *caption = new QLabel(label);
+        grid->addWidget(caption, r, 0);
         grid->addWidget(s, r, 1);
         grid->addWidget(spin, r, 2);
+        if (key == "hairInk" || key == "hairShadow" || key == "rootShadow")
+            updates.append([=, this](const J &, const J &) {
+                const bool visible = !view.scene.anatomy.profile.isEmpty();
+                caption->setVisible(visible);
+                s->setVisible(visible);
+                spin->setVisible(visible);
+            });
         connect(spin, &QSpinBox::editingFinished, this, [=] { s->setValue(spin->value()); });
         connect(s, &QSlider::sliderPressed, this, [this] { before = view.scene; });
         connect(s, &QSlider::valueChanged, this, [=, this](int value) {
@@ -215,7 +233,7 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
         });
         connect(s, &QSlider::sliderReleased, this, [this, label] {
             if (before.materials != view.scene.materials || before.celestial != view.scene.celestial)
-                view.commit(before, "Celestial · " + label);
+                view.commit(before, "Luz y material · " + label);
             else
                 sync();
             before = {};
@@ -265,7 +283,7 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
     mat->addWidget(name, 0, 0, 1, 3);
     auto *role = new QComboBox;
     role->setObjectName("role");
-    role->addItems({"Tela", "Piel", "Cabello", "Metal", "Gema", "Cuero", "Ojo", "Dibujo"});
+    role->addItems(finishLabels.first(glassRole));
     mat->addWidget(role, 1, 0, 1, 3);
     connect(role, &QComboBox::activated, this,
             [this](int i) { dispatch(change("role", finishes.at(i), true)); });
@@ -285,6 +303,11 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
         name->setToolTip(object);
         mat->parentWidget()->setEnabled(!m.isEmpty());
         reset->setEnabled(view.scene.materials.contains(object));
+        if (view.scene.anatomy.profile.isEmpty() && role->count() == glassRole)
+            role->addItems(finishLabels.mid(glassRole));
+        else if (!view.scene.anatomy.profile.isEmpty())
+            while (role->count() > glassRole)
+                role->removeItem(role->count() - 1);
         role->setCurrentIndex(finishes.indexOf(m["role"].toString()));
     });
     auto *frames = new QHBoxLayout;
@@ -295,6 +318,11 @@ CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), di
         connect(btn, &QPushButton::clicked, this,
                 [this, region] { dispatch({{"command", "celestial.frame"}, {"region", region}}); });
         updates.append([=, this](const J &, const J &) {
+            const bool object = objects || (view.scene.anatomy.profile.isEmpty() && !view.scene.meshes.empty());
+            if (region == "portrait")
+                btn->setVisible(!object);
+            else
+                btn->setText(object ? "Encuadrar objeto" : "Cuerpo entero");
             btn->setEnabled(region == "portrait" ? nativeBody(view.scene) && currentMaster(view.scene)
                                                  : !view.scene.meshes.empty());
         });

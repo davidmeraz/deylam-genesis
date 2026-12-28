@@ -6,6 +6,7 @@
 #include "handvolume.h"
 #include "feet.h"
 #include "torso.h"
+#include "reach.h"
 #include <memory>
 namespace deylam {
 struct Pose;
@@ -20,6 +21,8 @@ struct Pane {
     QList<int> subset;
 };
 SurfaceHit surface(const Scene &, const Pane &, QPointF, int skip = -1);
+inline const QStringList cameraViews{"front", "side", "back", "top", "orbit"};
+inline const QStringList cameraLabels{"Frente", "Perfil", "Espalda", "Arriba", "3D"};
 class View : public QVulkanWindow {
   public:
     Scene scene, base;
@@ -27,7 +30,7 @@ class View : public QVulkanWindow {
     bool anatomyMode = false, measurements = true;
     bool bodyMode = false, expressionMode = false, bodyPose = false, bodyOverlay = false;
     struct LimbStudy {
-        bool feet = false, upperBody = false;
+        bool feet = false, upperBody = false, reach = false;
         bool active = false, left = false, overlay = false, quad = false;
         int angle = 0;
         Camera camera;
@@ -41,6 +44,7 @@ class View : public QVulkanWindow {
         float distance() const { return geometry.length * percent / 100; }
         const QStringList &names() const {
             if (upperBody) return torsoViews;
+            if (reach) return zone().views();
             if (feet)
                 return volume ? footVolumeViews : footViews;
             return volume ? volumeViews : handViews;
@@ -48,18 +52,33 @@ class View : public QVulkanWindow {
         const HandFrame &frame(int i) const { return volume ? geometry.cameras[i] : frames[i]; }
         Reference &reference(int i) { return volume ? photos[left][i] : refs[i]; }
         bool &superimpose() { return volume ? volumeOverlay : overlay; }
+        // Arms and legs keep their drawings in the scene, so these only match one test.
+        Reach zone() const { return {feet, left}; }
+        int drawnTest = 0;
+        bool details = true;
+        std::array<ReachFrame, 5> plates;
         QList<V> markers;
         QString previousMask;
         bool previousPose = false, previousRelief = false;
-    } hand, foot{true}, torso{false, true}, headNeck{false, true};
+    } hand, foot{true}, torso{false, true}, headNeck{false, true}, arms{false, false, true, false, true},
+        legs{true, false, true};
     LimbStudy &limb() {
-        return headNeck.active ? headNeck : torso.active ? torso : foot.active ? foot : hand;
+        return headNeck.active ? headNeck
+               : torso.active  ? torso
+               : arms.active   ? arms
+               : legs.active   ? legs
+               : foot.active   ? foot
+                               : hand;
     }
-    const LimbStudy &limb() const {
-        return headNeck.active ? headNeck : torso.active ? torso : foot.active ? foot : hand;
-    }
+    const LimbStudy &limb() const { return const_cast<View *>(this)->limb(); }
+    bool drawnPose() const { return !limb().reach || (limb().feet ? legTest : armTest) == limb().drawnTest; }
+    void showDrawnPose();
     QList<float> sculptMask(const Mesh &mesh, bool mirror) const;
     void focusLimb(int angle);
+    // Fixed cameras of the current space. An empty label marks one that it lacks.
+    QStringList viewLabels() const;
+    int viewIndex() const; // -1 with a free camera or several panes
+    void lookFrom(int index);
     void setLimbVolume(bool enabled, int angle);
     void leaveLimb();
     int armTest = 0, legTest = 0;
@@ -125,9 +144,18 @@ class View : public QVulkanWindow {
         else
             requestUpdate();
     }
+    bool objectMode = false;
+    QSet<QString> selectedPieces;
+    QRect selectionBox;
+    void selectPieces(const QSet<QString> &names);
+    void selectBox(const Pane &pane, QRect box, bool additive);
     bool celestialMode = false;
     void setCelestial(bool);
-    bool atelierMode = false;
+    bool atelierMode = false, garmentsOnly = false, showUnderClothes = false;
+    // Local fitting room transport. Never seek or replace a saved animation.
+    Motion fittingMotion;
+    float fittingFrame = 0;
+    int fittingArm = 0, fittingLeg = 0;
     void setAtelier(bool);
     bool hairReferences() const {
         return strandsMode && (scene.refs.contains("hair_front") || scene.refs.contains("hair_side") ||
@@ -178,7 +206,7 @@ class View : public QVulkanWindow {
     QSet<int> missing;
     std::function<void(QString)> info;
     std::function<void(Scene, QString)> commit;
-    std::function<void()> changed;
+    std::function<void()> changed, moved;
     QList<Pane> panes() const;
     Pane at(QPointF pos) const;
     QVulkanWindowRenderer *createRenderer() override;
@@ -187,6 +215,8 @@ class View : public QVulkanWindow {
             updateBody();
         revision++;
         geom += mesh;
+        if (moved)
+            moved();
         requestUpdate();
     }
     A inkPath;

@@ -55,12 +55,12 @@ J runAtlasJob(QWidget *parent, Scene &s, J j) {
 namespace {
 QPixmap contourChart(int size, const A &profiles) {
     QPixmap chart(size, size);
-    chart.fill(QColor("#1b1c26"));
+    chart.fill(QColor("#141929"));
     QPainter p(&chart);
     p.setRenderHint(QPainter::Antialiasing);
     const QStringList titles{"Ancho", "Profundidad"};
     const QStringList legend{"Base", "Referencia", "Propuesta"};
-    const QColor colors[]{QColor("#aaa7ca"), QColor("#ff9582"), QColor("#50e1ce")};
+    const QColor colors[]{QColor("#a9b4d4"), QColor("#ff9582"), QColor("#50e1ce")};
     for (int d = 0; d < 2; ++d) {
         const auto rows = profiles[d].toArray();
         double peak = 1;
@@ -219,14 +219,14 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
         if (!v)
             img = s.refs.value(atlasKey(i + 1)).image;
         else {
-            QString file = v == 1   ? "Lamina"
-                           : v == 2 ? "Base-frontal"
-                           : v == 3 ? "Escala"
-                                    : QString("Vista-0%1").arg(v - 3);
+            const QString file = v == 1   ? atlasFolders[i] + "/Lamina.png"
+                                 : v == 2 ? atlasFolders[i] + "/Base-frontal.png"
+                                 : v == 3 ? atlasFolders[i] + "/Escala.png"
+                                          : atlasViewFile(root->text(), i + 1, v - 3);
             try {
-                img = readPlate(QDir(root->text()).filePath(atlasFolders[i] + "/" + file + ".png"));
+                img = readPlate(QDir(root->text()).filePath(file));
             } catch (const std::exception &) {
-                preview->setText(file + ".png no disponible en esta zona");
+                preview->setText(QFileInfo(file).fileName() + " no disponible en esta zona");
                 return;
             }
         }
@@ -240,8 +240,13 @@ void openAtlas(QWidget *parent, const Scene &s, QString project, std::function<J
         QObject::connect(c, &QComboBox::currentIndexChanged, &d, refresh);
     QObject::connect(root, &QLineEdit::textChanged, &d, refresh);
     button("Importar 31 láminas y 4 vistas del cuerpo", [&] {
-        run({{"command", "atlas.import"}, {"path", root->text()}});
-        report->setPlainText("31 láminas importadas. Calibra la estatura para empezar.");
+        const int guides =
+            run({{"command", "atlas.import"}, {"path", root->text()}})["guides"].toInt();
+        QString text = "31 láminas importadas. Calibra la estatura para empezar.";
+        if (guides)
+            text += QString("\n%1 zonas se armaron con vistas sueltas y solo sirven de guía visual.")
+                        .arg(guides);
+        report->setPlainText(text);
         view->setCurrentIndex(0);
         refresh();
     });

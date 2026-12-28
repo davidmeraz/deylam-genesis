@@ -263,7 +263,7 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
         });
         connect(slider, &QSlider::sliderReleased, this, [this, t] {
             if (before.anatomy.identity != view.scene.anatomy.identity)
-                view.commit(before, QString("Identidad · %1").arg(t.label));
+                view.commit(before, QString("Rostro · %1").arg(t.label));
             before = {};
         });
         connect(field, &QSpinBox::editingFinished, this,
@@ -295,7 +295,7 @@ void IdentityPanel::sync() {
         status->setText(
             nativeBody(s)
                 ? "La geometría cambió. Deshaz la edición para recuperar los controles."
-                : "Identidad necesita un cuerpo nativo de Anatomy. Crea uno en un proyecto nuevo.");
+                : "El rostro necesita un cuerpo nativo. Crea uno en Cuerpo con un proyecto nuevo.");
     else if (p.isEmpty())
         status->setText("Añade rasgos a esta base de Anatomy.");
     if (!native || p.isEmpty())

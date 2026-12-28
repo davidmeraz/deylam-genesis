@@ -4,6 +4,12 @@
 #include <QtWidgets>
 namespace deylam {
 namespace {
+QLabel *legendLabel(const QString &text) {
+    auto *label = new QLabel(text);
+    label->setObjectName("comparisonLegend");
+    return label;
+}
+
 void coverage(QWidget *parent, View &v) {
     const Scene before = v.scene;
     QDialog dialog(parent);
@@ -31,8 +37,8 @@ void coverage(QWidget *parent, View &v) {
     layout.addWidget(new QLabel("Sien                         Frente                         Sien"), 0,
                      Qt::AlignCenter);
     layout.addWidget(map);
-    layout.addWidget(new QLabel("<font color='#ff8279'>● Expuesto</font>　<font color='#69dcbd'>● "
-                                "Rellenado</font>　<font color='#9392b9'>● Cubierto</font>"),
+    layout.addWidget(legendLabel("<font color='#ff8279'>● Expuesto</font>　<font color='#69dcbd'>● "
+                                "Rellenado</font>　<font color='#98a3c6'>● Cubierto</font>"),
                      0, Qt::AlignCenter);
     auto *report = new QLabel;
     report->setWordWrap(true);
@@ -68,7 +74,7 @@ void coverage(QWidget *parent, View &v) {
                     p.fillRect(x * step + 1, y * step + 1, step - 2, step - 2,
                                QColor(line[x] == '1'  ? "#ff8279"
                                       : old[x] == '1' ? "#69dcbd"
-                                                      : "#777698"));
+                                                      : "#7f8bb0"));
             }
             p.end();
             map->setPixmap(grid);
@@ -134,7 +140,7 @@ void integration(QWidget *parent, View &v) {
     field("rootShadow", "Sombra de raíces (%)", 0, 100, before.celestial.value("rootShadow").toInt());
     auto *report = new QLabel;
     report->setWordWrap(true);
-    form.addRow(new QLabel(
+    form.addRow(legendLabel(
         "<font color='#6de596'>● Contacto</font> · <font color='#ffd16a'>● Separada</font><br>"
         "<font color='#ff697b'>● Profunda o flotante</font> · <font color='#70adff'>● "
         "Protegida</font>"));
@@ -263,7 +269,7 @@ void comparison(QWidget *parent, View &v) {
     box.addWidget(scroll);
     auto *score = new QLabel;
     box.addWidget(score);
-    box.addWidget(new QLabel(
+    box.addWidget(legendLabel(
         "<font color='#24c3b5'>■ Solo modelo</font> · <font color='#fb695b'>■ Solo referencia</font><br>"
         "Máscara de referencia · Clic izquierdo añade pelo, derecho borra."));
     auto *buttons = new QHBoxLayout;
@@ -330,19 +336,28 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     profile->addItem("Masculino", "male");
     profile->addItem("Femenino", "female");
     layout->addWidget(profile);
-    auto *preset = new QHBoxLayout;
-    layout->addLayout(preset);
-    style = new QComboBox;
-    style->addItem("Corto", "short");
-    style->addItem("Melena", "bob");
-    style->addItem("Largo", "long");
-    preset->addWidget(style, 1);
     create = new QPushButton;
-    preset->addWidget(create);
+    create->setObjectName("createHair");
+    layout->addWidget(create);
     connect(create, &QPushButton::clicked, this, [this] {
         dispatch({{"command", "strands.create"},
-                  {"profile", profile->currentData().toString()},
-                  {"style", style->currentData().toString()}});
+                  {"profile", profile->currentData().toString()}, {"style", "vivo"}});
+    });
+    preview = new QPushButton("Probar movimiento");
+    preview->setObjectName("previewHair");
+    preview->setToolTip("Reproduce el clip actual con físicas. Si no hay clip, crea una caminata.");
+    layout->addWidget(preview);
+    connect(preview, &QPushButton::clicked, this, [this] {
+        const auto &motion = view.scene.motion;
+        if (motion.clip.isEmpty() && !dispatch({{"command", "motion.create"}, {"clip", "walk"}}))
+            return;
+        if ((!motion.physics || !motion.secondaryDynamics) &&
+            !dispatch({{"command", "motion.set"},
+                       {"values", J{{"physics", true}, {"secondaryDynamics", true}}}}))
+            return;
+        if (dispatch({{"command", "workspace.set"}, {"name", "animation"}}) &&
+            dispatch({{"command", "celestial.frame"}, {"region", "portrait"}}))
+            dispatch({{"command", "motion.play"}});
     });
     auto *load = new QPushButton("Referencia 2 × 2…");
     layout->addWidget(load);
@@ -379,7 +394,7 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     solo = new QCheckBox("Solo cabello");
     solo->setObjectName("hairOnly");
     solo->setToolTip(
-        "Oculta al personaje solo en Cabello. Conserva el casquete y los mechones visibles.");
+        "Muestra solo los mechones visibles. Oculta temporalmente el personaje y el casquete.");
     box->addWidget(solo);
     connect(solo, &QCheckBox::clicked, this, [this](bool on) {
         view.hairOnly = on;
@@ -622,19 +637,18 @@ void StrandPanel::sync() {
     bool empty = s.meshes.empty(), ready = nativeBody(s) && currentMaster(s);
     bool active = ready && !h.locks.empty();
     profile->setVisible(empty);
-    style->setVisible(empty || ready);
+    preview->setVisible(active);
     create->setVisible(empty || ready);
     status->setVisible(!active);
     status->setText(
-        empty ? "Elige una base y un peinado."
+        empty ? "Elige una base para la melena hasta los hombros."
         : ready
             ? "Añade cabello al cuerpo actual."
             : "Se necesita una base nativa de Anatomy. Si modificaste la geometría, deshaz la edición.");
     tools->setVisible(active);
-    create->setText(active ? "Reemplazar" : "Crear cabello");
+    create->setText(active ? "Reemplazar por melena viva" : "Crear melena viva");
     if (!active)
         return;
-    style->setCurrentIndex(style->findData(h.style));
     solo->setChecked(view.hairOnly);
     xray->setEnabled(!view.hairOnly);
     xray->setCurrentIndex(xray->findData(view.hairXray));

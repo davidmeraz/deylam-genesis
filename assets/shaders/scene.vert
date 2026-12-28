@@ -76,6 +76,8 @@ void main() {
         if(options.x>0.) dualBlend(bindPoint,bindNormal,point,rotated,headUp);
         if(dot(rotated,rotated)>1e-10) normal=normalize(rotated);
     }
+    if (pc.mode==5 && (finish.x==14. || finish.x==15.))
+        point.y+=.004*sin(pc.pixel.x*2.1);
     gl_Position=pc.vp*point;
     if (pc.mode==11 || pc.mode==12) {
         // The overlay width slot carries the active joint in inspection passes.
@@ -98,6 +100,8 @@ void main() {
         vec3 right=normalize(rows[0]), up=-normalize(rows[1]);
         vec3 towardCamera=cross(right,up);
         viewNormal=normal*mat3(right,up,towardCamera);
+        if (finish.x==4. && anatomy.w< -1.5)
+            localNormal=point.xyz*mat3(right,up,towardCamera);
         viewUp=headUp*mat3(right,up,towardCamera)/max(length(headUp),1e-5);
         tint=(pc.mode==4 || pc.mode==8) ? viewNormal : color;
         material=finish;

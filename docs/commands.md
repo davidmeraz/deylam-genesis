@@ -133,7 +133,9 @@ Con Celestial activo, el visor dibuja el borde del líquido (`aura`), la esencia
 
 ## Espacios y cuerpo
 
-Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin crear un paso de historial. Desde MCP conectado al editor usa `genesis_view` con el argumento `workspace`. Los espacios comparten el personaje, la visibilidad guardada y el nivel de escultura del cuerpo nativo. En Rig y Animación el visor aplica la pose al nivel activo. El GLB animado incluye el detalle activo. La edición directa de vértices y la topología conservan la malla base.
+Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin crear un paso de historial. Desde MCP conectado al editor usa `genesis_view` con el argumento `workspace`. Los espacios de personaje, vestimenta y animación comparten el personaje, la visibilidad guardada y el nivel de escultura del cuerpo nativo. En Rig y Animación el visor aplica la pose al nivel activo. El GLB animado incluye el detalle activo. La edición directa de vértices y la topología conservan la malla base.
+
+La barra superior da acceso a Animación, Personajes, Vestimenta y Objetos. Personajes recuerda la última zona de Cuerpo y Cabeza. El comando abre cualquiera de ellos sin pasar por su etapa.
 
 | name o workspace | Panel y vista |
 |---|---|
@@ -144,13 +146,13 @@ Usa `workspace.set` en el editor para cambiar el encuadre y las herramientas sin
 | legs | Las dos piernas de la pelvis al tobillo, con sus dibujos, error por tramo y pruebas de rodilla |
 | feet | Pie activo, cuatro siluetas y cuatro cámaras de volumen, escultura local y pruebas de tobillo, antepié y dedos |
 | hands | Mano derecha o izquierda, referencias locales, pruebas de pose y pinceles por dedo |
-| face | Identidad con pestaña Rostro y cabello oculto |
+| face | Rostro con el cabello oculto |
 | hair | Cabello y guías |
-| expression | Identidad con pestaña Expresión y peinado visible |
-| outfit | Vestuario |
-| material | Celestial |
-| rig | Motion con huesos al disponer de un clip |
-| animation | Motion sin la superposición de huesos |
+| expression | Rostro con la pestaña Expresión y el peinado visible |
+| outfit | Vestimenta, con controles de corte, piezas, color y pruebas de movimiento |
+| material | Luz y material, con el sombreado Celestial |
+| rig | Animación con huesos al disponer de un clip |
+| animation | Animación sin la superposición de huesos |
 | preview | Personaje completo en reposo con las piezas visibles y el nivel de escultura activo en el cuerpo nativo |
 
 Ejemplo de consola para una escena vacía. El destino del GLB debe ser una ruta de salida disponible.
@@ -609,7 +611,7 @@ El motor conserva las capas exteriores 0 a 3. Añade guías interiores en la cap
 
 ### Inspección del contacto
 
-Activa **Solo cabello** en el panel de **Cabello** para ocultar el personaje y conservar el casquete y los mechones visibles. Puedes ocultar también `Hair.Cap` desde el árbol de escena para trabajar por dentro. La casilla de aislamiento solo afecta a este modo y se conserva al volver a él durante la sesión del documento. No cambia el historial ni la visibilidad guardada o exportada. En MCP conectado usa `genesis_view` con `{"workspace":"hair","hairOnly":true}` y cambia a `false` para volver a ver al personaje.
+Activa **Solo cabello** en el panel de **Cabello** para ver únicamente los mechones visibles. El personaje y el casquete `Hair.Cap` se ocultan en el visor y en el árbol de escena hasta que desactives la casilla o salgas de Cabello. La casilla de aislamiento solo afecta a este modo y se conserva al volver a él durante la sesión del documento. No cambia el historial ni la visibilidad guardada o exportada. En MCP conectado usa `genesis_view` con `{"workspace":"hair","hairOnly":true}` y cambia a `false` para volver a ver al personaje.
 
 Para revisar la unión con la piel en vista sólida, desactiva **Solo cabello** y elige **Personaje translúcido** para ver los mechones a través de la cabeza o **Cabello translúcido** para seguir la superficie de la piel bajo el flequillo. Ajusta **Opacidad** y gira el visor. Los mechones de la nuca también pueden verse a través de la cara. Comprueba el perfil antes de interpretar una superposición como un cruce. **Vista normal** desactiva la transparencia. Cada documento abre con vista normal, sin aislamiento y con opacidad de inspección del 45 %. Estos ajustes solo afectan al visor de Cabello.
 

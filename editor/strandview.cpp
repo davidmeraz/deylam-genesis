@@ -26,7 +26,7 @@ static QPointF project(const Pane &pane, V pt) {
 void View::paintGuide(QPainter &p, const Pane &pane) const {
     if (!rootColors.isEmpty() && currentMaster(scene)) {
         p.save();
-        p.setPen(QPen(QColor("#211d2c"), 1));
+        p.setPen(QPen(QColor("#141a2c"), 1));
         for (auto [index, color] : rootColors.asKeyValueRange()) {
             if (index >= scene.anatomy.hair.locks.size())
                 continue;
@@ -50,13 +50,13 @@ void View::paintGuide(QPainter &p, const Pane &pane) const {
     QPolygonF path;
     for (auto pt : guideCurve(scene.anatomy, id))
         path << project(pane, pt);
-    p.setPen(QPen(QColor(22, 17, 42, 200), 4));
+    p.setPen(QPen(QColor(14, 19, 38, 200), 4));
     p.drawPolyline(path);
     p.setPen(QPen(QColor("#8aebdc"), 1.6));
     p.drawPolyline(path);
     int i = 0;
     for (auto pt : guidePoints(scene.anatomy, id)) {
-        p.setPen(QPen(QColor("#231c36"), 1.5));
+        p.setPen(QPen(QColor("#141a2c"), 1.5));
         p.setBrush(QColor(i == dragKnot ? "#ffffff" : i == 0 ? "#ffc37d" : "#98f6e6"));
         p.drawEllipse(project(pane, pt), 4.5, 4.5);
         i++;

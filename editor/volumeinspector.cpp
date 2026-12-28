@@ -1,3 +1,4 @@
+#include "theme.h"
 #include "torsopanel.h"
 #include "volume.h"
 #include "anatomy.h"
@@ -13,7 +14,7 @@ class SectionPlot : public QWidget {
     QLineF chord;
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
-        p.fillRect(rect(), QColor("#191b24"));
+        p.fillRect(rect(), QColor(tone("#0b0c0e", "#f1f2f3")));
         if (before.empty()) {
             p.drawText(rect(), Qt::AlignCenter, "Sin intersección");
             return;
@@ -35,25 +36,25 @@ class SectionPlot : public QWidget {
         p.scale(scale, -scale);
         p.translate(-(left + right) / 2, -(front + back) / 2);
         for (auto lines : {&before, &after}) {
-            QPen pen(QColor(lines == &before ? "#efb06d" : "#45dcca"), lines == &before ? 3 : 1.7);
+            QPen pen(QColor(lines == &before ? tone("#efb06d", "#916029") : tone("#45dcca", "#0f7066")), lines == &before ? 3 : 1.7);
             pen.setCosmetic(true);
             p.setPen(pen);
             p.drawLines(*lines);
         }
         if (!chord.isNull()) {
-            QPen pen(QColor("#f6d38f"), 1.4, Qt::DashLine);
+            QPen pen(QColor(tone("#f6d38f", "#8b521f")), 1.4, Qt::DashLine);
             pen.setCosmetic(true);
             p.setPen(pen);
             p.drawLine(chord);
         }
         if (sagittal) {
-            QPen pen(QColor("#f6d38f"), 5, Qt::SolidLine, Qt::RoundCap);
+            QPen pen(QColor(tone("#f6d38f", "#8b521f")), 5, Qt::SolidLine, Qt::RoundCap);
             pen.setCosmetic(true);
             p.setPen(pen);
             p.drawPoints(marks);
         }
         p.restore();
-        p.setPen(QColor("#d5d2e5"));
+        p.setPen(QColor(tone("#d5daea", "#333145")));
         p.drawText(rect().adjusted(0, 7, 0, 0), Qt::AlignTop | Qt::AlignHCenter,
                    sagittal ? "Corte sagital  ·  Frente →" : "Frente");
         p.drawText(rect().adjusted(0, 0, 0, -7), Qt::AlignBottom | Qt::AlignHCenter,
@@ -189,6 +190,7 @@ void TorsoPanel::volumeInspector(Guide guide) {
     layout->addWidget(plot);
     auto *key =
         new QLabel("<font color='#efb06d'>● Antes</font>　<font color='#45dcca'>● Después</font>");
+    key->setObjectName("comparisonLegend");
     key->setAlignment(Qt::AlignCenter);
     layout->addWidget(key);
     auto *depth = new QLabel;

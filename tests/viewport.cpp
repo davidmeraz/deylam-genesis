@@ -1,10 +1,14 @@
+#include "theme.h"
+#include "uifont.h"
 #include <QDialog>
 #include <QTimer>
 #include <QTabWidget>
 #include <QTableWidget>
 #include "live.h"
 #include "identity.h"
+#include "comparisonpanel.h"
 #include "intelligencepanel.h"
+#include "character.h"
 #include "plates.h"
 #include "motion.h"
 #include "motionpanel.h"
@@ -14,6 +18,7 @@
 #include "atelierpanel.h"
 #include <QCheckBox>
 #include <QComboBox>
+#include <QLineEdit>
 #include <QSpinBox>
 #include "strandpanel.h"
 #include "strands.h"
@@ -25,20 +30,77 @@
 #include "torsopanel.h"
 #include <QSlider>
 #include <QScrollArea>
+#include <QWheelEvent>
 #include <QLabel>
 #include <QApplication>
 #include <QTest>
 #include <QTemporaryDir>
 #include <iostream>
+#include <source_location>
 using namespace deylam;
+// Exit codes stop at 255 and one number covered several checks. The line names the check.
+static int failed(std::source_location where = std::source_location::current()) {
+    std::cerr << "Viewport line " << where.line() << '\n';
+    return 1;
+}
+// The desktop moves the focus between windows during the test, and losing it cancels a
+// stroke. Typing somewhere can also reach this window. Real keys carry a native code and
+// the ones from QTest do not.
+struct Desktop : QObject {
+    using QObject::QObject;
+    bool eventFilter(QObject *, QEvent *e) override {
+        switch (e->type()) {
+        case QEvent::FocusIn:
+        case QEvent::FocusOut:
+        case QEvent::Enter:
+        case QEvent::Leave:
+            return true;
+        case QEvent::KeyPress:
+        case QEvent::KeyRelease:
+            return static_cast<QKeyEvent *>(e)->nativeScanCode() != 0;
+        default:
+            return false;
+        }
+    }
+};
+// Rounding moves a few pixels by one level between equal frames when the GPU
+// is shared with another program. A real difference is described.
+static bool same(const QImage &a, const QImage &b) {
+    if (a.isNull() || a.size() != b.size())
+        return false;
+    int count = 0, most = 0;
+    QRect area;
+    for (int y = 0; y < a.height(); ++y)
+        for (int x = 0; x < a.width(); ++x) {
+            const QRgb p = a.pixel(x, y), q = b.pixel(x, y);
+            const int gap = std::max({std::abs(qRed(p) - qRed(q)), std::abs(qGreen(p) - qGreen(q)),
+                                      std::abs(qBlue(p) - qBlue(q)), std::abs(qAlpha(p) - qAlpha(q))});
+            if (gap <= 2)
+                continue;
+            ++count;
+            most = std::max(most, gap);
+            area |= QRect(x, y, 1, 1);
+        }
+    if (count)
+        std::cerr << count << " pixels differ, up to " << most << " levels, from " << area.left() << ','
+                  << area.top() << " to " << area.right() << ',' << area.bottom() << '\n';
+    return !count;
+}
 int main(int argc, char **argv) {
+    // Hyprland can suspend a covered Wayland surface while the test opens dialogs.
+    // Prefer XWayland for this test only, respecting an explicitly selected backend.
+    const auto platforms = qgetenv("QT_QPA_PLATFORM");
+    if (!qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE") &&
+        !qEnvironmentVariableIsEmpty("DISPLAY") && (platforms.isEmpty() || platforms == "wayland;xcb"))
+        qputenv("QT_QPA_PLATFORM", "xcb;wayland");
     QApplication app(argc, argv);
+    app.setFont(interfaceFont());
     QVulkanInstance inst;
     inst.setApiVersion({1, 2, 0});
     if (inst.supportedExtensions().contains("VK_EXT_swapchain_colorspace"))
         inst.setExtensions({"VK_EXT_swapchain_colorspace"});
     if (!inst.create())
-        return 1;
+        return failed();
     View v;
     auto hideOnExit = qScopeGuard([&] { v.hide(); });
     v.setVulkanInstance(&inst);
@@ -48,28 +110,59 @@ int main(int argc, char **argv) {
     v.setMinimumSize({720, 640});
     v.setMaximumSize({720, 640});
     v.resize(720, 640);
+    Desktop desktop;
+    v.installEventFilter(&desktop);
     auto &s = v.scene;
     s.append(primitive("cube"));
     s.frame();
     execute(s, {{"command", "camera.set"}, {"view", "front"}});
     s.selection = {};
+    // grab() can return a cached image while Qt rebuilds the swap chain.
+    // Only accept a capture completed during this request.
+    bool captureFailed = false;
+    auto shot = [&] {
+        QImage image;
+        auto connection = QObject::connect(&v, &QVulkanWindow::frameGrabbed, &v,
+                                           [&](const QImage &frame) { image = frame; });
+        auto disconnect = qScopeGuard([&] { QObject::disconnect(connection); });
+        for (int i = 0; i < 100; ++i) {
+            if (v.isExposed() && v.isValid())
+                v.grab();
+            if (!image.isNull())
+                return image;
+            QTest::qWait(10);
+        }
+        captureFailed = true;
+        std::cerr << "Vulkan capture timeout on " << app.platformName().toStdString()
+                  << ", exposed=" << v.isExposed()
+                  << ", valid=" << v.isValid() << ", frames=" << v.frames << '\n';
+        return QImage{};
+    };
+    auto grab = [&] {
+        v.refresh();
+        QCoreApplication::processEvents();
+        return shot();
+    };
     int commits = 0;
     v.changed = [&] { v.refresh(); };
     v.info = [](QString) {};
     v.commit = [&](Scene, QString) { commits++; };
     v.show();
     if (!QTest::qWaitForWindowExposed(&v))
-        return 2;
+        return failed();
     if (!QTest::qWaitFor([&] { return v.isValid() && v.frames > 0; }, 5000))
-        return 3;
+        return failed();
     auto p = v.panes().first();
     auto center = p.rect.center();
     QTest::mouseClick(&v, Qt::LeftButton, {}, center);
     if (s.selection.object != 0)
-        return 4;
+        return failed();
     QTest::keyClick(&v, Qt::Key_Tab);
+    if (s.edit)
+        return failed();
+    QTest::keyClick(&v, Qt::Key_Tab, Qt::ControlModifier);
     if (!s.edit)
-        return 5;
+        return failed();
     auto screen = [&](int i) {
         auto n = p.vp.map(s.active().points[i]);
         return center + QPoint(n.x() * p.rect.width() / 2, -n.y() * p.rect.height() / 2);
@@ -77,64 +170,88 @@ int main(int argc, char **argv) {
     QTest::mouseClick(&v, Qt::LeftButton, {}, screen(6));
     QTest::mouseClick(&v, Qt::LeftButton, Qt::ShiftModifier, screen(7));
     if (s.selection.vertices != QSet<int>{6, 7})
-        return 6;
+        return failed();
     QTest::keyClick(&v, Qt::Key_G);
     QTest::keyClick(&v, Qt::Key_X);
     auto dest = v.start.toPoint() + QPoint(18, 0);
     QTest::mouseMove(&v, dest);
     QTest::keyClick(&v, Qt::Key_Return);
     if (commits != 1 || s.active().points[6].x() <= .5)
-        return 7;
+        return failed();
     QTest::keyClick(&v, Qt::Key_R);
     QTest::keyClick(&v, Qt::Key_Escape);
     if (!v.tool.isEmpty() || commits != 1)
-        return 8;
+        return failed();
     s.quad = true;
     s.style = "edges";
-    v.refresh();
-    QTest::qWait(100);
-    if (v.panes().size() != 4 || !v.supportsGrab() || v.grab().isNull())
-        return 9;
+    if (v.panes().size() != 4 || !v.supportsGrab() || grab().isNull())
+        return failed();
+    // The dye is still visible through the glass when the interior is bare.
+    s = Scene{};
+    execute(s, {{"command", "potion.create"}});
+    const auto filled = grab();
+    s.active().visible = false;
+    const auto emptyVial = grab();
+    if (filled.isNull() || emptyVial.size() != filled.size())
+        return failed();
+    const QRect liquid(filled.width() / 2 - 12, filled.height() * 2 / 3, 24, 24);
+    if (filled.copy(liquid) == emptyVial.copy(liquid) ||
+        !same(filled.copy(0, 0, 60, 60), emptyVial.copy(0, 0, 60, 60)))
+        return failed();
     s = Scene{};
     s.append(primitive("sculpt_sphere"));
     s.frame();
     execute(s, {{"command", "camera.set"}, {"view", "front"}});
-    v.refresh();
-    QTest::qWait(60);
-    auto withAxes = v.grab();
+    auto withAxes = grab();
     s.axes = s.grid = false;
-    v.refresh();
-    QTest::qWait(60);
-    auto withoutAxes = v.grab();
+    auto withoutAxes = grab();
     // The grid and axes behind the sphere must not be visible through its center.
     QRect patch(withAxes.width() / 2 - 40, withAxes.height() / 2 - 40, 80, 80);
-    if (withAxes.copy(patch) != withoutAxes.copy(patch)) {
+    if (!same(withAxes.copy(patch), withoutAxes.copy(patch))) {
         std::cerr << "Axes visible through sphere\n";
-        return 16;
+        return failed();
+    }
+    lightTheme = true;
+    const auto dawn = grab();
+    lightTheme = false;
+    if (dawn.isNull() || qGray(dawn.pixel(8, 8)) < qGray(withoutAxes.pixel(8, 8)) + 80 ||
+        !same(dawn.copy(patch), withoutAxes.copy(patch))) {
+        std::cerr << "Theme should change the background and preserve the sphere\n";
+        return failed();
     }
     auto original = s.active().points;
     QTest::keyClick(&v, Qt::Key_B);
     if (!v.sculptMode)
-        return 10;
+        return failed();
     QTest::mousePress(&v, Qt::LeftButton, {}, center);
     QTest::mouseMove(&v, center + QPoint(40, 0));
     if (original == s.active().points)
-        return 11;
+        return failed();
     QTest::keyClick(&v, Qt::Key_Escape);
     QTest::mouseRelease(&v, Qt::LeftButton, {}, center);
     if (commits != 1 || original != s.active().points)
-        return 12;
+        return failed();
+    // Losing the focus in the middle of a stroke cancels it too.
+    QTest::mousePress(&v, Qt::LeftButton, {}, center);
+    QTest::mouseMove(&v, center + QPoint(40, 0));
+    v.removeEventFilter(&desktop);
+    QFocusEvent away(QEvent::FocusOut);
+    QCoreApplication::sendEvent(&v, &away);
+    v.installEventFilter(&desktop);
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, center);
+    if (v.stroke || commits != 1 || original != s.active().points)
+        return failed();
     QTest::mousePress(&v, Qt::LeftButton, {}, center);
     QTest::mouseMove(&v, center + QPoint(36, 0));
     QTest::mouseRelease(&v, Qt::LeftButton, {}, center + QPoint(70, 0));
     if (commits != 2 || original == s.active().points || v.stroke)
-        return 13;
+        return failed();
     QTest::mousePress(&v, Qt::LeftButton, Qt::ShiftModifier, center);
     if (v.dab.brush != Brush::Smooth)
-        return 14;
+        return failed();
     QTest::mouseRelease(&v, Qt::LeftButton, Qt::ShiftModifier, center);
     if (commits != 3)
-        return 15;
+        return failed();
     // Optional smoke test on a local .dgen with an active surface visible from the front.
     if (argc == 2) {
         s = load(argv[1]);
@@ -152,19 +269,19 @@ int main(int argc, char **argv) {
             }
         }
         if (!found || s.selection.object < 0)
-            return 20;
+            return failed();
         auto before = s;
         v.radius = 23;
         QTest::mousePress(&v, Qt::LeftButton, {}, center);
         QTest::mouseMove(&v, center + QPoint(24, 0));
         QTest::mouseRelease(&v, Qt::LeftButton, {}, center + QPoint(24, 0));
         if (commits != 4 || s.active().points == before.active().points)
-            return 17;
+            return failed();
         for (int i = 0; i < s.meshes.size(); i++) {
             if (i != s.selection.object && s.meshes[i].points != before.meshes[i].points)
-                return 18;
+                return failed();
             if (s.meshes[i].faces != before.meshes[i].faces)
-                return 19;
+                return failed();
         }
         std::cout << "OK local stroke on " << s.active().name.toStdString() << "\n";
     }
@@ -174,7 +291,7 @@ int main(int argc, char **argv) {
     execute(s, {{"command", "camera.set"}, {"view", "front"}});
     QTest::keyClick(&v, Qt::Key_T);
     if (!v.topologyMode || v.sculptMode)
-        return 21;
+        return failed();
     v.setTopology(true, true);
     int baseline = commits;
     auto at = [&](int x, int y) {
@@ -185,25 +302,24 @@ int main(int argc, char **argv) {
     at(0, 50);
     at(-50, 50);
     if (commits != baseline + 1 || s.meshes.size() != 2)
-        return 22;
+        return failed();
     at(2, -50);
     at(50, -50);
     at(50, 50);
     at(2, 50);
     if (commits != baseline + 2 || s.meshes[1].points.size() != 6 || s.meshes[1].faces.size() != 2)
-        return 23;
+        return failed();
     at(60, 60);
     QTest::keyClick(&v, Qt::Key_Escape);
     if (!v.corners.empty() || !v.drawing)
-        return 24;
+        return failed();
     QTest::keyClick(&v, Qt::Key_Escape);
     if (v.drawing || !v.topologyMode)
-        return 25;
-    s = Scene{};
-    execute(s, {{"command", "anatomy.create"}, {"profile", "male"}});
+        return failed();
+    s = character();
     QTest::keyClick(&v, Qt::Key_A);
     if (!v.anatomyMode || v.topologyMode || v.sculptMode)
-        return 26;
+        return failed();
     History changes;
     v.commit = [&](Scene old, QString label) { changes.record(old, s, label); };
     AnatomyPanel panel(v, [&](J cmd) {
@@ -215,26 +331,30 @@ int main(int argc, char **argv) {
     panel.sync();
     auto *slider = panel.findChild<QSlider *>("height");
     if (!slider || slider->value() != 180)
-        return 27;
+        return failed();
     auto initial = s.active().points;
     slider->setSliderDown(true);
     slider->setValue(175);
     slider->setValue(170);
     slider->setSliderDown(false);
     if (s.anatomy.params["height"] != 170 || initial == s.active().points || changes.cursor != 1)
-        return 28;
+        return failed();
     changes.step(s, -1);
     panel.sync();
     if (slider->value() != 180 || s.active().points != initial || changes.cursor != 0)
-        return 29;
+        return failed();
     QTest::keyClick(&v, Qt::Key_B);
     if (v.anatomyMode || !v.sculptMode)
-        return 30;
+        return failed();
     std::cout << "OK Anatomy slider, single-step undo, mode switching\n";
     QTest::keyClick(&v, Qt::Key_I);
     if (!v.identityMode || v.sculptMode || v.anatomyMode || v.topologyMode)
-        return 31;
-    execute(s, {{"command", "identity.create"}});
+        return failed();
+    // The character already has a face. The factory body needs one.
+    if (s.anatomy.identity.isEmpty())
+        execute(s, {{"command", "identity.create"}});
+    else
+        execute(s, {{"command", "identity.frame"}, {"view", "front"}});
     IdentityPanel face(v, [&](J cmd) {
         auto old = s;
         execute(s, cmd);
@@ -248,7 +368,7 @@ int main(int argc, char **argv) {
         !face.findChild<QSlider *>("skullWidth") || !face.findChild<QSlider *>("earLength") ||
         !face.findChild<QSlider *>("earRim") || !face.findChild<QSlider *>("eyeVolume") ||
         !face.findChild<QSlider *>("eyeTaper") || !face.findChild<QSlider *>("eyeProfile"))
-        return 32;
+        return failed();
     {
         auto refs = s.refs;
         PortraitReferences plates(v, [&](J command) {
@@ -263,61 +383,66 @@ int main(int argc, char **argv) {
         plates.sync();
         auto *overlay = plates.findChild<QCheckBox *>("faceOverlay");
         if (!v.faceReferences() || !overlay)
-            return 32;
+            return failed();
         for (QString key : {"sideRight", "side", "front"}) {
             auto *button = plates.findChild<QPushButton *>("face_" + key);
             if (!button || button->icon().isNull())
-                return 32;
+                return failed();
             button->click();
             if (!button->isChecked() || v.panes().first().side != key)
-                return 32;
+                return failed();
         }
         overlay->click();
         if (!v.faceOverlay)
-            return 32;
+            return failed();
         overlay->click();
         s.refs = refs;
     }
     auto *link = face.findChild<QCheckBox *>("useSculptedHead");
-    if (!link || link->isChecked())
-        return 32;
+    if (!link)
+        return failed();
+    // The factory face shapes its own head. The character keeps the sculpted one.
+    auto linked = [&](bool on) {
+        return link->isChecked() == on && face.findChild<QSlider *>("skullWidth")->isEnabled() != on &&
+               face.findChild<QSlider *>("earLength")->isEnabled() && blink->isEnabled() &&
+               (!on || s.meshes.first().points == bodyStudy(s).active().points);
+    };
+    face.sync();
+    const bool sculpted = link->isChecked();
     auto rest = s.anatomy.evaluated;
+    if (!linked(sculpted))
+        return failed();
     link->click();
     face.sync();
-    if (!link->isChecked() || face.findChild<QSlider *>("skullWidth")->isEnabled() ||
-        !face.findChild<QSlider *>("earLength")->isEnabled() || !blink->isEnabled() ||
-        s.meshes.first().points != bodyStudy(s).active().points)
-        return 32;
+    if (!linked(!sculpted))
+        return failed();
     changes.step(s, -1);
     face.sync();
-    if (link->isChecked() || !face.findChild<QSlider *>("skullWidth")->isEnabled() ||
-        s.anatomy.evaluated != rest)
-        return 32;
+    if (!linked(sculpted) || s.anatomy.evaluated != rest)
+        return failed();
     blink->setSliderDown(true);
     blink->setValue(55);
     blink->setValue(100);
     blink->setSliderDown(false);
     if (s.anatomy.identity["blink"] != 100 || changes.cursor != 1 || s.anatomy.evaluated == rest)
-        return 33;
+        return failed();
     changes.step(s, -1);
     face.sync();
     if (blink->value() != 0 || s.anatomy.evaluated != rest)
-        return 34;
+        return failed();
     happy->click();
     if (s.anatomy.identity["smile"] != 92 || changes.cursor != 1)
-        return 35;
-    v.refresh();
-    QTest::qWait(100);
-    if (v.grab().isNull())
-        return 36;
+        return failed();
+    if (grab().isNull())
+        return failed();
     QTest::keyClick(&v, Qt::Key_A);
     if (v.identityMode || !v.anatomyMode || s.cam.span < 1)
-        return 37;
+        return failed();
     std::cout << "OK Identity live blink, undo, pose and portrait mode\n";
     execute(s, {{"command", "strands.create"}, {"style", "short"}});
     QTest::keyClick(&v, Qt::Key_H);
     if (!v.strandsMode || v.identityMode || v.anatomyMode || selectedLock(s) != 0)
-        return 38;
+        return failed();
     {
         auto refs = s.refs;
         auto hair = s.anatomy.hair;
@@ -334,23 +459,23 @@ int main(int argc, char **argv) {
         for (QString k : {"side", "back", "top", "front"}) {
             auto *button = panel.findChild<QPushButton *>("hair_" + k);
             if (!button || button->icon().isNull())
-                return 38;
+                return failed();
             button->click();
             if (!button->isChecked() || v.panes().first().side != k || s.anatomy.hair != hair)
-                return 38;
+                return failed();
         }
         auto *overlay = panel.findChild<QCheckBox *>("hairOverlay");
         if (!overlay || !v.hairReferences())
-            return 38;
+            return failed();
         overlay->click();
         if (!v.hairOverlay || v.faceOverlay)
-            return 38;
+            return failed();
         auto *scale = panel.findChild<QSpinBox *>("hairScale");
         if (!scale || !scale->isEnabled())
-            return 38;
+            return failed();
         scale->setValue(106);
         if (qRound(s.refs["hair_front"].scale * 100) != 106 || s.refs["hair_side"].scale != 1)
-            return 38;
+            return failed();
         overlay->click();
         s.refs = refs;
     }
@@ -363,12 +488,12 @@ int main(int argc, char **argv) {
     auto *width = strands.findChild<QSlider *>("width");
     const int cursor = changes.cursor;
     if (!width || width->value() != 35)
-        return 39;
+        return failed();
     auto initialHair = s.anatomy.hair;
     {
         auto *button = strands.findChild<QPushButton *>("hairCoverage");
         if (!button)
-            return 39;
+            return failed();
         bool previewed = false;
         QTimer::singleShot(0, &strands, [&] {
             auto *modal = QApplication::activeModalWidget();
@@ -388,7 +513,7 @@ int main(int argc, char **argv) {
         });
         button->click();
         if (!previewed || s.anatomy.hair != initialHair || changes.cursor != cursor)
-            return 39;
+            return failed();
         QTimer::singleShot(0, &strands, [&] {
             auto *modal = QApplication::activeModalWidget();
             if (!modal)
@@ -402,16 +527,16 @@ int main(int argc, char **argv) {
         });
         button->click();
         if (changes.cursor != cursor + 1 || initialHair == s.anatomy.hair)
-            return 39;
+            return failed();
         changes.step(s, -1);
         if (changes.cursor != cursor || s.anatomy.hair != initialHair)
-            return 39;
+            return failed();
     }
     {
         auto *fit = strands.findChild<QPushButton *>("hairIntegration");
         if (!fit || !strands.findChild<QCheckBox *>("protectGuide") ||
             !strands.findChild<QPushButton *>("hairCompare"))
-            return 39;
+            return failed();
         bool simulated = false;
         QTimer::singleShot(0, &strands, [&] {
             auto *modal = QApplication::activeModalWidget();
@@ -426,7 +551,7 @@ int main(int argc, char **argv) {
         });
         fit->click();
         if (!simulated || !v.rootColors.empty() || initialHair != s.anatomy.hair || changes.cursor != cursor)
-            return 39;
+            return failed();
     }
     {
         auto refs = s.refs;
@@ -449,67 +574,60 @@ int main(int argc, char **argv) {
         });
         strands.findChild<QPushButton *>("hairCompare")->click();
         if (changes.cursor != cursor + 1 || qRed(hairMask(s, "front").pixel(18, 18)) != 255)
-            return 39;
+            return failed();
         changes.step(s, -1);
         if (changes.cursor != cursor || s.refs.contains("mask_hair_front"))
-            return 39;
+            return failed();
         s.refs = refs;
     }
     auto *solo = strands.findChild<QCheckBox *>("hairOnly");
     if (!solo || solo->isChecked())
-        return 39;
+        return failed();
     {
         auto *mode = strands.findChild<QComboBox *>("hairXray");
         auto *opacity = strands.findChild<QSlider *>("xrayOpacity");
         if (!mode || !opacity || opacity->isEnabled() || v.inspectingHair())
-            return 39;
-        auto picture = [&] {
-            const auto frame = v.frames;
-            v.refresh(false);
-            if (!QTest::qWaitFor([&] { return v.frames > frame; }, 5000))
-                return QImage{};
-            return v.grab();
-        };
-        auto original = picture();
+            return failed();
+        auto original = grab();
         mode->setCurrentIndex(mode->findData("character"));
         if (!v.inspectingHair() || !opacity->isEnabled())
-            return 39;
-        auto ghost = picture();
+            return failed();
+        auto ghost = grab();
         opacity->setValue(70);
-        auto darker = picture();
+        auto darker = grab();
         mode->setCurrentIndex(mode->findData("hair"));
-        auto translucentHair = picture();
+        auto translucentHair = grab();
         if (ghost.isNull() || original.isNull() || darker.isNull() || translucentHair.isNull() ||
             original == ghost || ghost == darker || darker == translucentHair ||
             translucentHair == original || ghost.pixelColor(5, 5).alpha() != 255)
-            return 39;
+            return failed();
         solo->click();
         if (v.inspectingHair() || mode->isEnabled())
-            return 39;
+            return failed();
         solo->click();
         if (!v.inspectingHair() || !mode->isEnabled())
-            return 39;
+            return failed();
         mode->setCurrentIndex(mode->findData("off"));
-        if (original != picture() || changes.cursor != cursor || s.anatomy.hair != initialHair)
-            return 39;
+        if (!same(original, grab()) || changes.cursor != cursor || s.anatomy.hair != initialHair)
+            return failed();
     }
     {
         const int cap = firstLock(s) - 1;
         s.meshes.last().visible = false;
         auto original = s;
         solo->click();
-        if (!v.isolatingHair() || !v.display().meshes.at(cap).visible ||
+        if (!v.isolatingHair() || v.display().meshes.at(cap).visible ||
             v.display().meshes.last().visible || changes.cursor != cursor)
-            return 39;
+            return failed();
         for (int i = 0; i < s.meshes.size(); ++i) {
             if (s.meshes.at(i).visible != original.meshes.at(i).visible ||
-                v.display().meshes.at(i).visible != (i >= cap && s.meshes.at(i).visible))
-                return 39;
+                v.display().meshes.at(i).visible != (i > cap && s.meshes.at(i).visible))
+                return failed();
         }
         solo->click();
-        if (!v.display().meshes.first().visible || v.display().meshes.last().visible ||
-            s.anatomy.hair != initialHair || changes.cursor != cursor)
-            return 39;
+        if (!v.display().meshes.first().visible || !v.display().meshes.at(cap).visible ||
+            v.display().meshes.last().visible || s.anatomy.hair != initialHair || changes.cursor != cursor)
+            return failed();
         s.meshes.last().visible = true;
         solo->click();
     }
@@ -517,65 +635,64 @@ int main(int argc, char **argv) {
         auto *rear = strands.findChild<QSlider *>("backVolume");
         auto *reset = strands.findChild<QPushButton *>("resetHairZones");
         if (!rear || !reset || rear->value() != 100)
-            return 39;
+            return failed();
         rear->setSliderDown(true);
         rear->setValue(90);
         rear->setValue(85);
         rear->setSliderDown(false);
         if (changes.cursor != cursor + 1 || s.anatomy.hair.backVolume != 85)
-            return 39;
+            return failed();
         reset->click();
         if (s.anatomy.hair != initialHair)
-            return 39;
+            return failed();
         changes.step(s, -1);
         if (s.anatomy.hair.backVolume != 85)
-            return 39;
+            return failed();
         changes.step(s, -1);
         strands.sync();
         if (changes.cursor != cursor || rear->value() != 100)
-            return 39;
+            return failed();
     }
     width->setSliderDown(true);
     width->setValue(36);
     width->setValue(40);
     width->setSliderDown(false);
     if (changes.cursor != cursor + 1 || s.anatomy.hair.locks.first().width != 40)
-        return 40;
+        return failed();
     changes.step(s, -1);
     if (s.anatomy.hair != initialHair)
-        return 41;
-    QTest::qWait(90);
+        return failed();
     auto hairPane = v.panes().first();
     auto tip = hairPane.vp.map(guidePoints(s.anatomy, 0).last());
     QPoint origin(qRound((tip.x() + 1) * v.width() / 2), qRound((1 - tip.y()) * v.height() / 2));
     QPoint destTip = origin + QPoint(14, 5);
     QTest::mousePress(&v, Qt::LeftButton, {}, origin);
     if (v.dragKnot != 4)
-        return 42;
+        return failed();
     QTest::mouseMove(&v, destTip);
     QTest::keyClick(&v, Qt::Key_Escape);
     QTest::mouseRelease(&v, Qt::LeftButton, {}, destTip);
     if (v.dragKnot != -1 || !v.strandsMode || initialHair != s.anatomy.hair || changes.cursor != cursor)
-        return 43;
+        return failed();
     QTest::mousePress(&v, Qt::LeftButton, {}, origin);
     QTest::mouseMove(&v, destTip);
     QTest::mouseRelease(&v, Qt::LeftButton, {}, destTip);
     auto moved = hairPane.vp.map(guidePoints(s.anatomy, 0).last());
     if (changes.cursor != cursor + 1 || v.dragKnot != -1 ||
         std::abs((moved.x() - tip.x()) * v.width() / 2 - 14) > .05)
-        return 44;
+        return failed();
     changes.step(s, -1);
-    if (initialHair != s.anatomy.hair || v.grab().isNull())
-        return 45;
+    if (initialHair != s.anatomy.hair || shot().isNull())
+        return failed();
     auto *anime = strands.findChild<QPushButton *>("animeProfile");
     auto *copyProfile = strands.findChild<QPushButton *>("copyProfile");
     auto *comb = strands.findChild<QCheckBox *>("combHair");
     if (!anime || !copyProfile || !comb)
-        return 45;
+        return failed();
     anime->click();
     copyProfile->click();
     if (s.anatomy.hair.locks[1].thickness != 52 || changes.cursor != cursor + 2)
-        return 45;
+        return failed();
     comb->click();
     QTest::mousePress(&v, Qt::LeftButton, {}, origin);
     QTest::mouseMove(&v, destTip);
@@ -583,36 +700,31 @@ int main(int argc, char **argv) {
     if (changes.cursor != cursor + 3 || !v.combHair ||
         s.anatomy.hair.locks[0].points.first() != initialHair.locks[0].points.first() ||
         s.anatomy.hair.locks[0].points.last() == initialHair.locks[0].points.last())
-        return 45;
+        return failed();
     comb->click();
     for (int i = 0; i < 3; ++i)
         changes.step(s, -1);
     if (initialHair != s.anatomy.hair)
-        return 45;
+        return failed();
     QTest::keyClick(&v, Qt::Key_I);
     if (v.strandsMode || !v.identityMode || v.isolatingHair() || !v.display().meshes.first().visible)
-        return 46;
+        return failed();
     face.sync();
     auto *hide = face.findChild<QCheckBox *>("hideHair");
     if (!hide || !hide->isEnabled())
-        return 80;
-    auto grab = [&] {
-        v.refresh();
-        QTest::qWait(75);
-        return v.grab();
-    };
+        return failed();
     auto portraitWithHair = grab();
     hide->click();
     if (!v.hideHair || portraitWithHair == grab() || !s.meshes.last().visible)
-        return 81;
+        return failed();
     hide->click();
     if (v.hideHair)
-        return 82;
+        return failed();
     std::cout << "OK Strands guide drag, cancel, undo, inspector and mode switching\n";
     execute(s, {{"command", "atelier.create"}, {"style", "astral"}});
     QTest::keyClick(&v, Qt::Key_V);
     if (!v.atelierMode || v.strandsMode || v.identityMode || s.cam.span < 1)
-        return 47;
+        return failed();
     AtelierPanel wardrobe(v, [&](J cmd) {
         auto old = s;
         execute(s, cmd);
@@ -623,32 +735,30 @@ int main(int argc, char **argv) {
     auto *length = wardrobe.findChild<QSlider *>("length");
     auto *coat = wardrobe.findChild<QCheckBox *>("coat");
     if (!length || !coat || !coat->isChecked() || length->value() != 72)
-        return 48;
+        return failed();
     length->setSliderDown(true);
     length->setValue(48);
     length->setValue(45);
     length->setSliderDown(false);
     if (s.anatomy.outfit["length"] != 45 || changes.cursor != step + 1)
-        return 49;
+        return failed();
     changes.step(s, -1);
     wardrobe.sync();
     if (length->value() != 72 || s.anatomy.hair != initialHair)
-        return 50;
+        return failed();
     coat->click();
     wardrobe.sync();
     if (length->isEnabled() || s.anatomy.outfit["coat"] != false || changes.cursor != step + 1)
-        return 51;
-    v.refresh();
-    QTest::qWait(100);
-    if (v.grab().isNull())
-        return 52;
+        return failed();
+    if (grab().isNull())
+        return failed();
     QTest::keyClick(&v, Qt::Key_H);
     if (v.atelierMode || !v.strandsMode)
-        return 53;
+        return failed();
     std::cout << "OK Atelier slider, toggling garments, undo, viewport and mode switching\n";
     QTest::keyClick(&v, Qt::Key_C);
     if (!v.celestialMode || v.strandsMode || !s.celestial.empty())
-        return 54;
+        return failed();
     execute(s, {{"command", "celestial.frame"}});
     execute(s, {{"command", "scene.select"}, {"object", "Wear.Doublet"}});
     CelestialPanel lightingPanel(v, [&](J cmd) {
@@ -663,61 +773,61 @@ int main(int argc, char **argv) {
     auto *azimuth = lightingPanel.findChild<QSlider *>("azimuth");
     auto *shine = lightingPanel.findChild<QSlider *>("shine");
     if (!studio || !inkWidth || !azimuth || !shine)
-        return 55;
+        return failed();
     studio->click();
     lightingPanel.sync();
     auto lit = grab();
     if (lit.isNull() || lit == solid || !s.celestial["enabled"].toBool())
-        return 56;
+        return failed();
     auto *hairShadow = lightingPanel.findChild<QSlider *>("hairShadow");
     if (!hairShadow || hairShadow->value() != 0)
-        return 56;
+        return failed();
     hairShadow->setValue(90);
     if (grab() == lit)
-        return 56;
+        return failed();
     v.hideHair = true;
     auto bare = grab();
     changes.step(s, -1);
     lightingPanel.sync();
-    if (hairShadow->value() != 0 || grab() != bare)
-        return 56;
+    if (hairShadow->value() != 0 || !same(grab(), bare))
+        return failed();
     auto *hairInk = lightingPanel.findChild<QSlider *>("hairInk");
     if (!hairInk || hairInk->value() != 0)
-        return 56;
+        return failed();
     hairInk->setValue(85);
-    if (grab() != bare)
-        return 56;
+    if (!same(grab(), bare))
+        return failed();
     v.hideHair = false;
     if (grab() == lit)
-        return 56;
+        return failed();
     changes.step(s, -1);
     lightingPanel.sync();
-    if (hairInk->value() != 0 || grab() != lit)
-        return 56;
+    if (hairInk->value() != 0 || !same(grab(), lit))
+        return failed();
     step = changes.cursor;
     inkWidth->setSliderDown(true);
     inkWidth->setValue(20);
     inkWidth->setValue(0);
     inkWidth->setSliderDown(false);
     if (changes.cursor != step + 1 || s.celestial["width"] != 0 || grab() == lit)
-        return 57;
+        return failed();
     changes.step(s, -1);
     lightingPanel.sync();
-    if (inkWidth->value() != 13 || grab() != lit)
-        return 58;
+    if (inkWidth->value() != 13 || !same(grab(), lit))
+        return failed();
     azimuth->setValue(70);
     if (grab() == lit)
-        return 59;
+        return failed();
     shine->setValue(75);
     if (s.materials["Wear.Doublet"].toObject()["shine"] != 75)
-        return 60;
+        return failed();
     QTest::keyClick(&v, Qt::Key_Escape);
     if (v.celestialMode || !s.celestial["enabled"].toBool())
-        return 61;
+        return failed();
     std::cout << "OK Celestial inspector, outline pass, light, undo and mode switching\n";
     QTest::keyClick(&v, Qt::Key_M);
     if (!v.motionMode || v.celestialMode)
-        return 62;
+        return failed();
     execute(s, {{"command", "celestial.frame"}, {"region", "full"}});
     execute(s, {{"command", "motion.create"}, {"clip", "wave"}});
     auto originalBody = s.meshes.at(0).points;
@@ -733,157 +843,193 @@ int main(int argc, char **argv) {
     auto startPose = grab();
     int geometry = v.geom;
     QTest::keyClick(&v, Qt::Key_Space);
-    QTest::qWait(220);
+    const bool advanced = QTest::qWaitFor([&] { return s.motion.frame > 0; }, 5000);
     QTest::keyClick(&v, Qt::Key_Space);
-    if (!s.motion.frame || v.geom != geometry || v.grab() == startPose)
-        return 63;
+    if (!advanced || v.geom != geometry || shot() == startPose)
+        return failed();
     auto *track = playback.findChild<QSlider *>("timeline");
     auto *bones = playback.findChild<QCheckBox *>("bones");
     if (!track || !bones)
-        return 64;
+        return failed();
     track->setValue(0);
-    if (s.motion.frame || v.grab() != startPose)
-        return 65;
+    if (s.motion.frame || !same(shot(), startPose))
+        return failed();
     auto *style = playback.findChild<QComboBox *>("stylePreset");
     auto *silhouette = playback.findChild<QSpinBox *>("silhouette");
     if (!style || !silhouette)
-        return 311;
+        return failed();
     style->setCurrentIndex(style->findData(30));
     style->activated(style->currentIndex());
     if (s.motion.anime != 30 || !silhouette->isEnabled())
-        return 312;
+        return failed();
     style->setCurrentIndex(style->findData(0));
     style->activated(style->currentIndex());
     if (s.motion.anime != 0 || silhouette->isEnabled())
-        return 313;
+        return failed();
     auto *addLayer = playback.findChild<QPushButton *>("addLayer");
     auto *layerWeight = playback.findChild<QSpinBox *>("layer_amount");
     auto *clearLayer = playback.findChild<QPushButton *>("clearLayer");
     if (!addLayer || !clearLayer || !layerWeight)
-        return 308;
+        return failed();
+    // Built-in movement clips are not offered by the panels.
+    for (auto name : {"motionClips", "layerClip"}) {
+        auto *box = playback.findChild<QComboBox *>(name);
+        if (!box || box->count() != 1 || box->itemData(0) != "rest")
+            return failed();
+    }
+    // Saved clips: the list switches between them and removing a name keeps the clip on screen.
+    auto *library = playback.findChild<QComboBox *>("savedClips");
+    auto *forget = playback.findChild<QPushButton *>("forgetClip");
+    auto *store = playback.findChild<QPushButton *>("storeClip");
+    if (!library || !forget || !store || library->isEnabled() || forget->isEnabled() || !store->isEnabled())
+        return failed();
+    const auto saved = motionData(s.motion);
+    execute(s, {{"command", "motion.store"}, {"name", "First"}});
+    execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
+    playback.sync();
+    if (library->count() != 2 || !library->currentData().toString().isEmpty() || forget->isEnabled())
+        return failed();
+    library->setCurrentIndex(library->findData("First"));
+    library->activated(library->currentIndex());
+    if (s.clipName != "First" || motionData(s.motion) != saved || library->count() != 1 || !forget->isEnabled())
+        return failed();
+    auto *search = playback.findChild<QLineEdit *>("clipSearch");
+    auto *category = playback.findChild<QComboBox *>("clipCategory");
+    if (!search || !category)
+        return failed();
+    search->setText("FÍRST");
+    if (!library->isEnabled() || library->currentData() != "First")
+        return failed();
+    category->setCurrentText("Tela");
+    if (library->isEnabled() || forget->isEnabled() || s.clipName != "First")
+        return failed();
+    category->setCurrentIndex(0);
+    search->clear();
+    forget->click();
+    if (!s.clips.empty() || !s.clipName.isEmpty() || motionData(s.motion) != saved)
+        return failed();
     addLayer->click();
     layerWeight->setValue(35);
     if (!s.motion.layer.source || s.motion.layer.amount != 35)
-        return 309;
+        return failed();
     clearLayer->click();
     if (s.motion.layer.source)
-        return 310;
+        return failed();
     auto *curveButton = playback.findChild<QPushButton *>("showCurves");
     auto *graph = playback.findChild<QWidget *>("curveEditor");
     auto *tangent = playback.findChild<QComboBox *>("tangentMode");
     auto *slope = playback.findChild<QDoubleSpinBox *>("tangentOut");
     if (!curveButton || !graph || !tangent || !slope)
-        return 304;
+        return failed();
     curveButton->click();
     graph->resize(950,240);
     QTest::mouseDClick(graph, Qt::LeftButton, {}, QPoint(500,130));
     const int curveFrame = s.motion.frame;
     const int curveJoint = v.selectedBone;
     if (!track->isHidden() || !s.motion.keys.value(curveJoint).contains(curveFrame))
-        return 305;
+        return failed();
     tangent->setCurrentIndex(tangent->findData("manual"));
     tangent->activated(tangent->currentIndex());
     slope->setValue(4.5);
     if (s.motion.tangents.value(curveJoint).value(curveFrame)[0].out != 4.5f)
-        return 306;
+        return failed();
     curveButton->click();
     execute(s, {{"command","motion.remove"},{"bone",boneNames[curveJoint]},{"frame",curveFrame}});
     playback.sync();
     track->setValue(0);
     if (!s.motion.tangents.empty() || !s.motion.keys.empty())
-        return 307;
+        return failed();
     auto *dual = playback.findChild<QSpinBox *>("dualQuaternion");
     if (!dual || dual->value())
-        return 301;
+        return failed();
     dual->setValue(100);
     if (s.motion.dualQuaternion != 100 || grab() == startPose)
-        return 302;
+        return failed();
     dual->setValue(0);
-    if (grab() != startPose)
-        return 303;
+    if (!same(grab(), startPose))
+        return failed();
     geometry = v.geom;
     auto *volume = playback.findChild<QCheckBox *>("preserveVolume");
     auto *strain = playback.findChild<QCheckBox *>("strainMap");
     if (!volume || !volume->isChecked() || !strain || strain->isChecked())
-        return 191;
+        return failed();
     // Accessible toggle actions change the checked state without emitting clicked().
     strain->toggle();
-    if (!v.showStrain || v.grab() == startPose || v.geom != geometry)
-        return 192;
+    if (!v.showStrain || shot() == startPose || v.geom != geometry)
+        return failed();
     const auto strainRevision = v.revision;
     track->setValue(1);
     if (v.revision == strainRevision || v.geom != geometry)
-        return 284;
+        return failed();
     track->setValue(0);
     strain->click();
-    if (v.showStrain || v.grab() != startPose)
-        return 193;
+    if (v.showStrain || !same(shot(), startPose))
+        return failed();
     volume->click();
     if (s.motion.preserveVolume || grab() == startPose)
-        return 194;
+        return failed();
     volume->click();
-    if (!s.motion.preserveVolume || grab() != startPose)
-        return 195;
+    if (!s.motion.preserveVolume || !same(grab(), startPose))
+        return failed();
     geometry = v.geom;
     auto *twist = playback.findChild<QSlider *>("rotationY");
     auto *cancel = playback.findChild<QPushButton *>("cancelPosePreview");
     if (!twist || !cancel || cancel->isEnabled())
-        return 188;
+        return failed();
     const auto unchanged = motionData(s.motion);
     twist->setValue(40);
-    if (!v.posePreview || v.grab() == startPose || motionData(s.motion) != unchanged || v.geom != geometry)
-        return 189;
+    if (!v.posePreview || shot() == startPose || motionData(s.motion) != unchanged || v.geom != geometry)
+        return failed();
     cancel->click();
-    if (v.posePreview || v.grab() != startPose || twist->value() != 0)
-        return 190;
+    if (v.posePreview || !same(shot(), startPose) || twist->value() != 0)
+        return failed();
     auto *speed = playback.findChild<QComboBox *>("playSpeed");
     auto *loop = playback.findChild<QCheckBox *>("playLoop");
     if (!speed || !loop || !loop->isChecked() || v.motionFraction != 0)
-        return 180;
+        return failed();
     speed->setCurrentIndex(speed->findData(2.));
     loop->click();
     track->setValue(track->maximum() - 1);
     playback.play(true);
-    QTest::qWait(110);
-    if (s.motion.frame != track->maximum() || v.motionFraction || v.geom != geometry)
-        return 181;
+    if (!QTest::qWaitFor([&] { return s.motion.frame == track->maximum() && !v.motionFraction; }, 5000) || v.geom != geometry)
+        return failed();
     loop->click();
     track->setValue(0);
     bones->click();
-    if (!v.showBones || v.grab() == startPose)
-        return 66;
+    if (!v.showBones || shot() == startPose)
+        return failed();
     auto *anatomical = playback.findChild<QCheckBox *>("anatomicalRig");
     if (!anatomical)
-        return 202;
-    const auto lines = v.grab();
+        return failed();
+    const auto lines = shot();
     anatomical->click();
     const auto solidRig = grab();
     if (!v.inspectRig() || solidRig == lines)
-        return 203;
+        return failed();
     v.skinOpacity = 0;
     if (grab() == solidRig)
-        return 204;
+        return failed();
     v.skinOpacity = 32;
     v.weightMap = true;
     if (grab() == solidRig)
-        return 205;
+        return failed();
     v.weightMap = false;
     auto *sections = playback.findChild<QCheckBox *>("footSections");
     auto *slice = playback.findChild<QComboBox *>("footSectionPivot");
     auto *adaptive = playback.findChild<QCheckBox *>("adaptiveFeet");
     if (!sections || !slice || slice->count() != 17 || !adaptive || adaptive->isChecked())
-        return 321;
+        return failed();
     sections->toggle();
     const auto withSection = grab();
     if (!v.footSections || withSection == solidRig)
-        return 322;
+        return failed();
     slice->setCurrentIndex(0);
     if (v.footSectionIndex != 0 || grab() == withSection)
-        return 323;
+        return failed();
     sections->toggle();
     slice->setCurrentIndex(16);
-    if (v.footSections || grab() != solidRig)
-        return 324;
+    if (v.footSections || !same(grab(), solidRig))
+        return failed();
     anatomical->click();
     auto rig = skeleton(s);
     auto pose = sampleClip(rig, s.motion).first();
@@ -893,7 +1039,7 @@ int main(int argc, char **argv) {
                       pane.rect.center() + QPoint(qRound(hand.x() * pane.rect.width() / 2),
                                                   qRound(-hand.y() * pane.rect.height() / 2)));
     if (v.selectedBone != HandR)
-        return 67;
+        return failed();
     // Drag IK handles without touching FK, cancel a preview, then turn an FK ring.
     const auto preRig = s.motion;
     const auto posHand = pane.rect.center() + QPoint(qRound(hand.x() * pane.rect.width() / 2),
@@ -902,43 +1048,43 @@ int main(int argc, char **argv) {
     auto *rings = playback.findChild<QCheckBox *>("fkRings");
     auto *blend = playback.findChild<QSpinBox *>("ikWeight");
     if (!rigTabs || !rings || !blend)
-        return 195;
+        return failed();
     rigTabs->setCurrentIndex(1);
     if (!v.ikMode || effectors[v.effector] != HandR || !v.showBones)
-        return 196;
-    const auto ikOverlay = v.grab();
+        return failed();
+    const auto ikOverlay = shot();
     auto goal = posHand + QPoint(7, -13);
     QTest::mousePress(&v, Qt::LeftButton, {}, posHand);
     QTest::mouseMove(&v, goal);
-    if (!v.posePreview || !s.motion.ik.empty() || v.grab() == ikOverlay)
-        return 197;
+    if (!v.posePreview || !s.motion.ik.empty() || shot() == ikOverlay)
+        return failed();
     QTest::keyClick(&v, Qt::Key_Escape);
     QTest::mouseRelease(&v, Qt::LeftButton, {}, goal);
     if (v.posePreview || v.rigDrag || !s.motion.ik.empty())
-        return 198;
+        return failed();
     QTest::mousePress(&v, Qt::LeftButton, {}, posHand);
     QTest::mouseRelease(&v, Qt::LeftButton, {}, goal);
     if (v.rigDrag || s.motion.ik.value(HandR).size() != 3 || s.motion.keys != preRig.keys)
-        return 199;
+        return failed();
     auto keyed = s.motion.ik[HandR][0];
     auto projected = pane.vp.map(keyed.target);
     if (std::abs((projected.x() - hand.x()) * pane.rect.width() / 2 - 7) > 1 ||
         std::abs((projected.y() - hand.y()) * pane.rect.height() / 2 - 13) > 1)
-        return 200;
+        return failed();
     blend->setValue(35);
     playback.findChild<QPushButton *>("keyIK")->click();
     if (s.motion.ik[HandR][0].weight != .35f)
-        return 201;
+        return failed();
     playback.findChild<QPushButton *>("removeIK")->click();
     if (s.motion.ik[HandR].contains(0))
-        return 202;
+        return failed();
     s.motion = preRig;
     rigTabs->setCurrentIndex(0);
     rings->click();
     QTest::mousePress(&v, Qt::LeftButton, {}, posHand + QPoint(32, 0));
     QTest::mouseRelease(&v, Qt::LeftButton, {}, posHand + QPoint(0, -32));
     if (std::abs(s.motion.keys[HandR][0].x() - 90) > 3 || !s.motion.ik.empty())
-        return 203;
+        return failed();
     rings->click();
     s.motion = preRig;
     playback.sync();
@@ -959,48 +1105,48 @@ int main(int argc, char **argv) {
         QRect center(pixel - QPoint(3, 3), QSize(7, 7));
         bones->click();
         if (!withRig.rect().contains(center) || withRig.copy(center) == grab().copy(center))
-            return 176;
+            return failed();
         bones->click();
     }
     s.cam = fullCamera;
     v.refresh();
     auto *gesture = playback.findChild<QPushButton *>("keyGesture");
     if (!gesture || !gesture->isEnabled())
-        return 140;
+        return failed();
     gesture->click();
     if (!s.motion.keys.contains(fingerJoint(5)) || s.motion.keys.contains(fingerJoint(0)))
-        return 141;
+        return failed();
     auto *footKey = playback.findChild<QPushButton *>("keyFootGesture");
     if (!footKey || !footKey->isEnabled())
-        return 171;
+        return failed();
     footKey->click();
     if (!s.motion.keys.contains(toeJoint(9, 2)) || s.motion.keys.contains(toeJoint(0)) ||
         !s.motion.keys.contains(fingerJoint(5)))
-        return 172;
+        return failed();
     auto *footGesture = playback.findChild<QComboBox *>("footGesture");
     if (!footGesture || footGesture->findData("heelOut") < 0)
-        return 174;
+        return failed();
     footGesture->setCurrentIndex(footGesture->findData("heelOut"));
     footKey->click();
     if (!s.motion.keys.contains(HeelR) || s.motion.keys.contains(HeelL) ||
         !s.motion.keys.contains(toeJoint(9, 2)))
-        return 175;
+        return failed();
     auto *copyKey = playback.findChild<QPushButton *>("copyKey");
     auto *nextKey = playback.findChild<QPushButton *>("nextKey");
     auto *target = playback.findChild<QSpinBox *>("targetFrame");
     auto *allKeys = playback.findChild<QCheckBox *>("allKeys");
     if (!copyKey || !nextKey || !target || !allKeys || !copyKey->isEnabled())
-        return 182;
+        return failed();
     target->setValue(25);
     copyKey->click();
     if (s.motion.frame != 25 || !s.motion.keys[HeelR].contains(25) || copyKey->isEnabled())
-        return 183;
+        return failed();
     nextKey->click();
     if (s.motion.frame != 0)
-        return 184;
+        return failed();
     allKeys->click();
     if (copyKey->isEnabled() || nextKey->isEnabled())
-        return 185;
+        return failed();
     // Drag a summary marker to retime all keyed joints, then Ctrl-drag to copy.
     track->resize(852, 84);
     auto drag = [&](int from, int to, Qt::KeyboardModifiers modifiers) {
@@ -1011,10 +1157,10 @@ int main(int argc, char **argv) {
     };
     drag(25, 32, {});
     if (s.motion.frame != 32 || s.motion.keys[HeelR].contains(25) || !s.motion.keys[HeelR].contains(32))
-        return 186;
+        return failed();
     drag(32, 42, Qt::ControlModifier);
     if (s.motion.frame != 42 || !s.motion.keys[HeelR].contains(32) || !s.motion.keys[HeelR].contains(42))
-        return 187;
+        return failed();
     {
         const auto previousMotion = s.motion;
         execute(s, {{"command", "motion.create"}, {"clip", "run"}});
@@ -1023,7 +1169,7 @@ int main(int argc, char **argv) {
         auto *hip = playback.findChild<QSpinBox *>("hipShape");
         auto *toe = playback.findChild<QSpinBox *>("toeShape");
         if (!review || !hip || !toe || toe->value() != 0)
-            return 314;
+            return failed();
         const auto initial = motionData(s.motion);
         // Exercise worker cancellation, a seek after sorting, and a single
         // preset application. The comparison itself must remain read-only.
@@ -1070,21 +1216,21 @@ int main(int argc, char **argv) {
             });
             review->click();
             if (!completed || (!step && motionData(s.motion) != initial) || (step && s.motion.frame != 57))
-                return 315;
+                return failed();
         }
         if (!s.motion.footLock || hip->value() != 100 || motionData(s.motion)["keys"] != initial["keys"])
-            return 316;
+            return failed();
         track->setValue(5);
         auto corrected = grab();
         hip->setValue(0);
         if (s.motion.correctives[3] || corrected.isNull() || corrected == grab())
-            return 317;
+            return failed();
         track->setValue(6);
         if (toe->value() != 100 || s.motion.correctives[4] != 100)
-            return 318;
+            return failed();
         toe->setValue(0);
         if (s.motion.correctives[4] || motionData(s.motion)["keys"] != initial["keys"] || grab().isNull())
-            return 319;
+            return failed();
         s.motion = previousMotion;
         playback.sync();
         v.refresh();
@@ -1092,7 +1238,7 @@ int main(int argc, char **argv) {
     }
     QTest::keyClick(&v, Qt::Key_Escape);
     if (v.motionMode || s.meshes.at(0).points != originalBody)
-        return 68;
+        return failed();
     std::cout << "OK Motion playback, GPU skinning, frame seek, bone overlay and picking\n";
     {
         auto prior = s;
@@ -1103,31 +1249,31 @@ int main(int argc, char **argv) {
             if (v.workspace() != mode || s.meshes.size() != prior.meshes.size() ||
                 s.anatomy.rest != prior.anatomy.rest || s.anatomy.identity != prior.anatomy.identity ||
                 s.anatomy.hair != prior.anatomy.hair || changes.cursor != historySize)
-                return 84;
+                return failed();
             if (mode == "face" && !v.hideHair)
-                return 85;
+                return failed();
         }
         if (v.display().meshes.size() != 1 || v.display().active().name != "Body" ||
             !v.display().anatomy.identity.isEmpty() || !v.display().anatomy.hair.locks.isEmpty())
-            return 86;
+            return failed();
         v.measurements = false;
         auto isolated = grab();
         if (isolated.isNull())
-            return 87;
+            return failed();
         auto camera = s.cam;
         auto frames = v.turntable();
         if (frames.size() != 8 || frames[0].pixelColor(5, 5).alpha() != 255 || frames[0] == frames[2] ||
             s.cam.yaw != camera.yaw || s.cam.side != camera.side || s.cam.pitch != camera.pitch)
-            return 101;
+            return failed();
         v.reliefMap = true;
         auto heat = grab();
         v.reliefMap = false;
         if (heat.isNull() || heat == isolated)
-            return 102;
+            return failed();
         panel.sync();
         auto *test = panel.findChild<QComboBox *>("armTest");
         if (!test || test->count() != armTests.size())
-            return 105;
+            return failed();
         auto visibleBody = [](const QImage &frame) {
             return frame.copy(0, 50, frame.width(), frame.height() - 50);
         };
@@ -1136,12 +1282,12 @@ int main(int argc, char **argv) {
             test->setCurrentIndex(i);
             auto current = visibleBody(grab());
             if (current.isNull() || current == previous || v.armTest != i)
-                return 106;
+                return failed();
             previous = current;
         }
         auto *legs = panel.findChild<QComboBox *>("legTest");
         if (!legs || legs->count() != legTests.size())
-            return 111;
+            return failed();
         for (int i = 1; i < legs->count(); ++i) {
             // From the front the toes hide the rear pad. Check both heel
             // rotations against the same rear close-up in neutral pose.
@@ -1156,49 +1302,49 @@ int main(int argc, char **argv) {
             auto current = visibleBody(grab());
             if (current.isNull() || current == previous || v.legTest != i || test->currentIndex() ||
                 v.armTest)
-                return 112;
+                return failed();
             previous = current;
         }
         s.cam = camera;
         legs->setCurrentIndex(0);
         if (visibleBody(grab()) != visibleBody(isolated) ||
             motionData(s.motion) != motionData(prior.motion) || changes.cursor != historySize)
-            return 107;
+            return failed();
         auto originalCamera = s.cam;
         execute(s, {{"command", "celestial.frame"}, {"region", "handLeft"}});
         v.followLimb("handLeft");
         auto target = s.cam.target;
         test->setCurrentIndex(3);
         if (s.cam.target.distanceToPoint(target) < .12f || v.trackedBone != HandL)
-            return 114;
+            return failed();
         test->setCurrentIndex(0);
         if (s.cam.target.distanceToPoint(target) > .0001f)
-            return 115;
+            return failed();
         s.cam = originalCamera;
         v.refresh();
         if (v.trackedBone != -1)
-            return 116;
+            return failed();
         auto *region = panel.findChild<QComboBox *>("bodyRegion");
         if (!region)
-            return 103;
+            return failed();
         auto *neck = panel.findChild<QPushButton *>("frameNeckBase");
         region->setCurrentText("Base del cuello");
         if (!neck || neck->isHidden() || v.sculptRegion != "neckBase")
-            return 109;
+            return failed();
         region->setCurrentIndex(10);
         if (!neck->isHidden())
-            return 110;
+            return failed();
         if (v.sculptRegion != "feet")
-            return 104;
+            return failed();
         region->setCurrentIndex(0);
         legs->setCurrentIndex(1);
         test->setCurrentIndex(4);
         if (v.legTest || legs->currentIndex())
-            return 113;
+            return failed();
         legs->setCurrentIndex(5);
         v.setSculpt(true);
         if (v.armTest || v.legTest)
-            return 108;
+            return failed();
         v.brush = Brush::Inflate;
         v.radius = 24;
         v.intensity = 12;
@@ -1208,19 +1354,19 @@ int main(int argc, char **argv) {
             pane.rect.center() + QPoint(n.x() * pane.rect.width() / 2, -n.y() * pane.rect.height() / 2);
         QTest::mousePress(&v, Qt::LeftButton, {}, chest);
         if (!v.stroke || !v.bodyMode || !currentMaster(s))
-            return 88;
+            return failed();
         QTest::keyClick(&v, Qt::Key_Escape);
         QTest::mouseRelease(&v, Qt::LeftButton, {}, chest);
         if (s.anatomy.rest != prior.anatomy.rest || changes.cursor != historySize)
-            return 89;
+            return failed();
         QTest::mouseClick(&v, Qt::LeftButton, {}, chest);
         if (!currentMaster(s) || s.anatomy.rest.first() == prior.anatomy.rest.first() ||
             changes.cursor != historySize + 1)
-            return 90;
+            return failed();
         changes.step(s, -1);
         QTest::keyClick(&v, Qt::Key_B);
         if (!v.anatomyMode || !v.bodyMode || s.anatomy.rest != prior.anatomy.rest)
-            return 91;
+            return failed();
         auto savedCamera = s.cam;
         {
             QTemporaryDir folder;
@@ -1233,7 +1379,7 @@ int main(int argc, char **argv) {
             sheet.setPixelColor(94, 45, Qt::black);
             if (!QDir(folder.path()).mkdir("referencia") ||
                 !sheet.save(folder.filePath("referencia/Anatomia del torso.png")))
-                return 177;
+                return failed();
             TorsoPanel torso(v, [](J) { return false; });
             std::unique_ptr<QWidget> guide(torso.reference);
             torso.project(folder.filePath("test.dgen"));
@@ -1241,25 +1387,25 @@ int main(int argc, char **argv) {
             torso.sync();
             if (v.workspace() != "torso" || v.sculptRegion != "torso" || v.armTest != 3 ||
                 v.panes().first().side != "front" || v.torso.refs[0].image == v.torso.refs[1].image)
-                return 178;
+                return failed();
             auto front = grab();
             v.torso.overlay = true;
             if (front.isNull() || grab() == front)
-                return 179;
+                return failed();
             auto result = torso.compare(true);
             if (result.images.size() != 2 || result.report["pose"] != "horizontal" ||
                 result.report["views"].toObject()["front"].toObject()["iou"].toDouble() <= 0)
-                return 180;
+                return failed();
             v.torso.refs[0].x += .16;
             auto moved = torso.compare(false);
             if (moved.images["front"] == result.images["front"] ||
                 moved.images["back"] != result.images["back"])
-                return 181;
+                return failed();
             v.torso.quad = true;
             if (v.panes().size() != 4 || v.panes()[1].side != "back" ||
                 v.panes()[3].side != "sideRight" || v.panes()[2].subset.isEmpty() ||
                 !v.panes()[0].subset.isEmpty())
-                return 182;
+                return failed();
             QImage sides(320, 240, QImage::Format_ARGB32);
             sides.fill(Qt::black);
             for (int y = 12; y < 228; ++y)
@@ -1267,7 +1413,7 @@ int main(int argc, char **argv) {
                     if (std::abs(x % 160 - 80) < (y < 80 ? 28 : y < 100 ? 17 : 33))
                         sides.setPixelColor(x, y, x < 160 ? QColor("#f7cead") : QColor("#ffba97"));
             if (!sides.save(folder.filePath("referencia/Anatomia del torso de perfil.png")))
-                return 187;
+                return failed();
             torso.project(folder.filePath("test.dgen"));
             v.focusLimb(2);
             torso.sync();
@@ -1275,33 +1421,33 @@ int main(int argc, char **argv) {
             if (profiles.images.size() != 4 || profiles.images["side"].isNull() ||
                 profiles.images["sideRight"] == profiles.images["side"] ||
                 profiles.images["front"] != result.images["front"])
-                return 188;
+                return failed();
             auto side = grab();
             v.torso.overlay = true;
             if (side.isNull() || grab() == side)
-                return 189;
+                return failed();
             v.torso.refs[2].x += .1;
             auto movedProfile = torso.compare(false);
             if (movedProfile.images["side"] == profiles.images["side"] ||
                 movedProfile.images["sideRight"] != profiles.images["sideRight"])
-                return 190;
+                return failed();
             v.focusLimb(4);
             if (v.panes().first().side != "oblique" || grab().isNull())
-                return 191;
+                return failed();
             v.focusLimb(1);
             auto *zone = torso.findChild<QComboBox *>("torsoZone");
             auto *pose = torso.findChild<QComboBox *>("torsoPose");
             if (!zone || !pose)
-                return 183;
+                return failed();
             zone->setCurrentIndex(torsoZones.indexOf("neckBase"));
             auto *heat = torso.findChild<QCheckBox *>("curvatureMap");
             auto *inspect = torso.findChild<QPushButton *>("volumeInspector");
             if (!heat || !inspect)
-                return 211;
+                return failed();
             auto neutral = grab();
             heat->click();
             if (!v.curvatureMap || grab() == neutral)
-                return 212;
+                return failed();
             heat->click();
             auto initial = v.body.active().points;
             bool compared = false;
@@ -1322,13 +1468,13 @@ int main(int argc, char **argv) {
             });
             inspect->click();
             if (!compared || v.body.active().points != initial)
-                return 213;
+                return failed();
             pose->setCurrentIndex(4);
             if (v.sculptRegion != "neckBase" || v.armTest != 4)
-                return 184;
+                return failed();
             v.setSculpt(true);
             if (v.armTest || v.workspace() != "torso" || !v.sculptMode || v.sculptRegion != "neckBase")
-                return 185;
+                return failed();
             v.setSculpt(false);
             TorsoPanel head(v, [](J) { return false; }, true);
             std::unique_ptr<QWidget> headGuide(head.reference);
@@ -1342,7 +1488,7 @@ int main(int argc, char **argv) {
                 v.headNeck.frames[0].span >= v.torso.frames[0].span ||
                 v.headNeck.frames[0].center.y() <= v.torso.frames[0].center.y() ||
                 crop.pixelColor(49, 40) != QColor(Qt::black) || qAlpha(crop.pixel(0, 0)))
-                return 192;
+                return failed();
             {
                 auto saved = s.celestial;
                 auto history = changes;
@@ -1354,19 +1500,19 @@ int main(int argc, char **argv) {
                 }));
                 menu->menu()->actions().at(2)->trigger();
                 if (s.celestial["lineMode"] != "anatomy")
-                    return 219;
+                    return failed();
                 auto drawn = grab();
                 execute(s, {{"command", "celestial.set"}, {"values", J{{"lineOpacity", 0}}}});
                 if (drawn.isNull() || drawn == grab())
-                    return 220;
+                    return failed();
                 execute(s, {{"command", "celestial.set"},
                             {"values", J{{"lineOpacity", 90}, {"lineMode", "anime"}}}});
                 const auto clean = grab();
                 execute(s, {{"command", "celestial.set"}, {"values", J{{"jawShadow", 90}}}});
                 const auto shaded = grab();
                 execute(s, {{"command", "celestial.set"}, {"values", J{{"jawShadow", 0}}}});
-                if (shaded.isNull() || shaded == clean || grab() != clean)
-                    return 237;
+                if (shaded.isNull() || shaded == clean || !same(grab(), clean))
+                    return failed();
                 auto pt = v.panes().first().rect.center();
                 auto pencil = Qt::ControlModifier | Qt::ShiftModifier;
                 auto dest = pt + QPoint(19, 3);
@@ -1374,16 +1520,16 @@ int main(int argc, char **argv) {
                 QTest::mouseRelease(&v, Qt::LeftButton, pencil, dest);
                 if (s.celestial["lineStrokes"].toArray().empty() || v.body.active().points != original ||
                     clean == grab())
-                    return 221;
+                    return failed();
                 auto strokes = s.celestial;
                 QTest::mousePress(&v, Qt::LeftButton, pencil, pt);
                 QTest::keyClick(&v, Qt::Key_Escape);
                 QTest::mouseRelease(&v, Qt::LeftButton, pencil, dest);
                 if (s.celestial != strokes)
-                    return 222;
+                    return failed();
                 changes.step(s, -1);
-                if (!s.celestial["lineStrokes"].toArray().empty() || grab() != clean)
-                    return 223;
+                if (!s.celestial["lineStrokes"].toArray().empty() || !same(grab(), clean))
+                    return failed();
                 changes = history;
                 s.celestial = saved;
                 v.refresh();
@@ -1392,34 +1538,34 @@ int main(int argc, char **argv) {
             auto heads = head.compare(true);
             if (heads.images.size() != 4 || heads.report["pose"] != "normal" ||
                 heads.images["front"] == result.images["front"])
-                return 193;
+                return failed();
             auto regional = heads.report["views"].toObject();
             if (!regional["front"].toObject().contains("jawIoU") ||
                 regional["front"].toObject().contains("chinIoU") ||
                 regional["back"].toObject().contains("jawIoU") ||
                 !regional["sideRight"].toObject().contains("chinIoU") ||
                 regional["side"].toObject()["jawRect"].toArray().size() != 4)
-                return 214;
+                return failed();
             auto *ears = headGuide->findChild<QCheckBox *>("headNeckEars");
             if (!ears || !ears->isChecked() || !v.headEars() || heads.report["ears"] != true)
-                return 199;
+                return failed();
             auto withEars = grab();
             ears->click();
             auto bare = head.compare(false);
             if (v.headEars() || bare.report["ears"] != false || withEars == grab() ||
                 heads.images["front"] == bare.images["front"] || v.body.meshes.size() != 1)
-                return 200;
+                return failed();
             ears->click();
             if (head.compare(false).images["front"] != heads.images["front"])
-                return 201;
+                return failed();
             v.headNeck.quad = true;
             if (v.panes().size() != 4 || !v.panes()[2].subset.isEmpty() || grab().isNull())
-                return 194;
+                return failed();
             v.focusLimb(2);
             auto skull = grab();
             v.headNeck.overlay = true;
             if (skull == grab() || v.panes()[0].side != "side")
-                return 195;
+                return failed();
             // The jaw sheet is a visual guide with a separate registration, not a full skull mask.
             QImage triptych(450, 125, QImage::Format_ARGB32);
             triptych.fill(Qt::black);
@@ -1429,7 +1575,7 @@ int main(int argc, char **argv) {
                         triptych.setPixelColor(k * 150 + x, y, QColor(220, 140 + k * 20, 120));
             auto jawFile = folder.filePath("referencia/mandibula.png");
             if (!triptych.save(jawFile))
-                return 239;
+                return failed();
             head.project(folder.filePath("test.dgen"));
             head.sync();
             auto *jawTab = headGuide->findChild<QPushButton *>("jawReference");
@@ -1437,43 +1583,43 @@ int main(int argc, char **argv) {
             if (!jawTab || !toggle || !jawTab->isChecked() || !v.jawReference || v.headNeck.angle != 2 ||
                 v.jawOverlay || v.jawRefs[2].image.width() != 105 || !v.jawRefs[1].image.isNull() ||
                 v.headNeck.refs[0].image != crop)
-                return 240;
+                return failed();
             for (int k = 0; k < 3; ++k) {
                 auto *button = headGuide->findChild<QPushButton *>("jawView" + QString::number(k));
                 if (!button)
-                    return 241;
+                    return failed();
                 button->click();
                 if (v.headNeck.angle != jawAngles[k] || !toggle->isEnabled() ||
                     v.jawRefs[jawAngles[k]].image.width() != 115 - k * 10)
-                    return 242;
+                    return failed();
             }
             auto lowAngle = grab();
             toggle->click();
             if (!v.jawOverlay || v.headNeck.overlay ||
                 !v.panes().first().label.contains("Contrapicado") || lowAngle.isNull() ||
                 grab() == lowAngle)
-                return 243;
+                return failed();
             v.jawRefs[4].scale = 1.35;
             if (head.compare(true).images["front"] != heads.images["front"] || v.jawReference ||
                 toggle->isEnabled())
-                return 244;
+                return failed();
             jawTab->click();
             if (!v.jawReference || !toggle->isChecked() || v.jawRefs[4].scale != 1.35f)
-                return 245;
+                return failed();
             if (!QFile::remove(jawFile))
-                return 246;
+                return failed();
             head.project(folder.filePath("test.dgen"));
             head.sync();
             if (v.jawReference || !v.jawRefs[4].image.isNull() || v.jawOverlay)
-                return 247;
+                return failed();
             v.focusLimb(2);
             v.headNeck.overlay = true;
             auto *part = head.findChild<QComboBox *>("headNeckZone");
             if (!part)
-                return 196;
+                return failed();
             auto *jaw = head.findChild<QPushButton *>("defineJaw");
             if (!jaw)
-                return 215;
+                return failed();
             auto oldHead = v.body.active().points;
             bool reverted = false;
             QTimer::singleShot(0, &head, [&] {
@@ -1492,10 +1638,10 @@ int main(int argc, char **argv) {
             });
             jaw->click();
             if (!reverted || part->currentIndex() != headNeckZones.indexOf("jaw"))
-                return 216;
+                return failed();
             auto *chin = head.findChild<QPushButton *>("refineChin");
             if (!chin)
-                return 230;
+                return failed();
             bool profiled = false;
             QTimer::singleShot(0, &head, [&] {
                 auto *modal = QApplication::activeModalWidget();
@@ -1514,10 +1660,10 @@ int main(int argc, char **argv) {
             chin->click();
             if (!profiled || part->currentIndex() != headNeckZones.indexOf("chin") ||
                 v.body.active().points != oldHead)
-                return 231;
+                return failed();
             auto *planes = head.findChild<QPushButton *>("facialPlanes");
             if (!planes)
-                return 232;
+                return failed();
             bool switched = false;
             QTimer::singleShot(0, &head, [&] {
                 auto *modal = QApplication::activeModalWidget();
@@ -1543,18 +1689,18 @@ int main(int argc, char **argv) {
             });
             planes->click();
             if (!switched || v.body.active().points != oldHead)
-                return 233;
+                return failed();
             auto *layers = head.findChild<QComboBox *>("jawLayers");
             auto *structure = head.findChild<QPushButton *>("volumeInspector");
             if (!layers || !structure || layers->count() != 7)
-                return 234;
+                return failed();
             layers->setCurrentIndex(1);
             if (v.jawMap != 1 || v.curvatureMap || v.reliefMap)
-                return 235;
+                return failed();
             const auto composite = grab();
             layers->setCurrentIndex(2);
             if (composite.isNull() || composite == grab())
-                return 238;
+                return failed();
             layers->setCurrentIndex(0);
             bool previewed = false;
             QTimer::singleShot(0, &head, [&] {
@@ -1573,10 +1719,10 @@ int main(int argc, char **argv) {
             });
             structure->click();
             if (!previewed || v.jawShadowPreview != -1 || v.body.active().points != oldHead)
-                return 236;
+                return failed();
             auto *separate = head.findChild<QPushButton *>("separateJaw");
             if (!separate)
-                return 217;
+                return failed();
             bool section = false;
             QTimer::singleShot(0, &head, [&] {
                 auto *modal = QApplication::activeModalWidget();
@@ -1599,21 +1745,21 @@ int main(int argc, char **argv) {
             });
             separate->click();
             if (!section)
-                return 218;
+                return failed();
             v.setSculpt(true);
             if (!v.sculptMode || v.headEars() || v.workspace() != "headNeck" || v.sculptRegion != "jaw")
-                return 197;
+                return failed();
             v.setSculpt(false);
             v.setWorkspace("torso");
             if (v.headNeck.active || v.sculptRegion != "torso" || v.armTest != 3 ||
                 torso.compare(false).images["side"] != movedProfile.images["side"])
-                return 198;
+                return failed();
             std::cout << "OK Head and neck crops, four views, overlay and independent sculpt mask\n";
             v.setWorkspace("body");
             if (v.torso.active || v.sculptRegion != "all" || v.armTest ||
                 s.cam.target != savedCamera.target || s.anatomy.rest != prior.anatomy.rest ||
                 changes.cursor != historySize)
-                return 186;
+                return failed();
             std::cout << "OK Torso workspace, paired plates, independent registration and rest sculpt\n";
         }
         v.setWorkspace("hands");
@@ -1625,35 +1771,35 @@ int main(int argc, char **argv) {
         std::unique_ptr<QWidget> reference(hands.reference);
         hands.sync();
         if (v.workspace() != "hands" || !v.bodyMode || v.sculptRegion != "hands" || v.posedBody())
-            return 120;
+            return failed();
         auto *compareHand = reference->findChild<QPushButton *>("compareHand");
         if (!compareHand || compareHand->isEnabled())
-            return 128;
+            return failed();
         auto *volume = reference->findChild<QPushButton *>("volumeHand");
         auto *cut = reference->findChild<QSlider *>("handSlice");
         auto *baseline = reference->findChild<QComboBox *>("handBaseline");
         if (!volume || !cut || !baseline)
-            return 134;
+            return failed();
         volume->click();
         if (!v.hand.volume || v.panes().first().side != "palmTips" || v.hand.slice.lines.empty())
-            return 135;
+            return failed();
         auto volumeFrame = grab();
         auto originalWidth = v.hand.slice.bounds.width();
         cut->setValue(72);
         if (v.hand.percent != 72 || qFuzzyCompare(v.hand.slice.bounds.width(), originalWidth) ||
             volumeFrame == grab())
-            return 136;
+            return failed();
         baseline->setCurrentIndex(1);
         v.focusLimb(2);
         if (v.panes().first().side != "fingertips" || volumeFrame == grab())
-            return 137;
+            return failed();
         v.hand.quad = true;
         if (v.panes().size() != 4 || v.panes()[1].side != "palmLittle")
-            return 138;
+            return failed();
         v.setLimbVolume(false, 0);
         hands.sync();
         if (!v.hand.geometry.indices.empty() || v.panes().first().side != "dorsal")
-            return 139;
+            return failed();
         QTemporaryDir temp;
         QImage sheet(320, 180, QImage::Format_ARGB32);
         sheet.fill(Qt::black);
@@ -1662,11 +1808,11 @@ int main(int argc, char **argv) {
                 if (x % 80 >= 15 && x % 80 < 65)
                     sheet.setPixelColor(x, y, QColor("#e9b699"));
         if (!QDir(temp.path()).mkdir("referencia") || !sheet.save(temp.filePath("referencia/Manos.png")))
-            return 129;
+            return failed();
         hands.project(temp.filePath("sample.dgen"));
         hands.sync();
         if (!compareHand->isEnabled())
-            return 130;
+            return failed();
         compareHand->click();
         auto scored = [&] {
             int count = 0;
@@ -1676,48 +1822,48 @@ int main(int argc, char **argv) {
             return count == 4;
         };
         if (!QTest::qWaitFor(scored, 2500))
-            return 131;
+            return failed();
         auto comparison = hands.compare(false);
         if (comparison.images.size() != 4 || comparison.report["pose"] != "normal")
-            return 132;
+            return failed();
         volume->click();
         v.hand.reference(3).image = sheet;
         if (v.hand.refs[3].image == sheet || hands.compare(true).images.size() != 4 || v.hand.volume ||
             !compareHand->isChecked())
-            return 140;
+            return failed();
         v.focusLimb(0);
         auto *handPose = hands.findChild<QComboBox *>("handPose");
         auto *audit = hands.findChild<QPushButton *>("checkHand");
         if (!handPose || !audit)
-            return 121;
+            return failed();
         auto back = grab();
         v.focusLimb(1);
         if (back == grab())
-            return 122;
+            return failed();
         if (handPose->count() != handTests.size())
-            return 142;
+            return failed();
         for (QString name : {"opposition", "pinch"}) {
             handPose->setCurrentIndex(handTests.indexOf(name));
             if (v.armTest != armTests.indexOf(name) || hands.compare(false).report["pose"] != name)
-                return 143;
+                return failed();
         }
         handPose->setCurrentIndex(2);
         if (v.armTest != armTests.indexOf("grip"))
-            return 123;
+            return failed();
         if (hands.compare(true).report["pose"] != "grip")
-            return 133;
+            return failed();
         audit->click();
         v.hand.quad = true;
         if (v.panes().size() != 4 || v.panes()[3].side != "little")
-            return 124;
+            return failed();
         v.focusLimb(0);
         v.setSculpt(true);
         if (v.armTest || v.workspace() != "hands" || v.sculptRegion != "hands")
-            return 125;
+            return failed();
         auto middle = v.panes().first().rect.center();
         QTest::mousePress(&v, Qt::LeftButton, {}, middle);
         if (!v.stroke)
-            return 126;
+            return failed();
         QTest::keyClick(&v, Qt::Key_Escape);
         QTest::mouseRelease(&v, Qt::LeftButton, {}, middle);
         v.setSculpt(false);
@@ -1725,7 +1871,7 @@ int main(int argc, char **argv) {
         if (v.hand.active || v.sculptRegion != "all" || s.cam.target != savedCamera.target ||
             s.cam.span != savedCamera.span || s.anatomy.rest != prior.anatomy.rest ||
             changes.cursor != historySize)
-            return 127;
+            return failed();
         std::cout << "OK Hand workspace, local cameras, tests and masked stroke cancellation\n";
         LimbPanel feet(
             v,
@@ -1745,15 +1891,15 @@ int main(int argc, char **argv) {
         auto *footCut = footGuide->findChild<QSlider *>("footSlice");
         if (v.workspace() != "feet" || !v.foot.left || v.hand.active || v.sculptRegion != "feet" ||
             !scoreFoot || scoreFoot->isEnabled() || !footPose || !footZone || !volumeFoot || !footCut)
-            return 150;
+            return failed();
         if (!sheet.save(temp.filePath("referencia/Pies.png")))
-            return 151;
+            return failed();
         feet.project(temp.filePath("sample.dgen"));
         feet.sync();
         auto footComparison = feet.compare(true);
         if (!scoreFoot->isEnabled() || footComparison.images.size() != 4 ||
             footComparison.report["side"] != "left")
-            return 152;
+            return failed();
         QImage five(300, 200, QImage::Format_ARGB32);
         five.fill(Qt::black);
         for (int y = 10; y < 190; ++y)
@@ -1763,7 +1909,7 @@ int main(int argc, char **argv) {
                     five.setPixelColor(x, y, Qt::white);
         if (!QFile::remove(temp.filePath("referencia/Pies.png")) ||
             !five.save(temp.filePath("referencia/Pies referencia.png")))
-            return 161;
+            return failed();
         feet.project(temp.filePath("sample.dgen"));
         feet.sync();
         auto fiveResult = feet.compare(true);
@@ -1771,50 +1917,50 @@ int main(int argc, char **argv) {
         if (fiveResult.images.size() != 4 || medial["excludedAboveAnkle"].toInt() <= 0 ||
             medial["fullIou"].toDouble() >= medial["iou"].toDouble() ||
             v.foot.photos[true][2].image.isNull() || v.foot.photos[false][2].image.isNull())
-            return 162;
+            return failed();
         auto instep = grab();
         v.focusLimb(1);
         if (instep == grab() || v.panes().first().side != "sole")
-            return 153;
+            return failed();
         footPose->setCurrentIndex(legTests.indexOf("toeCurl"));
         if (footPose->count() != legTests.size() || feet.compare(false).report["pose"] != "toeCurl" ||
             grab() == instep)
-            return 173;
+            return failed();
         footPose->setCurrentIndex(6);
         if (v.legTest != 6 || feet.compare(false).report["pose"] != "ankleFlex")
-            return 154;
+            return failed();
         volumeFoot->click();
         footCut->setValue(67);
         if (!v.foot.volume || v.foot.slice.lines.empty() || v.foot.percent != 67 ||
             v.panes().first().side != "outerOblique")
-            return 155;
+            return failed();
         v.foot.quad = true;
         if (v.panes().size() != 4 || v.panes().last().side != "heelBack")
-            return 156;
+            return failed();
         v.setLimbVolume(false, 1);
         footZone->setCurrentIndex(3);
         v.setSculpt(true);
         if (v.legTest || v.sculptRegion != "arch" || v.workspace() != "feet")
-            return 157;
+            return failed();
         QTest::mousePress(&v, Qt::LeftButton, {}, middle);
         if (!v.stroke)
-            return 158;
+            return failed();
         QTest::keyClick(&v, Qt::Key_Escape);
         QTest::mouseRelease(&v, Qt::LeftButton, {}, middle);
         v.setSculpt(false);
         v.setWorkspace("hands");
         if (v.foot.active || !v.hand.active || v.sculptRegion != "hands" ||
             v.hand.refs[0].image.isNull())
-            return 159;
+            return failed();
         v.setWorkspace("body");
         if (v.sculptRegion != "all" || s.cam.target != savedCamera.target ||
             s.anatomy.rest != prior.anatomy.rest || changes.cursor != historySize)
-            return 160;
+            return failed();
         std::cout << "OK Foot workspace, references, cuts, isolated brush and pose reset\n";
         v.setWorkspace("preview");
         if (v.hideHair || v.bodyMode || v.display().meshes.size() != prior.meshes.size() ||
             isolated == grab())
-            return 92;
+            return failed();
         // A foot sculpt must survive the switch to the complete character.
         const auto cage = s.meshes.first().points;
         execute(s, {{"command", "anatomy.detail"}, {"level", 2}});
@@ -1824,19 +1970,22 @@ int main(int argc, char **argv) {
                    sole.cbegin();
         auto &layer = s.anatomy.detail[1];
         layer.resize(sole.size());
-        layer[low] = V(0, -.001f, 0);
+        const V carved = layer[low];
+        layer[low] = carved + V(0, -.001f, 0);
         v.refresh();
         auto foot = v.display().active().points;
         if (sole[low] == foot[low])
-            return 163;
+            return failed();
         v.setWorkspace("preview");
         const auto &full = v.display();
+        // Only a sculpted head leaves the body of the complete character as it was sculpted.
         if (full.meshes.size() != s.meshes.size() || full.meshes.first().points.size() != foot.size() ||
-            full.meshes.first().points[low] != foot[low] || full.meshes.first().points == foot ||
+            full.meshes.first().points[low] != foot[low] ||
+            (full.meshes.first().points == foot) != s.anatomy.identity["useSculptedHead"].toBool() ||
             full.anatomy.identity != s.anatomy.identity ||
             full.meshes.last().points != s.meshes.last().points || s.meshes.first().points != cage ||
             !currentMaster(s) || grab().isNull())
-            return 164;
+            return failed();
         const auto detailed = full.meshes.first().points;
         for (const auto &mode :
              {"face", "expression", "hair", "outfit", "material", "rig", "animation"}) {
@@ -1847,24 +1996,24 @@ int main(int argc, char **argv) {
                 shown.meshes.first().points.constData() != detailed.constData() ||
                 shown.meshes.first().points[low] != foot[low] ||
                 shown.selection.object != s.selection.object || s.meshes.first().points != cage)
-                return 166;
+                return failed();
         }
         auto moving = grab();
         int revision = v.geom;
         s.motion.frame = duration(s.motion) / 2;
         v.updatePose();
-        if (moving.isNull() || moving == v.grab() || v.geom != revision)
-            return 167;
+        if (moving.isNull() || moving == shot() || v.geom != revision)
+            return failed();
         s.motion.frame = prior.motion.frame;
-        s.anatomy.detail[1][low] = {};
+        s.anatomy.detail[1][low] = carved;
         v.refresh();
         if (v.display().meshes.at(0).points.at(low) != sole[low])
-            return 168;
+            return failed();
         v.setWorkspace("preview");
         execute(s, {{"command", "anatomy.detail"}, {"level", 0}});
         v.refresh();
         if (v.display().meshes.first().points != cage || changes.cursor != historySize)
-            return 165;
+            return failed();
         std::cout << "OK Sculpted sole across character workspaces, playback and return to base\n";
         std::cout << "OK Workspaces, neutral mesh, linked brush, cancel and undo\n";
     }
@@ -1879,86 +2028,177 @@ int main(int argc, char **argv) {
     auto *estimate = multiview.findChild<QPushButton *>("analyze");
     auto *fit = multiview.findChild<QPushButton *>("fit");
     if (!estimate || !fit || !fit->isEnabled())
-        return 69;
+        return failed();
     estimate->click();
     if (!s.meshes.empty())
-        return 70;
+        return failed();
     fit->click();
     multiview.sync();
     if (v.panes().size() != 4 || s.meshes.size() != 1 || s.refs.size() != 3)
-        return 71;
+        return failed();
     execute(s, {{"command", "celestial.apply"}});
     ComparisonPanel comparison(v, [&](J cmd) { return execute(s, cmd); });
-    auto overlay = comparison.findChild<QLabel *>("overlay_front");
-    if (!overlay || comparison.refresh().isEmpty() || overlay->pixmap().isNull())
-        return 77;
-    auto bands = comparison.findChild<QComboBox *>("comparisonBand");
+    comparison.resize(580, 850);
+    auto *canvas = comparison.findChild<QWidget *>("comparisonCanvas");
+    auto *caption = comparison.findChild<QLabel *>("comparisonCaption");
+    auto thumb = [&](const QString &key) { return comparison.findChild<QToolButton *>("view_" + key); };
+    auto zone = [&](const QString &key) { return comparison.findChild<QPushButton *>("zone_" + key); };
+    auto picture = [&] { return canvas->grab().toImage(); };
+    if (!canvas || !caption || !thumb("front") || !thumb("back") || comparison.refresh().isEmpty() ||
+        !thumb("front")->isChecked() || thumb("front")->icon().isNull() ||
+        !thumb("back")->text().contains("%"))
+        return failed();
     auto preview = comparison.findChild<QPushButton *>("refinePreview");
     auto iterations = comparison.findChild<QSpinBox *>("refineIterations");
-    if (!bands || !preview || !iterations || !preview->isEnabled() || bands->count() != 7)
-        return 78;
-    auto *topImage = comparison.findChild<QLabel *>("overlay_top");
-    auto *topScore = comparison.findChild<QLabel *>("score_top");
-    if (!topImage || !topScore || !topImage->isHidden())
-        return 117;
+    if (!preview || !iterations || !preview->isEnabled() || !zone("all") || !zone("all")->isChecked())
+        return failed();
+    for (const auto &key : bandNames)
+        if (!zone(key) || !zone(key)->isEnabled() || !zone(key)->text().contains("mm"))
+            return failed();
+    // A zone fills the picture and the whole figure returns unchanged.
+    const auto whole = picture();
+    zone("torso")->click();
+    if (picture() == whole || !caption->text().contains("Torso"))
+        return failed();
+    zone("all")->click();
+    if (picture() != whole)
+        return failed();
+    // Zoom and position survive a new comparison. A double click frames again.
+    const auto middle = canvas->rect().center();
+    QWheelEvent wheel(middle, canvas->mapToGlobal(middle), {}, {0, 480}, Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
+    QApplication::sendEvent(canvas, &wheel);
+    const auto closer = picture();
+    QTest::mousePress(canvas, Qt::LeftButton, {}, middle);
+    QTest::mouseMove(canvas, middle + QPoint(40, 30));
+    QTest::mouseRelease(canvas, Qt::LeftButton, {}, middle + QPoint(40, 30));
+    const auto panned = picture();
+    comparison.refresh();
+    if (closer == whole || panned == closer || picture() != panned)
+        return failed();
+    QTest::mouseDClick(canvas, Qt::LeftButton, {}, middle);
+    if (picture() != whole)
+        return failed();
+    auto *superpose = comparison.findChild<QToolButton *>("comparisonBlend");
+    auto *difference = comparison.findChild<QToolButton *>("comparisonDifference");
+    auto *mix = comparison.findChild<QSlider *>("comparisonMix");
+    if (!superpose || !difference || !mix || mix->isEnabled())
+        return failed();
+    superpose->click();
+    mix->setValue(0);
+    const auto drawn = picture();
+    mix->setValue(100);
+    if (!mix->isEnabled() || drawn == whole || picture() == drawn)
+        return failed();
+    difference->click();
+    if (picture() != whole)
+        return failed();
+    // Height bands do not exist seen from above.
+    if (!thumb("top") || !thumb("top")->isHidden())
+        return failed();
     s.refs["top"].image = headSheet().copy(420, 440, 420, 440);
     auto four = comparison.refresh();
-    if (!four["views"].toObject().contains("top") || topImage->isHidden() ||
-        topImage->pixmap().isNull() || !topScore->text().contains("Arriba"))
-        return 118;
-    auto fullScore = topScore->text();
-    bands->setCurrentIndex(3);
-    if (topScore->text() != fullScore || topImage->pixmap().isNull())
-        return 119;
+    if (!four["views"].toObject().contains("top") || thumb("top")->isHidden() ||
+        thumb("top")->icon().isNull())
+        return failed();
+    thumb("top")->click();
+    if (!caption->text().contains("Arriba") || zone("torso")->isEnabled() || picture() == whole)
+        return failed();
     s.refs.remove("top");
     comparison.refresh();
-    if (!topImage->isHidden() || !topImage->pixmap().isNull() || !topScore->text().isEmpty())
-        return 120;
+    if (!thumb("top")->isHidden() || !thumb("front")->isChecked() || !zone("torso")->isEnabled() ||
+        picture() != whole)
+        return failed();
     auto originalRest = s.anatomy.rest;
     iterations->setValue(1);
     preview->click();
-    if (s.anatomy.rest != originalRest || overlay->pixmap().isNull() ||
-        comparison.findChild<QLabel *>("refineOutcome")->text().isEmpty())
-        return 79;
+    auto *outcome = comparison.findChild<QLabel *>("refineOutcome");
+    if (s.anatomy.rest != originalRest || !thumb("front")->text().contains("→") || outcome->text().isEmpty())
+        return failed();
     auto regular = s.refs;
+    // Drawings of this body with level arms select the T pose by themselves.
+    auto *stance = comparison.findChild<QComboBox *>("comparisonPose");
+    auto *notice = comparison.findChild<QLabel *>("comparisonNotice");
+    if (!stance || !notice || stance->currentData() == "tpose" || !notice->isHidden())
+        return failed();
+    const auto level = compareSelection(s, {{"tpose", true}});
+    QTemporaryDir folder;
+    for (int i = 0; i < plateNames.size(); ++i) {
+        const auto figure = closeup(level, bodyViews[i]).model;
+        QImage drawing(figure.size() + QSize(40, 40), QImage::Format_RGB32);
+        drawing.fill(Qt::white);
+        for (int y = 0; y < figure.height(); ++y)
+            for (int x = 0; x < figure.width(); ++x)
+                if (qAlpha(figure.pixel(x, y)))
+                    drawing.setPixel(x + 20, y + 20, qRgb(60, 60, 60));
+        drawing.save(folder.filePath(bodyViewFiles[i] + ".png"));
+    }
+    auto matched = [&](const J &report) {
+        return report["views"].toObject()["front"].toObject()["iou"].toDouble();
+    };
+    comparison.loadFolder(folder.path());
+    if (stance->currentData() != "tpose" || matched(comparison.refresh()) < 97)
+        return failed();
+    stance->setCurrentIndex(stance->findData("rest"));
+    const auto relaxed = comparison.refresh();
+    if (relaxed.contains("tpose") || matched(relaxed) > 90 || notice->isHidden() || notice->text().isEmpty())
+        return failed();
+    // A folder without the required views explains itself and changes nothing.
+    QTemporaryDir unusable;
+    const auto kept = s.refs.keys();
+    comparison.loadFolder(unusable.path());
+    if (s.refs.keys() != kept || notice->isHidden() || !notice->text().contains("01_Frente"))
+        return failed();
+    comparison.configure(false);
+    if (!comparison.refresh()["tpose"].toBool() || !notice->isHidden())
+        return failed();
+    // The refinement works on the base level of the body and says so.
+    execute(s, {{"command", "anatomy.detail"}, {"level", 1}});
+    comparison.configure(false, {}, false, true);
+    if (!comparison.refresh()["body"].toBool() || preview->isEnabled() || outcome->text().isEmpty())
+        return failed();
+    execute(s, {{"command", "anatomy.detail"}, {"level", 0}});
+    if (!comparison.refresh()["body"].toBool() || !preview->isEnabled())
+        return failed();
     auto sheet = headSheet();
     s.refs["head_front"].image = sheet.copy(0, 0, 420, 440);
     s.refs["head_back"].image = sheet.copy(420, 0, 420, 440);
     s.refs["head_side"].image = sheet.copy(0, 440, 420, 440);
-    comparison.configure(false, true, true);
-    if (comparison.refresh()["head"] != true || bands->currentIndex() != 1 || overlay->pixmap().isNull())
-        return 83;
-    comparison.configure(false, true, false);
+    comparison.configure(false, "frame", true);
+    if (comparison.refresh()["head"] != true || !zone("head")->isChecked() || picture() == whole)
+        return failed();
+    comparison.configure(false);
     s.refs = regular;
     auto cleanPlate = grab();
     v.comparePlates = true;
     if (cleanPlate.isNull() || cleanPlate == grab())
-        return 72;
+        return failed();
     std::cout << "OK Intelligence analyzer, fit, four panes and reference overlay\n";
+    if (captureFailed)
+        return failed();
     v.hide();
     {
         LiveWindow live(inst, false);
         live.append(s, "genesis_fit");
-        QTest::qWait(200);
+        QCoreApplication::processEvents();
         auto *track = live.findChild<QSlider *>("step");
         auto *toggle = live.findChild<QPushButton *>("follow");
         if (!live.isVisible() || !track || !toggle || track->value() != 1)
-            return 73;
+            return failed();
         toggle->click();
         live.append(s, "celestial.apply");
         QTest::qWait(620);
         if (track->value() != 1 || track->maximum() != 2)
-            return 74;
+            return failed();
         toggle->click();
-        QTest::qWait(700);
-        if (track->value() != 2)
-            return 75;
+        if (!QTest::qWaitFor([&] { return track->value() == 2; }, 5000))
+            return failed();
         track->setValue(1);
         if (toggle->text() != "Continuar")
-            return 76;
+            return failed();
         live.hide();
     }
     std::cout << "OK Live preview, pause, resume and seek\n";
-    std::cout << "OK Vulkan, picking, Tab, Shift, G, X, confirm, Esc, capture\n";
+    std::cout << "OK Vulkan, picking, Ctrl+Tab, Shift, G, X, confirm, Esc, capture\n";
     return 0;
 }
