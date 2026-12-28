@@ -13,6 +13,7 @@
 #include <archive_entry.h>
 #include <assimp/Importer.hpp>
 #include <assimp/Exporter.hpp>
+#include <assimp/GltfMaterial.h>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 namespace deylam {
@@ -86,12 +87,23 @@ void exportModel(const Scene &s, QString path) {
         if (glb && enabled) {
             aiString name((m.name + "." + finishes.at(finish.role)).toStdString());
             material->AddProperty(&name, AI_MATKEY_NAME);
-            float metal = finish.role == 3 ? 1.f : 0.f;
+            float metal = (finish.role == 3 || finish.role == polishedRole) ? 1.f : 0.f;
             float roughness = 1.f - finish.shine * .009f;
             auto glow = c * (finish.emission * .01f);
             material->AddProperty(&metal, 1, AI_MATKEY_METALLIC_FACTOR);
             material->AddProperty(&roughness, 1, AI_MATKEY_ROUGHNESS_FACTOR);
             material->AddProperty(&glow, 1, AI_MATKEY_COLOR_EMISSIVE);
+            if (finish.role == glassRole || finish.role == elixirRole || finish.role == essenceRole ||
+                finish.role == auraRole || finish.role == haloRole) {
+                aiString mode("BLEND");
+                float opacity = finish.role == glassRole     ? .22f
+                                : finish.role == essenceRole ? .58f
+                                : finish.role == haloRole    ? .06f
+                                : finish.role == auraRole    ? .45f
+                                                             : .81f;
+                material->AddProperty(&mode, AI_MATKEY_GLTF_ALPHAMODE);
+                material->AddProperty(&opacity, 1, AI_MATKEY_OPACITY);
+            }
         }
         material->AddProperty(&c, 1, AI_MATKEY_COLOR_DIFFUSE);
         b->mNumVertices = m.points.size();

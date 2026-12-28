@@ -199,7 +199,7 @@ A tools(bool attached) {
             {{"reliefMap", J{{"type", "boolean"}}},
              {"workspace", J{{"type", "string"},
                              {"enum", A{"body", "torso", "headNeck", "arms", "hands", "legs", "feet", "face", "hair", "expression", "outfit",
-                                        "material", "rig", "animation", "preview"}}}},
+                                        "material", "rig", "animation", "preview", "objects", "characters"}}}},
              {"headNeckView", J{{"type", "string"}, {"enum", A::fromStringList(torsoViews)}}},
              {"headNeckOverlay", J{{"type", "boolean"}}},
              {"torsoView", J{{"type", "string"}, {"enum", A::fromStringList(torsoViews)}}},

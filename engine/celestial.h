@@ -2,7 +2,9 @@
 #include "scene.h"
 namespace deylam {
 inline const QStringList limbFrames{"handLeft", "handRight", "footLeft", "footRight"};
-inline const QStringList finishes{"cloth", "skin", "hair", "metal", "gem", "leather", "eye", "ink"};
+inline const QStringList finishes{"cloth", "skin", "hair", "metal", "gem", "leather", "eye", "ink",
+                                  "glass", "elixir", "essence", "aura", "cabochon", "polished", "orb", "halo"};
+inline constexpr int glassRole = 8, elixirRole = 9, essenceRole = 10, auraRole = 11, cabochonRole = 12, polishedRole = 13, orbRole = 14, haloRole = 15;
 inline const QStringList lineModes{"auto", "solid", "anatomy", "anime"};
 inline const QStringList lineRegions{"lineJaw",   "lineNeck", "lineTorso", "lineArms",
                                      "lineHands", "lineLegs", "lineFeet",  "lineArt"};

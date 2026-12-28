@@ -12,11 +12,14 @@ La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un 
 | scene.import | path de una malla estática |
 | scene.select | object por nombre y vertices opcional con índices desde cero |
 | scene.export | path con extensión .obj o .glb |
-| mesh.create | type entre cube, plane, cylinder y sphere |
+| mesh.create | type entre cube, plane, cylinder, sphere y sculpt_sphere. Admite name, size en metros y beside |
+| potion.create | Crea una poción por piezas en Objetos. Admite preset, fill y color |
 | mesh.move_vertices | object, vertices, offset XYZ y symmetry opcional |
 | mesh.transform | Igual que move_vertices con rotation en grados y scale XYZ opcionales alrededor del centro de selección |
 | mesh.validate | Devuelve aislados, degenerados, aristas con más de dos caras y bordes abiertos por pieza |
 | object.set | object y una o más propiedades entre position, rotation, scale y visible |
+| object.duplicate | Copia la pieza activa o la indicada en object a la derecha de la escena y selecciona la copia |
+| object.delete | Elimina la pieza activa, la indicada en object o una lista de nombres en objects, junto con sus materiales. Si falla una pieza, se conserva el conjunto. |
 | camera.set | view entre front, side (perfil izquierdo), sideRight (perfil derecho), back, top y orbit |
 | view.set | quad, grid, guides opcionales y style entre solid, wire y edges |
 | reference.load | path de imagen y view ortográfica |
@@ -62,6 +65,71 @@ Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","
 - `{"command":"scene.export","path":"pieza.glb","activeOnly":true}` exporta solo la pieza activa. Selecciónala por nombre con `scene.select` antes de exportar.
 - `{"command":"topology.project","object":"Body.Retopo"}` ajusta los vértices del resultado a los puntos más cercanos de la superficie de origen en coordenadas locales. Requiere que ambas piezas conserven la misma transformación.
 - `{"command":"camera.frame","activeOnly":true}` encuadra la selección. Sin `activeOnly` encuadra la escena visible.
+
+## Objetos y poción mágica
+
+En el editor, `workspace.set` con `name` igual a `objects` abre un documento independiente del personaje. Usa `characters` para regresar al personaje, `outfit` para vestirlo y `animation` para animarlo. El editor conserva cada archivo, cámara, selección e historial durante la sesión. Guardar, exportar, deshacer y rehacer operan sobre el documento visible. En MCP conectado al editor, usa el argumento `workspace` de `genesis_view` para alternar entre documentos.
+
+`mesh.create` admite un nombre opcional (`name`) y un lado o diámetro (`size`) de 0,01 a 100 metros. Por consola, la forma predeterminada mide un metro y queda centrada en el origen. Con `beside: true` la base se apoya en Y = 0 y, si ya hay piezas, la forma se coloca a la derecha. La biblioteca empieza con formas de 10 cm y esta colocación activa. El panel de Objetos muestra la posición en centímetros. Tanto `size` como `object.set` con `position` usan metros en la consola.
+
+En el visor de Objetos, haz clic izquierdo en una pieza para seleccionarla o en el fondo para quitar la selección. Arrastra con el botón izquierdo para seleccionar las piezas que toca el rectángulo, incluidas las que quedan detrás de otras. Shift + arrastre añade piezas y Shift + clic alterna una pieza. Ctrl+A selecciona todas las piezas visibles. Las esquinas doradas marcan la selección. El borrado de varias piezas se deshace en un solo paso. Haz clic derecho sobre la pieza en el visor o en la lista y elige **Eliminar**. Esc cierra el menú sin borrar. Supr elimina la pieza activa, X pide confirmación y Ctrl+Z permite recuperarla. Durante una transformación, pulsa X, Y o Z para restringirla al eje correspondiente. Fuera de una transformación, Z abre la rueda de visualización con Sólido, Alambre y Con aristas. Elige con clic o flechas y Entrar. Esc cancela.
+
+`object.duplicate` y `object.delete` requieren una escena sin base anatómica vinculada. La copia independiente conserva geometría, grupo, giro, escala y acabado. Se hace visible y se desvincula de la superficie de retopología. Genesis protege los originales que aún usa otra malla para su proyección. El borrado deja la escena sin selección. Cada operación se deshace en un paso.
+
+```json
+[
+  {"command":"workspace.set","name":"objects"},
+  {"command":"mesh.create","type":"cylinder","name":"Base","size":0.12,"beside":true},
+  {"command":"celestial.material","enable":true,"values":{"role":"metal","color":"#efb747"}},
+  {"command":"object.duplicate"},
+  {"command":"object.delete","object":"Base.1"}
+]
+```
+
+### Báculo del Alba
+
+En **Objetos → Báculo** elige un elemento para crear un báculo de 1,83 m. Cada creación forma un grupo de piezas editables y se deshace en un paso. En la vista Sólido con materiales activos, **Previsualizar carga** aumenta el brillo de los orbes. El movimiento del orbe y el resplandor son efectos del visor de Genesis. El GLB conserva geometría y materiales estáticos.
+
+`staff.create` admite `element` con los valores `light` (luz, predeterminado), `fire`, `water`, `nature`, `arcane` e `ice`. Cada variante cambia el color de los cristales, el orbe y el halo.
+
+```json
+[
+  {"command":"staff.create","element":"light"},
+  {"command":"project.save","path":"Alba.dgen"},
+  {"command":"scene.export","path":"Alba.glb"}
+]
+```
+
+### Pociones
+
+`potion.create` abre Objetos y añade un frasco en un solo paso de historial. Selecciona el elixir y encuadra la escena. Si ya hay piezas, coloca el frasco a la derecha. El motor requiere una escena sin base anatómica vinculada.
+
+El valor inicial de `preset` es `crimson`. Los seis frascos altos miden 20 cm, tienen 9 piezas por grupo y parten del 83 % de llenado. Para reproducir el diseño anterior en un script, usa `"preset":"lunar"` (21,1 cm, 25 piezas y 65 %). Los proyectos guardados mantienen sus mallas originales.
+
+| preset | Receta | Color inicial |
+|---|---|---|
+| `crimson` | Carmesí | `#f10e32` |
+| `sapphire` | Zafiro | `#0b50fc` |
+| `emerald` | Esmeralda | `#60d90a` |
+| `amethyst` | Amatista | `#a610f4` |
+| `amber` | Ámbar | `#ff9704` |
+| `aqua` | Aguamarina | `#02d5dd` |
+| `lunar` | Elixir lunar | `#19dfdc` |
+
+Puedes cambiar la altura del líquido con `fill` (entero de 25 a 90) y el tinte con `color` (`#RRGGBB`). En los seis frascos altos, el tinte también determina el color de la lágrima y del borde del líquido.
+
+```json
+[
+  {"command":"workspace.set","name":"objects"},
+  {"command":"potion.create"},
+  {"command":"potion.create","preset":"sapphire","fill":55},
+  {"command":"potion.create","preset":"lunar","color":"#19dfdc"},
+  {"command":"project.save","path":"Pociones.dgen"},
+  {"command":"scene.export","path":"Pociones.glb"}
+]
+```
+
+Con Celestial activo, el visor dibuja el borde del líquido (`aura`), la esencia (`essence`) y el cristal (`glass`). Los proyectos anteriores conservan las piezas decorativas que ya tenían. El GLB conserva las piezas y usa materiales con transparencia y emisión. Los reflejos, la mezcla aditiva y el degradado se calculan en Genesis. Para seguir editando la poción, abre el archivo `.dgen`.
 
 ## Espacios y cuerpo
 
@@ -639,7 +707,7 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 | celestial.mode | Abre el panel. Usa enabled false para cerrarlo sin afectar al sombreado |
 | celestial.apply | Activa el sombreado y sustituye los ajustes globales con preset studio (predeterminado), sunset o moon. Conserva los ajustes por pieza |
 | celestial.set | Cambia solo los campos de iluminación y líneas indicados en values |
-| celestial.material | Modifica los campos de values de la malla object o de la selección actual |
+| celestial.material | Modifica los campos de values de la malla object o de la selección actual. El parámetro opcional `enable: true` activa el sombreado en el mismo paso |
 | celestial.clearMaterial | Restaura el material automático de object o de la selección |
 | celestial.frame | `region` admite `portrait` para retrato, `shoulders` para los hombros, `neckBase` para la unión del cuello con el pecho, `pelvis` para la cadera, `legs` para ambas piernas y `full` para la escena completa. Para primeros planos usa `handLeft`, `handRight`, `footLeft` o `footRight`. Los pies se muestran a tres cuartos |
 | celestial.stats | Devuelve lighting, materials y, si hay selección, object y el material resuelto |
@@ -659,7 +727,7 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 | width | De 0 a 40 décimas de píxel. Cero desactiva el pase de tinta |
 | light, shade, ink, background | #RRGGBB para luz, sombra, contornos y fondo |
 
-**Material por pieza** admite role (cloth, skin, hair, metal, gem, leather, eye o ink), color (#RRGGBB), shine y emission (enteros de 0 a 100) y outline (booleano). Un cambio parcial conserva las propiedades que ya se editaron. El resto sigue el tipo de acabado y el color de la malla. El proyecto conserva los ajustes por nombre, incluso si una prenda se oculta o se regenera. Si otra pieza reutiliza ese nombre, heredará sus ajustes.
+**Material por pieza** admite role (cloth, skin, hair, metal, gem, leather, eye, ink y, para objetos estáticos, glass, elixir, essence, aura, cabochon o polished), color (#RRGGBB), shine y emission (enteros de 0 a 100) y outline (booleano). Un cambio parcial conserva las propiedades que ya se editaron. El resto sigue el tipo de acabado y el color de la malla. El proyecto conserva los ajustes por nombre, incluso si una prenda se oculta o se regenera. Si otra pieza reutiliza ese nombre, heredará sus ajustes.
 
 En un proyecto anterior utiliza celestial.apply o activa enabled mediante celestial.set para visualizar los cambios. Al desactivar enabled se recuperan también los colores originales en la exportación. GLB incluye el nombre de pieza y acabado, color, metalicidad, rugosidad y emisión aproximadas. OBJ utiliza el color difuso. Las bandas, el contorno y la iluminación del visor se conservan en el .dgen y se ven en las capturas PNG.
 
