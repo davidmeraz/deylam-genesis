@@ -12,6 +12,29 @@ int main(int argc, char **argv) {
     try {
         CHECK(argc == 2);
         {
+            QTemporaryDir home;
+            const auto documents = qgetenv("XDG_CONFIG_HOME"), previous = qgetenv("GENESIS_PROJECTS");
+            const bool hadConfig = qEnvironmentVariableIsSet("XDG_CONFIG_HOME"),
+                       hadProjects = qEnvironmentVariableIsSet("GENESIS_PROJECTS");
+            // GENESIS_PROJECTS wins and the folder is created.
+            const auto chosen = home.filePath("My characters");
+            qputenv("GENESIS_PROJECTS", chosen.toUtf8());
+            auto folder = projectsDirectory();
+            CHECK(QFileInfo(chosen).isDir() && folder == QFileInfo(chosen).canonicalFilePath());
+            // Without it, the documents folder of the user.
+            qunsetenv("GENESIS_PROJECTS");
+            QFile dirs(home.filePath("user-dirs.dirs"));
+            CHECK(dirs.open(QFile::WriteOnly));
+            dirs.write("XDG_DOCUMENTS_DIR=\"" + home.path().toUtf8() + "/Papers\"\n");
+            dirs.close();
+            qputenv("XDG_CONFIG_HOME", home.path().toUtf8());
+            folder = projectsDirectory();
+            const QFileInfo papers(home.filePath("Papers/Genesis Projects"));
+            CHECK(papers.isDir() && folder == papers.canonicalFilePath());
+            hadConfig ? qputenv("XDG_CONFIG_HOME", documents) : qunsetenv("XDG_CONFIG_HOME");
+            hadProjects ? qputenv("GENESIS_PROJECTS", previous) : qunsetenv("GENESIS_PROJECTS");
+        }
+        {
             Scene state;
             QList<Scene> steps;
             auto publish = [&](const Scene &s, QString) { steps.append(s); };

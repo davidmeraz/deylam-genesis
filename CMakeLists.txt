@@ -43,7 +43,7 @@ qt_add_resources(deylam-genesis shaders PREFIX "/" BASE ${CMAKE_CURRENT_BINARY_D
 qt_add_resources(deylam-genesis theme PREFIX "/" FILES assets/theme.qss assets/check.svg assets/genesis.svg assets/eye-open.svg assets/eye-closed.svg)
 enable_testing()
 # Scene with the character that the tests show. See tests/character.h.
-set(GENESIS_CHARACTER "${CMAKE_CURRENT_SOURCE_DIR}/projects/Elfo Base/Elfo Base.dgen" CACHE FILEPATH "Scene of the character used by the tests")
+set(GENESIS_CHARACTER "$ENV{HOME}/Documents/Genesis Projects/Elfo Base/Elfo Base.dgen" CACHE FILEPATH "Scene of the character used by the tests")
 set(character_paths TEST_CHARACTER="${GENESIS_CHARACTER}" TEST_CHARACTER_COPY="${CMAKE_CURRENT_BINARY_DIR}/character.dgen")
 add_executable(check-engine tests/check.cpp)
 target_link_libraries(check-engine PRIVATE genesis)

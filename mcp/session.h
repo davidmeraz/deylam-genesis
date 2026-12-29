@@ -17,4 +17,7 @@ struct EditorHooks {
 McpHandler mcpSession(QString root, PreviewStep publish = {}, McpHandler forward = {});
 McpHandler editorSession(QString root, EditorHooks hooks);
 void applyEdits(Scene &, const A &, const PreviewStep &);
+// Folder of the user's projects, created when missing. GENESIS_PROJECTS replaces the default,
+// "Genesis Projects" inside the documents folder. The editor and the MCP server must agree on it.
+QString projectsDirectory();
 } // namespace deylam

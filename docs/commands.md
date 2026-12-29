@@ -1215,6 +1215,14 @@ El informe incluye `before`, `after`, las puntuaciones aceptadas en `steps`, la 
 
 El ajuste conserva la pose, los controles anatómicos y los rasgos de identidad. Las prendas cercanas acompañan el desplazamiento sin regenerar patrones. Revisa posibles intersecciones al animar. Si después modificas las proporciones con `anatomy.set` o vuelves a generar el vestuario, Genesis puede sustituir prendas personalizadas por piezas del patrón.
 
+## Carpeta de proyectos
+
+Los proyectos se guardan fuera del repositorio, en `Genesis Projects` dentro de la carpeta de documentos. El editor y el servidor MCP la crean si no existe. Para usar otra, define `GENESIS_PROJECTS` con el mismo valor en ambos procesos:
+
+```sh
+GENESIS_PROJECTS=/ruta/a/proyectos ./scripts/deylam-genesis
+```
+
 ## Servidor MCP local
 
 ```sh
@@ -1222,12 +1230,12 @@ El ajuste conserva la pose, los controles anatómicos y los rasgos de identidad.
 ./scripts/deylam-genesis-codex mcp get deylam-genesis
 ```
 
-El primer comando inicia una sesión de Codex CLI con el servidor registrado solo en esa ejecución. El segundo consulta la configuración efectiva. Para otros clientes configura el transporte stdio con la ruta absoluta de scripts/deylam-genesis-mcp. Opcionalmente proporciona los argumentos --root y la ruta de una carpeta existente. La carpeta predeterminada es `projects/`. Al indicar `--root` se usa una sesión independiente sin interfaz. También se puede compilar solo el servidor y usar el binario directamente.
+El primer comando inicia una sesión de Codex CLI con el servidor registrado solo en esa ejecución. El segundo consulta la configuración efectiva. Para otros clientes configura el transporte stdio con la ruta absoluta de scripts/deylam-genesis-mcp. Opcionalmente proporciona los argumentos --root y la ruta de una carpeta existente. Sin carpeta se usa la [carpeta de proyectos](#carpeta-de-proyectos). Al indicar `--root` se usa una sesión independiente sin interfaz. También se puede compilar solo el servidor y usar el binario directamente.
 
 ```sh
 cmake --preset release
 cmake --build --preset release --target deylam-genesis-mcp
-./build/release/deylam-genesis-mcp --root "$PWD/projects"
+./build/release/deylam-genesis-mcp --root
 ```
 
 En el escritorio, el lanzador se conecta al documento activo. Una sesión sin interfaz mantiene su propia escena y debe guardarse antes de cerrar el cliente. Las rutas de herramientas son relativas a la carpeta de trabajo. No se permite salir de ella, escribir sobre archivos existentes ni abrir enlaces simbólicos finales. Usa proyectos de confianza y guarda cambios en nombres nuevos.
@@ -1258,7 +1266,7 @@ El servidor intercambia JSON-RPC 2.0 mediante [stdio](https://modelcontextprotoc
 
 ## Vista en vivo y repetición
 
-En el escritorio, abre `./scripts/deylam-genesis` una vez. El indicador **MCP disponible** señala que el editor acepta conexiones del usuario local. Al volver a ejecutar el lanzador normal se solicita activar la misma ventana. Si indicas un archivo al volver a ejecutarlo, debe ser un proyecto .dgen dentro de `projects/` y el editor debe estar sin cambios pendientes.
+En el escritorio, abre `./scripts/deylam-genesis` una vez. El indicador **MCP disponible** señala que el editor acepta conexiones del usuario local. Al volver a ejecutar el lanzador normal se solicita activar la misma ventana. Si indicas un archivo al volver a ejecutarlo, debe ser un proyecto .dgen dentro de la [carpeta de proyectos](#carpeta-de-proyectos) y el editor debe estar sin cambios pendientes.
 
 El cliente stdio se conecta al editor en cada llamada. Si el editor está cerrado, abre la aplicación y repite la llamada. Cerrar el cliente deja abierta la escena. Para comprobar qué documento se va a modificar, consulta `genesis_inspect` antes de editar. Todas las conexiones al mismo directorio de proyectos comparten el estado del visor. Si una llamada se rechaza durante un arrastre o mientras hay un diálogo abierto, repítela al terminar.
 

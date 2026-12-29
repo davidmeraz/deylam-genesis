@@ -6,10 +6,17 @@
 using namespace deylam;
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
-    const auto args = app.arguments();
+    auto args = app.arguments();
+    if (args.size() == 2 && (args[1] == "--root" || args[1] == "--attach"))
+        try {
+            args << projectsDirectory();
+        } catch (const std::exception &e) {
+            std::cerr << e.what() << '\n';
+            return 1;
+        }
     if (args.size() != 3 || (args[1] != "--root" && args[1] != "--attach") ||
         !QFileInfo(args[2]).isDir() || QDir(args[2]).canonicalPath().size() <= 1) {
-        std::cerr << "Uso: deylam-genesis-mcp (--root | --attach) CARPETA\n";
+        std::cerr << "Uso: deylam-genesis-mcp (--root | --attach) [CARPETA]\n";
         return 2;
     }
     McpHandler forward;

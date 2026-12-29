@@ -1,5 +1,6 @@
 #include "strands.h"
 #include "session.h"
+#include <QStandardPaths>
 #include "polish.h"
 #include "volume.h"
 #include <QPainter>
@@ -699,5 +700,12 @@ McpHandler mcpSession(QString root, PreviewStep publish, McpHandler forward) {
             doc.isNull() ? error(QJsonValue::Null, -32700, "Parse error") : server.reply(doc.object());
         return response.empty() ? QByteArray{} : QJsonDocument(response).toJson(QJsonDocument::Compact);
     };
+}
+QString projectsDirectory() {
+    auto path = qEnvironmentVariable("GENESIS_PROJECTS");
+    if (path.isEmpty())
+        path = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/Genesis Projects";
+    require(QDir().mkpath(path), "No se pudo crear la carpeta de proyectos");
+    return QDir(path).canonicalPath();
 }
 } // namespace deylam

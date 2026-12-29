@@ -2,11 +2,10 @@
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 if [ "$#" = 0 ]; then
-    mkdir -p "$root/projects"
     if [ "${DEYLAM_LIVE:-1}" != 0 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-        set -- --attach "$root/projects"
+        set -- --attach
     else
-        set -- --root "$root/projects"
+        set -- --root
     fi
 fi
 binary="$root/build/release/deylam-genesis-mcp"

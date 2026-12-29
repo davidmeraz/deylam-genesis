@@ -2906,9 +2906,8 @@ int main(int argc, char **argv) {
         Studio w(instance, batch);
         std::unique_ptr<EditorServer> endpoint;
         if (!batch && !parser.isSet("script")) {
-            QDir projects(app.applicationDirPath() + "/../../projects");
-            require(projects.mkpath("."), "No se pudo crear la carpeta de proyectos");
-            const auto root = projects.canonicalPath();
+            const auto root = projectsDirectory();
+            const QDir projects(root);
             endpoint = std::make_unique<EditorServer>(root);
             if (!endpoint->listen(w.editorEndpoint(root))) {
                 editorRequest(root, "activate");
