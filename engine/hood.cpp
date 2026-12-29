@@ -57,7 +57,8 @@ template <class Get> V span(const float *knots, int count, float x, float round,
 } // namespace
 
 Hood::Hood(const Anatomy &a, bool down)
-    : place(bodyMap(a)), unit(a.params["height"].toDouble() / 180000.), down(down) {}
+    : place(bodyMap(a)), unit(a.params["height"].toDouble() / 180000.), down(down),
+      caped(a.outfit["cape"].toBool()) {}
 V Hood::rest(float u, float v) const {
     const float side = std::abs(2 * u - 1);
     V p = down ? span(around, stations, side, .8f,
@@ -67,6 +68,9 @@ V Hood::rest(float u, float v) const {
                : span(across, stations, side, .55f, [&](int j) {
                      return span(along, arches, v, .4f, [&](int i) { return node(cut[i][j]); });
                  });
+    // The side that lies against the back leaves room for a cape under it.
+    if (down && caped)
+        p.setZ(p.z() - 15 * std::clamp((v - .42f) / .2f, 0.f, 1.f) * std::clamp((1 - side) / .3f, 0.f, 1.f));
     if (u < .5f)
         p.setX(-p.x());
     return place(p);

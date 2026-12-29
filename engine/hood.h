@@ -18,7 +18,7 @@ class Hood {
     V rest(float u, float v) const;
     std::function<V(V)> place;
     float unit;
-    bool down;
+    bool down, caped;
 };
 // Moves the points that would come through the hood to its inner side. Only the generated
 // mesh changes. The guides of the hairstyle stay as they are, so the hair comes back intact.

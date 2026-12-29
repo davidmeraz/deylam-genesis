@@ -13,7 +13,7 @@ namespace deylam {
 class AtelierPanel : public QWidget {
     View &view;
     std::function<bool(J)> dispatch;
-    QComboBox *profile, *style, *tail;
+    QComboBox *profile, *style, *tail, *capeEnd;
     QPushButton *create;
     QLabel *status;
     QWidget *tools;
@@ -24,7 +24,7 @@ class AtelierPanel : public QWidget {
     QSlider *seek, *wind;
     QCheckBox *simulate, *hoodDown;
     QWidget *fan, *materials;
-    QLabel *clothNote, *trainNote;
+    QLabel *clothNote, *trainNote, *capeNote;
     QLabel *progress, *pattern;
     QTimer *timer;
     QElapsedTimer clock;

@@ -1,4 +1,4 @@
-# Deylam Genesis 0.69.0 · Faldón en paneles
+# Deylam Genesis 0.70.0 · Capa
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -450,7 +450,7 @@ En la barra superior, pulsa **Vestimenta** o usa **V** en el visor. Para volver,
 | Academia | Chaqueta con forro claro, manga intermedia y falda de pliegues sobre el pantalón |
 
 1. En **Corte**, ajusta la holgura, el largo de manga, el largo y vuelo del faldón, los pliegues, el tamaño de la gema y el entalle. Arrastra o escribe un valor y pulsa Enter. Ctrl + Z deshace un gesto. **Entalle** afina mangas, hombros y torso de la ropa sin modificar el cuerpo. Los proyectos anteriores empiezan en 0 y conservan su corte hasta que lo cambies.
-2. **Piezas** permite añadir o retirar el faldón, cuello y hombros, capucha, cinturón, brazales, botas y broche. La capucha recoge el cabello sin modificar el peinado. **Capucha hacia atrás** la deja caer sobre la espalda y libera el cabello. Los ajustes de una pieza desactivada se conservan. En **Color** puedes cambiar tela, forro, cuero, metal y piedra.
+2. **Piezas** permite añadir o retirar el faldón, capa, cuello y hombros, capucha, cinturón, brazales, botas y broche. La capucha recoge el cabello sin modificar el peinado. **Capucha hacia atrás** la deja caer sobre la espalda y libera el cabello. Los ajustes de una pieza desactivada se conservan. En **Color** puedes cambiar tela, forro, cuero, metal y piedra.
 3. Los botones **Conjunto**, **Torso**, **Cintura** y **Botas** encuadran cada zona. Gira con el botón central para revisar la espalda. En **Anatomía** cambia las proporciones y vuelve con **V** para ver el ajuste.
 4. **Reemplazar** aplica otro conjunto con sus valores iniciales. **Restablecer** recupera los ajustes del conjunto actual. **Quitar conjunto** conserva las demás capas del personaje.
 5. En **Probar en movimiento** elige una postura, reproduce una caminata, carrera o saludo, o revisa el clip del personaje. Pausa y mueve el control de fotogramas para revisar hombros y rodillas. **Pose base** termina la prueba. La prueba conserva el clip, sus claves y el historial.
@@ -469,6 +469,10 @@ En la pestaña **Faldón**, **Espalda** elige entre el corte de una pieza y tres
 - **Ribete** cambia el ancho de la banda del bajo.
 
 El largo, el vuelo y los pliegues se ajustan en **Corte**. Cada panel se mueve por separado. Pulsa **Correr** en **Probar en movimiento** para revisarlo.
+
+### Llevar una capa
+
+Activa **Capa** en **Piezas**. Ocupa el lugar del faldón y nace bajo la capucha, por lo que combina mejor con **Capucha hacia atrás**. En la pestaña **Capa** elige el **Bajo** (recto, en punta o dos colas), el **Largo** y el **Vuelo**. Los pliegues se ajustan en **Corte**. Pulsa **Correr** en **Probar en movimiento** para verla ondear.
 
 ### Simular el faldón
 

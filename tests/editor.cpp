@@ -949,6 +949,21 @@ int main(int argc, char **argv) {
             return failed();
         lowered->click();
         w.run({{"command", "atelier.set"}, {"values", J{{"hood", false}}}});
+        auto *mantle = w.atelier->findChild<QCheckBox *>("cape");
+        auto *hem = w.atelier->findChild<QComboBox *>("capeEnd");
+        if (!mantle || !hem || hem->isEnabled())
+            return failed();
+        mantle->click();
+        if (!w.s.anatomy.outfit["cape"].toBool() || w.s.anatomy.outfit["coat"].toBool() ||
+            !hem->isEnabled() || tail->isEnabled())
+            return failed();
+        hem->setCurrentIndex(hem->findData("split"));
+        emit hem->activated(hem->currentIndex());
+        if (w.s.anatomy.outfit["capeEnd"] != "split")
+            return failed();
+        w.run({{"command", "atelier.set"}, {"values", J{{"coat", true}, {"capeEnd", "vee"}}}});
+        if (mantle->isChecked() || hem->isEnabled())
+            return failed();
         choose("classic");
         if (w.s.anatomy.outfit["tail"] != "classic" || lowered->isEnabled())
             return failed();

@@ -1,5 +1,6 @@
 #include "cloth.h"
 #include "atelier.h"
+#include "cape.h"
 #include "cliptime.h"
 #include "train.h"
 #include <limits>
@@ -80,13 +81,26 @@ struct Cloth {
     QList<Crossing> crossings;
     float outwards = 1; // Sign that turns the normals of the grid away from the body.
     std::optional<TrainCut> cut;
+    std::optional<CapeCut> cape;
+    CapeNodes capeNodes;
+    // The strips of the sash move on their own under a cape. Their joints follow those of the cape.
+    std::shared_ptr<const Cloth> tails;
     bool closed = false, ribbons = false;
     float weight, flex, drag;
     int nodes() const { return cols * (rows + 1); }
 };
-int Rig::clothSize() const { return cloth->ribbons ? strips * segments : cloth->cols * cloth->rows; }
+int Rig::clothSize() const {
+    if (cloth->ribbons)
+        return strips * segments;
+    return cloth->cols * cloth->rows + (cloth->tails ? strips * segments : 0);
+}
 int Rig::clothWidth() const { return cloth->cols; }
-V Rig::clothPosition(int index) const { return cloth->bind[cloth->cols + index].point; }
+V Rig::clothPosition(int index) const {
+    const int own = cloth->cols * cloth->rows;
+    if (cloth->tails && index >= own)
+        return cloth->tails->bind[cloth->tails->cols + index - own].point;
+    return cloth->bind[cloth->cols + index].point;
+}
 
 namespace {
 // Find where the panels lie on each other at rest.
@@ -153,6 +167,28 @@ void findOverlaps(Cloth &cloth, float scale) {
 }
 } // namespace
 
+// Two independent chains for the strips of the sash, when no skirt covers them.
+static std::shared_ptr<Cloth> sashTails(const Scene &s, const Cloth &fabric) {
+    const auto &p = s.anatomy.outfit;
+    const auto tails = std::ranges::find(s.meshes, "Wear.Ribbons", &Mesh::name);
+    if (!auroraCut(p) || !p["belt"].toBool() || tails == s.meshes.end() ||
+        tails->points.size() != 2 * strips * (segments + 1) * width)
+        return {};
+    auto cloth = std::make_shared<Cloth>();
+    cloth->weight = fabric.weight;
+    cloth->flex = fabric.flex;
+    cloth->drag = fabric.drag;
+    cloth->ribbons = true;
+    const auto mat = tails->transform.matrix();
+    const int cols = cloth->cols;
+    for (int k = 0; k < strips; ++k)
+        for (int j = 0; j <= segments; ++j) {
+            const int row = k * (segments + 1) + segments - j;
+            const int index = j ? cols + k * segments + j - 1 : k;
+            cloth->bind[index].point = mat.map(tails->points[row * width + width / 2]);
+        }
+    return cloth;
+}
 // Sample the original cut, including existing DGEN meshes. The old pose is
 // retained as a moving guide so the front slit still clears a lifted knee.
 void attachCloth(const Scene &s, Rig &rig) {
@@ -161,22 +197,30 @@ void attachCloth(const Scene &s, Rig &rig) {
     cloth->weight = .01f * p["weight"].toInt(50);
     cloth->flex = .01f * p["flexibility"].toInt(50);
     cloth->drag = .01f * p["dissipation"].toInt(50);
-    if (!p["coat"].toBool()) {
-        // On the short cut, reuse the cloth palette for two independent chains.
-        const auto tails = std::ranges::find(s.meshes, "Wear.Ribbons", &Mesh::name);
-        if (!auroraCut(p) || !p["belt"].toBool() || tails == s.meshes.end() ||
-            tails->points.size() != 2 * strips * (segments + 1) * width)
-            return;
-        cloth->ribbons = true;
-        const auto mat = tails->transform.matrix();
-        const int cols = cloth->cols;
-        for (int k = 0; k < strips; ++k)
-            for (int j = 0; j <= segments; ++j) {
-                const int row = k * (segments + 1) + segments - j;
-                const int index = j ? cols + k * segments + j - 1 : k;
-                cloth->bind[index].point = mat.map(tails->points[row * width + width / 2]);
+    if (caped(p)) {
+        cloth->cols = capeColumns;
+        cloth->rows = capeRows;
+        cloth->cape.emplace(s.anatomy);
+        auto &nodes = cloth->capeNodes;
+        for (int y = 0; y <= capeRows; ++y)
+            for (int x = 0; x < capeColumns; ++x) {
+                const float u = float(x) / (capeColumns - 1), yoke = cloth->cape->yoke(u);
+                const int i = y * capeColumns + x;
+                nodes.rest[i] = cloth->cape->at(u, std::lerp(yoke, 1.f, float(y) / capeRows));
+                cloth->bind[i].point = nodes.rest[i];
             }
+        nodes.body = bodyCapsules(s, rig);
+        nodes.weight = cloth->weight;
+        nodes.flex = cloth->flex;
+        nodes.drag = cloth->drag;
+        cloth->tails = sashTails(s, *cloth);
         rig.cloth = std::move(cloth);
+        return;
+    }
+    if (!p["coat"].toBool()) {
+        // On the short cut, reuse the cloth palette for the sash.
+        if (auto tails = sashTails(s, *cloth))
+            rig.cloth = std::move(tails);
         return;
     }
     auto it = std::ranges::find(s.meshes, "Wear.Coat", &Mesh::name);
@@ -265,7 +309,38 @@ static Skin resting(const Rig &rig, const Grid &rest, const V &p) {
     }
     return skin;
 }
+// The yoke lies on the back with the hood. Its edge is the first row of the free cloth.
+static QList<Skin> capeWeights(const Rig &rig, const Mesh &m) {
+    const auto part = capePart(m.name);
+    const auto &cape = *rig.cloth->cape;
+    QList<Skin> result;
+    for (const auto &g : capePattern()) {
+        if (g.part != part)
+            continue;
+        for (int j = 0; j <= g.ny; ++j)
+            for (int i = 0; i <= g.nx; ++i) {
+                const auto [u, down] = g.at(cape, float(i) / g.nx, float(j) / g.ny);
+                const float yoke = cape.yoke(u);
+                const float x = std::clamp(u, 0.f, 1.f) * (capeColumns - 1);
+                const float y = std::clamp((down - yoke) / (1 - yoke), 0.f, 1.f) * capeRows;
+                const int a = std::min(int(x), capeColumns - 2), b = std::min(int(y), capeRows - 1);
+                auto joint = [&](int row, int column) {
+                    return quint8(row ? rig.clothStart() + (row - 1) * capeColumns + column : int(Chest));
+                };
+                const int low = qRound(255 * (y - b)), high = 255 - low;
+                // Both corners on the yoke are the same joint.
+                const int down_ = qRound(low * (x - a)), up = b ? qRound(high * (x - a)) : 0;
+                result << Skin{{joint(b, a), joint(b, a + 1), joint(b + 1, a), joint(b + 1, a + 1)},
+                               {quint8(high - up), quint8(up), quint8(low - down_), quint8(down_)}};
+            }
+    }
+    if (2 * result.size() != m.points.size())
+        return {};
+    return result + result;
+}
 QList<Skin> clothWeights(const Rig &rig, const Mesh &m) {
+    if (capePart(m.name))
+        return rig.cloth->cape ? capeWeights(rig, m) : QList<Skin>{};
     const bool gold = m.name == "Wear.RibbonTrim";
     if (gold || m.name == "Wear.Ribbons") {
         const int rowsPerStrip = gold ? 2 : segments + 1;
@@ -285,10 +360,11 @@ QList<Skin> clothWeights(const Rig &rig, const Mesh &m) {
             }
             return weights + weights;
         }
-        if (!rig.cloth->ribbons)
+        if (!rig.cloth->ribbons && !rig.cloth->tails)
             return {};
+        const int first = rig.clothStart() + (rig.cloth->tails ? capeColumns * capeRows : 0);
         for (int k = 0; k < strips; ++k) {
-            const int tip = rig.clothStart() + (k + 1) * segments - 1;
+            const int tip = first + (k + 1) * segments - 1;
             for (int j = 0; j < rowsPerStrip; ++j) {
                 // The gold chevron spans the last six percent of the strip.
                 const int a = j == segments ? int(Hips) : tip - (gold ? 0 : j);
@@ -300,7 +376,7 @@ QList<Skin> clothWeights(const Rig &rig, const Mesh &m) {
         }
         return weights + weights;
     }
-    if (rig.cloth->ribbons)
+    if (rig.cloth->ribbons || rig.cloth->cape)
         return {};
     const auto part = m.name == "Wear.Coat"          ? Panel::Coat
                       : m.name == "Wear.TrainLining" ? Panel::Lining
@@ -487,8 +563,7 @@ void contact(V &point, V target, const Capsule &leg) {
 
 // Integrate the centreline of each strip in world space. The guide follows
 // the advancing thigh, while a bounded cone keeps the two ends apart.
-void simulateRibbons(const Rig &r, const Motion &m, QList<Pose> &poses) {
-    const auto &cloth = *r.cloth;
+void simulateRibbons(const Rig &r, const Motion &m, const Cloth &cloth, int first, QList<Pose> &poses) {
     constexpr int steps = 4;
     constexpr float dt = 1.f / (motionFps * steps);
     const float scale = std::max(.1f, r[Hips].y() / .93f);
@@ -501,7 +576,7 @@ void simulateRibbons(const Rig &r, const Motion &m, QList<Pose> &poses) {
         Chain bind, pos, last, previous;
         bind[0] = cloth.bind[k].point;
         for (int j = 1; j <= segments; ++j)
-            bind[j] = r.clothPosition(k * segments + j - 1);
+            bind[j] = cloth.bind[cloth.cols + k * segments + j - 1].point;
         for (int i = start; i < n; ++i) {
             const int frame = clipIndex(m, i, n);
             const auto &pose = poses.at(frame);
@@ -552,7 +627,7 @@ void simulateRibbons(const Rig &r, const Motion &m, QList<Pose> &poses) {
                 continue;
             V parent = bind[0];
             for (int j = 1; j <= segments; ++j) {
-                const int slot = k * segments + j - 1, joint = r.clothStart() + slot;
+                const int slot = first + k * segments + j - 1, joint = r.clothStart() + slot;
                 const V solved = mix(inv.map(target[j]), inv.map(pos[j]), gain);
                 const auto q = QQuaternion::rotationTo(bind[j] - bind[j - 1], solved - parent);
                 auto &out = poses[i];
@@ -810,7 +885,13 @@ void simulateCloth(const Rig &r, const Motion &m, QList<Pose> &poses) {
     if (!r.cloth)
         return;
     if (r.cloth->ribbons)
-        return simulateRibbons(r, m, poses);
+        return simulateRibbons(r, m, *r.cloth, 0, poses);
+    if (r.cloth->cape) {
+        simulateCape(r, m, r.cloth->capeNodes, poses);
+        if (r.cloth->tails)
+            simulateRibbons(r, m, *r.cloth->tails, capeColumns * capeRows, poses);
+        return;
+    }
     const int n = poses.size();
     const float scale = std::max(.1f, r[Hips].y() / .93f);
     const bool simulate = m.physics && m.clothSwing;

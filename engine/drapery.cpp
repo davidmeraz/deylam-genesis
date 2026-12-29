@@ -1,4 +1,5 @@
 #include "drapery.h"
+#include "cape.h"
 #include "atelier.h"
 #include "celestial.h"
 #include "train.h"
@@ -152,6 +153,16 @@ Drapery drapery(const Scene &s, const Mesh &m) {
         result.kind = piece == "Vamps" && hooded(s) ? Drape::Shoes : Drape::Boots;
         if (piece == "Boots")
             add("ShinTrim");
+    } else if (piece == "Cape") {
+        constexpr int outer = (capeSpans + 1) * (capeSteps + 1);
+        if (m.points.size() == 2 * outer) {
+            result.kind = Drape::Cape;
+            for (int i = 0; i < 2 * outer; ++i) {
+                result.field << float(i % outer % (capeSpans + 1)) / capeSpans;
+                result.down << 1 - float(i % outer / (capeSpans + 1)) / capeSteps;
+            }
+            return result;
+        }
     } else if (piece == "Coat" && panelTrain(s.anatomy.outfit) &&
                m.points.size() == 2 * trainClothPoints()) {
         result.kind = Drape::Panels;

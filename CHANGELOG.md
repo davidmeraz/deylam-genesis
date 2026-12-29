@@ -1,5 +1,12 @@
 # Historial
 
+## 0.70.0 · Capa
+
+- Añade la pieza **Capa** en Vestimenta, disponible en todos los conjuntos. Nace bajo la capucha caída, con forro, banda y ribetes, y ocupa el lugar del faldón.
+- Añade la pestaña **Capa** con la forma del bajo (recto, en punta o dos colas), **Largo** y **Vuelo**.
+- Simula la capa con 65 puntos que chocan con el torso, los brazos y las piernas. El aire la levanta al correr y el movimiento cierra en cada ciclo. Las tiras de la faja conservan su propia física.
+- Los proyectos anteriores conservan su traje.
+
 ## 0.69.0 · Faldón en paneles
 
 - Corta el faldón del **Manto encapuchado** en cinco paneles independientes: dos delanteros, dos laterales y uno trasero. Cada uno tiene sus propios puntos en la simulación, choca con las piernas y conserva su lugar sobre el panel vecino, por lo que los pliegues ya no se abren al correr.

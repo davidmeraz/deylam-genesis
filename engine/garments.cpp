@@ -1,4 +1,5 @@
 #include "atelier.h"
+#include "cape.h"
 #include "cloth.h"
 #include "drapery.h"
 #include "hood.h"
@@ -1124,6 +1125,20 @@ struct Tailor {
         }
         finish(thread, "SleeveTrim", gold, 1);
     }
+    // It hangs from the shoulders, under the hood.
+    void cape(QColor fabric, QColor blue, QColor gold) {
+        const CapeCut cut(anatomy);
+        std::array<Mesh, 4> parts_;
+        for (const auto &g : capePattern())
+            surface(parts_[g.part], g.nx, g.ny, false, [&](float u, float v) {
+                const auto [across, down] = g.at(cut, u, v);
+                return cut.at(across, down, g.lift);
+            });
+        finish(parts_[CapePatch::Cloth], "Cape", fabric, 2);
+        finish(parts_[CapePatch::Lining], "CapeLining", blue, 1.5f);
+        finish(parts_[CapePatch::Hem], "CapeHem", blue, 1.5f);
+        finish(parts_[CapePatch::Trim], "CapeTrim", gold, 1);
+    }
     // The hood with its lining and band, and the cloth that gathers around the collar.
     void hoodPieces(QColor fabric, QColor blue, QColor gold) {
         Mesh cloth, lining, band, edge, cowl;
@@ -1339,6 +1354,8 @@ struct Tailor {
             if (!hooded)
                 fit("Brass", white ? QColor("#c3bfd6") : gold, ease + (white ? 9.5f : 12.f));
         }
+        if (caped(p))
+            cape(fabric, lining, gold);
         if (hooded)
             return hoodedMantle(fabric, lining, leather, gold, gem);
         if (p["hood"].toBool())

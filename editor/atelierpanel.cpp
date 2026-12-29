@@ -56,7 +56,7 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
         return grid;
     };
     auto *cut = tab("Corte"), *piecesTab = tab("Piezas"), *palette = tab("Color");
-    auto *train = tab("Faldón"), *cloth = tab("Tela");
+    auto *train = tab("Faldón"), *cape = tab("Capa"), *cloth = tab("Tela");
     int row = 0;
     auto control = [&](QGridLayout *grid, Adjustment c) {
         const bool material = grid == cloth;
@@ -127,6 +127,25 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     trainNote->setWordWrap(true);
     train->addWidget(trainNote, row++, 0, 1, 3);
     row = 0;
+    capeEnd = new QComboBox;
+    capeEnd->setObjectName("capeEnd");
+    const QStringList ends{"Recto", "En punta", "Dos colas"};
+    for (int i = 0; i < ends.size(); ++i)
+        capeEnd->addItem(ends[i], capeEnds[i]);
+    cape->addWidget(new QLabel("Bajo"), row, 0);
+    cape->addWidget(capeEnd, row++, 1, 1, 2);
+    connect(capeEnd, &QComboBox::activated, this, [this](int i) {
+        if (!dispatch({{"command", "atelier.set"},
+                       {"values", J{{"capeEnd", capeEnd->itemData(i).toString()}}}}))
+            sync();
+    });
+    for (auto c : capeSettings)
+        control(cape, c);
+    capeNote = new QLabel;
+    capeNote->setObjectName("fitNote");
+    capeNote->setWordWrap(true);
+    cape->addWidget(capeNote, row++, 0, 1, 3);
+    row = 0;
     simulate = new QCheckBox("Simular faldón");
     simulate->setObjectName("simulate");
     cloth->addWidget(simulate, row++, 0, 1, 3);
@@ -159,7 +178,7 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     clothNote->setWordWrap(true);
     clothNote->setObjectName("fitNote");
     cloth->addWidget(clothNote, row++, 0, 1, 3);
-    const QStringList labels{"Faldón", "Cuello y hombros", "Capucha", "Cinturón", "Brazales", "Botas",
+    const QStringList labels{"Faldón", "Capa", "Cuello y hombros", "Capucha", "Cinturón", "Brazales", "Botas",
                              "Broche"};
     row = 0;
     for (QString key : pieces) {
@@ -390,10 +409,11 @@ void AtelierPanel::sync() {
         style->setCurrentIndex(style->findData(p["style"].toString()));
     }
     const bool skirt = p["coat"].toBool();
+    const bool mantle = p["cape"].toBool();
     const bool ribbons = !skirt && auroraCut(p) && p["belt"].toBool();
-    const bool activeCloth = (skirt || ribbons) && p["simulate"].toBool();
-    simulate->setText(ribbons ? "Simular tiras de la faja" : "Simular faldón");
-    simulate->setEnabled(skirt || ribbons);
+    const bool activeCloth = (skirt || mantle || ribbons) && p["simulate"].toBool();
+    simulate->setText(mantle ? "Simular capa" : ribbons ? "Simular tiras de la faja" : "Simular faldón");
+    simulate->setEnabled(skirt || mantle || ribbons);
     simulate->setChecked(p["simulate"].toBool());
     materials->setEnabled(activeCloth);
     for (auto [button, preset] : std::as_const(fabrics).asKeyValueRange())
@@ -401,7 +421,7 @@ void AtelierPanel::sync() {
                                                [&](auto c) { return p[c.key] == preset.value(c.key); }));
     const auto &clip = view.fittingMotion;
     clothNote->setText(
-        !skirt && !ribbons ? "Activa Faldón en Piezas para probar la tela."
+        !skirt && !mantle && !ribbons ? "Activa Faldón o Capa en Piezas para probar la tela."
         : !activeCloth ? "La tela sigue la pose del personaje."
         : duration(clip) && (!clip.physics || !clip.clothSwing)
             ? "El clip tiene las físicas o el balanceo de tela desactivados."
@@ -416,7 +436,8 @@ void AtelierPanel::sync() {
     };
     for (auto c : tailoring)
         syncRow(c, QString(c.key) == "jewel"                                 ? p["brooch"].toBool()
-                   : QStringList{"length", "folds", "flare"}.contains(c.key) ? skirt
+                   : QString(c.key) == "folds"                               ? skirt || mantle
+                   : QStringList{"length", "flare"}.contains(c.key)          ? skirt
                                                                              : true);
     for (auto c : fabricSettings)
         syncRow(c, activeCloth);
@@ -430,6 +451,12 @@ void AtelierPanel::sync() {
                        : !panels
                            ? "Elige una espalda con paneles para ajustar puntas, abertura y escalones."
                            : "Cada panel se mueve por separado. Prueba Correr en Tela.");
+    capeEnd->setEnabled(mantle);
+    capeEnd->setCurrentIndex(capeEnd->findData(p["capeEnd"].toString()));
+    for (auto c : capeSettings)
+        syncRow(c, mantle);
+    capeNote->setText(mantle ? "Los pliegues se ajustan en Corte. Prueba Correr en Tela."
+                             : "Activa Capa en Piezas. Ocupa el lugar del faldón.");
     hoodDown->setEnabled(p["hood"].toBool());
     hoodDown->setChecked(p["hoodDown"].toBool());
     for (QString key : pieces)

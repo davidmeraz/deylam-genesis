@@ -17,9 +17,13 @@ inline constexpr Adjustment trainSettings[] = {{"points", "Puntas", 0, 100},
                                                {"opening", "Abertura", 0, 100},
                                                {"steps", "Escalones", 0, 100},
                                                {"border", "Ribete", 12, 60}};
+// Shape of the cape. It takes the place of the train.
+inline constexpr Adjustment capeSettings[] = {{"capeLength", "Largo", 60, 122},
+                                              {"capeFlare", "Vuelo", 0, 100}};
+inline constexpr const char *capeEnds[] = {"straight", "vee", "split"};
 inline constexpr const char *tails[] = {"classic", "vee", "straight", "split"};
 void fillFabricDefaults(J &);
-inline constexpr const char *pieces[] = {"coat", "collar", "hood", "belt", "bracers", "boots", "brooch"};
+inline constexpr const char *pieces[] = {"coat", "cape", "collar", "hood", "belt", "bracers", "boots", "brooch"};
 inline constexpr const char *dyes[] = {"fabric", "lining", "leather", "metal", "stone"};
 J outfitPreset(QString style);
 // The hooded mantle shares its body, its split train and its materials with Aurora.

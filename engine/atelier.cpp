@@ -12,6 +12,14 @@ void fillFabricDefaults(J &p) {
         p["hoodDown"] = false;
     if (!p.contains("tail"))
         p["tail"] = "classic";
+    if (!p.contains("cape"))
+        p["cape"] = false;
+    if (!p.contains("capeEnd"))
+        p["capeEnd"] = "vee";
+    if (!p.contains("capeLength"))
+        p["capeLength"] = 118;
+    if (!p.contains("capeFlare"))
+        p["capeFlare"] = 50;
     for (auto c : trainSettings)
         if (!p.contains(c.key))
             p[c.key] = QString(c.key) == "border" ? 28 : QString(c.key) == "opening" ? 25 : 50;
@@ -48,6 +56,7 @@ J outfitPreset(QString style) {
         for (auto key : pieces)
             p[key] = true;
         p["bracers"] = style != "academy";
+        p["cape"] = false;
         p["hood"] = style == "hooded";
         p["tail"] = style == "hooded" ? "vee" : "classic";
         p["slim"] = style == "aurora" ? 70 : style == "hooded" ? 85 : 0;
@@ -73,6 +82,13 @@ void checkOutfit(const J &p) {
         int n = p[c.key].toInt(c.min - 1);
         require(n >= c.min && n <= c.max, QString("Valor inválido en %1").arg(c.label));
     }
+    for (auto c : capeSettings) {
+        int n = p[c.key].toInt(c.min - 1);
+        require(n >= c.min && n <= c.max, QString("Valor inválido en %1").arg(c.label));
+    }
+    require(std::ranges::find(capeEnds, p["capeEnd"].toString()) != std::end(capeEnds),
+            "Forma de capa desconocida");
+    require(!p["cape"].toBool() || !p["coat"].toBool(), "La capa y el faldón no se pueden usar a la vez");
     require(std::ranges::find(tails, p["tail"].toString()) != std::end(tails),
             "Forma de faldón desconocida");
     require(p["hoodDown"].isBool(), "Se requiere un booleano en hoodDown");
@@ -189,6 +205,11 @@ J atelierCommand(Scene &s, const J &j) {
                             "Ajuste desconocido. Usa atelier.create para cambiar el conjunto.");
                     p[it.key()] = it.value();
                 }
+                // The cape and the train share the simulation. Putting one on takes the other off.
+                if (edits.value("cape").toBool() && !edits.contains("coat"))
+                    p["coat"] = false;
+                else if (edits.value("coat").toBool() && !edits.contains("cape"))
+                    p["cape"] = false;
                 checkOutfit(p);
             }
             // Changing physical properties leaves the cut, visibility and selection intact.

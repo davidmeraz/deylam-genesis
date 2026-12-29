@@ -1,3 +1,4 @@
+#include "cape.h"
 #include "motion.h"
 #include "atelier.h"
 #include "train.h"
@@ -226,7 +227,7 @@ Rig skeleton(const Scene &s) {
     const bool cloth = s.motion.physics && s.motion.clothSwing && duration(s.motion) &&
                        !a.outfit.empty() && a.outfit["simulate"].toBool(true);
     if (!a.hair.locks.empty() && s.motion.physics && s.motion.secondaryDynamics)
-        attachLocks(s, rig, cloth && panelTrain(a.outfit) ? panelChains : maxChains);
+        attachLocks(s, rig, cloth && (panelTrain(a.outfit) || caped(a.outfit)) ? panelChains : maxChains);
     if (cloth)
         attachCloth(s, rig);
     return rig;
@@ -354,7 +355,8 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
         m.name == "Wear.Tabard" || m.name == "Wear.Insignia" || m.name == "Wear.Embroidery";
     const bool coat = m.name == "Wear.TrainLining" || m.name == "Wear.Coat" || m.name == "Wear.Hem" ||
                       m.name == "Wear.Piping";
-    if ((coat || m.name == "Wear.Ribbons" || m.name == "Wear.RibbonTrim") && r.cloth) {
+    const bool cape = m.name.startsWith("Wear.Cape");
+    if ((coat || cape || m.name == "Wear.Ribbons" || m.name == "Wear.RibbonTrim") && r.cloth) {
         auto weights = clothWeights(r, m);
         if (!weights.empty())
             return weights;
@@ -402,6 +404,9 @@ QList<Skin> bindSkin(const Rig &r, const Mesh &m) {
             return blend(Head, Head, 0);
         if (hair)
             return blend(Head, HairTip, ramp(0, 240 * unit, r[HairTip].y() - y));
+        // Without its simulation the cape hangs from the chest and closes in on the hips.
+        if (cape)
+            return blend(Chest, Hips, ramp(60, 420, (r[Chest].y() - y) / unit));
         // Worn down, it rests on the back and only its seam follows the neck.
         if (hood && r.hoodDown)
             return blend(Chest, Neck, .4f * ramp(-10, 40, (y - r[Neck].y()) / unit));

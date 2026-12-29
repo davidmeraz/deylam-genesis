@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.69.0
+# Comandos de Genesis 0.70.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -665,6 +665,9 @@ En una escena vacía, indica el perfil y el conjunto. Sobre una base nativa con 
 | simulate | Booleano. Activa la simulación del faldón o las tiras de Aurora ligera. Por defecto true, también al abrir conjuntos anteriores |
 | weight, flexibility, dissipation | Peso, flexibilidad y amortiguación del tejido. Enteros de 0 a 100, con valor inicial 50 |
 | coat, collar, belt, bracers, boots, brooch | Booleanos para faldón, cuello y hombros, cinturón, brazales, botas y broche |
+| cape | Booleano para la capa, disponible en cualquier conjunto. Nace de los hombros, bajo la capucha caída. Ocupa la simulación del faldón: al activar `cape` se desactiva `coat`, y al revés. Un comando con ambos en true se rechaza. Por defecto false, también en los proyectos anteriores |
+| capeEnd | Bajo de la capa: `straight` recto, `vee` en punta o `split` en dos colas. Empieza en `vee` |
+| capeLength, capeFlare | Largo de la capa de 60 a 122 cm y vuelo de 0 a 100. Empiezan en 118 y 50. `folds` ajusta sus pliegues |
 | hood | Booleano para la capucha, disponible en cualquier conjunto. El cabello se recoge debajo sin modificar las guías del peinado y se mueve con la cabeza. Al retirarla recupera su forma. Activa en `hooded`; es false en los demás conjuntos y en los proyectos anteriores |
 | hoodDown | Booleano. Con `hood` activo, deja la capucha caída sobre la espalda y libera el cabello. Por defecto false, también en los proyectos anteriores |
 | tail | Corte del faldón de Aurora y del Manto encapuchado: `classic` de una pieza, o cinco paneles con la espalda en V (`vee`), recta (`straight`) o en dos colas (`split`). El Manto encapuchado empieza en `vee`. Los demás conjuntos y los proyectos anteriores usan `classic` |
@@ -689,6 +692,8 @@ Las prendas ajustadas toman las influencias de las articulaciones del cuerpo nat
 En Aurora sin faldón, activa `belt` y `simulate` para que las dos tiras de la faja se muevan de forma independiente. Cada tira tiene diez segmentos. El borde superior sigue la cintura y el adorno dorado acompaña la punta. Los parámetros del tejido y del clip también se aplican a las tiras.
 
 Con `coat` y `simulate` activos, `motion.set` controla el movimiento del faldón mediante `physics`, `clothSwing`, `stiffness`, `damping` y `wind`. Usa `physics: true` y un `clothSwing` mayor que cero. Los ajustes del tejido se guardan en el conjunto y los del clip en la animación. La simulación se calcula a 120 Hz sobre la pose final. Mantiene 15 anclajes de cintura y mueve 45 puntos compartidos por tela, forro y ribetes. La exportación animada GLB guarda rotaciones y traslaciones en los canales `Cloth.1.1` a `Cloth.15.3`. Los cortes en paneles usan 17 anclajes y mueven 85 puntos, de `Cloth.1.1` a `Cloth.17.5`.
+
+Con `cape` y `simulate` activos, la capa cuelga de 13 anclajes en el pecho y mueve 65 puntos, de `Cloth.1.1` a `Cloth.13.5`. Choca con el torso, los brazos, las piernas y el calzado, y el aire de la carrera la levanta. Con `belt`, las dos tiras de la faja añaden 20 puntos a continuación. Como en los paneles, el cabello usa 14 cadenas.
 
 Los contactos aproximan las piernas y el calzado con cápsulas. Comprueba manualmente los giros y posturas extremas. En los cortes en paneles, cada panel conserva su lugar sobre el vecino. La simulación no considera otras autocolisiones, el contacto con las manos ni los objetos de la escena.
 

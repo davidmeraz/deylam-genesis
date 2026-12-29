@@ -1,3 +1,4 @@
+#include "cape.h"
 #include "atelier.h"
 #include "drapery.h"
 #include "hood.h"
@@ -634,6 +635,100 @@ static void checkHoodDown(Scene s) {
     set({{"hoodDown", false}});
     CHECK(piece(s, "Hood").points == up && hair(s) == tucked);
 }
+// The cape hangs under the hood, moves with its own nodes and stays outside the body.
+static void checkCape(Scene s) {
+    auto old = outfitPreset("hooded");
+    for (auto key : {"cape", "capeEnd", "capeLength", "capeFlare"})
+        old.remove(key);
+    fillFabricDefaults(old);
+    CHECK(old == outfitPreset("hooded") && !caped(old));
+
+    execute(s, {{"command", "strands.create"}, {"style", "vivo"}});
+    execute(s, {{"command", "atelier.create"}, {"style", "hooded"}});
+    auto set = [&](J values) { execute(s, {{"command", "atelier.set"}, {"values", values}}); };
+    // Only one of them can use the simulation.
+    set({{"cape", true}, {"hoodDown", true}, {"collar", false}});
+    CHECK(s.anatomy.outfit["coat"] == false);
+    set({{"coat", true}});
+    CHECK(s.anatomy.outfit["cape"] == false);
+    reject(s, {{"command", "atelier.set"}, {"values", J{{"cape", true}, {"coat", true}}}});
+    set({{"cape", true}});
+    for (J values : {J{{"capeEnd", "round"}}, J{{"capeLength", 123}}, J{{"capeFlare", -1}}, J{{"cape", 1}}})
+        reject(s, {{"command", "atelier.set"}, {"values", values}});
+    QList<QList<V>> shapes;
+    for (J values : {J{{"capeEnd", "straight"}}, J{{"capeEnd", "split"}}, J{{"capeLength", 60}},
+                     J{{"capeLength", 122}, {"capeFlare", 100}}, J{{"capeFlare", 0}},
+                     J{{"capeEnd", "vee"}, {"capeLength", 118}, {"capeFlare", 50}}}) {
+        set(values);
+        validate(s);
+        CHECK(!shapes.contains(piece(s, "Cape").points));
+        shapes << piece(s, "Cape").points;
+    }
+    CHECK(drapery(s, piece(s, "Cape")).kind == Drape::Cape);
+
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    const auto r = skeleton(s);
+    const int free = capeColumns * capeRows;
+    CHECK(r.cloth && r.clothSize() == free + 20 && r.jointCount() <= 256 &&
+          r.hairChains.size() == panelChains);
+    for (auto name : {"Cape", "CapeLining", "CapeHem", "CapeTrim"})
+        for (const auto &skin : bindSkin(r, piece(s, name))) {
+            int sum = 0;
+            for (int k = 0; k < 4; ++k) {
+                sum += skin.weights[k];
+                CHECK(!skin.weights[k] || skin.joints[k] == Chest ||
+                      (skin.joints[k] >= r.clothStart() && skin.joints[k] < r.clothStart() + free));
+            }
+            CHECK(sum == 255);
+        }
+    for (const auto &skin : bindSkin(r, piece(s, "Ribbons")))
+        CHECK(skin.joints[0] == Hips || skin.joints[0] >= r.clothStart() + free);
+    for (QString end : {"vee", "split", "straight"}) {
+        set({{"capeEnd", end}});
+        for (QString clip : {"run", "walk", "idle"}) {
+            execute(s, {{"command", "motion.create"}, {"clip", clip}});
+            const auto rig = skeleton(s);
+            const auto frames = sampleClip(rig, s.motion);
+            const auto &cloth = piece(s, "Cape");
+            const auto skin = bindSkin(rig, cloth);
+            const auto body = bodyCapsules(s, rig);
+            const float unit = s.anatomy.params["height"].toDouble() / 180000;
+            float depth = 0, step = 0, seam = 0;
+            QList<V> before;
+            for (int f = 0; f <= frames.size(); ++f) {
+                const auto &pose = frames.at(f % frames.size());
+                QList<V> now;
+                for (int i = 0; i < cloth.points.size() / 2; ++i) {
+                    const V p = pose.transform(skin.at(i)).map(cloth.points.at(i));
+                    CHECK(std::isfinite(p.length()));
+                    now << p;
+                    // The yoke lies on the back by design. Look at the free cloth.
+                    if (skin.at(i).joints[0] == Chest)
+                        continue;
+                    for (const auto &c : body) {
+                        const V a = pose.skin[c.from].map(c.a), axis = pose.skin[c.to].map(c.b) - a;
+                        const float t = std::clamp(V::dotProduct(p - a, axis) /
+                                                       std::max(1.e-9f, axis.lengthSquared()), 0.f, 1.f);
+                        depth = std::max(depth, std::lerp(c.start, c.end, t) - (p - a - t * axis).length());
+                    }
+                }
+                for (int i = 0; i < before.size(); ++i)
+                    (f == frames.size() ? seam : step) =
+                        std::max(f == frames.size() ? seam : step, (now.at(i) - before.at(i)).length());
+                before = now;
+            }
+            const auto report = QString("Cape %1, %2: depth %3 mm, step %4 mm, loop %5 mm")
+                                    .arg(end, clip).arg(depth / unit).arg(step / unit).arg(seam / unit);
+            // The seam of the loop must not jump more than the clip itself does.
+            require(depth < 20 * unit && step < 260 * unit && seam < 1.2f * step + 4 * unit, report);
+        }
+    }
+    // Without its physics the cape follows the body.
+    set({{"simulate", false}});
+    CHECK(!skeleton(s).cloth);
+    for (const auto &skin : bindSkin(skeleton(s), piece(s, "Cape")))
+        CHECK(skin.joints[0] == Chest || skin.joints[0] == Hips);
+}
 // Fitted shells must keep their body's influences even where two limbs approach one another.
 static void checkFit(Scene s) {
     execute(s, {{"command", "atelier.create"}, {"style", "aurora"}});
@@ -643,6 +738,7 @@ static void checkFit(Scene s) {
     checkHood(s);
     checkPanels(s);
     checkHoodDown(s);
+    checkCape(s);
     // The checks below compare the cloth with the skin, so they need the plain cut.
     execute(s, {{"command", "atelier.set"}, {"values", J{{"slim", 0}}}});
     checkLightAurora(s);
