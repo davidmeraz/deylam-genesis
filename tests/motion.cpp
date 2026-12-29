@@ -132,6 +132,68 @@ static void checkExport(const Scene &s, QString file) {
     auto read = loadModel(file, animated);
     CHECK(animated && read.size() == s.meshes.size());
 }
+// Every saved clip travels on the skeleton of the active one.
+static void checkClips(Scene s, const QString &file) {
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    execute(s, {{"command", "motion.store"}, {"name", "Run"}});
+    execute(s, {{"command", "motion.create"}, {"clip", "wave"}});
+    execute(s, {{"command", "motion.store"}, {"name", "Hello"}});
+    const auto before = motionData(s.motion);
+    struct Glb {
+        QByteArray bytes;
+        J doc;
+        QByteArray data(int accessor) const {
+            const auto a = doc["accessors"].toArray().at(accessor).toObject();
+            const auto view = doc["bufferViews"].toArray().at(a["bufferView"].toInt()).toObject();
+            const auto json = qFromLittleEndian<quint32>(bytes.constData() + 12);
+            return bytes.mid(28 + json + view["byteOffset"].toInt(), view["byteLength"].toInt());
+        }
+    };
+    const auto read = [&](J options) {
+        options["command"] = "motion.export";
+        options["path"] = file;
+        const auto report = execute(s, options);
+        QFile f(file);
+        CHECK(f.open(QIODevice::ReadOnly));
+        Glb glb{f.readAll(), {}};
+        const auto json = qFromLittleEndian<quint32>(glb.bytes.constData() + 12);
+        glb.doc = QJsonDocument::fromJson(glb.bytes.mid(20, json)).object();
+        CHECK(report["clips"].toArray().size() == glb.doc["animations"].toArray().size());
+        return glb;
+    };
+    const auto single = read({});
+    CHECK(single.doc["animations"].toArray().size() == 1);
+    CHECK(single.doc["animations"].toArray().at(0)["name"] == "Hello");
+    const auto all = read({{"allClips", true}});
+    CHECK(motionData(s.motion) == before && s.clipName == "Hello");
+    const auto takes = all.doc["animations"].toArray();
+    CHECK(takes.size() == 2 && takes.at(0)["name"] == "Hello" && takes.at(1)["name"] == "Run");
+    CHECK(all.doc["skins"].toArray().size() == 1 && all.doc["nodes"] == single.doc["nodes"]);
+    CHECK(all.doc["meshes"].toArray().size() == single.doc["meshes"].toArray().size());
+    // The second take holds the poses of its own clip.
+    const auto rig = skeleton(s);
+    const auto poses = sampleClip(rig, s.clips["Run"]);
+    const auto run = takes.at(1).toObject();
+    int checked = 0;
+    for (const auto &item : run["channels"].toArray()) {
+        const auto channel = item.toObject();
+        const auto target = channel["target"].toObject();
+        const auto sampler = run["samplers"].toArray().at(channel["sampler"].toInt()).toObject();
+        if (target["path"] != "rotation" || (target["node"] != ThighL && target["node"] != ArmR))
+            continue;
+        const auto bytes = all.data(sampler["output"].toInt());
+        CHECK(bytes.size() >= 16 * poses.size());
+        const auto step = bytes.size() / 16 / poses.size();
+        const auto *q = reinterpret_cast<const float *>(bytes.constData()) + 4 * 7 * step;
+        const auto expected = poses[7].rotations[target["node"].toInt()].normalized();
+        CHECK(std::abs(QQuaternion::dotProduct(expected, QQuaternion(q[3], q[0], q[1], q[2]))) > .99999f);
+        ++checked;
+    }
+    CHECK(checked == 2);
+    // Without a name the active clip is exported too, and names never repeat.
+    execute(s, {{"command", "motion.create"}, {"clip", "idle"}});
+    CHECK(read({{"allClips", true}}).doc["animations"].toArray().size() == 3);
+}
 static void checkControls(Scene s, QString path) {
     execute(s, {{"command", "motion.create"}, {"clip", "run"}});
     auto r = skeleton(s);
@@ -583,6 +645,7 @@ int main() {
             auto original = s.meshes.first().points;
             auto rig = skeleton(s);
             checkControls(s, dir.filePath("control"));
+            checkClips(s, dir.filePath("clips.glb"));
             checkRun(s, rig, dir.filePath("run.glb"));
             checkSupports(s);
             checkShoulders(rig);

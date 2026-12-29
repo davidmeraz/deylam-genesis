@@ -12,9 +12,14 @@ namespace {
 // and normalized byte weights as the Vulkan input.
 struct Glb {
     QByteArray bin;
-    A views, accessors, nodes, meshes, materials, channels, samplers, roots;
-    int clockInput = -1;
-    QList<std::array<float, shapeCount>> factors;
+    A views, accessors, nodes, meshes, materials, roots;
+    struct Take {
+        QString name;
+        A channels, samplers;
+        int clock = -1;
+        QList<std::array<float, shapeCount>> factors;
+    };
+    QList<Take> takes;
     template <class T> int view(const QList<T> &data, int target = 0) {
         static_assert(std::endian::native == std::endian::little);
         auto size = data.size() * qsizetype(sizeof(T));
@@ -38,7 +43,7 @@ struct Glb {
         return accessors.size() - 1;
     }
     void morphs(const QList<Skin> &weights, J &mesh, J &primitive) {
-        if (factors.empty())
+        if (std::ranges::all_of(takes, [](const Take &take) { return take.factors.empty(); }))
             return;
         A targets, names, rest;
         QList<int> active;
@@ -83,15 +88,17 @@ struct Glb {
         mesh["weights"] = rest;
         mesh["extras"] = J{{"targetNames", names}};
         primitive["targets"] = targets;
-        QList<float> output;
-        for (const auto &frame : std::as_const(factors))
-            for (int i : std::as_const(active))
-                output << frame[i];
-        channels.append(
-            J{{"sampler", samplers.size()}, {"target", J{{"node", nodes.size()}, {"path", "weights"}}}});
-        samplers.append(J{{"input", clockInput},
-                          {"output", stream(output, "SCALAR", 1)},
-                          {"interpolation", "LINEAR"}});
+        for (auto &take : takes) {
+            QList<float> output;
+            for (const auto &frame : std::as_const(take.factors))
+                for (int i : std::as_const(active))
+                    output << frame[i];
+            take.channels.append(J{{"sampler", take.samplers.size()},
+                                   {"target", J{{"node", nodes.size()}, {"path", "weights"}}}});
+            take.samplers.append(J{{"input", take.clock},
+                                   {"output", stream(output, "SCALAR", 1)},
+                                   {"interpolation", "LINEAR"}});
+        }
     }
     void geometry(const Scene &s, const Mesh &m, const Rig &rig, const WardrobeBinding &fit) {
         auto weights = fit.skin(rig, m);
@@ -136,16 +143,20 @@ struct Glb {
         };
         double r = linear(c.redF()), g = linear(c.greenF()), b = linear(c.blueF()),
                e = cel ? finish.emission * .01 : 0;
-        J pbr{{"baseColorFactor", A{r, g, b, 1}},
-              {"metallicFactor", cel && finish.role == 3 ? 1 : 0},
+        const double opacity = cel ? exportOpacity(finish.role) : 1;
+        J pbr{{"baseColorFactor", A{r, g, b, opacity}},
+              {"metallicFactor", cel && (finish.role == 3 || finish.role == polishedRole) ? 1 : 0},
               {"roughnessFactor", cel ? 1 - .009 * finish.shine : 1}};
         J primitive{{"attributes", attributes},
                     {"indices", stream(indices, "SCALAR", 1, 5125, {}, 34963)},
                     {"material", materials.size()}};
-        materials.append(J{{"name", m.name + "." + finishes.at(finish.role)},
-                           {"pbrMetallicRoughness", pbr},
-                           {"emissiveFactor", A{r * e, g * e, b * e}},
-                           {"doubleSided", true}});
+        J material{{"name", m.name + "." + finishes.at(finish.role)},
+                   {"pbrMetallicRoughness", pbr},
+                   {"emissiveFactor", A{r * e, g * e, b * e}},
+                   {"doubleSided", true}};
+        if (opacity < 1)
+            material["alphaMode"] = "BLEND";
+        materials.append(material);
         J mesh{{"name", m.name}};
         morphs(weights, mesh, primitive);
         roots.append(nodes.size());
@@ -153,44 +164,16 @@ struct Glb {
         mesh["primitives"] = A{primitive};
         meshes.append(mesh);
     }
-    J animation(const Rig &rig, const Motion &motion) {
-        auto poses = sampleClip(rig, motion);
-        // Subframe tangent edits must survive export even between adjacent keys.
-        const bool layerCurves = motion.layer.source && motion.layer.amount &&
-                                 !motion.layer.source->tangents.empty();
-        const bool smoothContact =
-            std::ranges::any_of(poses, [](const Pose &p) { return p.supportInertia > 0; });
-        const int density = motion.tangents.empty() && !layerCurves && !smoothContact ? 1 : 4;
-        if (density > 1) {
-            QList<Pose> dense;
-            dense.reserve(poses.size() * density);
-            for (int i = 0; i < poses.size(); ++i)
-                for (int k = 0; k < density; ++k)
-                    dense << playbackPose(rig, poses, i, float(k) / density);
-            poses.swap(dense);
-        }
-        const int end = poses.size() - (poses.last().hold ? density : 0);
-        QList<float> times, matrices;
-        for (int i = 0; i <= end; i++)
-            times << float(i) / (motionFps * density);
-        int input = stream(times, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{times.last()}}});
-        clockInput = input;
-        if (rig.correctives != CorrectiveAmounts{}) {
-            for (int i = 0; i <= end; i++)
-                factors.append(poses.at(i % poses.size()).shapeWeights);
-        }
-        auto channel = [&](int bone, QString path, int output, int clock = -1) {
-            channels.append(
-                J{{"sampler", samplers.size()}, {"target", J{{"node", bone}, {"path", path}}}});
-            samplers.append(J{
-                {"input", clock < 0 ? input : clock}, {"output", output}, {"interpolation", "LINEAR"}});
-        };
+    static V restOffset(const Rig &rig, int joint) {
+        return rig.jointPosition(joint) - (joint == Hips ? V() : rig.jointPosition(rig.driverParent(joint)));
+    }
+    J joints(const Rig &rig) {
         A joints;
+        QList<float> matrices;
         roots.append(Hips);
         const int count = rig.jointCount();
         for (int i = 0; i < count; i++) {
-            const int parent = rig.driverParent(i);
-            V rest = rig.jointPosition(i) - (i == Hips ? V() : rig.jointPosition(parent));
+            const V rest = restOffset(rig, i);
             const QString name = i >= rig.clothStart()
                                      ? QString("Cloth.%1.%2")
                                            .arg((i - rig.clothStart()) % rig.clothWidth() + 1)
@@ -209,6 +192,56 @@ struct Glb {
             inverse.translate(-rig.jointPosition(i));
             for (int k = 0; k < 16; k++)
                 matrices << inverse.constData()[k];
+        }
+        for (int d = 0; d < int(rig.tips.size()); ++d) {
+            int distal = tipParent(d);
+            auto parent = nodes.at(distal).toObject();
+            parent["children"] = A{nodes.size()};
+            nodes[distal] = parent;
+            nodes.append(J{{"name", boneNames.at(distal) + ".Tip"},
+                           {"translation", arr(rig.tips[d] - rig[distal])}});
+        }
+        return {{"joints", joints},
+                {"skeleton", Hips},
+                {"inverseBindMatrices", stream(matrices, "MAT4", 16)}};
+    }
+    void animation(const Rig &rig, const Motion &motion, const QString &name) {
+        Take take{name, {}, {}, -1, {}};
+        auto &[label, channels, samplers, clockInput, factors] = take;
+        auto poses = sampleClip(rig, motion);
+        // Subframe tangent edits must survive export even between adjacent keys.
+        const bool layerCurves = motion.layer.source && motion.layer.amount &&
+                                 !motion.layer.source->tangents.empty();
+        const bool smoothContact =
+            std::ranges::any_of(poses, [](const Pose &p) { return p.supportInertia > 0; });
+        const int density = motion.tangents.empty() && !layerCurves && !smoothContact ? 1 : 4;
+        if (density > 1) {
+            QList<Pose> dense;
+            dense.reserve(poses.size() * density);
+            for (int i = 0; i < poses.size(); ++i)
+                for (int k = 0; k < density; ++k)
+                    dense << playbackPose(rig, poses, i, float(k) / density);
+            poses.swap(dense);
+        }
+        const int end = poses.size() - (poses.last().hold ? density : 0);
+        QList<float> times;
+        for (int i = 0; i <= end; i++)
+            times << float(i) / (motionFps * density);
+        int input = stream(times, "SCALAR", 1, 5126, {{"min", A{0}}, {"max", A{times.last()}}});
+        clockInput = input;
+        if (rig.correctives != CorrectiveAmounts{}) {
+            for (int i = 0; i <= end; i++)
+                factors.append(poses.at(i % poses.size()).shapeWeights);
+        }
+        auto channel = [&](int bone, QString path, int output, int clock = -1) {
+            channels.append(
+                J{{"sampler", samplers.size()}, {"target", J{{"node", bone}, {"path", path}}}});
+            samplers.append(J{
+                {"input", clock < 0 ? input : clock}, {"output", output}, {"interpolation", "LINEAR"}});
+        };
+        const int count = rig.jointCount();
+        for (int i = 0; i < count; i++) {
+            const V rest = restOffset(rig, i);
             QList<float> rotations, positions;
             for (int k = 0; k <= end; k++) {
                 auto &pose = poses.at(k % poses.size());
@@ -242,20 +275,12 @@ struct Glb {
             } else if (i == Hips || muscleChannel(i) || i >= rig.clothStart())
                 channel(i, "translation", stream(positions, "VEC3", 3));
         }
-        for (int d = 0; d < int(rig.tips.size()); ++d) {
-            int distal = tipParent(d);
-            auto parent = nodes.at(distal).toObject();
-            parent["children"] = A{nodes.size()};
-            nodes[distal] = parent;
-            nodes.append(J{{"name", boneNames.at(distal) + ".Tip"},
-                           {"translation", arr(rig.tips[d] - rig[distal])}});
-        }
-        return {{"joints", joints},
-                {"skeleton", Hips},
-                {"inverseBindMatrices", stream(matrices, "MAT4", 16)}};
+        takes.append(take);
     }
-    void write(QString path, QString name, J skin) {
-        J anim{{"name", name}, {"channels", channels}, {"samplers", samplers}};
+    void write(QString path, J skin) {
+        A animations;
+        for (const auto &take : std::as_const(takes))
+            animations.append(J{{"name", take.name}, {"channels", take.channels}, {"samplers", take.samplers}});
         J doc{{"asset", J{{"version", "2.0"}, {"generator", "Deylam Genesis " GENESIS_VERSION}}},
               {"scene", 0},
               {"scenes", A{J{{"nodes", roots}}}},
@@ -263,7 +288,7 @@ struct Glb {
               {"meshes", meshes},
               {"materials", materials},
               {"skins", A{skin}},
-              {"animations", A{anim}},
+              {"animations", animations},
               {"accessors", accessors},
               {"bufferViews", views},
               {"buffers", A{J{{"byteLength", bin.size()}}}}};
@@ -283,17 +308,29 @@ struct Glb {
     }
 };
 } // namespace
-void exportMotion(const Scene &source, QString path) {
+QStringList exportMotion(const Scene &source, QString path, bool all) {
     const auto s = characterPreview(source);
     require(path.endsWith(".glb", Qt::CaseInsensitive), "Motion exporta en .glb");
     auto rig = skeleton(s);
     Glb file;
-    auto skin = file.animation(rig, s.motion);
+    const auto skin = file.joints(rig);
+    QStringList names{s.clipName.isEmpty() ? s.motion.clip : s.clipName};
+    file.animation(rig, s.motion, names.first());
+    for (auto it = s.clips.cbegin(); all && it != s.clips.cend(); ++it) {
+        if (it.key() == s.clipName || !duration(it.value()))
+            continue;
+        auto name = it.key();
+        for (int copy = 2; names.contains(name); ++copy)
+            name = QString("%1 %2").arg(it.key()).arg(copy);
+        file.animation(rig, it.value(), name);
+        names << name;
+    }
     WardrobeBinding fit(source, s.meshes.first(), &rig);
     for (auto &mesh : s.meshes)
         if (mesh.visible)
             file.geometry(s, mesh, rig, fit);
     require(!file.meshes.empty(), "No hay mallas visibles");
-    file.write(path, s.clipName.isEmpty() ? s.motion.clip : s.clipName, skin);
+    file.write(path, skin);
+    return names;
 }
 } // namespace deylam

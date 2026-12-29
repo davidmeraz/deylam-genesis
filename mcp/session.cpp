@@ -191,8 +191,8 @@ A tools(bool attached) {
         {{"path", str}}, {"path"});
     add("genesis_save", "Guarda un proyecto .dgen nuevo sin sobrescribir archivos.", {{"path", str}},
         {"path"});
-    add("genesis_export", "Escribe un GLB nuevo. Usa animated para incluir el clip Motion.",
-        {{"path", str}, {"bodyOnly", J{{"type", "boolean"}}}, {"animated", J{{"type", "boolean"}}}},
+    add("genesis_export", "Escribe un GLB nuevo. Usa animated para incluir el clip Motion, y además allClips para todas las animaciones guardadas.",
+        {{"path", str}, {"bodyOnly", J{{"type", "boolean"}}}, {"animated", J{{"type", "boolean"}}}, {"allClips", J{{"type", "boolean"}}}},
         {"path"});
     if (attached) {
         add("genesis_capture", "Devuelve un PNG del visor actual del editor, sin guardar archivos.");
@@ -432,7 +432,7 @@ class Session {
                 require(!args["animated"].toBool(), "El cuerpo base se exporta en reposo");
                 exportModel(bodyStudy(scene), dest);
             } else if (args["animated"].toBool())
-                exportMotion(scene, dest);
+                exportMotion(scene, dest, args["allClips"].toBool());
             else
                 exportModel(scene, dest);
         } else

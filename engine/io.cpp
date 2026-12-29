@@ -101,14 +101,8 @@ void exportModel(const Scene &s, QString path) {
             material->AddProperty(&metal, 1, AI_MATKEY_METALLIC_FACTOR);
             material->AddProperty(&roughness, 1, AI_MATKEY_ROUGHNESS_FACTOR);
             material->AddProperty(&glow, 1, AI_MATKEY_COLOR_EMISSIVE);
-            if (finish.role == glassRole || finish.role == elixirRole || finish.role == essenceRole ||
-                finish.role == auraRole || finish.role == haloRole) {
+            if (const float opacity = exportOpacity(finish.role); opacity < 1) {
                 aiString mode("BLEND");
-                float opacity = finish.role == glassRole     ? .22f
-                                : finish.role == essenceRole ? .58f
-                                : finish.role == haloRole    ? .06f
-                                : finish.role == auraRole    ? .45f
-                                                             : .81f;
                 material->AddProperty(&mode, AI_MATKEY_GLTF_ALPHAMODE);
                 material->AddProperty(&opacity, 1, AI_MATKEY_OPACITY);
             }
@@ -135,7 +129,7 @@ void exportModel(const Scene &s, QString path) {
     }
     Assimp::Exporter exporter;
     auto status = exporter.Export(&a, glb ? "glb2" : "obj", path.toStdString(),
-                                  aiProcess_GenSmoothNormals | (glb ? aiProcess_Triangulate : 0));
+                                  aiProcess_GenSmoothNormals | (glb ? unsigned(aiProcess_Triangulate) : 0u));
     require(status == AI_SUCCESS, exporter.GetErrorString());
 }
 static QByteArray png(QImage image) {

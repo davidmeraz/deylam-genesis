@@ -279,4 +279,12 @@ J celestialCommand(Scene &s, J j) {
     }
     return result;
 }
+float exportOpacity(int role) {
+    return role == glassRole     ? .22f
+           : role == essenceRole ? .58f
+           : role == haloRole    ? .06f
+           : role == auraRole    ? .45f
+           : role == elixirRole  ? .81f
+                                 : 1.f;
+}
 } // namespace deylam

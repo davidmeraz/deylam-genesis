@@ -814,7 +814,7 @@ En **Animación → Animaciones**, el buscador filtra los clips guardados por no
 | motion.remove | Elimina la clave de bone en frame |
 | motion.set | Actualiza uno o más campos de values. `preserveVolume` y `physics` son booleanos, wind y damping son enteros de 0 a 100. `frames` admite de 12 a 600 fotogramas. `interpolation` admite `smooth`, `flow` y `linear` |
 | motion.clear | Retira el clip y sus claves. Conserva las mallas |
-| motion.export | Guarda las mallas visibles, el esqueleto, sus pesos y el clip completo en path con extensión .glb |
+| motion.export | Guarda las mallas visibles, el esqueleto, sus pesos y el clip completo en path con extensión .glb. `allClips` en true añade las animaciones guardadas sobre el mismo esqueleto, que sigue los ajustes de piel de la activa. La respuesta incluye los nombres en `clips` |
 
 ### Deformación anatómica
 
@@ -1257,7 +1257,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_edit | commands con 1 a 16 operaciones, incluida anatomy.sculpt. Si una falla, el lote se descarta. Consulta tools/list para ver las operaciones admitidas |
 | genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
 | genesis_save | path de un nuevo .dgen sin miniatura |
-| genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion o bodyOnly true para la base estática |
+| genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion, con allClips true para todas las animaciones guardadas, o bodyOnly true para la base estática |
 | genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. armTest permite probar brazos, muñecas y dedos. legTest permite probar piernas, tobillos y dedos del pie. region puede ser current, full, portrait, shoulders, neckBase, pelvis, legs, handLeft, handRight, footLeft, footRight o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
 | genesis_compare | Devuelve el informe y un PNG por vista medida, en el orden front, side, back, top, sideRight, bottom, quarterFront y quarterBack. Admite outfit, motion, tpose, head y body. Con editor, show activa el panel en la misma ventana |
 | genesis_capture | Solo con editor. Devuelve un PNG del visor visible como imagen MCP en memoria, sin argumentos ni archivos |

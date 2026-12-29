@@ -700,8 +700,8 @@ J motionCommand(Scene &s, const J &j) {
     if (cmd == "motion.skeleton")
         return skeletonData(skeleton(m.rig.adaptiveFeet ? characterPreview(s) : s));
     if (cmd == "motion.export") {
-        exportMotion(s, j["path"].toString());
-        return {{"clip", m.clip}, {"frames", duration(m)}};
+        const auto names = exportMotion(s, j["path"].toString(), j.value("allClips").toBool());
+        return {{"clip", m.clip}, {"frames", duration(m)}, {"clips", A::fromStringList(names)}};
     }
     if (cmd == "motion.import") {
         require(motionReady(s), "Motion requiere una base nativa activa");

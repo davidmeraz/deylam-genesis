@@ -276,5 +276,7 @@ void leaveClip(Scene &);
 void clipCommand(Scene &, const J &);
 J clipData(const Scene &);
 void readClips(Scene &, const J &);
-void exportMotion(const Scene &, QString);
+// Writes the visible meshes, one skeleton and the active clip. With `all`, the saved clips follow it
+// on the same skeleton. Returns the names of the animations.
+QStringList exportMotion(const Scene &, QString, bool all = false);
 } // namespace deylam

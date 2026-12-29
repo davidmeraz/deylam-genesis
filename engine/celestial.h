@@ -19,6 +19,7 @@ struct Surface {
     J settings() const;
 };
 Surface surface(const Scene &, const Mesh &);
+float exportOpacity(int role); // 1 for the finishes that glTF draws without blending
 J lighting(const Scene &);
 void loadCelestial(Scene &, const J &);
 J celestialCommand(Scene &, J);

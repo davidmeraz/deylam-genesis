@@ -728,13 +728,33 @@ MotionPanel::MotionPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     connect(save, &QPushButton::clicked, this, [this] {
         play(false);
         const auto &s = view.scene;
+        const int count = s.clips.size() + (s.clipName.isEmpty() ? 1 : 0);
+        bool all = false;
+        if (count > 1) {
+            QMessageBox box(QMessageBox::NoIcon, "Exportar GLB animado", "¿Qué animaciones quieres exportar?",
+                            QMessageBox::Cancel, this);
+            box.setObjectName("exportClips");
+            box.setInformativeText("Todas comparten un esqueleto y viajan en un solo archivo.");
+            auto *every = box.addButton(QString("Todas (%1)").arg(count), QMessageBox::AcceptRole);
+            every->setObjectName("exportAllClips");
+            auto *current = box.addButton("Solo la actual", QMessageBox::ActionRole);
+            box.button(QMessageBox::Cancel)->setText("Cancelar");
+            box.setDefaultButton(every);
+            box.exec();
+            all = box.clickedButton() == every;
+            if (!all && box.clickedButton() != current)
+                return;
+        }
         auto path = QFileDialog::getSaveFileName(
             this, "Exportar animación", (s.clipName.isEmpty() ? s.motion.clip : s.clipName) + ".glb", "GLB (*.glb)");
         if (path.isEmpty())
             return;
         if (!path.endsWith(".glb", Qt::CaseInsensitive))
             path += ".glb";
-        dispatch({{"command", "motion.export"}, {"path", path}});
+        J command{{"command", "motion.export"}, {"path", path}};
+        if (all)
+            command["allClips"] = true;
+        dispatch(command);
     });
     connect(tabs, &QTabWidget::currentChanged, this, [this, tabs, ik, pose, rings] {
         play(false);
