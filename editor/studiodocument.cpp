@@ -21,6 +21,7 @@ void Studio::exchangeDocuments() {
     std::swap(history, parked.history);
     std::swap(path, parked.path);
     std::swap(dirty, parked.dirty);
+    std::swap(revision, parked.revision);
     objects = !objects;
     resetView();
     objectLayout(objects);
@@ -58,7 +59,7 @@ void Studio::switchEditor(bool wantObjects) {
 }
 void Studio::record(Scene old, QString label) {
     history.record(old, s, label);
-    dirty = true;
+    changed();
     sync();
 }
 void Studio::generateReferences() {
@@ -160,6 +161,7 @@ void Studio::openDocument(const Scene &next, QString file) {
     history = {};
     path = file;
     dirty = false;
+    forgetCopy(objects);
     sync();
 }
 bool Studio::discard() {
@@ -233,6 +235,8 @@ void Studio::closeEvent(QCloseEvent *e) {
         settings.setValue("grid", s.grid);
         settings.setValue("style", s.style);
     }
+    forgetCopy(false);
+    forgetCopy(true);
     e->accept();
 }
 } // namespace deylam

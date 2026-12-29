@@ -41,9 +41,7 @@ McpHandler Studio::editorEndpoint(QString root) {
         return state;
     };
     hooks.read = [this](QString) {
-        require(!busy && !QApplication::activeModalWidget() && v->tool.isEmpty() && !v->stroke &&
-                    v->dragKnot < 0 && v->corners.empty() && !QApplication::mouseButtons(),
-                "Termina la operación en curso en el editor");
+        require(idle(), "Termina la operación en curso en el editor");
         return s;
     };
     hooks.turntable = [this](const Scene *candidate) {
@@ -350,11 +348,15 @@ J Studio::run(J j) {
         require(file.endsWith(".png", Qt::CaseInsensitive), "Usa .png");
     if (c == "project.save") {
         require(file.endsWith(".dgen"), "Usa .dgen");
-        require(parked.path.isEmpty() || QFileInfo(parked.path) != QFileInfo(file),
+        // QFileInfo takes two missing files for the same one.
+        const QFileInfo other(parked.path), target(file);
+        require(parked.path.isEmpty() || (other.absoluteFilePath() != target.absoluteFilePath() &&
+                                          (!other.exists() || other != target)),
                 "El otro espacio usa ese archivo. Guarda el proyecto con otro nombre.");
         save(s, file, v->supportsGrab() ? snap() : QImage());
         path = file;
         dirty = false;
+        forgetCopy(objects);
         sync();
         return {};
     }
@@ -394,7 +396,7 @@ J Studio::run(J j) {
         v->selectedPieces.clear();
         v->corners = {};
         history.step(s, c.endsWith("undo") ? -1 : 1);
-        dirty = true;
+        changed();
         v->missing.clear();
         sync();
         return {};

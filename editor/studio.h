@@ -1,5 +1,6 @@
 #pragma once
 #include "uifont.h"
+#include "recovery.h"
 #include <optional>
 #include "atlasdialog.h"
 #include "connection.h"
@@ -30,6 +31,7 @@
 #include "radialmenu.h"
 #include "topologypanel.h"
 #include <QtWidgets>
+#include <QtConcurrent>
 namespace deylam {
 // Stages of the work with their spaces, in the order of the toolbars.
 struct Stage {
@@ -58,6 +60,7 @@ class Studio : public QMainWindow {
     History history;
     QString path;
     bool busy = false, dirty = false, automation;
+    int revision = 0; // Grows with every change of the document
     QSettings settings;
     QTreeWidget *tree = new QTreeWidget;
     QListWidget *timeline = new QListWidget;
@@ -127,6 +130,7 @@ class Studio : public QMainWindow {
         History history;
         QString path;
         bool dirty = false;
+        int revision = 0;
     } parked;
     bool objects = false;
     bool characterComparison = false;
@@ -185,10 +189,26 @@ class Studio : public QMainWindow {
     static constexpr int layoutVersion = 1;
     QList<QToolButton *> sectionHeaders() const;
     // Hiding the panels calls back into the window. Do it while its members are alive.
-    ~Studio() override { hide(); }
+    ~Studio() override {
+        hide();
+        copying.waitForFinished();
+    }
     Studio(QVulkanInstance &instance, bool batch);
     void message(QString msg);
     void record(Scene old, QString label);
+    void changed();
+    // Nothing is being dragged, drawn or asked.
+    bool idle() const;
+    // Copies of the unsaved documents, written in the background. Automation does not use them.
+    std::unique_ptr<Recovery> recovery;
+    QFutureWatcher<QString> copying;
+    QTimer copyTimer;
+    static constexpr int copyInterval = 2 * 60 * 1000;
+    std::array<int, 2> copied{-1, -1}; // Revision in the copy of the character and of the objects
+    void startRecovery(const QString &folder);
+    void copyUnsaved();
+    void forgetCopy(bool ofObjects);
+    void offerRecovery();
     void sync();
     QString refKey() const { return (v->bodyMode ? bodyReferencePrefix(s) : QString{}) + key(); }
     QString key() const { return QStringList{"front", "side", "back", "top"}[side->currentIndex()]; }

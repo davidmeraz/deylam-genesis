@@ -1,5 +1,6 @@
-#include "scene.h"
+#include "recovery.h"
 #include <QBuffer>
+#include <QDir>
 #include <QFile>
 #include <QPainter>
 #include <QTemporaryDir>
@@ -85,11 +86,50 @@ void drawings() {
     CHECK(moved.refs["back"].image.pixelColor(40, 2) == Qt::blue);
     CHECK(moved.refs["side"].image.pixelColor(40, 2) == Qt::yellow);
 }
+// Copies outlive a session that did not close, and only then.
+void recovery() {
+    QTemporaryDir dir;
+    const auto root = dir.filePath("recovery"), project = dir.filePath("Elf.dgen");
+    Scene s;
+    s.append(primitive("cube"));
+    save(s, project, {});
+    const auto original = entries(project);
+    s.append(primitive("sphere"));
+    const auto now = QDateTime::currentDateTime();
+    Recovery next(root);
+    {
+        Recovery lost(root);
+        lost.write(s, {{}, project, now, false});
+        lost.write(s, {{}, {}, now.addSecs(-60), true});
+        CHECK(next.abandoned().isEmpty()); // Its editor is still open
+    }
+    CHECK(entries(project) == original);
+    auto copies = next.abandoned();
+    CHECK(copies.size() == 2 && copies[0].project == project && !copies[0].objects &&
+          copies[0].saved == now && copies[1].project.isEmpty() && copies[1].objects);
+    CHECK(load(copies[0].file).stats() == s.stats());
+    // Recovered work stays protected by the session that opened it.
+    next.adopt(copies[0]);
+    CHECK(!QFile::exists(copies[0].file) && next.abandoned().size() == 1);
+    Recovery::discard(copies[1]);
+    CHECK(next.abandoned().isEmpty());
+    CHECK(QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size() == 1);
+    next.clear(false);
+    // A closed session leaves nothing behind, and one without details still recovers.
+    { Recovery clean(root); }
+    CHECK(QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size() == 1);
+    QDir(root).mkdir("old");
+    save(s, root + "/old/character.dgen", {});
+    copies = next.abandoned();
+    CHECK(copies.size() == 1 && copies[0].project.isEmpty() && copies[0].saved.isValid());
+}
 } // namespace
 int main() {
     try {
         drawings();
+        recovery();
         std::cout << "OK Unchanged drawings keep their bytes, edited and moved drawings are written again\n";
+        std::cout << "OK Recovery copies, sessions in use, adoption and cleaning\n";
         return 0;
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

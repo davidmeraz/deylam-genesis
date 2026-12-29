@@ -660,6 +660,64 @@ static bool checkSavePrompt(Studio &w, bool discard) {
     });
     return w.discard() == discard && valid && w.dirty;
 }
+static void answer(Studio &w, const QString &button) {
+    QTimer::singleShot(0, &w, [button] {
+        auto *box = QApplication::activeModalWidget();
+        if (auto *choice = box ? box->findChild<QPushButton *>(button) : nullptr)
+            choice->click();
+        else if (box)
+            box->close();
+    });
+}
+// Work of an editor that crashed is offered, stays unsaved and keeps its project.
+static int recovery(Studio &w) {
+    QTemporaryDir folder;
+    const auto root = folder.filePath("recovery"), project = folder.filePath("Elf.dgen");
+    const auto body = w.s.stats();
+    {
+        Recovery lost(root);
+        lost.write(w.s, {{}, project, QDateTime::currentDateTime(), false});
+    }
+    w.openDocument({}, {});
+    w.startRecovery(root);
+    answer(w, "keepWork");
+    w.offerRecovery();
+    if (!w.s.meshes.empty() || w.dirty || w.recovery->abandoned().size() != 1)
+        return failed();
+    answer(w, "restoreWork");
+    w.offerRecovery();
+    if (w.s.stats() != body || !w.dirty || w.path != project || QFile::exists(project) ||
+        !w.recovery->abandoned().isEmpty())
+        return failed();
+    const auto files = [&] {
+        QStringList found;
+        for (QDirIterator it(root, {"*.dgen"}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();)
+            found << QFileInfo(it.next()).fileName();
+        found.sort();
+        return found;
+    };
+    if (files() != QStringList{"character.dgen"})
+        return failed();
+    // Both documents are copied, also the one that is not on screen.
+    w.run({{"command", "mesh.create"}, {"type", "cube"}});
+    const int number = w.revision;
+    if (!w.objects || !w.dirty || w.copied[true] == number)
+        return failed();
+    w.copyUnsaved();
+    w.copying.waitForFinished();
+    if (files() != QStringList{"character.dgen", "objects.dgen"} || w.copied[true] != number)
+        return failed();
+    // Saving a document removes only its own copy.
+    w.run({{"command", "project.save"}, {"path", folder.filePath("Cube.dgen")}});
+    if (files() != QStringList{"character.dgen"} || w.dirty)
+        return failed();
+    w.switchEditor(false);
+    w.run({{"command", "project.save"}, {"path", project}});
+    if (!files().isEmpty() || load(project).stats() != body)
+        return failed();
+    w.recovery.reset();
+    return 0;
+}
 // Icons and controls painted by code follow both themes.
 static int theme(Studio &w) {
     w.openSpace("body");
@@ -1036,6 +1094,8 @@ int main(int argc, char **argv) {
         if (!next->v->motionMode || !next->s.motion.secondaryDynamics || next->s.motion.clip != "rest")
             return failed();
         next->motion->play(false);
+        if (const int failure = recovery(*next))
+            return failure;
         // Quitting destroys the window while it is still on screen. Its panels must not
         // reach for members that are gone.
         bool whole = true, told = false;

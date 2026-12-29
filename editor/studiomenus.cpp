@@ -725,7 +725,7 @@ void Studio::buildPanels() {
         v->selectedPieces.clear();
         s.meshes[i].visible = node->checkState(0) == Qt::Checked;
         history.record(old, s, "Visibilidad");
-        dirty = true;
+        changed();
         QTimer::singleShot(0, this, [this] { sync(); });
     });
     auto *panel = new QWidget;

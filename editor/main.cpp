@@ -99,12 +99,19 @@ int main(int argc, char **argv) {
             w.busy = false;
             for (auto j : jobs)
                 if (!w.dispatch(j.toObject(), true)) {
-                    if (batch)
+                    if (batch) {
                         app.exit(1);
-                    return;
+                        return;
+                    }
+                    break;
                 }
             if (!batch && jobs.isEmpty())
                 w.openStage(0);
+            if (endpoint) {
+                w.startRecovery(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
+                                "/recovery");
+                w.offerRecovery();
+            }
             if (parser.isSet("benchmark")) {
                 auto *timer = new QTimer(&w);
                 QObject::connect(timer, &QTimer::timeout, &w, [&] {
