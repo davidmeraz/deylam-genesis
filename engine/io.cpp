@@ -10,6 +10,10 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QBuffer>
+#include <QCache>
+#include <QMutex>
+#include <atomic>
+#include <thread>
 #include <archive.h>
 #include <archive_entry.h>
 #include <assimp/Importer.hpp>
@@ -141,6 +145,61 @@ static QByteArray png(QImage image) {
     require(image.save(&buffer, "PNG"), "Error PNG");
     return bytes;
 }
+// PNG bytes of the drawings, by QImage::cacheKey: copies share the key and any edit changes it.
+// Encoding is lossless but slow, so a drawing is encoded once and its file bytes are written again.
+class EncodedDrawings {
+    QMutex mutex;
+    QCache<qint64, QByteArray> bytes{256 * 1024 * 1024};
+
+  public:
+    void keep(const QImage &image, const QByteArray &data) {
+        QMutexLocker lock(&mutex);
+        bytes.insert(image.cacheKey(), new QByteArray(data), data.size());
+    }
+    QByteArray find(const QImage &image) {
+        QMutexLocker lock(&mutex);
+        const auto *data = bytes.object(image.cacheKey());
+        return data ? *data : QByteArray{};
+    }
+};
+static EncodedDrawings &encodedDrawings() {
+    static EncodedDrawings drawings;
+    return drawings;
+}
+static QMap<QString, QByteArray> drawingFiles(const QMap<QString, Reference> &refs) {
+    QMap<QString, QByteArray> files;
+    QList<std::pair<QImage, QByteArray>> missing;
+    QStringList names;
+    for (auto it = refs.begin(); it != refs.end(); ++it) {
+        require(!it->image.isNull(), "Error PNG");
+        files[it.key()] = encodedDrawings().find(it->image);
+        if (files[it.key()].isEmpty()) {
+            names << it.key();
+            missing.append({it->image, {}});
+        }
+    }
+    auto *jobs = missing.data();
+    const int count = missing.size();
+    std::atomic<int> next = 0;
+    {
+        std::vector<std::jthread> workers;
+        const int limit = std::min<int>(count, std::max(1u, std::thread::hardware_concurrency()));
+        for (int i = 0; i < limit; ++i)
+            workers.emplace_back([&] {
+                for (int k; (k = next++) < count;) {
+                    QBuffer buffer(&jobs[k].second);
+                    if (!buffer.open(QIODevice::WriteOnly) || !jobs[k].first.save(&buffer, "PNG"))
+                        jobs[k].second.clear();
+                }
+            });
+    }
+    for (int i = 0; i < count; ++i) {
+        require(!jobs[i].second.isEmpty(), "Error PNG");
+        encodedDrawings().keep(jobs[i].first, jobs[i].second);
+        files[names[i]] = jobs[i].second;
+    }
+    return files;
+}
 static QByteArray json(J j) { return QJsonDocument(j).toJson(); }
 void save(const Scene &s, QString path, QImage preview) {
     QSaveFile file(path);
@@ -158,6 +217,9 @@ void save(const Scene &s, QString path, QImage preview) {
             "Error de escritura");
     ProjectSize projectSize;
     auto put = [&](QString name, QByteArray data) {
+        // PNG is already compressed.
+        name.endsWith(".png") ? archive_write_zip_set_compression_store(w)
+                              : archive_write_zip_set_compression_deflate(w);
         projectSize.add(data.size());
         auto *e = archive_entry_new();
         archive_entry_set_pathname(e, name.toUtf8());
@@ -229,9 +291,10 @@ void save(const Scene &s, QString path, QImage preview) {
                         {"scale", arr(t.scale)},
                         {"visible", m.visible}});
     }
+    const auto drawings = drawingFiles(s.refs);
     for (auto it = s.refs.begin(); it != s.refs.end(); ++it) {
         auto &r = it.value();
-        put("references/" + it.key() + ".png", png(r.image));
+        put("references/" + it.key() + ".png", drawings[it.key()]);
         refs.append(J{{"anchor", arr(r.anchor)},
                       {"height", r.height},
                       {"side", it.key()},
@@ -426,7 +489,10 @@ Scene load(QString path) {
         auto o = v.toObject();
         QString k = o["side"].toString();
         auto &r = s.refs[k];
-        require(r.image.loadFromData(files.value("references/" + k + ".png")), "Referencia dañada");
+        const auto drawing = files.value("references/" + k + ".png");
+        require(r.image.loadFromData(drawing), "Referencia dañada");
+        if (drawing.startsWith("\x89PNG"))
+            encodedDrawings().keep(r.image, drawing);
         r.anchor = vec(o["anchor"]);
         r.height = o["height"].toDouble();
         r.x = o["x"].toDouble();
