@@ -69,7 +69,7 @@ FootReading FootProbe::read(const Rig &r, const Pose &p, int side, int slice) co
         out.joints[i].local = inv.map(p.skin[j].map(r[j]));
     }
     auto depth = [&](int i) { return out.joints[i].local.z(); };
-    std::ranges::sort(order, {}, depth);
+    std::ranges::stable_sort(order, {}, depth);
     // Intersect a transverse plane through each pivot. Count crossings on
     // the lateral ray, independently for every loop (the toes can overlap
     // in projection). Half-open edges count a shared vertex only once.

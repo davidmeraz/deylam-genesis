@@ -35,7 +35,7 @@ void checkIdentity(const J &p) {
     }
     const bool linked = p.contains("useSculptedHead");
     require(!linked || p["useSculptedHead"].isBool(), "useSculptedHead debe ser booleano");
-    require(p.size() == std::size(traits) + 3 + linked, "Rasgo desconocido");
+    require(p.size() == std::ssize(traits) + 3 + linked, "Rasgo desconocido");
 }
 static const QStringList portraitViews{"front", "side", "sideRight"};
 static void portrait(Scene &s, const QString &side = "front") {

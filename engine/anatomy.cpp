@@ -26,7 +26,7 @@ void checkProportions(const J &params) {
         require(std::isfinite(n) && n >= c.min && n <= c.max,
                 QString("Valor fuera de rango en %1").arg(c.label));
     }
-    require(params.size() == std::size(controls), "Parámetro anatómico desconocido");
+    require(params.size() == std::ssize(controls), "Parámetro anatómico desconocido");
 }
 namespace {
 J neutral(const Anatomy &a) {

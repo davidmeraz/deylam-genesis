@@ -51,7 +51,7 @@ J outfitPreset(QString style) {
             continue;
         J p{{"style", style},     {"ease", set.ease},   {"sleeve", set.sleeve}, {"length", set.length},
             {"flare", set.flare}, {"folds", set.folds}, {"jewel", 100}};
-        for (int i = 0; i < std::size(dyes); i++)
+        for (int i = 0; i < std::ssize(dyes); i++)
             p[dyes[i]] = set.colors[i];
         for (auto key : pieces)
             p[key] = true;
