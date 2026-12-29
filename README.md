@@ -1,4 +1,4 @@
-# Deylam Genesis 0.70.0 · Capa
+# Deylam Genesis 0.71.0 · Trabajo protegido
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -25,6 +25,14 @@ En **Revisar animación**, ordena por **Rodilla %** o **Codo %** para localizar 
 Un proyecto puede tener varias animaciones. En **Animación**, **Guardar…** le pone nombre a la actual y la lista de al lado cambia de una a otra sin perder los cambios. **Quitar** la retira de la lista.
 
 El panel **Animación** solo ofrece **Pose base**. Las capturas BVH y las claves manuales siguen disponibles. Los proyectos anteriores conservan sus clips al abrirlos. Respiración, Saludo, Caminata y Carrera se mantienen en la consola y MCP mediante `motion.create`, y la validación del atlas usa marcha y carrera como prueba de deformación.
+
+## Llevar un personaje a Unity
+
+En **Animación**, pulsa **Exportar GLB animado…**. Si el proyecto tiene varias animaciones, elige **Todas** para reunirlas en un archivo con un solo esqueleto. Copia el GLB en la carpeta `Assets` de un proyecto con el paquete `com.unity.cloud.gltfast`. Desde la consola usa `motion.export` con `allClips`.
+
+## Copias de recuperación
+
+Mientras haya cambios sin guardar, el editor escribe cada dos minutos una copia de cada documento en la carpeta de datos del usuario, sin tocar el proyecto. Si el editor se cierra de forma inesperada, la próxima vez ofrece **Recuperar**, **Descartar** o **Más tarde**. La copia desaparece al guardar o al cerrar con normalidad.
 
 ## Carrera estable
 
@@ -371,7 +379,7 @@ cmake --build --preset release
 ./scripts/run-tests release
 ```
 
-El preset debug utiliza el mismo procedimiento. Las pruebas `viewport` y `editor` se registran al configurar con DISPLAY o WAYLAND_DISPLAY. Ambas muestran el personaje de `~/Documents/Genesis Projects/Elfo Base/Elfo Base.dgen`: toman una copia reducida, que se renueva cuando cambia la escena. Si el archivo no existe, usan el cuerpo de fábrica. Para elegir otra escena, configura con `-DGENESIS_CHARACTER=/ruta/a/escena.dgen`. Cuando una comprobación falla, el mensaje indica su línea. En Hyprland, `run-tests` abre sus ventanas en un espacio oculto que no toma el foco. En Hyprland con XWayland disponible, la prueba `viewport` prefiere el backend `xcb` para que las ventanas superpuestas no interrumpan las capturas Vulkan. Para probar Wayland nativo usa `QT_QPA_PLATFORM=wayland ./scripts/run-tests release -R viewport`. En otros escritorios se ven mientras duran las pruebas. Acepta las opciones de `ctest`, por ejemplo `./scripts/run-tests debug -R viewport`. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio.
+El preset debug utiliza el mismo procedimiento. El preset `sanitize` detiene las pruebas ante el primer error de memoria o comportamiento indefinido. Es más lento y sirve para las pruebas sin ventana: `QT_QPA_PLATFORM=offscreen ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build/sanitize -j 8 -E "^(viewport|editor|performance|keyring)$"`. El flujo `.github/workflows/tests.yml` ejecuta las pruebas sin ventana en cada envío a GitHub. Las pruebas `viewport` y `editor` se registran al configurar con DISPLAY o WAYLAND_DISPLAY. Ambas muestran el personaje de `~/Documents/Genesis Projects/Elfo Base/Elfo Base.dgen`: toman una copia reducida, que se renueva cuando cambia la escena. Si el archivo no existe, usan el cuerpo de fábrica. Para elegir otra escena, configura con `-DGENESIS_CHARACTER=/ruta/a/escena.dgen`. Cuando una comprobación falla, el mensaje indica su línea. En Hyprland, `run-tests` abre sus ventanas en un espacio oculto que no toma el foco. En Hyprland con XWayland disponible, la prueba `viewport` prefiere el backend `xcb` para que las ventanas superpuestas no interrumpan las capturas Vulkan. Para probar Wayland nativo usa `QT_QPA_PLATFORM=wayland ./scripts/run-tests release -R viewport`. En otros escritorios se ven mientras duran las pruebas. Acepta las opciones de `ctest`, por ejemplo `./scripts/run-tests debug -R viewport`. El comando `./scripts/deylam-genesis modelo.fbx --benchmark` solicita un área de 1920 × 1080 y mide durante cinco segundos los fotogramas generados al orbitar. Imprime el tamaño real del área Vulkan y el promedio.
 
 Con la ventana visible, la barra de estado actualiza cada medio segundo el dispositivo Vulkan, los FPS del visor y el tiempo medio por fotograma. Con la cámara quieta se solicitan repintados cada 16 ms en GPU y cada 200 ms en el modo de respaldo por CPU. La cámara y los pinceles pueden solicitar fotogramas adicionales. La frecuencia del clip de animación se mantiene independiente.
 

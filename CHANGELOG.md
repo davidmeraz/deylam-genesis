@@ -1,5 +1,15 @@
 # Historial
 
+## 0.71.0 · Trabajo protegido
+
+- Guarda los proyectos con láminas sin volver a codificarlas. Elfo Base pasa de 7 segundos a menos de medio. El formato no cambia.
+- Escribe copias de recuperación cada dos minutos mientras haya cambios sin guardar y las ofrece tras un cierre inesperado.
+- Exporta todas las animaciones guardadas en un solo GLB, con un esqueleto común, desde el editor, la consola y MCP.
+- El GLB animado conserva la transparencia y el metal pulido, como el estático.
+- Corrige un aviso falso de archivo en uso al guardar un proyecto nuevo.
+- Los proyectos viven en `Genesis Projects`, dentro de la carpeta de documentos. `GENESIS_PROJECTS` permite elegir otra.
+- Divide la ventana principal por responsabilidad y añade avisos del compilador, el preset `sanitize` y pruebas en GitHub.
+
 ## 0.70.0 · Capa
 
 - Añade la pieza **Capa** en Vestimenta, disponible en todos los conjuntos. Nace bajo la capucha caída, con forro, banda y ribetes, y ocupa el lugar del faldón.
