@@ -1,0 +1,171 @@
+#include "projects.h"
+#include "cover.h"
+#include "newcharacter.h"
+#include <QtConcurrent>
+#include <QtCore>
+namespace deylam {
+namespace {
+constexpr auto markFile = "personaje.json";
+const QStringList stepKeys{"base", "references", "assembly", "modeling"}, kindKeys{"character", "base", "object"};
+constexpr int coverSize = 400, keptCovers = 300;
+J readMark(const QString &folder) {
+    QFile file(QDir(folder).filePath(markFile));
+    return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : J{};
+}
+void writeMark(const QString &folder, const QString &key, const QString &value) {
+    auto mark = readMark(folder);
+    mark[key] = value;
+    QSaveFile file(QDir(folder).filePath(markFile));
+    require(file.open(QIODevice::WriteOnly) && file.write(QJsonDocument(mark).toJson()) > 0 && file.commit(),
+            "No se pudo guardar el estado del proyecto");
+}
+QString tableOf(const QString &folder, const QString &scene) {
+    return folder + "/referencia/Mesa " + scene;
+}
+bool factory(const QString &scene) {
+    return scene == "male" || scene == "female";
+}
+QDir coverFolder() {
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/covers";
+}
+QString coverFile(const QString &scene) {
+    const QFileInfo info(scene);
+    const auto version = factory(scene) ? scene + GENESIS_VERSION
+                                        : info.absoluteFilePath() + QString::number(info.lastModified().toMSecsSinceEpoch());
+    return coverFolder().filePath(QCryptographicHash::hash(version.toUtf8(), QCryptographicHash::Sha1).toHex() + ".png");
+}
+QImage drawCover(const QString &scene, const QString &file) {
+    try {
+        const auto image = coverImage(factory(scene) ? buildCharacter({}, characterBase(scene)) : load(scene), coverSize);
+        if (coverFolder().mkpath(".")) {
+            image.save(file);
+            const auto old = coverFolder().entryInfoList({"*.png"}, QDir::Files, QDir::Time);
+            for (int i = keptCovers; i < old.size(); ++i)
+                QFile::remove(old[i].filePath());
+        }
+        return image;
+    } catch (const std::exception &) {
+        return {}; // Opening the project says what is wrong with it
+    }
+}
+} // namespace
+QString journeyText(int step) {
+    return QString("Nuevo personaje · paso %1 de %2 · %3").arg(step + 1).arg(journeyLabels.size()).arg(journeyLabels[step]);
+}
+int journeyStep(const QString &folder) {
+    const int step = stepKeys.indexOf(readMark(folder)["step"].toString());
+    return step < 0 ? int(ModelingStep) : step;
+}
+void setJourneyStep(const QString &folder, int step) {
+    writeMark(folder, "step", stepKeys.at(step));
+}
+void setProjectKind(const QString &folder, ProjectKind kind) {
+    writeMark(folder, "kind", kindKeys.at(int(kind)));
+}
+QString projectName(QString name) {
+    static const QRegularExpression unsafe(R"([/\\:*?"<>|\x00-\x1f])");
+    name = name.trimmed().replace(unsafe, "-");
+    while (name.startsWith('.'))
+        name.remove(0, 1);
+    return name.trimmed();
+}
+QList<ProjectEntry> listProjects(const QString &root) {
+    QList<ProjectEntry> list;
+    for (const auto &folder : QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QFileInfoList files;
+        QDirIterator walk(folder.filePath(), {"*.dgen"}, QDir::Files, QDirIterator::Subdirectories);
+        while (walk.hasNext())
+            files << walk.nextFileInfo();
+        if (files.isEmpty())
+            continue;
+        std::ranges::sort(files, [](const auto &a, const auto &b) { return a.lastModified() > b.lastModified(); });
+        ProjectEntry entry{folder.fileName(), folder.filePath(), {}, {}, files.first().lastModified(), journeyStep(folder.filePath())};
+        for (const auto &file : std::as_const(files))
+            entry.scenes << file.filePath();
+        // The scene with the name of the folder is the working one.
+        const auto own = folder.filePath() + "/" + folder.fileName() + ".dgen";
+        entry.scene = entry.scenes.contains(own) ? own : entry.scenes.first();
+        // Without a mark, the content and the name say what it is.
+        if (const int kind = kindKeys.indexOf(readMark(entry.folder)["kind"].toString()); kind >= 0)
+            entry.kind = ProjectKind(kind);
+        else if (!hasCharacter(entry.scene))
+            entry.kind = ProjectKind::Object;
+        else if (entry.name.split(' ').last().compare("base", Qt::CaseInsensitive) == 0)
+            entry.kind = ProjectKind::Base;
+        list << entry;
+    }
+    std::ranges::sort(list, [](const auto &a, const auto &b) { return a.modified > b.modified; });
+    return list;
+}
+QString freeFolder(const QString &root, const QString &name) {
+    const auto label = projectName(name);
+    require(!label.isEmpty(), "Escribe un nombre");
+    const auto folder = root + "/" + label;
+    require(!QFileInfo::exists(folder), "Ya existe un proyecto con ese nombre. Elige otro.");
+    return folder;
+}
+QString renameProject(const ProjectEntry &project, const QString &name) {
+    if (projectName(name) == project.name)
+        return project.folder;
+    const auto target = freeFolder(QFileInfo(project.folder).absolutePath(), name);
+    const auto label = QFileInfo(target).fileName();
+    QList<std::pair<QString, QString>> moves{{project.folder, target}};
+    if (QFile::exists(project.folder + "/" + project.name + ".dgen"))
+        moves << std::pair{target + "/" + project.name + ".dgen", target + "/" + label + ".dgen"};
+    if (QFileInfo::exists(tableOf(project.folder, project.name)))
+        moves << std::pair{tableOf(target, project.name), tableOf(target, label)};
+    for (int i = 0; i < moves.size(); ++i)
+        if (!QDir().rename(moves[i].first, moves[i].second)) {
+            while (i-- > 0)
+                QDir().rename(moves[i].second, moves[i].first);
+            require(false, "No se pudo cambiar el nombre. El proyecto quedó como estaba.");
+        }
+    return target;
+}
+QString duplicateProject(const ProjectEntry &project, const QString &name) {
+    const auto target = freeFolder(QFileInfo(project.folder).absolutePath(), name);
+    const auto label = QFileInfo(target).fileName();
+    require(QDir().mkpath(target), "No se pudo crear la carpeta");
+    auto undo = qScopeGuard([&] { QDir(target).removeRecursively(); });
+    const auto copy = [](const QString &from, const QString &to) { require(QFile::copy(from, to), "No se pudo copiar el proyecto"); };
+    copy(project.scene, target + "/" + label + ".dgen");
+    if (const QDir table(tableOf(project.folder, QFileInfo(project.scene).completeBaseName())); table.exists()) {
+        const auto place = tableOf(target, label);
+        require(QDir().mkpath(place), "No se pudo crear la carpeta");
+        for (const auto &file : table.entryInfoList(QDir::Files))
+            copy(file.filePath(), place + "/" + file.fileName());
+    }
+    setJourneyStep(target, project.step);
+    setProjectKind(target, project.kind);
+    undo.dismiss();
+    return target;
+}
+CoverMaker::CoverMaker() {
+    QObject::connect(&watcher, &QFutureWatcher<QImage>::finished, &watcher, [this] {
+        const auto scene = std::exchange(current, QString());
+        const auto image = watcher.result();
+        next();
+        if (ready && !image.isNull())
+            ready(scene, image);
+    });
+}
+CoverMaker::~CoverMaker() {
+    watcher.disconnect();
+    watcher.waitForFinished();
+}
+QImage CoverMaker::get(const QString &scene) {
+    if (const QImage kept(coverFile(scene)); !kept.isNull())
+        return kept;
+    if (scene != current && !queue.contains(scene))
+        queue << scene;
+    if (current.isEmpty())
+        next();
+    return {};
+}
+void CoverMaker::next() {
+    if (queue.isEmpty())
+        return;
+    current = queue.takeFirst();
+    watcher.setFuture(QtConcurrent::run(drawCover, current, coverFile(current)));
+}
+} // namespace deylam

@@ -17,6 +17,7 @@
 #include "piecelibrary.h"
 #include "characterdialog.h"
 #include "hub.h"
+#include "basedialog.h"
 #include "staff.h"
 #include "section.h"
 #include "atelierpanel.h"
@@ -225,14 +226,14 @@ class Studio : public QMainWindow {
     void continueCharacter(int step);
     // Created the first time it opens. It has no parent, because it can be alone on the screen.
     std::unique_ptr<Hub> hub;
-    void openHub();
+    void openHub(const QString &select = {});
     void reveal(); // Shows the editor and waits until its viewport can draw
-    QImage projectPicture(const QString &file, bool draw);
     QImage capture(const Scene &, bool square);
     PieceLibrary *pieces = nullptr; // Created the first time it opens
     void openPieces();
     QImage portrait(const Scene &); // Draws a character that is not open
-    void newCharacter();
+    void newCharacter(const QString &base = {});
+    void newBase();
     QImage snap();
     bool isObjectProject(const Scene &scene) const;
     void resetView();

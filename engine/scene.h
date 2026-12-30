@@ -183,5 +183,5 @@ QList<Mesh> loadModel(QString, bool &rig);
 void exportModel(const Scene &, QString);
 void save(const Scene &, QString, QImage);
 Scene load(QString);
-QImage projectPreview(const QString &path); // Null when the project has no picture
+bool hasCharacter(const QString &path); // Reads the names inside the file, not the scene
 } // namespace deylam

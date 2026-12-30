@@ -1,78 +1,47 @@
 #pragma once
-#include "scene.h"
-#include <QDateTime>
+#include "projectcards.h"
 #include <QDialog>
-#include <QTimer>
-#include <functional>
-class QLabel;
-class QLineEdit;
-class QListWidget;
-class QPushButton;
+class QToolButton;
 namespace deylam {
 class ReferencePlate;
-// Way of a new character. A project without a mark is already in the last step.
-enum JourneyStep { BaseStep, ReferenceStep, AssemblyStep, ModelingStep };
-inline const QStringList journeyLabels{"Base", "Referencias", "Armado", "Modelado"};
-QString journeyText(int step);
-int journeyStep(const QString &folder);
-void setJourneyStep(const QString &folder, int step);
-struct ProjectEntry {
-    QString name, folder, scene; // Scene that opens by default
-    QStringList scenes;          // Newest first
-    QDateTime modified;
-    int step = ModelingStep;
-};
-QList<ProjectEntry> listProjects(const QString &root);
-// Name that is safe for a folder. Empty when nothing usable is left.
-QString projectName(QString);
-// First screen: the projects with their picture and the step where each one was left.
+// First screen: the chosen project in large, and all of them below by kind.
 // It is not modal, so the editor keeps answering while it is open.
 class Hub final : public QDialog {
   public:
     struct Actions {
         std::function<void(const QString &scene, int step)> open;
-        std::function<void()> create, browse, leave;
-        // Picture of a project. It is only drawn when asked, because it takes a moment.
-        std::function<QImage(const QString &scene, bool draw)> picture;
+        std::function<void(const QString &base)> createCharacter; // Empty to choose the base
+        std::function<void()> createBase, createObject, browse, leave;
+        std::function<bool(const QString &folder)> inUse;
     };
     Hub(QString root, Actions);
-    void reload();
+    void reload(const QString &select = {}); // Folder to choose
     void say(const QString &);
+    const ProjectEntry *chosen() const;
+    // The new name comes from outside in the tests.
+    void rename(const QString &name);
+    void duplicate(const QString &name);
 
   private:
     QString root;
     Actions actions;
-    QTimer drawing;
-    int pendingCard = 0;
-    void drawNext();
+    CoverMaker covers;
     QList<ProjectEntry> projects;
-    QListWidget *cards, *scenes;
-    QLabel *title, *state, *message;
-    QPushButton *enter;
-    void select(int row);
+    int current = -1;
+    struct Section {
+        QWidget *box;
+        Shelf *shelf;
+        QLabel *empty;
+    };
+    std::array<Section, 3> sections;
+    ReferencePlate *picture;
+    QLabel *kind, *title, *state, *message;
+    JourneyPath *path;
+    QPushButton *enter, *edit;
+    QToolButton *scenes, *more;
+    void choose(int project);
     void enterProject();
-};
-// First step: the body that the character starts from, and its name.
-class BaseDialog final : public QDialog {
-  public:
-    using Render = std::function<QImage(const Scene &)>;
-    // Returns false to keep the dialog open.
-    using Create = std::function<bool(const Scene &, const QString &path)>;
-    using Picture = std::function<QImage(const QString &scene)>;
-    BaseDialog(QWidget *, QString root, Render, Picture, Create);
-
-  private:
-    QString root, loaded;
-    Render render;
-    Create create;
-    Scene body;
-    QLineEdit *name;
-    QListWidget *bases;
-    ReferencePlate *plate;
-    QLabel *message;
-    QPushButton *next;
-    void addBase(const QString &label, const QString &base, const QImage &);
-    void choose(int row);
-    void createCharacter();
+    void attempt(const std::function<QString()> &);
+    QString ask(const QString &title, const QString &name);
 };
 } // namespace deylam

@@ -842,7 +842,7 @@ static int launcher(QVulkanInstance &instance) {
     enter->click();
     if (w.isVisible() || !w.hub->isVisible() || !w.hub->isEnabled())
         return failed();
-    w.hub->findChild<QListWidget *>("hubProjects")->setCurrentRow(0);
+    enter = w.hub->findChild<QPushButton *>("hubNewCharacter");
     bool answered = false, alone = false, pictured = false, skipped = false;
     QTimer hand;
     QObject::connect(&hand, &QTimer::timeout, &w, [&] {
@@ -852,7 +852,7 @@ static int launcher(QVulkanInstance &instance) {
                 return base->close(), void();
             alone = !w.isVisible();
             auto *bases = base->findChild<QListWidget *>("bases");
-            bases->setCurrentRow(bases->count() - 1); // The broken project is the first
+            bases->setCurrentRow(bases->count() - 1);
             for (auto *child : base->findChildren<QWidget *>())
                 if (auto *plate = dynamic_cast<ReferencePlate *>(child))
                     pictured = !plate->image.isNull();
@@ -869,7 +869,7 @@ static int launcher(QVulkanInstance &instance) {
     hand.stop();
     const auto file = root + "/Solo/Solo.dgen";
     if (!alone || !pictured || !skipped || !w.isVisible() || w.hub->isVisible() || w.path != file || w.dirty ||
-        journeyStep(root + "/Solo") != AssemblyStep || projectPreview(file).isNull())
+        journeyStep(root + "/Solo") != AssemblyStep )
         return failed();
     return 0;
 }
@@ -930,7 +930,7 @@ static int newCharacter(Studio &w) {
     press(w, "openHub");
     if (!w.hub || !w.hub->isVisible() || QApplication::activeModalWidget())
         return failed();
-    w.hub->findChild<QPushButton *>("hubEnter")->click(); // The only card is the new character
+    w.hub->findChild<QPushButton *>("hubNewCharacter")->click();
     const auto file = root + "/Prueba/Prueba.dgen";
     if (seen != QStringList{"base", "table", "parts"} || !untouched || w.path != file || w.dirty || w.hub->isVisible() ||
         journeyStep(root + "/Prueba") != AssemblyStep || !load(file).refs.contains("front"))

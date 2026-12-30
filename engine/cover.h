@@ -1,0 +1,15 @@
+#pragma once
+#include "scene.h"
+namespace deylam {
+// Square window in front of the model.
+struct CoverFrame {
+    V center;
+    float height = 1;
+};
+// The whole figure with the same air around it, whatever its size.
+CoverFrame coverFrame(const Scene &);
+// Picture of a scene without a window or a graphics card, so it can be made in the background.
+// Characters face the camera and objects are seen from a corner.
+QImage coverImage(const Scene &, int size, const CoverFrame &);
+QImage coverImage(const Scene &, int size);
+} // namespace deylam

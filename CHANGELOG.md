@@ -1,5 +1,12 @@
 # Historial
 
+## 0.76.0 · Bases
+
+- Rediseña **Inicio**: el proyecto elegido en grande con sus pasos, y debajo **Personajes**, **Bases** y **Objetos**.
+- Añade **Archivo · Nueva base…**: parte de un cuerpo de fábrica o de uno propio, con su escultura, y ajusta estatura, cabezas y proporciones con vista en vivo. Incluye los tipos esbelto, atlético, robusto y estilizado.
+- Cambia el nombre, duplica y abre la carpeta de un proyecto desde **Más** o con el botón derecho. **Usar como base** pasa un personaje a **Bases**.
+- Las fotos de los proyectos muestran la figura completa con el mismo encuadre y se dibujan en segundo plano.
+
 ## 0.75.0 · Inicio
 
 - Añade **Archivo · Inicio** (`Ctrl+Shift+H`), que aparece solo al abrir Genesis sin un proyecto. El editor se abre con la elección. Muestra los proyectos con su imagen, sus escenas y el paso en que quedó cada personaje.

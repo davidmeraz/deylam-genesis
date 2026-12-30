@@ -1,0 +1,45 @@
+#pragma once
+#include "scene.h"
+#include <QDateTime>
+#include <QFutureWatcher>
+#include <functional>
+namespace deylam {
+// Way of a new character. A project without a mark is already in the last step.
+enum JourneyStep { BaseStep, ReferenceStep, AssemblyStep, ModelingStep };
+inline const QStringList journeyLabels{"Base", "Referencias", "Armado", "Modelado"};
+QString journeyText(int step);
+int journeyStep(const QString &folder);
+void setJourneyStep(const QString &folder, int step);
+enum class ProjectKind { Character, Base, Object };
+void setProjectKind(const QString &folder, ProjectKind);
+struct ProjectEntry {
+    QString name, folder, scene; // Scene that opens by default
+    QStringList scenes;          // Newest first
+    QDateTime modified;
+    int step = ModelingStep;
+    ProjectKind kind = ProjectKind::Character;
+};
+QList<ProjectEntry> listProjects(const QString &root); // Newest first
+// Name that is safe for a folder. Empty when nothing usable is left.
+QString projectName(QString);
+// Folder of a project that does not exist yet.
+QString freeFolder(const QString &root, const QString &name);
+// Both give the new folder. A failure leaves everything as it was.
+QString renameProject(const ProjectEntry &, const QString &name);
+QString duplicateProject(const ProjectEntry &, const QString &name); // Working scene and its table
+// Pictures of projects, drawn in the background and kept for each version of a file.
+class CoverMaker final {
+  public:
+    std::function<void(const QString &scene, const QImage &)> ready;
+    CoverMaker();
+    ~CoverMaker();
+    // The kept picture, or a null one while it is drawn. Also takes "male" and "female".
+    QImage get(const QString &scene);
+
+  private:
+    QStringList queue;
+    QString current;
+    QFutureWatcher<QImage> watcher;
+    void next();
+};
+} // namespace deylam

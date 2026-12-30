@@ -1,6 +1,7 @@
 #include "studio.h"
 #include "identity.h"
 #include "turnaround.h"
+#include "cover.h"
 namespace deylam {
 void Studio::exchangeDocuments() {
     v->finish(false);
@@ -237,53 +238,44 @@ void Studio::continueCharacter(int step) {
         message(QString::fromUtf8(e.what()));
     }
 }
-void Studio::newCharacter() {
+void Studio::newCharacter(const QString &base) {
     v->finish(false);
     if (objects)
         switchEditor(false);
     motion->play(false);
     if (isVisible())
         openSpace("preview");
-    BaseDialog dialog(
-        isVisible() ? static_cast<QWidget *>(this) : hub.get(), projectsDirectory(), [this](const Scene &character) { return portrait(character); },
-        [this](const QString &file) { return projectPicture(file, false); },
-        [this](const Scene &character, const QString &file) {
-            if (!discard())
-                return false;
-            reveal();
-            const auto folder = QFileInfo(file).absolutePath();
-            require(QDir().mkpath(folder), "No se pudo crear la carpeta del personaje");
-            save(character, file, portrait(character));
-            setJourneyStep(folder, ReferenceStep);
-            openDocument(character, file);
-            return true;
-        });
+    BaseDialog dialog(isVisible() ? static_cast<QWidget *>(this) : hub.get(), projectsDirectory(), base,
+                      [this](const Scene &character, const QString &file) {
+                          if (!discard())
+                              return false;
+                          reveal();
+                          const auto folder = QFileInfo(file).absolutePath();
+                          require(QDir().mkpath(folder), "No se pudo crear la carpeta del personaje");
+                          const auto tidy = qScopeGuard([&] { QDir().rmdir(folder); }); // Only when nothing was saved
+                          save(character, file, coverImage(character, 480));
+                          setProjectKind(folder, ProjectKind::Character);
+                          setJourneyStep(folder, ReferenceStep);
+                          openDocument(character, file);
+                          return true;
+                      });
     if (dialog.exec() == QDialog::Accepted)
         continueCharacter(ReferenceStep);
 }
-QImage Studio::projectPicture(const QString &file, bool draw) {
-    if (const auto saved = projectPreview(file); !saved.isNull())
-        return saved;
-    // Projects saved without a window have no picture. It is drawn once for each version of the file.
-    const QFileInfo info(file);
-    const auto key = QCryptographicHash::hash((info.absoluteFilePath() + QString::number(info.lastModified().toMSecsSinceEpoch())).toUtf8(),
-                                              QCryptographicHash::Sha1).toHex();
-    const QDir folder(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/previews");
-    const auto kept = folder.filePath(QString::fromLatin1(key) + ".png");
-    if (QImage image(kept); !image.isNull() || !draw)
-        return image;
-    auto scene = load(file);
-    if (nativeBody(scene))
-        execute(scene, {{"command", "celestial.frame"}, {"region", "full"}});
-    else if (!scene.meshes.isEmpty())
-        scene.frame();
-    auto image = portrait(scene);
-    if (image.isNull())
-        return {};
-    image = image.scaledToHeight(480, Qt::SmoothTransformation);
-    if (folder.mkpath("."))
-        image.save(kept);
-    return image;
+void Studio::newBase() {
+    QString made;
+    BodyDialog dialog(isVisible() ? static_cast<QWidget *>(this) : hub.get(), projectsDirectory(),
+                      [&](const Scene &body, const QString &file) {
+                          const auto folder = QFileInfo(file).absolutePath();
+                          require(QDir().mkpath(folder), "No se pudo crear la carpeta de la base");
+                          const auto tidy = qScopeGuard([&] { QDir().rmdir(folder); }); // Only when nothing was saved
+                          save(body, file, coverImage(body, 480));
+                          setProjectKind(folder, ProjectKind::Base);
+                          made = folder;
+                          return true;
+                      });
+    if (dialog.exec() == QDialog::Accepted)
+        openHub(made);
 }
 void Studio::reveal() {
     if (isVisible())
@@ -316,7 +308,7 @@ void Studio::reveal() {
     if (hub)
         hub->setEnabled(true);
 }
-void Studio::openHub() {
+void Studio::openHub(const QString &select) {
     if (!hub) {
         const auto open = [this](const QString &file) {
             try {
@@ -333,7 +325,15 @@ void Studio::openHub() {
                              if (open(file) && !objects && step < ModelingStep)
                                  continueCharacter(step);
                          },
-                         [this] { newCharacter(); },
+                         [this](const QString &base) { newCharacter(base); },
+                         [this] { newBase(); },
+                         [this] {
+                             reveal();
+                             if (!objects)
+                                 switchEditor(true);
+                             if (dispatch({{"command", "project.new"}}) && s.meshes.isEmpty())
+                                 hub->hide();
+                         },
                          [this, open] {
                              const auto file = QFileDialog::getOpenFileName(hub.get(), "Abrir", projectsDirectory(), "Genesis (*.dgen)");
                              if (!file.isEmpty())
@@ -346,8 +346,8 @@ void Studio::openHub() {
                              }
                              hub->hide();
                          },
-                         [this](const QString &file, bool draw) {
-                             return draw && (!idle() || !v->isExposed()) ? QImage() : projectPicture(file, draw);
+                         [this](const QString &folder) {
+                             return path.startsWith(folder + "/") || parked.path.startsWith(folder + "/");
                          }});
         // Alone on the screen, closing it closes Genesis.
         connect(hub.get(), &QDialog::rejected, this, [this] {
@@ -355,7 +355,7 @@ void Studio::openHub() {
                 QCoreApplication::quit();
         });
     }
-    hub->reload();
+    hub->reload(select);
     hub->winId();
     hub->windowHandle()->setTransientParent(isVisible() ? windowHandle() : nullptr);
     hub->show();

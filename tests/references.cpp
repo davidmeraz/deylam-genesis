@@ -1,3 +1,6 @@
+#include "motion.h"
+#include "cover.h"
+#include "basedialog.h"
 #include "atlasdialog.h"
 #include "characterdialog.h"
 #include "hub.h"
@@ -253,7 +256,9 @@ void testHub(const QDir &root) {
     execute(body, {{"command", "identity.create"}, {"profile", "female"}});
     save(body, root.filePath("Elfo/Elfo.dgen"), figure());
     save(body, root.filePath("Elfo/Versiones/Elfo 2.dgen"), {});
-    save(body, root.filePath("Varios/Silla.dgen"), {});
+    Scene chair;
+    execute(chair, {{"command", "mesh.create"}, {"type", "cube"}});
+    save(chair, root.filePath("Varios/Silla.dgen"), {});
     const auto date = [&](const char *file, int day) {
         QFile f(root.filePath(file));
         CHECK(f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime({2026, 1, day}, {12, 0}), QFileDevice::FileModificationTime));
@@ -261,8 +266,8 @@ void testHub(const QDir &root) {
     date("Elfo/Elfo.dgen", 1);
     date("Elfo/Versiones/Elfo 2.dgen", 3);
     date("Varios/Silla.dgen", 2);
-    CHECK(!projectPreview(root.filePath("Elfo/Elfo.dgen")).isNull() && projectPreview(root.filePath("Varios/Silla.dgen")).isNull());
-    CHECK(projectPreview(root.filePath("falta.dgen")).isNull());
+    CHECK(hasCharacter(root.filePath("Elfo/Elfo.dgen")) && !hasCharacter(root.filePath("Varios/Silla.dgen")));
+    CHECK(!hasCharacter(root.filePath("falta.dgen")));
     auto list = listProjects(root.path());
     CHECK(list.size() == 2 && list[0].name == "Elfo" && list[0].scene.endsWith("/Elfo.dgen") && list[0].scenes.size() == 2);
     CHECK(list[0].step == ModelingStep && list[1].scene.endsWith("/Silla.dgen"));
@@ -272,53 +277,111 @@ void testHub(const QDir &root) {
     CHECK(broken.open(QIODevice::WriteOnly) && broken.write("{\"step\":7") > 0);
     broken.close();
     CHECK(journeyStep(root.filePath("Varios")) == ModelingStep);
-    QString opened;
-    int step = -1, created = 0, drawn = 0;
-    Hub hub(root.path(), {[&](const QString &file, int at) { opened = file, step = at; }, [&] { ++created; }, [] {}, [] {},
-                          [&](const QString &file, bool draw) { drawn += draw; return draw ? sheet() : projectPreview(file); }});
+    CHECK(listProjects(root.path())[0].kind == ProjectKind::Character && listProjects(root.path())[1].kind == ProjectKind::Object);
+    // Both marks live in the same file.
+    setProjectKind(root.filePath("Elfo"), ProjectKind::Character);
+    CHECK(journeyStep(root.filePath("Elfo")) == AssemblyStep);
+    // Pictures frame the whole figure, whatever the camera of the project.
+    const auto cover = coverImage(body, 120);
+    CHECK(cover.size() == QSize(120, 120) && cover.pixel(60, 40) != cover.pixel(3, 40) && coverImage(Scene{}, 40).size() == QSize(40, 40));
+    QString opened, base, used;
+    int step = -1, created = 0, bodies = 0;
+    Hub hub(root.path(), {[&](const QString &file, int at) { opened = file, step = at; }, [&](const QString &from) { ++created, base = from; },
+                          [&] { ++bodies; }, [] {}, [] {}, [] {}, [&](const QString &folder) { return folder == used; }});
     hub.reload();
     hub.show();
     CHECK(!hub.isModal());
-    auto *cards = hub.findChild<QListWidget *>("hubProjects"), *scenes = hub.findChild<QListWidget *>("hubScenes");
+    const auto shelf = [&](const char *id) { return static_cast<Shelf *>(hub.findChild<QListWidget *>(id)); };
+    auto *characters = shelf("hubCharacters"), *own = shelf("hubBases"), *objects = shelf("hubObjects");
     auto *enter = hub.findChild<QPushButton *>("hubEnter");
-    CHECK(cards->count() == 3 && cards->currentRow() == 1 && scenes->count() == 2 && enter->text() == "Seguir en Armado");
-    // Only the project without a picture is drawn.
-    CHECK(QTest::qWaitFor([&] { return drawn == 1; }, 3000));
-    CHECK(cards->item(2)->data(Qt::DecorationRole).isValid());
+    CHECK(characters->count() == 1 && own->count() == 0 && objects->count() == 1 && enter->text() == "Seguir en Armado");
+    CHECK(QTest::qWaitFor([&] { return characters->item(0)->data(Qt::DecorationRole).isValid() && objects->item(0)->data(Qt::DecorationRole).isValid(); }, 20000));
     enter->click();
     CHECK(opened.endsWith("/Elfo/Elfo.dgen") && step == AssemblyStep);
-    emit scenes->itemActivated(scenes->item(0));
+    hub.findChild<QToolButton *>("hubScenes")->menu()->actions().first()->trigger();
     CHECK(opened.endsWith("Elfo 2.dgen") && step == ModelingStep);
-    cards->setCurrentRow(0);
+    objects->setCurrentRow(0);
     enter->click();
-    CHECK(created == 1);
+    CHECK(opened.endsWith("Silla.dgen") && characters->selectedItems().isEmpty());
+    hub.findChild<QPushButton *>("hubNewCharacter")->click();
+    hub.findChild<QPushButton *>("hubNewBase")->click();
+    CHECK(created == 1 && base.isEmpty() && bodies == 1);
+    // Copy, rename and change of kind
+    CHECK(root.mkpath("Elfo/referencia/Mesa Elfo"));
+    QFile table(root.filePath("Elfo/referencia/Mesa Elfo/mesa.json"));
+    CHECK(table.open(QIODevice::WriteOnly) && table.write("{}") == 2);
+    table.close();
+    hub.reload(root.filePath("Elfo"));
+    hub.duplicate("Varios"); // Taken
+    CHECK(listProjects(root.path()).size() == 2 && hub.chosen()->name == "Elfo");
+    hub.duplicate("Maga");
+    CHECK(hub.chosen()->name == "Maga" && hub.chosen()->step == AssemblyStep && hub.chosen()->scenes.size() == 1);
+    CHECK(QFile::exists(root.filePath("Maga/referencia/Mesa Maga/mesa.json")) && QFile::exists(root.filePath("Elfo/Elfo.dgen")));
+    used = root.filePath("Maga");
+    hub.rename("Bruja");
+    CHECK(hub.chosen()->name == "Maga" && QFile::exists(root.filePath("Maga/Maga.dgen")));
+    used.clear();
+    hub.rename("Elfo");
+    CHECK(hub.chosen()->name == "Maga");
+    hub.rename("Bruja");
+    CHECK(hub.chosen()->name == "Bruja" && hub.chosen()->scene.endsWith("/Bruja/Bruja.dgen") && !QFileInfo::exists(root.filePath("Maga")));
+    CHECK(QFile::exists(root.filePath("Bruja/referencia/Mesa Bruja/mesa.json")) && load(hub.chosen()->scene).anatomy.profile == "female");
+    hub.findChild<QAction *>("hubMove")->trigger();
+    CHECK(own->count() == 1 && characters->count() == 1);
+    enter->click();
+    CHECK(created == 2 && base.endsWith("/Bruja.dgen"));
     // Base of a new character
     Scene given;
     QString path;
     bool agree = false;
-    BaseDialog base(nullptr, root.path(), [](const Scene &) { return sheet(); }, [](const QString &file) { return projectPreview(file); },
+    BaseDialog dialog(nullptr, root.path(), root.filePath("Elfo/Elfo.dgen"),
                     [&](const Scene &s, const QString &file) {
                         given = s, path = file;
                         return agree;
                     });
-    base.show();
-    auto *bases = base.findChild<QListWidget *>("bases");
-    auto *name = base.findChild<QLineEdit *>("characterName");
-    auto *create = base.findChild<QPushButton *>("createBase");
-    CHECK(bases->count() == 3 && !create->isEnabled()); // Varios has no scene with its name
+    dialog.show();
+    auto *bases = dialog.findChild<QListWidget *>("bases");
+    auto *name = dialog.findChild<QLineEdit *>("characterName");
+    auto *create = dialog.findChild<QPushButton *>("createBase");
+    // The own bases come first, and objects are not offered.
+    CHECK(bases->count() == 4 && bases->item(0)->text() == "Bruja" && bases->currentItem()->text() == "Elfo" && !create->isEnabled());
     name->setText("..");
     CHECK(!create->isEnabled());
     // An existing folder is never written over.
     name->setText("Elfo");
     create->click();
-    CHECK(path.isEmpty() && base.isVisible());
+    CHECK(path.isEmpty() && dialog.isVisible());
     bases->setCurrentRow(1);
     name->setText("  Mago: gris ");
     create->click();
-    CHECK(path == root.filePath("Mago- gris/Mago- gris.dgen") && given.anatomy.profile == "male" && base.isVisible());
+    CHECK(path == root.filePath("Mago- gris/Mago- gris.dgen") && given.anatomy.profile == "male" && dialog.isVisible());
     agree = true;
     create->click();
-    CHECK(base.result() == QDialog::Accepted);
+    CHECK(dialog.result() == QDialog::Accepted);
+    // A new base: measures over a body, and the original stays as it was.
+    Scene made;
+    BodyDialog shape(nullptr, root.path(), [&](const Scene &s, const QString &file) {
+        made = s, path = file;
+        return true;
+    });
+    shape.show();
+    const auto measure = [&](const char *key) { return shape.character().anatomy.params[key].toDouble(); };
+    auto *height = shape.findChild<QSlider *>("measure_height");
+    const double waist = measure("waist");
+    height->setValue(30);
+    CHECK(QTest::qWaitFor([&] { return measure("height") == 160; }, 5000));
+    shape.findChild<QToolButton *>("type_sturdy")->click();
+    CHECK(measure("waist") == waist + 16 && measure("height") == 160);
+    shape.findChild<QToolButton *>("type_original")->click();
+    CHECK(measure("waist") == waist && measure("height") == 160);
+    auto *source = shape.findChild<QComboBox *>("bodySource");
+    source->setCurrentIndex(source->findData(root.filePath("Bruja/Bruja.dgen")));
+    CHECK(shape.character().anatomy.profile == "female" && !shape.findChild<QPushButton *>("saveBase")->isEnabled());
+    height->setValue(20);
+    shape.findChild<QLineEdit *>("characterName")->setText("Joven");
+    shape.findChild<QPushButton *>("saveBase")->click(); // Before the preview catches up
+    CHECK(shape.result() == QDialog::Accepted && path == root.filePath("Joven/Joven.dgen"));
+    CHECK(made.anatomy.params["height"].toDouble() == 150 && motionReady(made) && load(root.filePath("Bruja/Bruja.dgen")).anatomy.params["height"].toDouble() != 150);
 }
 void testTurnaround() {
     Scene s;

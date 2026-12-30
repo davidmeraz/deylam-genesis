@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.75.0
+# Comandos de Genesis 0.76.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -1238,9 +1238,24 @@ Los proyectos se guardan fuera del repositorio, en `Genesis Projects` dentro de 
 GENESIS_PROJECTS=/ruta/a/proyectos ./scripts/deylam-genesis
 ```
 
+## Nueva base
+
+**Archivo · Nueva base…**, o el botón de la sección **Bases** en **Inicio**, crea un cuerpo del que pueden salir muchos personajes:
+
+1. Elige de dónde parte: hombre o mujer de fábrica, o uno de tus proyectos. Un cuerpo propio conserva su escultura, su esqueleto y sus animaciones, y el original no cambia.
+2. Pulsa **Esbelto**, **Atlético**, **Robusto** o **Estilizado**. Cada tipo se suma a las medidas del cuerpo de partida y mantiene la estatura. **Original** vuelve a ellas.
+3. Ajusta estatura, cabezas, piernas, hombros, tórax, cintura, cadera, brazos y profundidad. Mientras arrastras un control se ve la forma general, y al soltarlo vuelve el detalle esculpido.
+4. Escribe el nombre y pulsa **Guardar base**. Aparece primero al crear un personaje.
+
+Las medidas cambian proporciones, no añaden musculatura.
+
 ## Nuevo personaje
 
-**Archivo · Inicio…** (`Ctrl+Shift+H`) muestra los proyectos de `Genesis Projects`. Al abrir Genesis sin un archivo aparece solo, y el editor se abre cuando eliges un proyecto, creas un personaje o pulsas **Ir al editor**. Si lo cierras antes, Genesis termina. Elige uno para abrir su escena principal, que es la que lleva el nombre de la carpeta o, si no existe, la más reciente. Haz doble clic en otra escena de la lista para abrirla.
+**Archivo · Inicio…** (`Ctrl+Shift+H`) muestra los proyectos de `Genesis Projects`. Al abrir Genesis sin un archivo aparece solo, y el editor se abre cuando eliges un proyecto, creas un personaje o pulsas **Ir al editor**. Si lo cierras antes, Genesis termina. Al elegir un proyecto aparece arriba en grande, y el botón principal abre su escena o retoma su paso. La escena principal es la que lleva el nombre de la carpeta o, si no existe, la más reciente. Las demás están en **Otras escenas**.
+
+Los proyectos se reparten en **Personajes**, **Bases** y **Objetos**. Sin una marca, un proyecto sin cuerpo es un objeto, y uno cuyo nombre termina en «Base» es una base. **Más**, o el botón derecho sobre la tarjeta, permite cambiar el nombre, duplicar, abrir la carpeta y **Usar como base** o **Pasar a Personajes**. El nombre no cambia mientras el proyecto está abierto en el editor. Un duplicado lleva la escena principal y su mesa de referencias, sin las otras escenas.
+
+Las fotos se dibujan en segundo plano y se guardan en la caché del usuario hasta que cambia el archivo.
 
 **Nuevo personaje** (`Ctrl+Shift+N`) sigue cuatro pasos:
 
@@ -1249,7 +1264,7 @@ GENESIS_PROJECTS=/ruta/a/proyectos ./scripts/deylam-genesis
 3. **Armado:** elige rostro, cabello, ropa, colores y animación entre los estilos incluidos y la biblioteca. Pulsa **Piel**, **Tela** u otro color y haz clic en el dibujo para tomarlo.
 4. **Modelado:** trabaja en el editor con los dibujos detrás del modelo.
 
-Cada paso se guarda antes del siguiente. Si cierras una ventana, el personaje queda en ese paso y puedes seguir desde **Inicio**. El paso se anota en `personaje.json`, en la carpeta del proyecto. Un proyecto sin ese archivo se abre directamente en el editor.
+Cada paso se guarda antes del siguiente. Si cierras una ventana, el personaje queda en ese paso y puedes seguir desde **Inicio**. El paso y la sección se anotan en `personaje.json`, en la carpeta del proyecto. Un proyecto sin ese archivo se abre directamente en el editor.
 
 **Herramientas · Armar con piezas y colores…** repite el armado en cualquier personaje nativo sin cambios manuales en la malla. Se puede deshacer.
 
