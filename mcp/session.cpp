@@ -194,6 +194,13 @@ A tools(bool attached) {
     add("genesis_export", "Escribe un GLB nuevo. Usa animated para incluir el clip Motion, y además allClips para todas las animaciones guardadas.",
         {{"path", str}, {"bodyOnly", J{{"type", "boolean"}}}, {"animated", J{{"type", "boolean"}}}, {"allClips", J{{"type", "boolean"}}}},
         {"path"});
+    add("genesis_piece",
+        "Guarda una parte del personaje (rostro, cabello, ropa, colores o animación) en un .dgpiece nuevo, o aplica una guardada al personaje abierto.",
+        {{"operation", J{{"type", "string"}, {"enum", A{"save", "apply"}}}},
+         {"path", str},
+         {"kind", J{{"type", "string"}, {"enum", A{"face", "hair", "outfit", "colors", "clip"}}}},
+         {"name", str}},
+        {"operation", "path"});
     if (attached) {
         add("genesis_capture", "Devuelve un PNG del visor actual del editor, sin guardar archivos.");
         add("genesis_view", "Encuadra la escena en el editor sin modificar la geometría.",
@@ -424,6 +431,18 @@ class Session {
             scene = load(path(file, {"dgen"}));
             return scene.stats();
         }
+        if (name == "genesis_piece") {
+            const bool saving = args["operation"] == "save";
+            require(saving || args["operation"] == "apply", "Usa save o apply");
+            auto result = execute(scene, {{"command", saving ? "piece.save" : "piece.apply"},
+                                          {"kind", args["kind"]},
+                                          {"name", args["name"]},
+                                          {"path", path(file, {"dgpiece"}, saving)}});
+            if (!saving && publish)
+                publish(scene, name);
+            result["path"] = file;
+            return result;
+        }
         if (name == "genesis_save")
             save(scene, path(file, {"dgen"}, true), {});
         else if (name == "genesis_export") {
@@ -615,7 +634,8 @@ class Session {
                 }
                 auto data = call(name, args);
                 bool refined = (name == "genesis_refine" && data["applied"].toBool()) ||
-                               name == "genesis_head_sheet";
+                               name == "genesis_head_sheet" ||
+                               (name == "genesis_piece" && args["operation"] == "apply");
                 if (editor.commit &&
                     (refined || name == "genesis_edit" || name == "genesis_view" ||
                      name == "genesis_open" || name == "genesis_views" || name == "genesis_fit")) {

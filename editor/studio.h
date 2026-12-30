@@ -13,6 +13,7 @@
 #include "motion.h"
 #include "celestialpanel.h"
 #include "objectpanel.h"
+#include "piecelibrary.h"
 #include "staff.h"
 #include "section.h"
 #include "atelierpanel.h"
@@ -214,6 +215,8 @@ class Studio : public QMainWindow {
     QString key() const { return QStringList{"front", "side", "back", "top"}[side->currentIndex()]; }
     void syncRef();
     void generateReferences();
+    PieceLibrary *pieces = nullptr; // Created the first time it opens
+    void openPieces();
     QImage snap();
     bool isObjectProject(const Scene &scene) const;
     void resetView();

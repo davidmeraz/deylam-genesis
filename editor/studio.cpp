@@ -306,6 +306,8 @@ void Studio::sync() {
             .arg(faces)
             .arg(selectedText));
     syncRef();
+    if (pieces && pieces->isVisible())
+        pieces->sync();
     busy = false;
 }
 void Studio::syncRef() {

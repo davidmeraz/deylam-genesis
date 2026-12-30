@@ -610,6 +610,8 @@ void Studio::buildMenus() {
     objectTools = bar->insertWidget(mainSpacer, primitives);
     objectTools->setVisible(false);
     tools->addSeparator();
+    tools->addAction("Biblioteca de piezas…", QKeySequence("Ctrl+Shift+B"), [this] { openPieces(); })
+        ->setObjectName("openPieces");
     tools->addAction("Anatomía · 31 zonas…", [this] {
         openAtlas(this, s, path, [this](J j) { return run(j); });
     });

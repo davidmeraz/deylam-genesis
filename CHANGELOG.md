@@ -1,5 +1,12 @@
 # Historial
 
+## 0.72.0 · Biblioteca de piezas
+
+- Añade **Herramientas · Biblioteca de piezas** (`Ctrl+Shift+B`) para guardar el rostro, el cabello, la ropa, los colores o la animación de un personaje y aplicarlos a otro, cada uno por separado.
+- Cada pieza guarda sus controles, no sus mallas. El cuerpo que la recibe vuelve a cortar la ropa y a fijar el cabello, y conserva sus proporciones. Aplicar una pieza se puede deshacer.
+- Añade `piece.save` y `piece.apply` en la consola y `genesis_piece` en MCP.
+- Las pruebas de GitHub reutilizan la compilación anterior.
+
 ## 0.71.0 · Trabajo protegido
 
 - Guarda los proyectos con láminas sin volver a codificarlas. Elfo Base pasa de 7 segundos a menos de medio. El formato no cambia.

@@ -214,7 +214,8 @@ J Studio::run(J j) {
         switchEditor(true);
     if (objects && (c == "anatomy.create" || c == "atlas.build" || c == "identity.create" ||
                     c == "motion.mode" || c == "identity.mode" || c == "strands.mode" ||
-                    c == "atelier.mode" || c == "atelier.create" || c == "anatomy.mode"))
+                    c == "atelier.mode" || c == "atelier.create" || c == "anatomy.mode" ||
+                    c.startsWith("piece.")))
         switchEditor(false);
     // Reading a missing key with [] would add it, and the command would reject the empty value.
     if (v->bodyMode && !j.contains("body") && !j.value("head").toBool() && !j.value("outfit").toBool() &&
@@ -401,6 +402,8 @@ J Studio::run(J j) {
         sync();
         return {};
     }
+    if (c == "piece.save")
+        return execute(s, j);
     Scene next = s;
     J result;
     if (c == "reference.load") {
@@ -573,7 +576,9 @@ J Studio::run(J j) {
         static const QMap<QString, QString> labels{{"staff.create", "Crear Báculo del Alba"}, {"potion.create", "Crear poción mágica"},
             {"mesh.create", "Crear forma"}, {"object.duplicate", "Duplicar pieza"},
             {"object.delete", "Eliminar pieza"}, {"celestial.material", "Cambiar material"}};
-        record(old, objects ? labels.value(c, c) : c);
+        record(old, c == "piece.apply" ? "Pieza · " + result["name"].toString()
+                    : objects        ? labels.value(c, c)
+                                     : c);
     }
     if (c == "intelligence.fit")
         intelligence->report(result);

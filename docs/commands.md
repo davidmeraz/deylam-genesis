@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.70.0
+# Comandos de Genesis 0.72.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -1223,6 +1223,25 @@ Los proyectos se guardan fuera del repositorio, en `Genesis Projects` dentro de 
 GENESIS_PROJECTS=/ruta/a/proyectos ./scripts/deylam-genesis
 ```
 
+## Biblioteca de piezas
+
+Una pieza es un archivo `.dgpiece` con una parte de un personaje y su miniatura. El editor las guarda en `Biblioteca`, dentro de la carpeta de proyectos, y las muestra en **Herramientas · Biblioteca de piezas** (`Ctrl+Shift+B`). La miniatura es la vista del visor en el momento de guardar.
+
+```json
+{"command":"piece.save","kind":"outfit","name":"Manto oscuro","path":"/ruta/Manto oscuro.dgpiece"}
+{"command":"piece.apply","path":"/ruta/Manto oscuro.dgpiece"}
+```
+
+| kind | Contenido | Al aplicar |
+| --- | --- | --- |
+| face | Rasgos, ojos y color de iris y tinta | Crea el rostro si falta. Conserva la piel y la cabeza esculpida del cuerpo que la recibe |
+| hair | Peinado, guías, color y materiales | Reemplaza el peinado y vuelve a fijar las raíces ancladas |
+| outfit | Conjunto, ajustes, tintes y materiales | Corta de nuevo la ropa sobre el cuerpo |
+| colors | Piel, iris, tinta, cabello y tintes de la ropa | Cambia solo las partes que existen |
+| clip | Animación activa con sus ajustes | La añade a las animaciones guardadas. Con un clip en pantalla no lo reemplaza. Un nombre repetido recibe un número |
+
+La pieza necesita un cuerpo nativo sin cambios manuales en la malla. Si no se puede aplicar, el personaje no cambia. `piece.save` reemplaza el archivo de la ruta indicada. La escultura del cuerpo y los cambios de proporciones no forman parte de ninguna pieza.
+
 ## Servidor MCP local
 
 ```sh
@@ -1255,6 +1274,7 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_polish | Parámetros de `anatomy.polish` con `preview:true` predeterminado. `review:true` añade las comparaciones visuales en el editor con Cuerpo activo |
 | genesis_turntable | Solo con editor. Devuelve ocho PNG y restaura la cámara y el modo de vistas |
 | genesis_edit | commands con 1 a 16 operaciones, incluida anatomy.sculpt. Si una falla, el lote se descarta. Consulta tools/list para ver las operaciones admitidas |
+| genesis_piece | operation save o apply y path de un .dgpiece. save requiere kind y name y no sobrescribe |
 | genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
 | genesis_save | path de un nuevo .dgen sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion, con allClips true para todas las animaciones guardadas, o bodyOnly true para la base estática |

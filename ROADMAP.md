@@ -61,6 +61,7 @@
 | 0.69.0 Faldón en paneles | Cinco paneles simulados con forma ajustable y capucha hacia atrás. |
 | 0.70.0 Capa | Capa simulada bajo la capucha, con bajo, largo y vuelo ajustables. |
 | 0.71.0 Trabajo protegido | Guardado rápido, copias de recuperación y todas las animaciones en un GLB. |
+| 0.72.0 Biblioteca de piezas | Rostro, cabello, ropa, colores y animaciones reutilizables entre personajes. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
 Las versiones posteriores a 0.52.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

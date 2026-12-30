@@ -353,7 +353,7 @@ int main(int argc, char **argv) {
         CHECK(hello["result"].toObject()["serverInfo"].toObject()["version"] == GENESIS_VERSION);
         child.write("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
         CHECK(rpc("ping").contains("result"));
-        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 18);
+        CHECK(rpc("tools/list")["result"].toObject()["tools"].toArray().size() == 19);
         auto call = [&](QString name, J args = J{}, bool fail = false) {
             auto r = rpc("tools/call", {{"name", "genesis_" + name}, {"arguments", args}})["result"]
                          .toObject();
@@ -446,6 +446,15 @@ int main(int argc, char **argv) {
         call("save", {{"path", "model.dgen"}}, true);
         call("open", {{"path", "model.dgen"}});
         CHECK(call("inspect")["anatomy"].toObject()["height"] == 175);
+        call("piece", {{"operation", "save"}, {"kind", "face"}, {"name", "Elf"}, {"path", "elf.dgpiece"}});
+        call("piece", {{"operation", "save"}, {"kind", "face"}, {"name", "Elf"}, {"path", "elf.dgpiece"}}, true);
+        call("piece", {{"operation", "save"}, {"kind", "face"}, {"name", "Elf"}, {"path", "../elf.dgpiece"}}, true);
+        call("piece", {{"operation", "apply"}, {"path", "model.dgen"}}, true);
+        const QJsonValue portrait = call("inspect")["identity"];
+        call("edit", {{"commands", A{J{{"command", "identity.set"}, {"values", J{{"ears", 91}}}}}}});
+        CHECK(call("inspect")["identity"] != portrait);
+        CHECK(call("piece", {{"operation", "apply"}, {"path", "elf.dgpiece"}})["name"] == "Elf");
+        CHECK(call("inspect")["identity"] == portrait);
         call("export", {{"path", "model.glb"}, {"animated", true}});
         CHECK(QFileInfo(dir.filePath("model.glb")).size() > 10000);
         call("export", {{"path", "base.glb"}, {"bodyOnly", true}, {"animated", true}}, true);

@@ -719,6 +719,69 @@ static int recovery(Studio &w) {
     return 0;
 }
 // Icons and controls painted by code follow both themes.
+// Saves parts of the open character, applies them to another one and undoes it.
+static int pieceLibrary(Studio &w) {
+    QTemporaryDir dir;
+    const auto original = w.s;
+    const auto label = [](PieceLibrary &p, const char *id) { return p.findChild<QPushButton *>(id); };
+    PieceLibrary p(&w, w.s, dir.filePath("Biblioteca"), [&](J j) { return w.dispatch(j); },
+                   [&] { return w.snap(); });
+    auto *list = p.findChild<QListWidget *>("pieceList");
+    auto *kind = p.findChild<QComboBox *>("pieceKind");
+    auto *name = p.findChild<QLineEdit *>("pieceName");
+    int asked = 0;
+    bool answer = false;
+    p.confirm = [&](QString) { return ++asked, answer; };
+    w.run({{"command", "project.new"}});
+    p.sync();
+    if (kind->count() || label(p, "storePiece")->isEnabled())
+        return failed();
+    w.run({{"command", "atelier.create"}, {"profile", "male"}, {"style", "ranger"}});
+    p.sync();
+    if (kind->count() != 4)
+        return failed();
+    kind->setCurrentIndex(kind->findData("outfit"));
+    name->setText("Ranger: green/brown");
+    label(p, "storePiece")->click();
+    if (list->count() != 1 || asked || !name->text().isEmpty() ||
+        QDir(dir.filePath("Biblioteca")).entryList({"*.dgpiece"}).size() != 1)
+        return failed();
+    // The same name asks before it replaces the file.
+    name->setText("Ranger: green/brown");
+    label(p, "storePiece")->click();
+    if (asked != 1 || name->text().isEmpty() || list->count() != 1)
+        return failed();
+    const auto worn = w.s.anatomy.outfit;
+    w.run({{"command", "atelier.create"}, {"style", "academy"}});
+    const auto before = w.s.anatomy.outfit;
+    list->item(0)->setSelected(true);
+    label(p, "applyPiece")->click();
+    if (w.s.anatomy.outfit != worn)
+        return failed();
+    w.run({{"command", "history.undo"}});
+    if (w.s.anatomy.outfit != before)
+        return failed();
+    // The filter hides the other kinds, and a damaged file does not stop the list.
+    QFile broken(dir.filePath("Biblioteca/broken.dgpiece"));
+    if (!broken.open(QFile::WriteOnly) || broken.write("{") != 1)
+        return failed();
+    broken.close();
+    auto *filter = p.findChild<QComboBox *>("pieceFilter");
+    filter->setCurrentIndex(filter->findData("hair"));
+    if (list->count())
+        return failed();
+    filter->setCurrentIndex(0);
+    if (list->count() != 1)
+        return failed();
+    // Declining keeps the piece.
+    list->item(0)->setSelected(true);
+    label(p, "removePiece")->click();
+    if (asked != 2 || list->count() != 1)
+        return failed();
+    w.openDocument(original, {});
+    w.dirty = false;
+    return 0;
+}
 static int theme(Studio &w) {
     w.openSpace("body");
     QApplication::processEvents();
@@ -1095,6 +1158,8 @@ int main(int argc, char **argv) {
             return failed();
         next->motion->play(false);
         if (const int failure = recovery(*next))
+            return failure;
+        if (const int failure = pieceLibrary(*next))
             return failure;
         // Quitting destroys the window while it is still on screen. Its panels must not
         // reach for members that are gone.

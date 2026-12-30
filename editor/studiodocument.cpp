@@ -102,6 +102,13 @@ void Studio::generateReferences() {
         message(QString::fromUtf8(e.what()));
     }
 }
+void Studio::openPieces() {
+    if (!pieces)
+        pieces = new PieceLibrary(this, s, projectsDirectory() + "/Biblioteca",
+                                  [this](J j) { return dispatch(j); }, [this] { return snap(); });
+    pieces->show();
+    pieces->raise();
+}
 QImage Studio::snap() {
     require(v->supportsGrab(), "Captura no disponible");
     auto img = v->grab();
