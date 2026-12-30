@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.73.0
+# Comandos de Genesis 0.74.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -334,12 +334,27 @@ Para revisar los hombros en el visor conectado, llama a `genesis_view` con `{"wo
 
 Con MCP, abre Cuerpo con `genesis_view` y `{"workspace":"body","region":"full","view":"front","bodyPose":true}`. Pide `genesis_polish` con `{"region":"shoulders","review":true}`. Por defecto **MCP solo simula**. Devuelve el informe y ocho imágenes, antes a la izquierda y propuesta a la derecha. Se usa el encuadre actual, con proyección ortográfica, desde 0° hasta 315° en pasos de 45°. Para aplicar repite con `preview:false`. Un cambio aceptado constituye una entrada de historial. Una simulación o rechazo deja el documento intacto. Para subir de nivel usa `genesis_edit` con `{"commands":[{"command":"anatomy.detail","level":1}]}`.
 
+### Mesa de referencias
+
+Abre **Herramientas → Mesa de referencias…** (Ctrl+Mayús+G) o el botón de **Estudio → Referencias**. Necesita un personaje nativo sin cambios manuales en la malla.
+
+1. **Origen:** suelta o abre una imagen, usa tu modelo o descríbelo y pulsa **Dibujar el origen**. En **Lo que no puede cambiar** escribe los rasgos fijos; acompañan todos los pedidos, igual que los colores encontrados en la imagen.
+2. **Vistas:** ocho vistas en dos franjas, cabeza y cuerpo. Las líneas marcan las alturas de tu modelo, y las vistas que faltan lo muestran atenuado. El botón principal dibuja primero los dos frentes; cuando existan, completa las vistas que faltan. El botón indica siempre cuántas imágenes pide.
+   - **Ver de cerca y marcar** abre la vista elegida. Arrastra para señalar una zona con un recuadro numerado, escribe el cambio y pulsa **Corregir esta vista**. El clic derecho quita un recuadro.
+   - **Versiones** conserva todos los intentos. Una vista marcada **otro frente** se dibujó con un frente distinto del elegido.
+   - **Tu modelo encima del dibujo** compara ambos.
+3. **Al modelo:** elige las vistas y pulsa **Usar**. La cabeza va a las referencias de rostro y cabello, y el cuerpo a las generales. Las láminas del cuerpo sin ropa no cambian. Se puede deshacer.
+
+Cada imagen se cobra en tu cuenta de la API. **Detener** cancela las que faltan, y un error detiene la cola sin perder lo dibujado. La mesa se guarda en `referencia/Mesa <proyecto>` y continúa donde quedó. En un proyecto sin guardar queda en `Diseños/Mesa sin título`.
+
+Los dibujos son guías visuales. Genesis no los convierte en geometría.
+
 ### Generar referencias con Sunburst
 
-Abre **Herramientas → Generar referencias…** (Ctrl+Mayús+G) o **Estudio → Referencias → Generar referencias…**. La generación se inicia únicamente desde el botón del diálogo. La consola, los scripts y MCP siguen trabajando con imágenes locales.
+Abre **Herramientas → Referencia suelta o lámina 2 × 2…**. La generación se inicia únicamente desde el botón del diálogo. La consola, los scripts y MCP siguen trabajando con imágenes locales.
 
 1. Elige **Identidad**. Puedes usar una imagen incrustada, un archivo de la carpeta `referencia` junto al proyecto, otra imagen local o **Capturar visor** si el dispositivo permite capturas. Revisa la miniatura, incluidas las guías visibles en el visor. Usa **Detalle opcional** para añadir una segunda imagen, por ejemplo el perfil del mismo personaje. Para empezar con texto deja ambas guías vacías y describe al personaje.
-2. Selecciona destino, vista, calidad y formato. **Cuerpo** requiere una base nativa vinculada o una escena vacía. **Rostro** y **Cabello** requieren la base vinculada. **Referencia general** usa las vistas del visor. Rostro admite frente y ambos perfiles. Los demás destinos admiten frente, perfil izquierdo, espalda, cenital y una lámina cuadrada de cuatro vistas.
+2. Selecciona destino, vista, calidad y formato. **Cuerpo** requiere una base nativa vinculada o una escena vacía. **Rostro** y **Cabello** requieren la base vinculada. **Referencia general** usa las vistas del visor. Rostro admite frente y ambos perfiles. Los demás destinos admiten frente, ambos perfiles, espalda, cenital y una lámina cuadrada de cuatro vistas.
 3. Escribe el detalle a mejorar. Por ejemplo, con el frente como identidad y el perfil como detalle, pide «Conserva la inclinación de las orejas, la longitud de la mandíbula y los ojos verdes. Despeja el cuello». Genesis añade las restricciones de cámara, pose y encuadre.
 4. **Previsualizar guía 1 sin generar** funciona sin conexión y utiliza el destino y la vista seleccionados. **Generar · 1 imagen** solicita un PNG a OpenAI. Cada solicitud es independiente. **Cancelar solicitud** interrumpe la espera, aunque el proveedor puede haber iniciado el procesamiento y cobrado la solicitud.
 5. Revisa la propuesta. En una lámina, ajusta **Corte X** y **Corte Y** y selecciona cada recorte en el desplegable. El orden es frente y perfil izquierdo en la fila superior, espalda y cenital en la inferior. Las líneas de corte solo se ven en la previsualización. Comprueba alturas de ojos, hombros, pelvis, rodillas y talones antes de ajustar una malla. Las vistas generadas pueden variar incluso con la misma guía.
@@ -349,7 +364,7 @@ Los PNG generados quedan en `referencia/Generadas` junto al proyecto, incluso si
 
 #### Recordar la clave de OpenAI
 
-Abre **Generar referencias…**, pega tu clave en el campo protegido y pulsa **Guardar en llavero**. Si el escritorio te pide desbloquear el llavero, sigue sus indicaciones. Al terminar verás **Clave guardada en el llavero**. Guardarla no genera imágenes, no valida el saldo y no consume créditos.
+Abre **Referencia suelta o lámina 2 × 2…**, pega tu clave en el campo protegido y pulsa **Guardar en llavero**. Si el escritorio te pide desbloquear el llavero, sigue sus indicaciones. Al terminar verás **Clave guardada en el llavero**. Guardarla no genera imágenes, no valida el saldo y no consume créditos.
 
 - **Reemplazar** cambia la clave guardada para todos los proyectos de Genesis de ese usuario.
 - **Olvidar** elimina la copia del llavero. Para revocar la clave en OpenAI usa [API Keys](https://platform.openai.com/api-keys).
@@ -1231,7 +1246,7 @@ GENESIS_PROJECTS=/ruta/a/proyectos ./scripts/deylam-genesis
 2. Elige rostro, cabello, ropa, colores y animación entre los estilos incluidos y las piezas de la biblioteca.
 3. Para diseñar con imágenes, describe al personaje o pulsa **Idea al azar**, escribe tu clave de OpenAI y pulsa **Generar diseño · 1 imagen**. Con **Partir del modelo armado** la vista previa se envía como guía. Con **Retocar el diseño elegido** se envía también el diseño. Los diseños se guardan en `Genesis Projects/Diseños`.
 4. Pulsa **Piel**, **Tela** u otro color y haz clic en la imagen para tomarlo.
-5. Escribe el nombre y pulsa **Crear personaje**. El diseño elegido se copia en `referencia/Diseño.png`, donde lo encuentra **Generar referencias…**.
+5. Escribe el nombre y pulsa **Crear personaje**. El diseño elegido se copia en `referencia/Diseño.png`, donde lo encuentra **Referencia suelta o lámina 2 × 2…**.
 
 La imagen es una guía visual. Genesis no convierte el dibujo en geometría: la forma sale de las piezas elegidas y la paleta, de los colores que tomes. La clave funciona como en [Generar referencias](#recordar-la-clave-de-openai).
 

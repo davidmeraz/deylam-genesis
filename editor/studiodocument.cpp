@@ -1,4 +1,6 @@
 #include "studio.h"
+#include "identity.h"
+#include "turnaround.h"
 namespace deylam {
 void Studio::exchangeDocuments() {
     v->finish(false);
@@ -102,20 +104,78 @@ void Studio::generateReferences() {
         message(QString::fromUtf8(e.what()));
     }
 }
-QImage Studio::portrait(const Scene &character) {
+QImage Studio::capture(const Scene &character, bool square) {
     if (!v->isExposed() || !v->isValid() || !v->supportsGrab())
         return {};
     auto restore = qScopeGuard([this, open = s] {
         s = open;
+        v->plainBackground = false;
         ++v->geom;
         v->refresh(false);
     });
+    v->plainBackground = square;
     s = character;
     s.grid = s.axes = s.guides = s.quad = false;
     ++v->geom;
     const auto image = v->grab();
-    const int width = std::min(image.width(), image.height() * 2 / 3);
-    return image.copy((image.width() - width) / 2, 0, width, image.height());
+    // The span of the camera covers the short side of the viewport.
+    const int side = std::min(image.width(), image.height());
+    const int width = square ? side : std::min(image.width(), image.height() * 2 / 3);
+    const int height = square ? side : image.height();
+    return image.copy((image.width() - width) / 2, (image.height() - height) / 2, width, height);
+}
+QImage Studio::portrait(const Scene &character) {
+    return capture(character, false);
+}
+void Studio::openReferenceStudio() {
+    v->finish(false);
+    if (objects)
+        switchEditor(false);
+    motion->play(false);
+    if (!nativeBody(s) || !currentMaster(s)) {
+        message("Abre un personaje nativo sin cambios manuales en la malla para usar la mesa de referencias");
+        return;
+    }
+    openSpace("preview");
+    // Each project has its own table, next to its other references.
+    const auto folder = path.isEmpty() ? projectsDirectory() + "/Diseños/Mesa sin título"
+                                       : QFileInfo(path).absoluteDir().filePath("referencia/Mesa " + QFileInfo(path).completeBaseName());
+    QNetworkAccessManager network;
+    ReferenceStudio table(
+        this, s, folder,
+        [this](const QString &row, const QString &view) {
+            Scene shot = s;
+            const auto frame = turnaroundFrame(shot, row);
+            execute(shot, {{"command", "camera.set"}, {"view", view}});
+            shot.cam.target = frame.anchor;
+            shot.cam.span = frame.height;
+            shot.style = "solid";
+            return capture(shot, true);
+        },
+        network);
+    if (table.exec() != QDialog::Accepted)
+        return;
+    const auto old = s;
+    try {
+        bool head = false;
+        auto next = s;
+        for (const auto &drawing : table.drawings()) {
+            placeDrawing(next, drawing.row, drawing.view, drawing.image);
+            head = head || drawing.row == "head";
+        }
+        s = next;
+        if (head) {
+            openSpace("hair");
+            v->hairOverlay = true;
+        }
+        execute(s, {{"command", "camera.set"}, {"view", "front"}});
+        record(old, "Aplicar mesa de referencias");
+        message("Dibujos colocados detrás del modelo. Guarda el proyecto para conservarlos.");
+    } catch (const std::exception &e) {
+        s = old;
+        sync();
+        message(QString::fromUtf8(e.what()));
+    }
 }
 void Studio::newCharacter() {
     v->finish(false);

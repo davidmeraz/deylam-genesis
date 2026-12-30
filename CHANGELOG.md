@@ -1,5 +1,13 @@
 # Historial
 
+## 0.74.0 · Mesa de referencias
+
+- Añade **Herramientas · Mesa de referencias** (`Ctrl+Shift+G`): una imagen de origen, ocho vistas de cabeza y cuerpo sobre las alturas del modelo, y su lugar detrás de él.
+- Corrige una vista con recuadros numerados sobre el dibujo y conserva todas las versiones.
+- Dibuja primero los frentes y después el resto. El botón indica cuántas imágenes pide.
+- Guarda la mesa junto al proyecto para continuar otro día.
+- La ventana anterior sigue en **Herramientas · Referencia suelta o lámina 2 × 2** y admite el perfil derecho del cuerpo y del cabello.
+
 ## 0.73.0 · Nuevo personaje
 
 - Añade **Archivo · Nuevo personaje…** (`Ctrl+Shift+N`): elige cuerpo base, rostro, cabello, ropa, colores y animación, con vista previa en el visor, y crea el proyecto en su propia carpeta.

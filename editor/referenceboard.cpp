@@ -1,0 +1,230 @@
+#include "referenceboard.h"
+#include "theme.h"
+#include <QtWidgets>
+namespace deylam {
+namespace {
+constexpr int gutter = 74, gap = 6, caption = 24, stripGap = 14;
+QColor gold(int alpha = 255) {
+    QColor c(themeGold);
+    c.setAlpha(alpha);
+    return c;
+}
+} // namespace
+QString viewLabel(const QString &view) {
+    static const QMap<QString, QString> labels{
+        {"front", "Frente"}, {"side", "Perfil izquierdo"}, {"sideRight", "Perfil derecho"}, {"back", "Espalda"}};
+    return labels.value(view, view);
+}
+ReferenceBoard::ReferenceBoard(const Scene &s) : scene(s) {
+    setObjectName("referenceBoard");
+    setFocusPolicy(Qt::StrongFocus);
+    for (const auto &row : turnaroundRows) {
+        frames[row] = turnaroundFrame(s, row);
+        lines[row] = turnaroundLines(s, row);
+        for (const auto &view : turnaroundViews)
+            cells << Cell{row, view, {}, {}, {}, {}, false};
+    }
+}
+void ReferenceBoard::setDrawing(int cell, const QImage &image) {
+    auto &c = cells[cell];
+    c.drawing = image;
+    if (!image.isNull())
+        c.place = drawingFrame(scene, c.row, image);
+    update();
+}
+QRect ReferenceBoard::cellRect(int cell) const {
+    const int columns = turnaroundViews.size(), rows = turnaroundRows.size();
+    const int wide = (width() - gutter - (columns - 1) * gap) / columns;
+    const int tall = (height() - rows * caption - (rows - 1) * stripGap) / rows;
+    const int side = std::max(40, std::min(wide, tall));
+    const int left = gutter + (width() - gutter - columns * side - (columns - 1) * gap) / 2;
+    const int top = (height() - rows * (side + caption) - (rows - 1) * stripGap) / 2;
+    return {left + cell % columns * (side + gap), top + cell / columns * (side + caption + stripGap), side, side};
+}
+int ReferenceBoard::cellAt(QPoint point) const {
+    for (int i = 0; i < cells.size(); ++i)
+        if (cellRect(i).adjusted(0, 0, 0, caption).contains(point))
+            return i;
+    return -1;
+}
+void ReferenceBoard::paintEvent(QPaintEvent *) {
+    QPainter p(this);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    const int columns = turnaroundViews.size();
+    for (int i = 0; i < cells.size(); ++i) {
+        const auto &c = cells[i];
+        const QRectF rect = cellRect(i);
+        const auto frame = frames.value(c.row);
+        p.save();
+        p.setClipRect(rect);
+        p.fillRect(rect, palette().base());
+        const bool drawn = !c.drawing.isNull();
+        if (drawn) {
+            const float scale = rect.height() / frame.height;
+            const float h = c.place.height * scale, w = h * c.drawing.width() / c.drawing.height();
+            const float y = rect.center().y() - (c.place.anchor.y() - frame.anchor.y()) * scale;
+            p.drawImage(QRectF(rect.center().x() - w / 2, y - h / 2, w, h), c.drawing);
+        }
+        // Without a drawing the model shows what will be asked.
+        const float strength = drawn ? mix : .34f;
+        if (!c.model.isNull() && strength > 0) {
+            p.setOpacity(strength);
+            p.drawImage(rect, c.model);
+            p.setOpacity(1);
+        }
+        if (c.busy) {
+            p.fillRect(rect, QColor(10, 11, 13, 150));
+            p.setPen(gold());
+            p.drawText(rect, Qt::AlignCenter, "Dibujando…");
+        }
+        p.restore();
+        const bool active = i == selected;
+        QPen border(active ? gold() : drawn ? QColor(themeSilver).darker(170) : palette().color(QPalette::Mid), active ? 2 : 1,
+                    drawn || active ? Qt::SolidLine : Qt::DashLine);
+        p.setPen(border);
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(rect);
+        const QRectF below(rect.left() + 2, rect.bottom() + 2, rect.width() - 4, caption - 2);
+        p.setPen(active ? gold() : palette().color(QPalette::Text));
+        p.drawText(below, Qt::AlignLeft | Qt::AlignVCenter, viewLabel(c.view));
+        p.setPen(c.note.isEmpty() ? palette().color(QPalette::PlaceholderText) : gold());
+        p.drawText(below, Qt::AlignRight | Qt::AlignVCenter, !c.note.isEmpty() ? c.note : drawn ? QString() : QString("falta"));
+    }
+    // Heights over the whole strip, so a view that does not match stands out.
+    for (int row = 0; row < turnaroundRows.size(); ++row) {
+        const auto key = turnaroundRows[row];
+        const QRectF first = cellRect(row * columns), last = cellRect(row * columns + columns - 1);
+        const auto frame = frames.value(key);
+        for (const auto &line : lines.value(key)) {
+            const float y = first.center().y() - (line.y - frame.anchor.y()) * first.height() / frame.height;
+            if (y < first.top() || y > first.bottom())
+                continue;
+            p.setPen(QPen(gold(120), 1, Qt::DotLine));
+            p.drawLine(QPointF(first.left() - 6, y), QPointF(last.right(), y));
+            p.setPen(gold(210));
+            p.drawText(QRectF(first.left() - gutter, y - 9, gutter - 10, 18), Qt::AlignRight | Qt::AlignVCenter, line.label);
+        }
+    }
+}
+void ReferenceBoard::mousePressEvent(QMouseEvent *event) {
+    const int cell = cellAt(event->pos());
+    if (cell < 0)
+        return;
+    selected = cell;
+    update();
+    if (chosen)
+        chosen(cell);
+}
+void ReferenceBoard::mouseDoubleClickEvent(QMouseEvent *event) {
+    if (cellAt(event->pos()) == selected && opened)
+        opened(selected);
+}
+void ReferenceBoard::keyPressEvent(QKeyEvent *event) {
+    const int columns = turnaroundViews.size(), step = event->key() == Qt::Key_Left ? -1 : event->key() == Qt::Key_Right ? 1
+                                                       : event->key() == Qt::Key_Up ? -columns : event->key() == Qt::Key_Down ? columns : 0;
+    if (!step || selected + step < 0 || selected + step >= cells.size())
+        return QWidget::keyPressEvent(event);
+    selected += step;
+    update();
+    if (chosen)
+        chosen(selected);
+}
+MarkPlate::MarkPlate() {
+    setAcceptDrops(true);
+    setMinimumSize(420, 320);
+}
+QRectF MarkPlate::target() const {
+    if (image.isNull())
+        return {};
+    QRectF area({}, QSizeF(image.size()).scaled(size() - QSize(12, 12), Qt::KeepAspectRatio));
+    area.moveCenter(QRectF(rect()).center());
+    return area;
+}
+QPointF MarkPlate::inside(QPointF point) const {
+    const auto area = target();
+    return {std::clamp((point.x() - area.x()) / area.width(), 0., 1.), std::clamp((point.y() - area.y()) / area.height(), 0., 1.)};
+}
+void MarkPlate::draw(QPainter &p, const QList<QRectF> &marks, const QRectF &area) {
+    const double unit = std::max(1., area.width() / 420);
+    auto font = p.font();
+    font.setPixelSize(int(15 * unit));
+    font.setBold(true);
+    p.setFont(font);
+    for (int i = 0; i < marks.size(); ++i) {
+        const auto &m = marks[i];
+        const QRectF r(area.x() + m.x() * area.width(), area.y() + m.y() * area.height(), m.width() * area.width(), m.height() * area.height());
+        p.setPen(QPen(gold(), 2 * unit));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(r);
+        const QRectF tag(r.topLeft(), QSizeF(20, 20) * unit);
+        p.fillRect(tag, gold());
+        p.setPen(QColor("#1c1606"));
+        p.drawText(tag, Qt::AlignCenter, QString::number(i + 1));
+    }
+}
+QImage MarkPlate::annotated() const {
+    auto copy = image.convertToFormat(QImage::Format_ARGB32);
+    QPainter p(&copy);
+    draw(p, marks, copy.rect());
+    return copy;
+}
+void MarkPlate::paintEvent(QPaintEvent *) {
+    QPainter p(this);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    p.fillRect(rect(), palette().base());
+    if (image.isNull()) {
+        p.setPen(QPen(gold(110), 1, Qt::DashLine));
+        p.drawRect(rect().adjusted(14, 14, -15, -15));
+        p.setPen(palette().color(QPalette::Text));
+        p.drawText(rect().adjusted(60, 0, -60, 0), Qt::AlignCenter | Qt::TextWordWrap, notice);
+        return;
+    }
+    p.drawImage(target(), image);
+    auto shown = marks;
+    if (start)
+        shown << QRectF(*start, last).normalized();
+    draw(p, shown, target());
+}
+void MarkPlate::mousePressEvent(QMouseEvent *event) {
+    if (!marking || !target().contains(event->position()))
+        return;
+    const auto at = inside(event->position());
+    if (event->button() == Qt::LeftButton && marks.size() < 9)
+        start = last = at;
+    else if (event->button() == Qt::RightButton)
+        for (int i = marks.size() - 1; i >= 0; --i)
+            if (marks[i].contains(at)) {
+                marks.removeAt(i);
+                if (changed)
+                    changed();
+                break;
+            }
+    update();
+}
+void MarkPlate::mouseMoveEvent(QMouseEvent *event) {
+    if (start) {
+        last = inside(event->position());
+        update();
+    }
+}
+void MarkPlate::mouseReleaseEvent(QMouseEvent *event) {
+    if (!start || event->button() != Qt::LeftButton)
+        return;
+    const auto area = QRectF(*start, inside(event->position())).normalized();
+    start.reset();
+    if (area.width() > .02 && area.height() > .02) {
+        marks << area;
+        if (changed)
+            changed();
+    }
+    update();
+}
+void MarkPlate::dragEnterEvent(QDragEnterEvent *event) {
+    if (dropped && event->mimeData()->hasUrls() && event->mimeData()->urls().first().isLocalFile())
+        event->acceptProposedAction();
+}
+void MarkPlate::dropEvent(QDropEvent *event) {
+    dropped(event->mimeData()->urls().first().toLocalFile());
+    event->acceptProposedAction();
+}
+} // namespace deylam

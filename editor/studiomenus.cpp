@@ -617,8 +617,9 @@ void Studio::buildMenus() {
     tools->addAction("Anatomía · 31 zonas…", [this] {
         openAtlas(this, s, path, [this](J j) { return run(j); });
     });
-    tools->addAction("Generar referencias…", QKeySequence("Ctrl+Shift+G"),
-                     [this] { generateReferences(); });
+    tools->addAction("Mesa de referencias…", QKeySequence("Ctrl+Shift+G"), [this] { openReferenceStudio(); })
+        ->setObjectName("referenceStudio");
+    tools->addAction("Referencia suelta o lámina 2 × 2…", [this] { generateReferences(); });
     tools->addAction("IA multivista", QKeySequence("Ctrl+Shift+I"),
                      [this] { dispatch({{"command", "intelligence.mode"}}); });
     tools->addAction("Recalcular normales y validar", [this] {
@@ -937,9 +938,9 @@ void Studio::buildPanels() {
     heads->setRange(2, 16);
     heads->setSuffix(" cabezas");
     gridLayout->addWidget(heads, 1, 6);
-    auto *generate = new QPushButton("Generar referencias…");
-    generate->setToolTip("GPT-Image-2.6 Sunburst · Ctrl+Shift+G");
-    connect(generate, &QPushButton::clicked, this, [this] { generateReferences(); });
+    auto *generate = new QPushButton("Mesa de referencias…");
+    generate->setToolTip("Origen, ocho vistas y su lugar en el modelo · Ctrl+Shift+G");
+    connect(generate, &QPushButton::clicked, this, [this] { openReferenceStudio(); });
     gridLayout->addWidget(generate, 0, 7, 2, 1, Qt::AlignLeft);
     gridLayout->setColumnStretch(7, 1);
     connect(guide, &QCheckBox::clicked, this, [this](bool b) {

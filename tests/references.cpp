@@ -1,5 +1,8 @@
 #include "atlasdialog.h"
 #include "characterdialog.h"
+#include "identity.h"
+#include "referenceboard.h"
+#include "referencestudio.h"
 #include "referenceplate.h"
 #include "referencedialog.h"
 #include "references.h"
@@ -277,6 +280,150 @@ void testCharacter(const QDir &root) {
     create->click();
     CHECK(!path.isEmpty() && dialog.result() == QDialog::Accepted);
 }
+// Plain background with a figure from 10 % to 90 % of the height.
+QImage figure(QColor color = QColor(60, 40, 30)) {
+    QImage image(200, 200, QImage::Format_RGB32);
+    image.fill(QColor(205, 205, 205));
+    QPainter p(&image);
+    p.fillRect(QRect(80, 20, 40, 160), color);
+    return image;
+}
+void testTurnaround() {
+    Scene s;
+    fails([&] { turnaroundFrame(s, "body"); });
+    execute(s, {{"command", "strands.create"}, {"profile", "male"}, {"style", "vivo"}});
+    fails([&] { turnaroundFrame(s, "feet"); });
+    const auto area = figureArea(figure());
+    CHECK(area && std::abs(area->top() - .1) < .02 && std::abs(area->bottom() - .9) < .02);
+    CHECK(!figureArea(sheet()));
+    // The crown and the soles of the drawing land on the ones of the model.
+    const auto frame = turnaroundFrame(s, "body"), place = drawingFrame(s, "body", figure());
+    const float model = frame.height / 1.16f;
+    CHECK(std::abs(place.height * .8f - model) < .03f * model);
+    CHECK(std::abs(place.anchor.y() - frame.anchor.y()) < .02f * model);
+    // A plain sheet of color has no figure to align, so it fills the window.
+    QImage flat(100, 100, QImage::Format_RGB32);
+    flat.fill(Qt::gray);
+    CHECK(drawingFrame(s, "body", flat).height == frame.height);
+    for (const auto &row : turnaroundRows) {
+        const auto window = turnaroundFrame(s, row);
+        const auto lines = turnaroundLines(s, row);
+        for (int i = 0; i < lines.size(); ++i)
+            CHECK(std::abs(lines[i].y - window.anchor.y()) <= window.height / 2 && (!i || lines[i].y < lines[i - 1].y));
+    }
+    s.refs["body_front"].image = sheet();
+    s.refs["mask_hair_front"].image = sheet();
+    for (const auto &row : turnaroundRows)
+        for (const auto &view : turnaroundViews)
+            placeDrawing(s, row, view, figure());
+    CHECK(s.refs["body_front"].image == sheet() && !s.refs.contains("mask_hair_front"));
+    for (const QString key : {"front", "side", "sideRight", "back", "face_front", "face_side", "face_sideRight", "hair_front",
+                              "hair_side", "hair_sideRight", "hair_back"})
+        CHECK(s.refs[key].image == figure() && s.refs[key].height > 0);
+    CHECK(s.refs.size() == 12);
+    const auto colors = mainColors(figure(QColor("#c02040")), 4);
+    CHECK(!colors.isEmpty() && std::abs(colors.first().red() - 0xc0) < 12 && std::abs(colors.first().green() - 0x20) < 12);
+}
+void testStudio(const QDir &root) {
+    Network network;
+    Scene scene;
+    execute(scene, {{"command", "identity.create"}, {"profile", "female"}});
+    const auto folder = root.filePath("Mesa");
+    const auto capture = [](const QString &, const QString &) { return figure(Qt::white); };
+    CHECK(figure().save(root.filePath("origen.png")));
+    {
+        ReferenceStudio table(nullptr, scene, folder, capture, network);
+        table.show();
+        auto button = [&](const char *id) { return table.findChild<QPushButton *>(id); };
+        auto *advance = button("advance"), *redo = button("redoView"), *fix = button("fixView");
+        auto *board = dynamic_cast<ReferenceBoard *>(table.findChild<QWidget *>("referenceBoard"));
+        auto *fixes = table.findChild<QPlainTextEdit *>("fixes");
+        CHECK(board && !advance->isEnabled() && !QDir(folder).exists());
+        table.showStep(1); // no origin yet
+        CHECK(!board->isVisible());
+        table.openOrigin(root.filePath("falta.png"));
+        CHECK(!advance->isEnabled());
+        table.openOrigin(root.filePath("origen.png"));
+        CHECK(advance->isEnabled() && network.calls == 0);
+        advance->click();
+        QApplication::processEvents();
+        CHECK(board->isVisible() && advance->text().contains("2 imágenes"));
+        // The other views wait for their front.
+        QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(1).center());
+        CHECK(board->selected == 1 && !redo->isEnabled());
+        advance->click(); // without a key nothing goes out
+        CHECK(network.calls == 0 && advance->isEnabled());
+        table.findChild<QLineEdit *>("apiKey")->setText("test-secret");
+        advance->click();
+        CHECK(network.calls == 1 && !advance->isEnabled() && board->cells[0].busy);
+        CHECK(network.sent.count("name=\"image[]\"") == 2); // origin and model
+        network.last->complete(200, response(figure()));
+        CHECK(network.calls == 2 && board->cells[4].busy && !board->cells[0].busy);
+        network.last->complete(200, response(figure()));
+        CHECK(network.calls == 2 && advance->text().contains("6 imágenes") && redo->isEnabled());
+        advance->click();
+        CHECK(network.calls == 3 && network.sent.count("name=\"image[]\"") == 3); // and the front
+        network.last->complete(200, response(figure()));
+        // An error stops the queue and keeps what is done.
+        CHECK(network.calls == 4);
+        network.last->complete(429, "test-secret");
+        CHECK(network.calls == 4 && advance->text().contains("5 imágenes") && !board->cells[1].drawing.isNull());
+        for (int i : {2, 3, 5, 6, 7})
+            table.openDrawing(i, root.filePath("origen.png"));
+        CHECK(advance->text() == "Llevar al modelo");
+        // Marks on the drawing travel as a second image.
+        QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(0).center());
+        CHECK(!fix->isEnabled());
+        button("closeUpButton")->click();
+        QApplication::processEvents();
+        auto *plate = dynamic_cast<MarkPlate *>(table.findChild<QWidget *>("closeUp"));
+        CHECK(plate && plate->isVisible());
+        const auto area = plate->target();
+        const auto a = (area.topLeft() + QPointF(area.width() * .2, area.height() * .2)).toPoint(),
+                   b = (area.topLeft() + QPointF(area.width() * .5, area.height() * .5)).toPoint();
+        QTest::mousePress(plate, Qt::LeftButton, {}, a);
+        QTest::mouseMove(plate, b);
+        QTest::mouseRelease(plate, Qt::LeftButton, {}, b);
+        CHECK(plate->marks.size() == 1 && plate->annotated() != plate->image);
+        fixes->setPlainText("1: sin guante");
+        fix->click();
+        CHECK(network.calls == 5 && network.sent.count("name=\"image[]\"") == 2 && network.sent.contains("sin guante"));
+        network.last->complete(200, response(figure(Qt::darkBlue)));
+        auto *versions = table.findChild<QListWidget *>("versions");
+        CHECK(versions->count() == 2 && versions->currentRow() == 1 && plate->marks.isEmpty());
+        // The views of the first front are told apart, and the first version comes back.
+        CHECK(!board->cells[1].note.isEmpty() && board->cells[5].note.isEmpty());
+        // Fixing one of them does not bring it to the new front.
+        QTest::mouseClick(plate, Qt::RightButton, {}, a);
+        button("closeUpButton")->click();
+        QApplication::processEvents();
+        QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(1).center());
+        fixes->setPlainText("más larga");
+        fix->click();
+        network.last->complete(200, response(figure()));
+        CHECK(network.calls == 6 && versions->count() == 2 && !board->cells[1].note.isEmpty());
+        QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(0).center());
+        versions->setCurrentRow(0);
+        CHECK(board->cells[1].note.isEmpty() && board->cells[0].drawing == figure());
+        versions->setCurrentRow(1);
+        table.close();
+        CHECK(table.result() == QDialog::Rejected);
+    }
+    // The table comes back as it was, and gives only what is ticked.
+    ReferenceStudio table(nullptr, scene, folder, capture, network);
+    auto *board = dynamic_cast<ReferenceBoard *>(table.findChild<QWidget *>("referenceBoard"));
+    CHECK(table.drawings().size() == 8 && board->cells[0].drawing == figure(Qt::darkBlue));
+    table.showStep(2);
+    table.findChild<QCheckBox *>("use_head_back")->setChecked(false);
+    CHECK(table.drawings().size() == 7);
+    table.findChild<QPlainTextEdit *>("keep")->setPlainText("broche hexagonal");
+    table.findChild<QPushButton *>("advance")->click();
+    CHECK(table.result() == QDialog::Accepted && scene.refs.isEmpty() && network.calls == 6);
+    QFile memory(QDir(folder).filePath("mesa.json"));
+    CHECK(memory.open(QIODevice::ReadOnly));
+    const auto text = memory.readAll();
+    CHECK(text.contains("broche hexagonal") && !text.contains("test-secret"));
+}
 void testKeyring(const QString &step) {
     // Only run against the disposable Secret Service started by keyring.sh.
     CHECK(!qgetenv("GENESIS_TEST_BUS").isEmpty() &&
@@ -381,6 +528,8 @@ int main(int argc, char **argv) {
         testScene(temp.filePath("RoundTrip.dgen"));
         CHECK(QDir(temp.path()).mkpath("Personajes"));
         testCharacter(QDir(temp.filePath("Personajes")));
+        testTurnaround();
+        testStudio(QDir(temp.path()));
         std::cout << "OK references (offline)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << "\n";

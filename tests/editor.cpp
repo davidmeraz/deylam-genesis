@@ -1,6 +1,7 @@
 // The main window with its real panels. Its entry point is renamed to build it here.
 #define main editorMain
 #include "character.h"
+#include "referenceboard.h"
 #include "../editor/main.cpp"
 #undef main
 #include "plates.h"
@@ -782,6 +783,44 @@ static int pieceLibrary(Studio &w) {
     w.dirty = false;
     return 0;
 }
+// Opens the table from the menu, brings a drawing and undoes it.
+static int referenceTable(Studio &w) {
+    QTemporaryDir dir;
+    const auto original = w.s;
+    const auto previous = w.path;
+    w.path = dir.filePath("Elfo.dgen");
+    const auto keys = w.s.refs.keys();
+    bool square = false;
+    QTimer::singleShot(0, &w, [&] {
+        auto *table = dynamic_cast<ReferenceStudio *>(QApplication::activeModalWidget());
+        if (!table)
+            return;
+        auto *board = dynamic_cast<ReferenceBoard *>(table->findChild<QWidget *>("referenceBoard"));
+        const auto &model = board->cells[4].model;
+        square = !model.isNull() && model.width() == model.height() && board->cells[4].model != board->cells[5].model;
+        // The capture of the model is a drawing that matches it.
+        const auto frame = turnaroundFrame(w.s, "body"), place = drawingFrame(w.s, "body", model);
+        square = square && figureArea(model) && std::abs(place.height / frame.height - 1) < .03f &&
+                 std::abs(place.anchor.y() - frame.anchor.y()) < .02f * frame.height;
+        model.save(dir.filePath("vista.png"));
+        table->openOrigin(dir.filePath("vista.png"));
+        table->openDrawing(4, dir.filePath("vista.png"));
+        table->showStep(2);
+        table->findChild<QPushButton *>("advance")->click();
+        if (table->isVisible())
+            table->close();
+    });
+    press(w, "referenceStudio");
+    if (!square || !w.s.refs.contains("front") || !QFile::exists(dir.filePath("referencia/Mesa Elfo/mesa.json")))
+        return failed();
+    w.run({{"command", "history.undo"}});
+    if (w.s.refs.keys() != keys)
+        return failed();
+    w.openDocument(original, {});
+    w.path = previous;
+    w.dirty = false;
+    return 0;
+}
 // Creates a character from the menu. The open one comes back exactly after every preview.
 static int newCharacter(Studio &w) {
     QTemporaryDir dir;
@@ -1193,6 +1232,8 @@ int main(int argc, char **argv) {
         if (const int failure = recovery(*next))
             return failure;
         if (const int failure = pieceLibrary(*next))
+            return failure;
+        if (const int failure = referenceTable(*next))
             return failure;
         if (const int failure = newCharacter(*next))
             return failure;

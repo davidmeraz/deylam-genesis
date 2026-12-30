@@ -8,6 +8,7 @@
 #include "comparisonpanel.h"
 #include "intelligencepanel.h"
 #include "referencedialog.h"
+#include "referencestudio.h"
 #include "references.h"
 #include "motionpanel.h"
 #include "motion.h"
@@ -216,6 +217,8 @@ class Studio : public QMainWindow {
     QString key() const { return QStringList{"front", "side", "back", "top"}[side->currentIndex()]; }
     void syncRef();
     void generateReferences();
+    void openReferenceStudio();
+    QImage capture(const Scene &, bool square);
     PieceLibrary *pieces = nullptr; // Created the first time it opens
     void openPieces();
     QImage portrait(const Scene &); // Draws a character that is not open

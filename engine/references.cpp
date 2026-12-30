@@ -8,7 +8,7 @@ QStringList referenceViews(const QString &target) {
     if (target == "face")
         return {"front", "side", "sideRight"};
     if (target == "hair" || target == "body" || target == "general")
-        return sheetViews + QStringList{"sheet"};
+        return sheetViews + QStringList{"sideRight", "sheet"};
     return {};
 }
 

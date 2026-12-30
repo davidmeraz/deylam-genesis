@@ -1375,7 +1375,9 @@ struct Renderer : QVulkanWindowRenderer {
                 continue;
             // The high byte is zero for the scene's own cel background.
             const auto background = push.background;
-            if (!celestial())
+            if (w->plainBackground)
+                push.background = 3u << 24;
+            else if (!celestial())
                 push.background = (lightTheme ? 2u : 1u) << 24;
             draw(dst, {}, 7, 0, 3);
             push.background = background;

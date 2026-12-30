@@ -138,7 +138,7 @@ class GuidePicker : public QWidget {
 ReferenceDialog::ReferenceDialog(QWidget *parent, const Scene &scene, QString project, QString workspace,
                                  std::function<QImage()> capture, QNetworkAccessManager &manager)
     : QDialog(parent), network(manager) {
-    setWindowTitle("Generar referencias · GPT-Image-2.6 Sunburst");
+    setWindowTitle("Referencia suelta · GPT-Image-2.6 Sunburst");
     resize(980, 690);
     auto *outer = new QVBoxLayout(this);
     auto *columns = new QHBoxLayout;
