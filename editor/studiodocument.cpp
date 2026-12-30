@@ -102,6 +102,47 @@ void Studio::generateReferences() {
         message(QString::fromUtf8(e.what()));
     }
 }
+QImage Studio::portrait(const Scene &character) {
+    if (!v->isExposed() || !v->isValid() || !v->supportsGrab())
+        return {};
+    auto restore = qScopeGuard([this, open = s] {
+        s = open;
+        ++v->geom;
+        v->refresh(false);
+    });
+    s = character;
+    s.grid = s.axes = s.guides = s.quad = false;
+    ++v->geom;
+    const auto image = v->grab();
+    const int width = std::min(image.width(), image.height() * 2 / 3);
+    return image.copy((image.width() - width) / 2, 0, width, image.height());
+}
+void Studio::newCharacter() {
+    v->finish(false);
+    if (objects)
+        switchEditor(false);
+    motion->play(false);
+    openSpace("preview");
+    QNetworkAccessManager network;
+    CharacterDialog dialog(
+        this, projectsDirectory(), [this](const Scene &character) { return portrait(character); },
+        [this](const Scene &character, const QString &file, const QImage &design) {
+            if (!discard())
+                return false;
+            const QDir folder = QFileInfo(file).dir();
+            require(QDir().mkpath(folder.path()), "No se pudo crear la carpeta del personaje");
+            save(character, file, portrait(character));
+            // The reference window looks for its guides here.
+            if (!design.isNull())
+                require(folder.mkpath("referencia") && design.save(folder.filePath("referencia/Diseño.png")),
+                        "No se pudo guardar el diseño");
+            openDocument(character, file);
+            message("Personaje creado en " + folder.path());
+            return true;
+        },
+        network);
+    dialog.exec();
+}
 void Studio::openPieces() {
     if (!pieces)
         pieces = new PieceLibrary(this, s, projectsDirectory() + "/Biblioteca",

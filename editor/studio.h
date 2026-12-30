@@ -14,6 +14,7 @@
 #include "celestialpanel.h"
 #include "objectpanel.h"
 #include "piecelibrary.h"
+#include "characterdialog.h"
 #include "staff.h"
 #include "section.h"
 #include "atelierpanel.h"
@@ -217,6 +218,8 @@ class Studio : public QMainWindow {
     void generateReferences();
     PieceLibrary *pieces = nullptr; // Created the first time it opens
     void openPieces();
+    QImage portrait(const Scene &); // Draws a character that is not open
+    void newCharacter();
     QImage snap();
     bool isObjectProject(const Scene &scene) const;
     void resetView();

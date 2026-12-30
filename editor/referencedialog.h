@@ -3,7 +3,6 @@
 #include <QDialog>
 #include <QNetworkAccessManager>
 class QComboBox;
-class QLineEdit;
 class QSpinBox;
 class QPlainTextEdit;
 class QLabel;
@@ -11,6 +10,7 @@ class QNetworkReply;
 
 namespace deylam {
 struct ImageRequest;
+class ApiKeyField;
 class GuidePicker;
 class ReferencePlate;
 struct Proposal {
@@ -31,11 +31,7 @@ class ReferenceDialog : public QDialog {
     QWidget *cuts;
     QComboBox *review;
     QSpinBox *splitX, *splitY;
-    QLineEdit *key;
-    QPushButton *saveKey, *forgetKey;
-    bool savedKey = false;
-    void updateKeyControls();
-    void changeSavedKey(bool save);
+    ApiKeyField *key;
     void sendRequest(const ImageRequest &, const QString &);
     QPlainTextEdit *instructions;
     GuidePicker *primary, *secondary;

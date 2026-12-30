@@ -1,4 +1,6 @@
 #include "atlasdialog.h"
+#include "characterdialog.h"
+#include "referenceplate.h"
 #include "referencedialog.h"
 #include "references.h"
 #include "sunburst.h"
@@ -198,6 +200,83 @@ void testDialog(const QDir &root) {
     apply->click();
     CHECK(dialog.result() == QDialog::Accepted && scene.refs.size() == 1);
 }
+void testCharacter(const QDir &root) {
+    CHECK(characterIdea(7) == characterIdea(7) && characterIdea(7) != characterIdea(8));
+    Network network;
+    Scene given;
+    QString path;
+    QImage design;
+    bool agree = false;
+    CharacterDialog dialog(
+        nullptr, root.path(), [](const Scene &) { return sheet(); },
+        [&](const Scene &s, const QString &file, const QImage &image) {
+            given = s, path = file, design = image;
+            return agree;
+        },
+        network);
+    auto button = [&](const char *id) { return dialog.findChild<QPushButton *>(id); };
+    auto box = [&](const char *id) { return dialog.findChild<QComboBox *>(id); };
+    auto *generate = button("generateDesign"), *create = button("createCharacter");
+    auto *name = dialog.findChild<QLineEdit *>("characterName");
+    auto *text = dialog.findChild<QPlainTextEdit *>("description");
+    auto *list = dialog.findChild<QListWidget *>("designs");
+    CHECK(!create->isEnabled() && list->count() == 0 && dialog.plan().palette.isEmpty());
+    dialog.findChild<QLineEdit *>("apiKey")->setText("test-secret");
+    generate->click(); // nothing to draw yet
+    CHECK(network.calls == 0);
+    button("idea")->click();
+    CHECK(!text->toPlainText().isEmpty() && network.calls == 0);
+    // The model goes as a guide, and later the chosen design too.
+    generate->click();
+    CHECK(network.calls == 1 && !generate->isEnabled() && network.sent.count("name=\"image[]\"") == 1);
+    network.last->complete(200, response(sheet()));
+    CHECK(list->count() == 1 && generate->isEnabled());
+    CHECK(QDir(root.filePath("Diseños")).entryList(QDir::Files).size() == 1);
+    dialog.findChild<QCheckBox *>("retouch")->setChecked(true);
+    generate->click();
+    CHECK(network.sent.count("name=\"image[]\"") == 2);
+    network.last->complete(401, "test-secret");
+    CHECK(list->count() == 1 && generate->isEnabled());
+    dialog.findChild<QCheckBox *>("useModel")->setChecked(false);
+    dialog.findChild<QCheckBox *>("retouch")->setChecked(false);
+    generate->click();
+    CHECK(network.last->url().path().endsWith("/generations"));
+    network.last->abort();
+    // A color taken from the design reaches the skin and the clothes.
+    dialog.show();
+    QApplication::processEvents();
+    ReferencePlate *plate = nullptr;
+    for (auto *w : dialog.findChildren<QWidget *>())
+        if (auto *p = dynamic_cast<ReferencePlate *>(w); p && p->picked)
+            plate = p;
+    CHECK(plate && !plate->image.isNull());
+    const auto corner = plate->target().topLeft() + QPoint(plate->target().width() / 4, plate->target().height() / 4);
+    QTest::mouseClick(plate, Qt::LeftButton, {}, corner);
+    CHECK(dialog.plan().palette.isEmpty());
+    box("outfit")->setCurrentIndex(box("outfit")->findData("style:ranger"));
+    for (auto dye : {"dye_skinColor", "dye_fabric"}) {
+        dialog.findChild<QToolButton *>(dye)->click();
+        QTest::mouseClick(plate, Qt::LeftButton, {}, corner);
+    }
+    box("base")->setCurrentIndex(box("base")->findData("female"));
+    name->setText("  Mago: gris ");
+    create->click();
+    CHECK(given.anatomy.identity["skinColor"] == "#ff0000" && given.anatomy.outfit["fabric"] == "#ff0000" &&
+          given.anatomy.profile == "female");
+    CHECK(path == root.filePath("Mago- gris/Mago- gris.dgen") && design == sheet() && dialog.isVisible());
+    // An existing folder is never written over.
+    path.clear();
+    CHECK(root.mkpath("Ocupado"));
+    name->setText("Ocupado");
+    create->click();
+    CHECK(path.isEmpty() && dialog.isVisible());
+    name->setText("..");
+    CHECK(!create->isEnabled());
+    agree = true;
+    name->setText("Mago");
+    create->click();
+    CHECK(!path.isEmpty() && dialog.result() == QDialog::Accepted);
+}
 void testKeyring(const QString &step) {
     // Only run against the disposable Secret Service started by keyring.sh.
     CHECK(!qgetenv("GENESIS_TEST_BUS").isEmpty() &&
@@ -300,6 +379,8 @@ int main(int argc, char **argv) {
         testProtocol();
         testDialog(QDir(temp.path()));
         testScene(temp.filePath("RoundTrip.dgen"));
+        CHECK(QDir(temp.path()).mkpath("Personajes"));
+        testCharacter(QDir(temp.filePath("Personajes")));
         std::cout << "OK references (offline)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << "\n";

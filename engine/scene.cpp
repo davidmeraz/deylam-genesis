@@ -1,3 +1,4 @@
+#include "newcharacter.h"
 #include "pieces.h"
 #include "reach.h"
 #include "atlas.h"
@@ -301,6 +302,8 @@ J execute(Scene &s, J j) {
         return identityCommand(s, j);
     if (cmd.startsWith("anatomy."))
         return anatomyCommand(s, j);
+    if (cmd.startsWith("character."))
+        return characterCommand(s, j);
     if (cmd.startsWith("piece."))
         return pieceCommand(s, j);
     if (cmd == "scene.stats")

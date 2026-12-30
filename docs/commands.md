@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.72.0
+# Comandos de Genesis 0.73.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -1222,6 +1222,26 @@ Los proyectos se guardan fuera del repositorio, en `Genesis Projects` dentro de 
 ```sh
 GENESIS_PROJECTS=/ruta/a/proyectos ./scripts/deylam-genesis
 ```
+
+## Nuevo personaje
+
+**Archivo · Nuevo personaje…** (`Ctrl+Shift+N`) arma un personaje completo y lo guarda en `Genesis Projects/<nombre>/<nombre>.dgen`. Una carpeta existente no se sobrescribe.
+
+1. Elige el cuerpo. La lista ofrece los proyectos cuya escena lleva el nombre de su carpeta, un cuerpo nuevo u otro `.dgen`. Se conservan su escultura y sus animaciones, y sus láminas de referencia quedan en el proyecto original.
+2. Elige rostro, cabello, ropa, colores y animación entre los estilos incluidos y las piezas de la biblioteca.
+3. Para diseñar con imágenes, describe al personaje o pulsa **Idea al azar**, escribe tu clave de OpenAI y pulsa **Generar diseño · 1 imagen**. Con **Partir del modelo armado** la vista previa se envía como guía. Con **Retocar el diseño elegido** se envía también el diseño. Los diseños se guardan en `Genesis Projects/Diseños`.
+4. Pulsa **Piel**, **Tela** u otro color y haz clic en la imagen para tomarlo.
+5. Escribe el nombre y pulsa **Crear personaje**. El diseño elegido se copia en `referencia/Diseño.png`, donde lo encuentra **Generar referencias…**.
+
+La imagen es una guía visual. Genesis no convierte el dibujo en geometría: la forma sale de las piezas elegidas y la paleta, de los colores que tomes. La clave funciona como en [Generar referencias](#recordar-la-clave-de-openai).
+
+En la consola, con un proyecto vacío:
+
+```json
+{"command":"character.create","base":"male","face":"/ruta/Rostro.dgpiece","hair":"style:vivo","outfit":"style:hooded","clips":["/ruta/Correr.dgpiece"],"palette":{"skinColor":"#d9a883","hair":"#442211","outfit":{"fabric":"#223344"}}}
+```
+
+`base` admite `male`, `female` o un `.dgen`. Cada parte admite la ruta de una pieza, `style:<nombre>` y `none` para el cabello y la ropa. Una parte omitida queda como en la base.
 
 ## Biblioteca de piezas
 

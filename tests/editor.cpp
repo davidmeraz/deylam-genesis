@@ -782,6 +782,39 @@ static int pieceLibrary(Studio &w) {
     w.dirty = false;
     return 0;
 }
+// Creates a character from the menu. The open one comes back exactly after every preview.
+static int newCharacter(Studio &w) {
+    QTemporaryDir dir;
+    const auto original = w.s;
+    const auto previous = qgetenv("GENESIS_PROJECTS");
+    qputenv("GENESIS_PROJECTS", dir.path().toUtf8());
+    const auto restore = qScopeGuard([&] { previous.isNull() ? qunsetenv("GENESIS_PROJECTS") : qputenv("GENESIS_PROJECTS", previous); });
+    w.dirty = false;
+    bool drawn = false, untouched = false;
+    QTimer::singleShot(0, &w, [&] {
+        auto *dialog = dynamic_cast<CharacterDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        auto *hair = dialog->findChild<QComboBox *>("hair");
+        hair->setCurrentIndex(hair->findData("style:bob"));
+        dialog->rebuild();
+        untouched = w.s.meshes.size() == original.meshes.size() && w.s.anatomy.hair == original.anatomy.hair && !w.dirty;
+        const auto picture = w.portrait(w.s);
+        drawn = !picture.isNull() && picture.height() > picture.width();
+        dialog->findChild<QLineEdit *>("characterName")->setText("Prueba");
+        dialog->findChild<QPushButton *>("createCharacter")->click();
+        if (dialog->isVisible())
+            dialog->close();
+    });
+    press(w, "newCharacter");
+    const auto file = QDir(dir.path()).canonicalPath() + "/Prueba/Prueba.dgen";
+    if (!drawn || !untouched || w.path != file || w.dirty || w.s.anatomy.hair.style != "bob" ||
+        load(file).anatomy.hair.style != "bob")
+        return failed();
+    w.openDocument(original, {});
+    w.dirty = false;
+    return 0;
+}
 static int theme(Studio &w) {
     w.openSpace("body");
     QApplication::processEvents();
@@ -1160,6 +1193,8 @@ int main(int argc, char **argv) {
         if (const int failure = recovery(*next))
             return failure;
         if (const int failure = pieceLibrary(*next))
+            return failure;
+        if (const int failure = newCharacter(*next))
             return failure;
         // Quitting destroys the window while it is still on screen. Its panels must not
         // reach for members that are gone.

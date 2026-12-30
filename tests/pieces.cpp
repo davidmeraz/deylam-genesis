@@ -1,4 +1,5 @@
 #include "atelier.h"
+#include "newcharacter.h"
 #include "identity.h"
 #include "motion.h"
 #include "pieces.h"
@@ -117,6 +118,40 @@ int main() {
         old.data["identity"] = identity;
         applyPiece(bare, old);
         CHECK(bare.anatomy.identity["earSweep"] == 0 && bare.anatomy.identity["ears"] == 80);
+        // A new character from nothing, with built-in styles, a piece and its own colors.
+        CharacterPlan plan;
+        plan.base = "female";
+        plan.face = files["face"];
+        plan.hair = "style:bob";
+        plan.outfit = files["outfit"];
+        plan.clips = {files["clip"]};
+        plan.palette = {{"skinColor", "#c09070"}, {"hair", "#123456"}, {"outfit", J{{"fabric", "#654321"}}}};
+        const auto born = buildCharacter(plan, characterBase(plan.base));
+        CHECK(born.anatomy.profile == "female" && born.anatomy.identity["ears"] == 80);
+        CHECK(born.anatomy.identity["skinColor"] == "#c09070" && born.anatomy.hair.style == "bob" &&
+              born.anatomy.hair.color.name() == "#123456");
+        CHECK(born.anatomy.outfit["fabric"] == "#654321" && born.anatomy.outfit["length"] == 70);
+        CHECK(born.clips.contains("Mage") && currentMaster(born));
+        // From a project: the body, its clips and the parts that the plan does not name stay.
+        source.refs["front"].image = QImage(8, 8, QImage::Format_RGB32);
+        save(source, dir.filePath("base.dgen"), {});
+        CharacterPlan heir;
+        heir.base = dir.filePath("base.dgen");
+        heir.hair = "none";
+        heir.palette = {{"hair", "#ffffff"}};
+        const auto base = characterBase(heir.base);
+        const auto child = buildCharacter(heir, base);
+        CHECK(child.refs.isEmpty() && child.anatomy.hair.locks.empty() && !base.anatomy.hair.locks.empty());
+        CHECK(child.anatomy.outfit == source.anatomy.outfit && child.anatomy.identity == source.anatomy.identity &&
+              child.meshes.first().points == source.meshes.first().points);
+        heir.outfit = files["hair"];
+        CHECK(fails([&] { buildCharacter(heir, base); }));
+        heir.outfit.clear(), heir.face = "none";
+        CHECK(fails([&] { buildCharacter(heir, base); }));
+        Scene command;
+        execute(command, {{"command", "character.create"}, {"base", "male"}, {"hair", "style:short"}});
+        CHECK(command.anatomy.hair.style == "short");
+        CHECK(fails([&] { execute(command, {{"command", "character.create"}}); }));
         std::cout << "OK Pieces: face, hair, clothes, colors and clips move between bodies\n";
         return 0;
     } catch (const std::exception &e) {

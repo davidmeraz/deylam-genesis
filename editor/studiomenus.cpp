@@ -250,6 +250,8 @@ void Studio::buildMenus() {
                             openStage(0);
                     })
         ->setObjectName("new");
+    file->addAction("Nuevo personaje…", QKeySequence("Ctrl+Shift+N"), [this] { newCharacter(); })
+        ->setObjectName("newCharacter");
     file->addAction(toolIcon(folderPath), "Abrir…", QKeySequence::Open, [this] {
         auto f = QFileDialog::getOpenFileName(this, "Abrir", {}, "Genesis (*.dgen)");
         if (!f.isEmpty())

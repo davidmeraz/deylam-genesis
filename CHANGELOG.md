@@ -1,5 +1,12 @@
 # Historial
 
+## 0.73.0 · Nuevo personaje
+
+- Añade **Archivo · Nuevo personaje…** (`Ctrl+Shift+N`): elige cuerpo base, rostro, cabello, ropa, colores y animación, con vista previa en el visor, y crea el proyecto en su propia carpeta.
+- Diseña al personaje con imágenes de OpenAI en la misma ventana. El modelo armado puede ir como guía y un diseño se puede retocar. **Idea al azar** compone una descripción sin usar la API.
+- Toma los colores de piel, cabello, iris y ropa con un clic sobre la imagen.
+- Añade `character.create` en la consola.
+
 ## 0.72.0 · Biblioteca de piezas
 
 - Añade **Herramientas · Biblioteca de piezas** (`Ctrl+Shift+B`) para guardar el rostro, el cabello, la ropa, los colores o la animación de un personaje y aplicarlos a otro, cada uno por separado.
