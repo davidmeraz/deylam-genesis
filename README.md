@@ -1,4 +1,4 @@
-# Deylam Genesis 0.74.0
+# Deylam Genesis 0.75.0
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -7,6 +7,10 @@ Editor de geometría 3D para personajes anime. Permite estimar proporciones a pa
 Abre **Herramientas → Anatomía · 31 zonas**. Importa la carpeta de láminas, calibra la estatura y revisa los ocho puntos de altura sobre la vista frontal. Proyecta el esqueleto y mide los volúmenes. En una escena vacía puedes crear una base, comparar su silueta y preparar codos y rodillas para la animación.
 
 Las cuatro vistas ortográficas del cuerpo guían el ajuste. En [Ajustar contorno por zona](docs/commands.md#ajustar-contorno-por-zona) puedes simular cambios en 11 regiones del tronco y las extremidades a partir de las láminas guardadas. El editor comprueba la deformación durante el clip antes de aplicar cada cambio. Las otras 19 láminas sirven de guía visual. Una vez elegido un clip, evalúa los pesos y las correcciones. **Validar cuadro por cuadro** permite revisar también la marcha y la carrera sin reemplazar el clip activo. Consulta el [flujo completo y los comandos](docs/commands.md#atlas-anatómico).
+
+## Inicio
+
+Al abrir Genesis sin un proyecto aparece solo **Inicio** (**Ctrl+Mayús+H** desde el editor) con tus proyectos y el paso en que quedó cada personaje. El editor se abre con tu elección. **Nuevo personaje** te lleva por cuatro pasos: base, referencias, armado y modelado. Consulta [Inicio y nuevo personaje](docs/commands.md#nuevo-personaje).
 
 ## Referencias con Sunburst
 

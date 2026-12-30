@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.74.0
+# Comandos de Genesis 0.75.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -1240,15 +1240,20 @@ GENESIS_PROJECTS=/ruta/a/proyectos ./scripts/deylam-genesis
 
 ## Nuevo personaje
 
-**Archivo · Nuevo personaje…** (`Ctrl+Shift+N`) arma un personaje completo y lo guarda en `Genesis Projects/<nombre>/<nombre>.dgen`. Una carpeta existente no se sobrescribe.
+**Archivo · Inicio…** (`Ctrl+Shift+H`) muestra los proyectos de `Genesis Projects`. Al abrir Genesis sin un archivo aparece solo, y el editor se abre cuando eliges un proyecto, creas un personaje o pulsas **Ir al editor**. Si lo cierras antes, Genesis termina. Elige uno para abrir su escena principal, que es la que lleva el nombre de la carpeta o, si no existe, la más reciente. Haz doble clic en otra escena de la lista para abrirla.
 
-1. Elige el cuerpo. La lista ofrece los proyectos cuya escena lleva el nombre de su carpeta, un cuerpo nuevo u otro `.dgen`. Se conservan su escultura y sus animaciones, y sus láminas de referencia quedan en el proyecto original.
-2. Elige rostro, cabello, ropa, colores y animación entre los estilos incluidos y las piezas de la biblioteca.
-3. Para diseñar con imágenes, describe al personaje o pulsa **Idea al azar**, escribe tu clave de OpenAI y pulsa **Generar diseño · 1 imagen**. Con **Partir del modelo armado** la vista previa se envía como guía. Con **Retocar el diseño elegido** se envía también el diseño. Los diseños se guardan en `Genesis Projects/Diseños`.
-4. Pulsa **Piel**, **Tela** u otro color y haz clic en la imagen para tomarlo.
-5. Escribe el nombre y pulsa **Crear personaje**. El diseño elegido se copia en `referencia/Diseño.png`, donde lo encuentra **Referencia suelta o lámina 2 × 2…**.
+**Nuevo personaje** (`Ctrl+Shift+N`) sigue cuatro pasos:
 
-La imagen es una guía visual. Genesis no convierte el dibujo en geometría: la forma sale de las piezas elegidas y la paleta, de los colores que tomes. La clave funciona como en [Generar referencias](#recordar-la-clave-de-openai).
+1. **Base:** elige el cuerpo de un proyecto, uno de fábrica u otro `.dgen`, y escribe el nombre. Se copian su cuerpo, su esqueleto y sus animaciones, y sus láminas quedan en el proyecto original. El personaje se guarda en `Genesis Projects/<nombre>/<nombre>.dgen`. Una carpeta existente no se sobrescribe.
+2. **Referencias:** dibuja las vistas en la [mesa de referencias](#mesa-de-referencias). **Seguir sin dibujos** pasa al armado.
+3. **Armado:** elige rostro, cabello, ropa, colores y animación entre los estilos incluidos y la biblioteca. Pulsa **Piel**, **Tela** u otro color y haz clic en el dibujo para tomarlo.
+4. **Modelado:** trabaja en el editor con los dibujos detrás del modelo.
+
+Cada paso se guarda antes del siguiente. Si cierras una ventana, el personaje queda en ese paso y puedes seguir desde **Inicio**. El paso se anota en `personaje.json`, en la carpeta del proyecto. Un proyecto sin ese archivo se abre directamente en el editor.
+
+**Herramientas · Armar con piezas y colores…** repite el armado en cualquier personaje nativo sin cambios manuales en la malla. Se puede deshacer.
+
+Los dibujos son guías visuales. Genesis no los convierte en geometría: la forma sale de la base y de las piezas elegidas.
 
 En la consola, con un proyecto vacío:
 

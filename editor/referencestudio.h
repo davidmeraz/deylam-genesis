@@ -34,6 +34,7 @@ class ReferenceStudio final : public QDialog {
     void openOrigin(const QString &path);
     void openDrawing(int cell, const QString &path);
     void showStep(int);
+    void guide(const QString &journey); // Says the step of the way it belongs to, and lets it be skipped
 
   private:
     struct Version {
@@ -55,20 +56,20 @@ class ReferenceStudio final : public QDialog {
     QList<Slot> slots_;
     QList<Job> queue;
     int planned = 0, step = 0;
-    bool waiting = false, closeUp = false;
+    bool waiting = false, closeUp = false, skipped = false;
     QImage origin;
     QList<QAbstractButton *> steps;
     QStackedWidget *stage, *side;
     MarkPlate *source, *plate;
     ReferenceBoard *board;
     QPlainTextEdit *idea, *keep, *fixes;
-    QLabel *swatches, *title, *message, *summary;
+    QLabel *swatches, *title, *message, *summary, *way;
     QListWidget *versions;
     QSlider *mix;
     Section *settings;
     ApiKeyField *key;
     QComboBox *quality;
-    QPushButton *drawOrigin, *advance, *redo, *fix, *look, *cancel, *back;
+    QPushButton *drawOrigin, *advance, *redo, *fix, *look, *cancel, *skip;
     QList<QCheckBox *> uses;
     void buildSteps(QVBoxLayout *);
     QWidget *originPage();
@@ -88,4 +89,8 @@ class ReferenceStudio final : public QDialog {
     void recall();
     void reject() override;
 };
+// Image that a saved table started from.
+QImage tableOrigin(const QString &folder);
+// Description put together from lists. The same seed gives the same idea.
+QString characterIdea(quint32 seed);
 } // namespace deylam

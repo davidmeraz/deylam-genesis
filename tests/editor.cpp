@@ -2,6 +2,7 @@
 #define main editorMain
 #include "character.h"
 #include "referenceboard.h"
+#include "referenceplate.h"
 #include "../editor/main.cpp"
 #undef main
 #include "plates.h"
@@ -821,36 +822,133 @@ static int referenceTable(Studio &w) {
     w.dirty = false;
     return 0;
 }
-// Creates a character from the menu. The open one comes back exactly after every preview.
+// The first screen comes alone, and the editor opens with the new character.
+static int launcher(QVulkanInstance &instance) {
+    QTemporaryDir dir;
+    const auto root = QDir(dir.path()).canonicalPath();
+    const auto previous = qgetenv("GENESIS_PROJECTS");
+    qputenv("GENESIS_PROJECTS", root.toUtf8());
+    const auto restore = qScopeGuard([&] { previous.isNull() ? qunsetenv("GENESIS_PROJECTS") : qputenv("GENESIS_PROJECTS", previous); });
+    QFile broken(root + "/Roto.dgen");
+    if (!QDir(root).mkpath("Roto") || !broken.open(QIODevice::WriteOnly) || !broken.rename(root + "/Roto/Roto.dgen"))
+        return failed();
+    broken.close();
+    Studio w(instance, false);
+    w.openHub();
+    if (w.isVisible() || !w.hub->isVisible())
+        return failed();
+    // A project that cannot be read leaves the first screen there and says why.
+    auto *enter = w.hub->findChild<QPushButton *>("hubEnter");
+    enter->click();
+    if (w.isVisible() || !w.hub->isVisible() || !w.hub->isEnabled())
+        return failed();
+    w.hub->findChild<QListWidget *>("hubProjects")->setCurrentRow(0);
+    bool answered = false, alone = false, pictured = false, skipped = false;
+    QTimer hand;
+    QObject::connect(&hand, &QTimer::timeout, &w, [&] {
+        auto *top = QApplication::activeModalWidget();
+        if (auto *base = dynamic_cast<BaseDialog *>(top)) {
+            if (std::exchange(answered, true))
+                return base->close(), void();
+            alone = !w.isVisible();
+            auto *bases = base->findChild<QListWidget *>("bases");
+            bases->setCurrentRow(bases->count() - 1); // The broken project is the first
+            for (auto *child : base->findChildren<QWidget *>())
+                if (auto *plate = dynamic_cast<ReferencePlate *>(child))
+                    pictured = !plate->image.isNull();
+            base->findChild<QLineEdit *>("characterName")->setText("Solo");
+            base->findChild<QPushButton *>("createBase")->click();
+        } else if (auto *table = dynamic_cast<ReferenceStudio *>(top)) {
+            skipped = !dynamic_cast<ReferenceBoard *>(table->findChild<QWidget *>("referenceBoard"))->cells[0].model.isNull();
+            table->findChild<QPushButton *>("skipDrawings")->click();
+        } else if (auto *parts = dynamic_cast<CharacterDialog *>(top))
+            parts->close();
+    });
+    hand.start(20);
+    enter->click();
+    hand.stop();
+    const auto file = root + "/Solo/Solo.dgen";
+    if (!alone || !pictured || !skipped || !w.isVisible() || w.hub->isVisible() || w.path != file || w.dirty ||
+        journeyStep(root + "/Solo") != AssemblyStep || projectPreview(file).isNull())
+        return failed();
+    return 0;
+}
+// The preview of another character does not show the one that is open.
+static int portraits(Studio &w) {
+    const auto original = w.s;
+    const auto open = w.portrait(w.s);
+    auto dressed = w.s;
+    execute(dressed, {{"command", w.s.anatomy.hair.locks.empty() ? "strands.create" : "strands.clear"}});
+    const auto other = w.portrait(dressed);
+    // The difference has to be plain to see around the head.
+    int changed = 0;
+    for (int y = 0; y < open.height() / 3; y += 4)
+        for (int x = 0; x < open.width(); x += 4)
+            changed += qAbs(qGray(open.pixel(x, y)) - qGray(other.pixel(x, y))) > 12;
+    if (open.size() != other.size() || changed < 40 || w.portrait(w.s) != open || w.s.meshes.size() != original.meshes.size())
+        return failed();
+    return 0;
+}
+// Goes from the first screen to a character ready to model, with a stop in the middle.
 static int newCharacter(Studio &w) {
     QTemporaryDir dir;
+    const auto root = QDir(dir.path()).canonicalPath();
     const auto original = w.s;
     const auto previous = qgetenv("GENESIS_PROJECTS");
-    qputenv("GENESIS_PROJECTS", dir.path().toUtf8());
+    qputenv("GENESIS_PROJECTS", root.toUtf8());
     const auto restore = qScopeGuard([&] { previous.isNull() ? qunsetenv("GENESIS_PROJECTS") : qputenv("GENESIS_PROJECTS", previous); });
     w.dirty = false;
-    bool drawn = false, untouched = false;
-    QTimer::singleShot(0, &w, [&] {
-        auto *dialog = dynamic_cast<CharacterDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return;
-        auto *hair = dialog->findChild<QComboBox *>("hair");
-        hair->setCurrentIndex(hair->findData("style:bob"));
-        dialog->rebuild();
-        untouched = w.s.meshes.size() == original.meshes.size() && w.s.anatomy.hair == original.anatomy.hair && !w.dirty;
-        const auto picture = w.portrait(w.s);
-        drawn = !picture.isNull() && picture.height() > picture.width();
-        dialog->findChild<QLineEdit *>("characterName")->setText("Prueba");
-        dialog->findChild<QPushButton *>("createCharacter")->click();
-        if (dialog->isVisible())
-            dialog->close();
+    QStringList seen;
+    bool stop = true, untouched = false;
+    // Answers each window of the way as it appears.
+    QTimer hand;
+    QObject::connect(&hand, &QTimer::timeout, &w, [&] {
+        auto *top = QApplication::activeModalWidget();
+        if (auto *base = dynamic_cast<BaseDialog *>(top)) {
+            seen << "base";
+            untouched = w.s.meshes.size() == original.meshes.size() && !w.dirty;
+            base->findChild<QLineEdit *>("characterName")->setText("Prueba");
+            base->findChild<QPushButton *>("createBase")->click();
+        } else if (auto *table = dynamic_cast<ReferenceStudio *>(top)) {
+            seen << "table";
+            auto *board = dynamic_cast<ReferenceBoard *>(table->findChild<QWidget *>("referenceBoard"));
+            board->cells[4].model.save(root + "/vista.png");
+            table->openOrigin(root + "/vista.png");
+            table->openDrawing(4, root + "/vista.png");
+            table->showStep(2);
+            table->findChild<QPushButton *>("advance")->click();
+        } else if (auto *parts = dynamic_cast<CharacterDialog *>(top)) {
+            seen << "parts";
+            if (std::exchange(stop, false))
+                return parts->close(), void();
+            auto *hair = parts->findChild<QComboBox *>("hair");
+            hair->setCurrentIndex(hair->findData("style:bob"));
+            parts->findChild<QPushButton *>("applyCharacter")->click();
+        }
     });
-    press(w, "newCharacter");
-    const auto file = QDir(dir.path()).canonicalPath() + "/Prueba/Prueba.dgen";
-    if (!drawn || !untouched || w.path != file || w.dirty || w.s.anatomy.hair.style != "bob" ||
-        load(file).anatomy.hair.style != "bob")
+    hand.start(20);
+    press(w, "openHub");
+    if (!w.hub || !w.hub->isVisible() || QApplication::activeModalWidget())
+        return failed();
+    w.hub->findChild<QPushButton *>("hubEnter")->click(); // The only card is the new character
+    const auto file = root + "/Prueba/Prueba.dgen";
+    if (seen != QStringList{"base", "table", "parts"} || !untouched || w.path != file || w.dirty || w.hub->isVisible() ||
+        journeyStep(root + "/Prueba") != AssemblyStep || !load(file).refs.contains("front"))
+        return failed();
+    // Another day it goes on from the step where it was left.
+    w.openDocument(original, {});
+    seen.clear();
+    press(w, "openHub");
+    auto *enter = w.hub->findChild<QPushButton *>("hubEnter");
+    if (enter->text() != "Seguir en Armado")
+        return failed();
+    enter->click();
+    hand.stop();
+    if (seen != QStringList{"parts"} || w.path != file || w.dirty || w.s.anatomy.hair.style != "bob" ||
+        load(file).anatomy.hair.style != "bob" || !load(file).refs.contains("front") || journeyStep(root + "/Prueba") != ModelingStep)
         return failed();
     w.openDocument(original, {});
+    w.hub.reset(); // It belongs to the folder of the test
     w.dirty = false;
     return 0;
 }
@@ -1234,6 +1332,10 @@ int main(int argc, char **argv) {
         if (const int failure = pieceLibrary(*next))
             return failure;
         if (const int failure = referenceTable(*next))
+            return failure;
+        if (const int failure = launcher(instance))
+            return failure;
+        if (const int failure = portraits(*next))
             return failure;
         if (const int failure = newCharacter(*next))
             return failure;

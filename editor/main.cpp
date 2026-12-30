@@ -57,6 +57,17 @@ int main(int argc, char **argv) {
                 return 0;
             }
         }
+        const QString recovery = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/recovery";
+        if (endpoint && parser.positionalArguments().isEmpty()) {
+            // Without a project, the first screen comes alone. The editor opens with the choice.
+            app.setQuitOnLastWindowClosed(false);
+            w.startRecovery(recovery);
+            w.offerRecovery();
+            if (!w.isVisible())
+                w.openHub();
+            app.setQuitOnLastWindowClosed(true);
+            return app.exec();
+        }
         w.show();
         if (parser.isSet("benchmark")) {
             w.viewportContainer->setFixedSize(1920, 1080);
@@ -108,8 +119,7 @@ int main(int argc, char **argv) {
             if (!batch && jobs.isEmpty())
                 w.openStage(0);
             if (endpoint) {
-                w.startRecovery(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
-                                "/recovery");
+                w.startRecovery(recovery);
                 w.offerRecovery();
             }
             if (parser.isSet("benchmark")) {

@@ -16,6 +16,7 @@
 #include "objectpanel.h"
 #include "piecelibrary.h"
 #include "characterdialog.h"
+#include "hub.h"
 #include "staff.h"
 #include "section.h"
 #include "atelierpanel.h"
@@ -217,7 +218,16 @@ class Studio : public QMainWindow {
     QString key() const { return QStringList{"front", "side", "back", "top"}[side->currentIndex()]; }
     void syncRef();
     void generateReferences();
-    void openReferenceStudio();
+    QString tableFolder() const;
+    // The three return true to go on with the way of a new character.
+    bool openReferenceStudio(bool guided = false);
+    bool assembleCharacter(bool guided = false);
+    void continueCharacter(int step);
+    // Created the first time it opens. It has no parent, because it can be alone on the screen.
+    std::unique_ptr<Hub> hub;
+    void openHub();
+    void reveal(); // Shows the editor and waits until its viewport can draw
+    QImage projectPicture(const QString &file, bool draw);
     QImage capture(const Scene &, bool square);
     PieceLibrary *pieces = nullptr; // Created the first time it opens
     void openPieces();

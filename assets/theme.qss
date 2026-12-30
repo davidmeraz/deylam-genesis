@@ -178,4 +178,7 @@ QToolBar#main #outfitFocus QToolButton {padding:7px 10px;}
 #atelier QPushButton#dress, #atelier QPushButton#tryPlay:checked {color:@silk@;background:@silkFill@;border:1px solid @silkLine@;}
 #atelier QLabel#fitNote {background:@panel@;color:@muted@;padding:7px;border-radius:5px;}
 #pieceList::item {height:170px;padding:4px;}
+QListWidget#hubProjects::item,QListWidget#bases::item {height:262px;}
+QLabel#hubTitle {font-size:18px;font-weight:bold;}
+QListWidget#drawings::item {height:74px;padding:3px;}
 QListWidget#versions::item {height:80px;padding:3px;}

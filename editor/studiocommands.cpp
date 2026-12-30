@@ -67,6 +67,7 @@ McpHandler Studio::editorEndpoint(QString root) {
         return snap();
     };
     hooks.commit = [this](const Scene &next, QString name, J args) {
+        reveal(); // Work from outside is always seen
         if (name == "genesis_compare") {
             showComparison();
             // The window repeats the pose of the report.
@@ -190,6 +191,10 @@ McpHandler Studio::editorEndpoint(QString root) {
             return QByteArray{};
         QScopedValueRollback guard(receiving, true);
         if (line.trimmed() == "activate") {
+            if (!isVisible()) {
+                openHub();
+                return QByteArray("ok");
+            }
             if (isMinimized())
                 showNormal();
             raise();

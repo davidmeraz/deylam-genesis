@@ -1,5 +1,13 @@
 # Historial
 
+## 0.75.0 · Inicio
+
+- Añade **Archivo · Inicio** (`Ctrl+Shift+H`), que aparece solo al abrir Genesis sin un proyecto. El editor se abre con la elección. Muestra los proyectos con su imagen, sus escenas y el paso en que quedó cada personaje.
+- **Nuevo personaje** sigue cuatro pasos: base, referencias, armado y modelado. Cada uno se guarda antes del siguiente y se puede retomar otro día.
+- Añade **Herramientas · Armar con piezas y colores** para vestir al personaje abierto con la biblioteca y tomar los colores de sus dibujos.
+- El diseño con imágenes de la ventana anterior pasa a la mesa de referencias, junto con **Idea al azar**.
+- Corrige la vista previa de otro personaje cuando el abierto tiene detalle esculpido: mostraba el abierto.
+
 ## 0.74.0 · Mesa de referencias
 
 - Añade **Herramientas · Mesa de referencias** (`Ctrl+Shift+G`): una imagen de origen, ocho vistas de cabeza y cuerpo sobre las alturas del modelo, y su lugar detrás de él.

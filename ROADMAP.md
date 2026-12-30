@@ -64,6 +64,7 @@
 | 0.72.0 Biblioteca de piezas | Rostro, cabello, ropa, colores y animaciones reutilizables entre personajes. |
 | 0.73.0 Nuevo personaje | Personaje armado desde una base y la biblioteca, con diseño por imágenes y paleta tomada de ellas. |
 | 0.74.0 Mesa de referencias | Ocho vistas del personaje desde una sola imagen, alineadas con el modelo y corregidas con marcas. |
+| 0.75.0 Inicio | Proyectos a la vista y un camino guiado desde la base hasta el modelado. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
 Las versiones posteriores a 0.52.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

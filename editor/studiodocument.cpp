@@ -107,15 +107,20 @@ void Studio::generateReferences() {
 QImage Studio::capture(const Scene &character, bool square) {
     if (!v->isExposed() || !v->isValid() || !v->supportsGrab())
         return {};
-    auto restore = qScopeGuard([this, open = s] {
+    auto restore = qScopeGuard([this, open = s, moving = v->motionMode] {
         s = open;
+        v->motionMode = moving;
         v->plainBackground = false;
+        v->updateBody();
         ++v->geom;
         v->refresh(false);
     });
     v->plainBackground = square;
+    v->motionMode = false; // At rest, whatever is playing
     s = character;
     s.grid = s.axes = s.guides = s.quad = false;
+    // A sculpted character is drawn from its own copy in full detail.
+    v->updateBody();
     ++v->geom;
     const auto image = v->grab();
     // The span of the camera covers the short side of the viewport.
@@ -127,22 +132,24 @@ QImage Studio::capture(const Scene &character, bool square) {
 QImage Studio::portrait(const Scene &character) {
     return capture(character, false);
 }
-void Studio::openReferenceStudio() {
+QString Studio::tableFolder() const {
+    // Each project has its own table, next to its other references.
+    return path.isEmpty() ? projectsDirectory() + "/Diseños/Mesa sin título"
+                          : QFileInfo(path).absoluteDir().filePath("referencia/Mesa " + QFileInfo(path).completeBaseName());
+}
+bool Studio::openReferenceStudio(bool guided) {
     v->finish(false);
     if (objects)
         switchEditor(false);
     motion->play(false);
     if (!nativeBody(s) || !currentMaster(s)) {
         message("Abre un personaje nativo sin cambios manuales en la malla para usar la mesa de referencias");
-        return;
+        return false;
     }
     openSpace("preview");
-    // Each project has its own table, next to its other references.
-    const auto folder = path.isEmpty() ? projectsDirectory() + "/Diseños/Mesa sin título"
-                                       : QFileInfo(path).absoluteDir().filePath("referencia/Mesa " + QFileInfo(path).completeBaseName());
     QNetworkAccessManager network;
     ReferenceStudio table(
-        this, s, folder,
+        this, s, tableFolder(),
         [this](const QString &row, const QString &view) {
             Scene shot = s;
             const auto frame = turnaroundFrame(shot, row);
@@ -153,8 +160,12 @@ void Studio::openReferenceStudio() {
             return capture(shot, true);
         },
         network);
+    if (guided)
+        table.guide(journeyText(ReferenceStep));
     if (table.exec() != QDialog::Accepted)
-        return;
+        return false;
+    if (table.drawings().isEmpty())
+        return true;
     const auto old = s;
     try {
         bool head = false;
@@ -171,9 +182,58 @@ void Studio::openReferenceStudio() {
         execute(s, {{"command", "camera.set"}, {"view", "front"}});
         record(old, "Aplicar mesa de referencias");
         message("Dibujos colocados detrás del modelo. Guarda el proyecto para conservarlos.");
+        return true;
     } catch (const std::exception &e) {
         s = old;
         sync();
+        message(QString::fromUtf8(e.what()));
+        return false;
+    }
+}
+bool Studio::assembleCharacter(bool guided) {
+    v->finish(false);
+    if (objects)
+        switchEditor(false);
+    motion->play(false);
+    if (!nativeBody(s) || !currentMaster(s)) {
+        message("Abre un personaje nativo sin cambios manuales en la malla para armarlo");
+        return false;
+    }
+    openSpace("preview");
+    QList<CharacterDialog::Drawing> drawings;
+    if (const auto origin = tableOrigin(tableFolder()); !origin.isNull())
+        drawings << CharacterDialog::Drawing{"Origen", origin};
+    for (auto [key, label] : {std::pair{"front", "Cuerpo · frente"}, {"face_front", "Cabeza · frente"}, {"side", "Cuerpo · perfil izquierdo"},
+                              {"sideRight", "Cuerpo · perfil derecho"}, {"back", "Cuerpo · espalda"}, {"hair_back", "Cabeza · espalda"}})
+        if (const auto image = s.refs.value(key).image; !image.isNull())
+            drawings << CharacterDialog::Drawing{label, image};
+    CharacterDialog dialog(this, s, projectsDirectory() + "/Biblioteca", drawings, [this](const Scene &character) { return portrait(character); });
+    if (guided)
+        dialog.guide(journeyText(AssemblyStep));
+    if (dialog.exec() != QDialog::Accepted)
+        return false;
+    const auto old = s;
+    s = dialog.character();
+    record(old, "Armar personaje");
+    message("Personaje armado. Guarda el proyecto para conservarlo.");
+    return true;
+}
+void Studio::continueCharacter(int step) {
+    const auto folder = QFileInfo(path).absolutePath();
+    // Each step is saved before the next one. Closing a window leaves the way there.
+    const auto finished = [&](int next) {
+        if (dirty && !write())
+            return false;
+        setJourneyStep(folder, next);
+        return true;
+    };
+    try {
+        if (step <= ReferenceStep && (!openReferenceStudio(true) || !finished(AssemblyStep)))
+            return;
+        if (step <= AssemblyStep && (!assembleCharacter(true) || !finished(ModelingStep)))
+            return;
+        message("Personaje listo para modelar. Los dibujos están detrás del modelo.");
+    } catch (const std::exception &e) {
         message(QString::fromUtf8(e.what()));
     }
 }
@@ -182,26 +242,125 @@ void Studio::newCharacter() {
     if (objects)
         switchEditor(false);
     motion->play(false);
-    openSpace("preview");
-    QNetworkAccessManager network;
-    CharacterDialog dialog(
-        this, projectsDirectory(), [this](const Scene &character) { return portrait(character); },
-        [this](const Scene &character, const QString &file, const QImage &design) {
+    if (isVisible())
+        openSpace("preview");
+    BaseDialog dialog(
+        isVisible() ? static_cast<QWidget *>(this) : hub.get(), projectsDirectory(), [this](const Scene &character) { return portrait(character); },
+        [this](const QString &file) { return projectPicture(file, false); },
+        [this](const Scene &character, const QString &file) {
             if (!discard())
                 return false;
-            const QDir folder = QFileInfo(file).dir();
-            require(QDir().mkpath(folder.path()), "No se pudo crear la carpeta del personaje");
+            reveal();
+            const auto folder = QFileInfo(file).absolutePath();
+            require(QDir().mkpath(folder), "No se pudo crear la carpeta del personaje");
             save(character, file, portrait(character));
-            // The reference window looks for its guides here.
-            if (!design.isNull())
-                require(folder.mkpath("referencia") && design.save(folder.filePath("referencia/Diseño.png")),
-                        "No se pudo guardar el diseño");
+            setJourneyStep(folder, ReferenceStep);
             openDocument(character, file);
-            message("Personaje creado en " + folder.path());
             return true;
-        },
-        network);
-    dialog.exec();
+        });
+    if (dialog.exec() == QDialog::Accepted)
+        continueCharacter(ReferenceStep);
+}
+QImage Studio::projectPicture(const QString &file, bool draw) {
+    if (const auto saved = projectPreview(file); !saved.isNull())
+        return saved;
+    // Projects saved without a window have no picture. It is drawn once for each version of the file.
+    const QFileInfo info(file);
+    const auto key = QCryptographicHash::hash((info.absoluteFilePath() + QString::number(info.lastModified().toMSecsSinceEpoch())).toUtf8(),
+                                              QCryptographicHash::Sha1).toHex();
+    const QDir folder(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/previews");
+    const auto kept = folder.filePath(QString::fromLatin1(key) + ".png");
+    if (QImage image(kept); !image.isNull() || !draw)
+        return image;
+    auto scene = load(file);
+    if (nativeBody(scene))
+        execute(scene, {{"command", "celestial.frame"}, {"region", "full"}});
+    else if (!scene.meshes.isEmpty())
+        scene.frame();
+    auto image = portrait(scene);
+    if (image.isNull())
+        return {};
+    image = image.scaledToHeight(480, Qt::SmoothTransformation);
+    if (folder.mkpath("."))
+        image.save(kept);
+    return image;
+}
+void Studio::reveal() {
+    if (isVisible())
+        return;
+    const QScopedValueRollback<bool> starting(busy, true);
+    if (hub)
+        hub->setEnabled(false);
+    show();
+    // Wayland can map the window before the Vulkan child is exposed, above all on another workspace.
+    QEventLoop loop;
+    QTimer watch;
+    QElapsedTimer exposed;
+    connect(&watch, &QTimer::timeout, &loop, [&] {
+        if (!v->isExposed()) {
+            exposed.invalidate();
+            return;
+        }
+        if (!exposed.isValid())
+            exposed.start();
+        if (v->isValid() && v->frames > 0)
+            loop.quit();
+        else if (exposed.elapsed() > 15000) {
+            qCritical("Viewport Vulkan no disponible");
+            QCoreApplication::exit(2);
+            loop.quit();
+        }
+    });
+    watch.start(50);
+    loop.exec();
+    if (hub)
+        hub->setEnabled(true);
+}
+void Studio::openHub() {
+    if (!hub) {
+        const auto open = [this](const QString &file) {
+            try {
+                run({{"command", "project.open"}, {"path", file}});
+                return path == file;
+            } catch (const std::exception &e) {
+                hub->say(QString::fromUtf8(e.what()));
+                return false;
+            }
+        };
+        hub = std::make_unique<Hub>(
+            projectsDirectory(),
+            Hub::Actions{[this, open](const QString &file, int step) {
+                             if (open(file) && !objects && step < ModelingStep)
+                                 continueCharacter(step);
+                         },
+                         [this] { newCharacter(); },
+                         [this, open] {
+                             const auto file = QFileDialog::getOpenFileName(hub.get(), "Abrir", projectsDirectory(), "Genesis (*.dgen)");
+                             if (!file.isEmpty())
+                                 open(file);
+                         },
+                         [this] {
+                             if (!isVisible()) {
+                                 reveal();
+                                 openStage(0);
+                             }
+                             hub->hide();
+                         },
+                         [this](const QString &file, bool draw) {
+                             return draw && (!idle() || !v->isExposed()) ? QImage() : projectPicture(file, draw);
+                         }});
+        // Alone on the screen, closing it closes Genesis.
+        connect(hub.get(), &QDialog::rejected, this, [this] {
+            if (!isVisible())
+                QCoreApplication::quit();
+        });
+    }
+    hub->reload();
+    hub->winId();
+    hub->windowHandle()->setTransientParent(isVisible() ? windowHandle() : nullptr);
+    hub->show();
+    hub->raise();
+    hub->activateWindow();
 }
 void Studio::openPieces() {
     if (!pieces)
@@ -241,6 +400,8 @@ void Studio::resetView() {
     v->missing.clear();
 }
 void Studio::openDocument(const Scene &next, QString file) {
+    if (hub && hub->isVisible())
+        reveal();
     motion->play(false);
     if (objects != isObjectProject(next))
         exchangeDocuments();
@@ -266,6 +427,8 @@ void Studio::openDocument(const Scene &next, QString file) {
         legs->project(file);
         v->motionMode = duration(s.motion) > 0 && motionReady(s);
     }
+    if (hub)
+        hub->hide();
     history = {};
     path = file;
     dirty = false;
@@ -322,6 +485,8 @@ void Studio::closeEvent(QCloseEvent *e) {
                 return;
             }
         }
+        if (hub)
+            hub->hide(); // It would keep Genesis running without the editor
         // The next session starts without the timeline and the guides of a space.
         if (animating) {
             v->motionMode = false;

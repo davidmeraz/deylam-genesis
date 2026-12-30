@@ -94,6 +94,7 @@ void Studio::offerRecovery() {
         else if (box.clickedButton() == restore) {
             try {
                 const auto scene = load(copy.file);
+                reveal();
                 openDocument(scene, copy.project);
                 changed();
                 recovery->adopt(copy);

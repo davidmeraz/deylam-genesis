@@ -1,5 +1,6 @@
 #include "atlasdialog.h"
 #include "characterdialog.h"
+#include "hub.h"
 #include "identity.h"
 #include "referenceboard.h"
 #include "referencestudio.h"
@@ -203,49 +204,24 @@ void testDialog(const QDir &root) {
     apply->click();
     CHECK(dialog.result() == QDialog::Accepted && scene.refs.size() == 1);
 }
+// Plain background with a figure from 10 % to 90 % of the height.
+QImage figure(QColor color = QColor(60, 40, 30)) {
+    QImage image(200, 200, QImage::Format_RGB32);
+    image.fill(QColor(205, 205, 205));
+    QPainter p(&image);
+    p.fillRect(QRect(80, 20, 40, 160), color);
+    return image;
+}
 void testCharacter(const QDir &root) {
     CHECK(characterIdea(7) == characterIdea(7) && characterIdea(7) != characterIdea(8));
-    Network network;
-    Scene given;
-    QString path;
-    QImage design;
-    bool agree = false;
-    CharacterDialog dialog(
-        nullptr, root.path(), [](const Scene &) { return sheet(); },
-        [&](const Scene &s, const QString &file, const QImage &image) {
-            given = s, path = file, design = image;
-            return agree;
-        },
-        network);
-    auto button = [&](const char *id) { return dialog.findChild<QPushButton *>(id); };
+    Scene scene;
+    execute(scene, {{"command", "anatomy.create"}, {"profile", "female"}});
+    scene.refs["front"].image = figure();
+    CharacterDialog dialog(nullptr, scene, root.filePath("Biblioteca"), {{"Frente", sheet()}, {"Espalda", figure()}},
+                           [](const Scene &) { return sheet(); });
     auto box = [&](const char *id) { return dialog.findChild<QComboBox *>(id); };
-    auto *generate = button("generateDesign"), *create = button("createCharacter");
-    auto *name = dialog.findChild<QLineEdit *>("characterName");
-    auto *text = dialog.findChild<QPlainTextEdit *>("description");
-    auto *list = dialog.findChild<QListWidget *>("designs");
-    CHECK(!create->isEnabled() && list->count() == 0 && dialog.plan().palette.isEmpty());
-    dialog.findChild<QLineEdit *>("apiKey")->setText("test-secret");
-    generate->click(); // nothing to draw yet
-    CHECK(network.calls == 0);
-    button("idea")->click();
-    CHECK(!text->toPlainText().isEmpty() && network.calls == 0);
-    // The model goes as a guide, and later the chosen design too.
-    generate->click();
-    CHECK(network.calls == 1 && !generate->isEnabled() && network.sent.count("name=\"image[]\"") == 1);
-    network.last->complete(200, response(sheet()));
-    CHECK(list->count() == 1 && generate->isEnabled());
-    CHECK(QDir(root.filePath("Diseños")).entryList(QDir::Files).size() == 1);
-    dialog.findChild<QCheckBox *>("retouch")->setChecked(true);
-    generate->click();
-    CHECK(network.sent.count("name=\"image[]\"") == 2);
-    network.last->complete(401, "test-secret");
-    CHECK(list->count() == 1 && generate->isEnabled());
-    dialog.findChild<QCheckBox *>("useModel")->setChecked(false);
-    dialog.findChild<QCheckBox *>("retouch")->setChecked(false);
-    generate->click();
-    CHECK(network.last->url().path().endsWith("/generations"));
-    network.last->abort();
-    // A color taken from the design reaches the skin and the clothes.
+    CHECK(dialog.plan().palette.isEmpty() && dialog.findChild<QListWidget *>("drawings")->count() == 2);
+    // A color taken from the drawing reaches the skin and the clothes.
     dialog.show();
     QApplication::processEvents();
     ReferencePlate *plate = nullptr;
@@ -261,32 +237,88 @@ void testCharacter(const QDir &root) {
         dialog.findChild<QToolButton *>(dye)->click();
         QTest::mouseClick(plate, Qt::LeftButton, {}, corner);
     }
-    box("base")->setCurrentIndex(box("base")->findData("female"));
-    name->setText("  Mago: gris ");
-    create->click();
+    // The last change counts even when its preview was still waiting.
+    box("hair")->setCurrentIndex(box("hair")->findData("style:bob"));
+    dialog.findChild<QPushButton *>("applyCharacter")->click();
+    const auto &given = dialog.character();
+    CHECK(dialog.result() == QDialog::Accepted && given.anatomy.hair.style == "bob");
     CHECK(given.anatomy.identity["skinColor"] == "#ff0000" && given.anatomy.outfit["fabric"] == "#ff0000" &&
           given.anatomy.profile == "female");
-    CHECK(path == root.filePath("Mago- gris/Mago- gris.dgen") && design == sheet() && dialog.isVisible());
-    // An existing folder is never written over.
-    path.clear();
-    CHECK(root.mkpath("Ocupado"));
-    name->setText("Ocupado");
-    create->click();
-    CHECK(path.isEmpty() && dialog.isVisible());
+    // The drawings of the project stay, and the open scene is not touched.
+    CHECK(given.refs["front"].image == figure() && scene.anatomy.outfit.isEmpty());
+}
+void testHub(const QDir &root) {
+    CHECK(root.mkpath("Elfo/Versiones") && root.mkpath("Varios") && root.mkpath("Biblioteca"));
+    Scene body;
+    execute(body, {{"command", "identity.create"}, {"profile", "female"}});
+    save(body, root.filePath("Elfo/Elfo.dgen"), figure());
+    save(body, root.filePath("Elfo/Versiones/Elfo 2.dgen"), {});
+    save(body, root.filePath("Varios/Silla.dgen"), {});
+    const auto date = [&](const char *file, int day) {
+        QFile f(root.filePath(file));
+        CHECK(f.open(QIODevice::ReadWrite) && f.setFileTime(QDateTime({2026, 1, day}, {12, 0}), QFileDevice::FileModificationTime));
+    };
+    date("Elfo/Elfo.dgen", 1);
+    date("Elfo/Versiones/Elfo 2.dgen", 3);
+    date("Varios/Silla.dgen", 2);
+    CHECK(!projectPreview(root.filePath("Elfo/Elfo.dgen")).isNull() && projectPreview(root.filePath("Varios/Silla.dgen")).isNull());
+    CHECK(projectPreview(root.filePath("falta.dgen")).isNull());
+    auto list = listProjects(root.path());
+    CHECK(list.size() == 2 && list[0].name == "Elfo" && list[0].scene.endsWith("/Elfo.dgen") && list[0].scenes.size() == 2);
+    CHECK(list[0].step == ModelingStep && list[1].scene.endsWith("/Silla.dgen"));
+    setJourneyStep(root.filePath("Elfo"), AssemblyStep);
+    CHECK(journeyStep(root.filePath("Elfo")) == AssemblyStep && journeyStep(root.filePath("Varios")) == ModelingStep);
+    QFile broken(root.filePath("Varios/personaje.json"));
+    CHECK(broken.open(QIODevice::WriteOnly) && broken.write("{\"step\":7") > 0);
+    broken.close();
+    CHECK(journeyStep(root.filePath("Varios")) == ModelingStep);
+    QString opened;
+    int step = -1, created = 0, drawn = 0;
+    Hub hub(root.path(), {[&](const QString &file, int at) { opened = file, step = at; }, [&] { ++created; }, [] {}, [] {},
+                          [&](const QString &file, bool draw) { drawn += draw; return draw ? sheet() : projectPreview(file); }});
+    hub.reload();
+    hub.show();
+    CHECK(!hub.isModal());
+    auto *cards = hub.findChild<QListWidget *>("hubProjects"), *scenes = hub.findChild<QListWidget *>("hubScenes");
+    auto *enter = hub.findChild<QPushButton *>("hubEnter");
+    CHECK(cards->count() == 3 && cards->currentRow() == 1 && scenes->count() == 2 && enter->text() == "Seguir en Armado");
+    // Only the project without a picture is drawn.
+    CHECK(QTest::qWaitFor([&] { return drawn == 1; }, 3000));
+    CHECK(cards->item(2)->data(Qt::DecorationRole).isValid());
+    enter->click();
+    CHECK(opened.endsWith("/Elfo/Elfo.dgen") && step == AssemblyStep);
+    emit scenes->itemActivated(scenes->item(0));
+    CHECK(opened.endsWith("Elfo 2.dgen") && step == ModelingStep);
+    cards->setCurrentRow(0);
+    enter->click();
+    CHECK(created == 1);
+    // Base of a new character
+    Scene given;
+    QString path;
+    bool agree = false;
+    BaseDialog base(nullptr, root.path(), [](const Scene &) { return sheet(); }, [](const QString &file) { return projectPreview(file); },
+                    [&](const Scene &s, const QString &file) {
+                        given = s, path = file;
+                        return agree;
+                    });
+    base.show();
+    auto *bases = base.findChild<QListWidget *>("bases");
+    auto *name = base.findChild<QLineEdit *>("characterName");
+    auto *create = base.findChild<QPushButton *>("createBase");
+    CHECK(bases->count() == 3 && !create->isEnabled()); // Varios has no scene with its name
     name->setText("..");
     CHECK(!create->isEnabled());
-    agree = true;
-    name->setText("Mago");
+    // An existing folder is never written over.
+    name->setText("Elfo");
     create->click();
-    CHECK(!path.isEmpty() && dialog.result() == QDialog::Accepted);
-}
-// Plain background with a figure from 10 % to 90 % of the height.
-QImage figure(QColor color = QColor(60, 40, 30)) {
-    QImage image(200, 200, QImage::Format_RGB32);
-    image.fill(QColor(205, 205, 205));
-    QPainter p(&image);
-    p.fillRect(QRect(80, 20, 40, 160), color);
-    return image;
+    CHECK(path.isEmpty() && base.isVisible());
+    bases->setCurrentRow(1);
+    name->setText("  Mago: gris ");
+    create->click();
+    CHECK(path == root.filePath("Mago- gris/Mago- gris.dgen") && given.anatomy.profile == "male" && base.isVisible());
+    agree = true;
+    create->click();
+    CHECK(base.result() == QDialog::Accepted);
 }
 void testTurnaround() {
     Scene s;
@@ -409,6 +441,17 @@ void testStudio(const QDir &root) {
         table.close();
         CHECK(table.result() == QDialog::Rejected);
     }
+    {
+        ReferenceStudio guided(nullptr, scene, folder, capture, network);
+        auto *skip = guided.findChild<QPushButton *>("skipDrawings");
+        guided.show();
+        CHECK(!skip->isVisible());
+        guided.guide("Paso");
+        CHECK(skip->isVisible());
+        skip->click();
+        CHECK(guided.result() == QDialog::Accepted && guided.drawings().isEmpty());
+        CHECK(tableOrigin(folder) == figure() && tableOrigin(root.filePath("falta")).isNull());
+    }
     // The table comes back as it was, and gives only what is ticked.
     ReferenceStudio table(nullptr, scene, folder, capture, network);
     auto *board = dynamic_cast<ReferenceBoard *>(table.findChild<QWidget *>("referenceBoard"));
@@ -528,6 +571,7 @@ int main(int argc, char **argv) {
         testScene(temp.filePath("RoundTrip.dgen"));
         CHECK(QDir(temp.path()).mkpath("Personajes"));
         testCharacter(QDir(temp.filePath("Personajes")));
+        testHub(QDir(QDir(temp.path()).canonicalPath() + "/Inicio"));
         testTurnaround();
         testStudio(QDir(temp.path()));
         std::cout << "OK references (offline)\n";

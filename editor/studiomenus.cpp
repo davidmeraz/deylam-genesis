@@ -250,6 +250,7 @@ void Studio::buildMenus() {
                             openStage(0);
                     })
         ->setObjectName("new");
+    file->addAction("Inicio…", QKeySequence("Ctrl+Shift+H"), [this] { openHub(); })->setObjectName("openHub");
     file->addAction("Nuevo personaje…", QKeySequence("Ctrl+Shift+N"), [this] { newCharacter(); })
         ->setObjectName("newCharacter");
     file->addAction(toolIcon(folderPath), "Abrir…", QKeySequence::Open, [this] {
@@ -619,6 +620,7 @@ void Studio::buildMenus() {
     });
     tools->addAction("Mesa de referencias…", QKeySequence("Ctrl+Shift+G"), [this] { openReferenceStudio(); })
         ->setObjectName("referenceStudio");
+    tools->addAction("Armar con piezas y colores…", [this] { assembleCharacter(); })->setObjectName("assembleCharacter");
     tools->addAction("Referencia suelta o lámina 2 × 2…", [this] { generateReferences(); });
     tools->addAction("IA multivista", QKeySequence("Ctrl+Shift+I"),
                      [this] { dispatch({{"command", "intelligence.mode"}}); });
