@@ -21,10 +21,17 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       # Qt keeps fonts and plugins until the process ends.
       ASAN_OPTIONS: detect_leaks=0
+      CCACHE_DIR: /github/home/.cache/ccache
+      CCACHE_MAXSIZE: 1G
     steps:
-      - run: pacman -Syu --noconfirm --needed git gcc cmake ninja pkgconf qt6-base qt6-svg vulkan-headers vulkan-icd-loader shaderc assimp libarchive libsecret ttf-dejavu
+      - run: pacman -Syu --noconfirm --needed git gcc ccache cmake ninja pkgconf qt6-base qt6-svg vulkan-headers vulkan-icd-loader shaderc assimp libarchive libsecret ttf-dejavu
       - uses: actions/checkout@v6
-      - run: cmake --preset ${{ matrix.preset }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ matrix.preset }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.preset }}-
+      - run: cmake --preset ${{ matrix.preset }} -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - run: cmake --build --preset ${{ matrix.preset }}
       # Shared machines give no reliable times.
       - run: ctest --test-dir build/${{ matrix.preset }} -j 4 --output-on-failure --timeout 1500 -E '^performance$'
