@@ -219,19 +219,17 @@ class Studio : public QMainWindow {
     QString key() const { return QStringList{"front", "side", "back", "top"}[side->currentIndex()]; }
     void syncRef();
     void generateReferences();
-    QString tableFolder() const;
     // The three return true to go on with the way of a new character.
-    bool openReferenceStudio(bool guided = false);
-    bool assembleCharacter(bool guided = false);
-    void continueCharacter(int step);
+    void openReferenceStudio();
+    void assembleCharacter();
+    // Draws and assembles a saved character inside the hub, and opens the editor at the end.
+    void followCharacter(const QString &file, int step);
     // Created the first time it opens. It has no parent, because it can be alone on the screen.
     std::unique_ptr<Hub> hub;
     void openHub(const QString &select = {});
     void reveal(); // Shows the editor and waits until its viewport can draw
-    QImage capture(const Scene &, bool square);
     PieceLibrary *pieces = nullptr; // Created the first time it opens
     void openPieces();
-    QImage portrait(const Scene &); // Draws a character that is not open
     void newCharacter(const QString &base = {});
     void newBase();
     QImage snap();

@@ -846,11 +846,10 @@ static int launcher(QVulkanInstance &instance) {
     bool answered = false, alone = false, pictured = false, skipped = false;
     QTimer hand;
     QObject::connect(&hand, &QTimer::timeout, &w, [&] {
-        auto *top = QApplication::activeModalWidget();
+        auto *top = w.hub->page();
         if (auto *base = dynamic_cast<BaseDialog *>(top)) {
             if (std::exchange(answered, true))
                 return base->close(), void();
-            alone = !w.isVisible();
             auto *bases = base->findChild<QListWidget *>("bases");
             bases->setCurrentRow(bases->count() - 1);
             for (auto *child : base->findChildren<QWidget *>())
@@ -859,6 +858,7 @@ static int launcher(QVulkanInstance &instance) {
             base->findChild<QLineEdit *>("characterName")->setText("Solo");
             base->findChild<QPushButton *>("createBase")->click();
         } else if (auto *table = dynamic_cast<ReferenceStudio *>(top)) {
+            alone = !w.isVisible();
             skipped = !dynamic_cast<ReferenceBoard *>(table->findChild<QWidget *>("referenceBoard"))->cells[0].model.isNull();
             table->findChild<QPushButton *>("skipDrawings")->click();
         } else if (auto *parts = dynamic_cast<CharacterDialog *>(top))
@@ -868,24 +868,8 @@ static int launcher(QVulkanInstance &instance) {
     enter->click();
     hand.stop();
     const auto file = root + "/Solo/Solo.dgen";
-    if (!alone || !pictured || !skipped || !w.isVisible() || w.hub->isVisible() || w.path != file || w.dirty ||
+    if (!alone || !pictured || !skipped || w.isVisible() || !w.hub->isVisible() || !w.path.isEmpty() || !QFile::exists(file) ||
         journeyStep(root + "/Solo") != AssemblyStep )
-        return failed();
-    return 0;
-}
-// The preview of another character does not show the one that is open.
-static int portraits(Studio &w) {
-    const auto original = w.s;
-    const auto open = w.portrait(w.s);
-    auto dressed = w.s;
-    execute(dressed, {{"command", w.s.anatomy.hair.locks.empty() ? "strands.create" : "strands.clear"}});
-    const auto other = w.portrait(dressed);
-    // The difference has to be plain to see around the head.
-    int changed = 0;
-    for (int y = 0; y < open.height() / 3; y += 4)
-        for (int x = 0; x < open.width(); x += 4)
-            changed += qAbs(qGray(open.pixel(x, y)) - qGray(other.pixel(x, y))) > 12;
-    if (open.size() != other.size() || changed < 40 || w.portrait(w.s) != open || w.s.meshes.size() != original.meshes.size())
         return failed();
     return 0;
 }
@@ -898,12 +882,13 @@ static int newCharacter(Studio &w) {
     qputenv("GENESIS_PROJECTS", root.toUtf8());
     const auto restore = qScopeGuard([&] { previous.isNull() ? qunsetenv("GENESIS_PROJECTS") : qputenv("GENESIS_PROJECTS", previous); });
     w.dirty = false;
+    const auto before = w.path;
     QStringList seen;
     bool stop = true, untouched = false;
     // Answers each window of the way as it appears.
     QTimer hand;
     QObject::connect(&hand, &QTimer::timeout, &w, [&] {
-        auto *top = QApplication::activeModalWidget();
+        auto *top = w.hub->page();
         if (auto *base = dynamic_cast<BaseDialog *>(top)) {
             seen << "base";
             untouched = w.s.meshes.size() == original.meshes.size() && !w.dirty;
@@ -915,8 +900,7 @@ static int newCharacter(Studio &w) {
             board->cells[4].model.save(root + "/vista.png");
             table->openOrigin(root + "/vista.png");
             table->openDrawing(4, root + "/vista.png");
-            table->showStep(2);
-            table->findChild<QPushButton *>("advance")->click();
+            table->findChild<QPushButton *>("skipDrawings")->click(); // With the only view
         } else if (auto *parts = dynamic_cast<CharacterDialog *>(top)) {
             seen << "parts";
             if (std::exchange(stop, false))
@@ -932,7 +916,7 @@ static int newCharacter(Studio &w) {
         return failed();
     w.hub->findChild<QPushButton *>("hubNewCharacter")->click();
     const auto file = root + "/Prueba/Prueba.dgen";
-    if (seen != QStringList{"base", "table", "parts"} || !untouched || w.path != file || w.dirty || w.hub->isVisible() ||
+    if (seen != QStringList{"base", "table", "parts"} || !untouched || w.path != before || w.dirty || !w.hub->isVisible() ||
         journeyStep(root + "/Prueba") != AssemblyStep || !load(file).refs.contains("front"))
         return failed();
     // Another day it goes on from the step where it was left.
@@ -1334,8 +1318,6 @@ int main(int argc, char **argv) {
         if (const int failure = referenceTable(*next))
             return failure;
         if (const int failure = launcher(instance))
-            return failure;
-        if (const int failure = portraits(*next))
             return failure;
         if (const int failure = newCharacter(*next))
             return failure;

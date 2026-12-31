@@ -203,5 +203,8 @@ QToolButton#hubMore {background:@base@;color:@gold@;border:1px solid @line@;bord
 QToolButton#hubMore:hover {background:@goldFill@;}
 QToolButton#hubMore::menu-indicator {image:none;}
 QLabel#hubTitle {font-size:18px;font-weight:bold;}
+QListWidget#examples::item {height:80px;padding:3px;}
 QListWidget#drawings::item {height:74px;padding:3px;}
 QListWidget#versions::item {height:80px;padding:3px;}
+QProgressBar#drawingProgress {background:@base@;border:1px solid @line@;border-radius:4px;}
+QProgressBar#drawingProgress::chunk {background:@gold@;border-radius:3px;}

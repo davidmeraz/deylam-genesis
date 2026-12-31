@@ -299,10 +299,6 @@ void main() {
     } else if(pc.mode==7) {
         // Soft, low-contrast light behind the working area, away from the edges.
         uint theme = pc.background >> 24;
-        if (theme == 3u) {
-            outColor = vec4(vec3(.80), 1.);
-            return;
-        }
         if (theme != 0u) {
             vec2 uv = tint.xy;
             float glow = 1. - smoothstep(.0, 1.45, length(uv + vec2(.09,.22)));

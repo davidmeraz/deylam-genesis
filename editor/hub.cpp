@@ -9,7 +9,27 @@ Hub::Hub(QString where, Actions given) : root(std::move(where)), actions(std::mo
     setObjectName("hub");
     setWindowTitle("Inicio · Deylam Genesis");
     setFixedSize(wanted); // A fixed size also makes tiling desktops float it
-    auto *page = new QVBoxLayout(this);
+    auto *window = new QVBoxLayout(this);
+    window->setContentsMargins(0, 0, 0, 0);
+    screens = new QStackedWidget;
+    window->addWidget(screens);
+    auto *home = new QWidget;
+    screens->addWidget(home);
+    auto *inside = new QWidget;
+    screens->addWidget(inside);
+    pageBody = new QVBoxLayout(inside);
+    pageBody->setContentsMargins(26, 18, 26, 18);
+    auto *bar = new QHBoxLayout;
+    pageBody->addLayout(bar);
+    auto *back = plainButton("←   Volver a Inicio", "hubBack");
+    bar->addWidget(back);
+    bar->addSpacing(12);
+    pageTitle = plainLabel({}, false);
+    pageTitle->setObjectName("hubTitle");
+    pageTitle->setWordWrap(false);
+    bar->addWidget(pageTitle, 1);
+    connect(back, &QPushButton::clicked, this, [this] { reject(); });
+    auto *page = new QVBoxLayout(home);
     page->setContentsMargins(0, 34, 0, 26);
     page->setSpacing(18);
     const auto row = [&] {
@@ -113,6 +133,28 @@ void Hub::addPage(ProjectKind kind, const QString &name, const char *id, const Q
     outer->addLayout(p.grid);
     outer->addStretch();
     stack->addWidget(p.scroll);
+}
+int Hub::run(QDialog &page) {
+    require(!current, "Termina primero la página abierta");
+    page.setWindowFlags(Qt::Widget);
+    page.setAttribute(Qt::WA_Moved); // A dialog centers itself unless it was moved
+    pageTitle->setText(page.windowTitle());
+    pageBody->addWidget(&page, 1);
+    current = &page;
+    screens->setCurrentIndex(1);
+    page.show();
+    QEventLoop loop;
+    connect(&page, &QDialog::finished, &loop, &QEventLoop::quit);
+    loop.exec();
+    current = nullptr;
+    pageBody->removeWidget(&page);
+    page.hide();
+    page.setParent(nullptr);
+    screens->setCurrentIndex(0);
+    return page.result();
+}
+void Hub::reject() {
+    current ? current->reject() : QDialog::reject();
 }
 ProjectKind Hub::tab() const {
     return ProjectKind(stack->currentIndex());

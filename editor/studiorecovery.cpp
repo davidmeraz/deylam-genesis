@@ -5,7 +5,7 @@ void Studio::changed() {
     ++revision;
 }
 bool Studio::idle() const {
-    return !busy && !QApplication::activeModalWidget() && v->tool.isEmpty() && !v->stroke && v->dragKnot < 0 &&
+    return !busy && !QApplication::activeModalWidget() && !(hub && hub->page()) && v->tool.isEmpty() && !v->stroke && v->dragKnot < 0 &&
            v->corners.empty() && !QApplication::mouseButtons();
 }
 void Studio::startRecovery(const QString &folder) {

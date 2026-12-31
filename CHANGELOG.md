@@ -1,5 +1,14 @@
 # Historial
 
+## 0.78.0 · Del ejemplo al personaje
+
+- **Nuevo personaje** y **Nueva base** transcurren dentro de **Inicio**. El editor se abre al terminar el armado.
+- La mesa de referencias empieza por una descripción de rostro, cabello y vestimenta, y un ejemplo sobre el cuerpo base que se corrige con palabras. Conserva todos los ejemplos.
+- **Me gusta** aprueba el ejemplo y dibuja los dos frentes. Las otras seis vistas se piden después de revisarlos.
+- Marca las vistas que se dibujaron con otro ejemplo.
+- Una barra acompaña cada dibujo con el tiempo transcurrido. Desde la segunda imagen, el avance se estima con lo que tardó la anterior.
+- Las imágenes del modelo para la mesa y el armado ya no dependen del visor.
+
 ## 0.77.0 · Pestañas de Inicio
 
 - Separa **Inicio** en tres pestañas, **Personajes**, **Bases** y **Objetos**, cada una con sus acciones y el menú de sus tarjetas. Toma el diseño de Deylam Hub.

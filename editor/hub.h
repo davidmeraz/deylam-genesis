@@ -5,6 +5,7 @@ class QButtonGroup;
 class QGridLayout;
 class QScrollArea;
 class QStackedWidget;
+class QVBoxLayout;
 namespace deylam {
 // First screen: characters, bases and objects, each in its own tab with its own actions.
 // It is not modal, so the editor keeps answering while it is open.
@@ -19,6 +20,9 @@ class Hub final : public QDialog {
     Hub(QString root, Actions);
     void reload(const QString &select = {}); // Folder to show
     void say(const QString &);
+    // Shows a dialog as a page of this window and waits for its result.
+    int run(QDialog &);
+    QDialog *page() const { return current; }
     void showTab(ProjectKind);
     ProjectKind tab() const;
     const QList<ProjectCard *> &cards(ProjectKind kind) const { return pages[int(kind)].cards; }
@@ -40,8 +44,10 @@ class Hub final : public QDialog {
     CoverMaker covers;
     std::array<Page, 3> pages;
     QButtonGroup *tabs;
-    QStackedWidget *stack, *tools;
-    QLabel *message;
+    QStackedWidget *screens, *stack, *tools;
+    QLabel *message, *pageTitle;
+    QVBoxLayout *pageBody;
+    QDialog *current = nullptr;
     void addPage(ProjectKind, const QString &name, const char *id, const QList<QPushButton *> &buttons);
     void fill(ProjectKind, const QList<ProjectEntry> &, const QString &select);
     void fillMenu(QMenu *, const ProjectCard *);
@@ -49,5 +55,6 @@ class Hub final : public QDialog {
     void attempt(const std::function<QString()> &);
     QString ask(const QString &title, const QString &name);
     void showEvent(QShowEvent *) override;
+    void reject() override; // From a page it goes back to the projects
 };
 } // namespace deylam

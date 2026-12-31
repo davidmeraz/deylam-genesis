@@ -89,7 +89,7 @@ BaseDialog::BaseDialog(QWidget *parent, QString where, const QString &chosen, Cr
     right->addWidget(plainLabel("Se copian su cuerpo, su esqueleto y sus animaciones. El proyecto original no cambia."));
     name = nameField("Nombre del personaje");
     right->addWidget(name);
-    next = plainButton("Crear y dibujar sus vistas", "createBase", true);
+    next = plainButton("Crear y describirlo", "createBase", true);
     right->addWidget(next);
     auto *other = plainButton("Partir de otro archivo…", "otherBase");
     right->addWidget(other);

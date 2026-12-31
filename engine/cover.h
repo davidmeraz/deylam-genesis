@@ -12,4 +12,6 @@ CoverFrame coverFrame(const Scene &, float aspect = 1);
 // Characters face the camera and objects are seen from a corner.
 QImage coverImage(const Scene &, QSize, const CoverFrame &);
 QImage coverImage(const Scene &, QSize);
+// One side of the figure over a plain gray: "front", "side", "sideRight" or "back".
+QImage sideImage(const Scene &, const QString &view, int size, const CoverFrame &);
 } // namespace deylam

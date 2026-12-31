@@ -1,4 +1,5 @@
 #include "turnaround.h"
+#include "cover.h"
 #include "identity.h"
 #include "motion.h"
 #include "strands.h"
@@ -35,6 +36,10 @@ ViewFrame turnaroundFrame(const Scene &s, const QString &row) {
     }
     const auto [low, high] = modelHeights(s);
     return {{0, (low + high) / 2, 0}, (high - low) * 1.16f};
+}
+QImage turnaroundImage(const Scene &s, const QString &row, const QString &view, int size) {
+    const auto frame = turnaroundFrame(s, row);
+    return sideImage(s, view, size, {frame.anchor, frame.height});
 }
 QList<HeightLine> turnaroundLines(const Scene &s, const QString &row) {
     check(s, row);

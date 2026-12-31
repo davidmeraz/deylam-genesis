@@ -1,4 +1,4 @@
-# Deylam Genesis 0.77.0
+# Deylam Genesis 0.78.0
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -10,11 +10,11 @@ Las cuatro vistas ortográficas del cuerpo guían el ajuste. En [Ajustar contorn
 
 ## Inicio
 
-Al abrir Genesis sin un proyecto aparece solo **Inicio** (**Ctrl+Mayús+H** desde el editor) con tus personajes, bases y objetos en tres pestañas, y el paso en que quedó cada personaje. El editor se abre con tu elección. **Nueva base** crea un cuerpo a partir de medidas. **Nuevo personaje** te lleva por cuatro pasos: base, referencias, armado y modelado. Consulta [Inicio y nuevo personaje](docs/commands.md#nuevo-personaje).
+Al abrir Genesis sin un proyecto aparece solo **Inicio** (**Ctrl+Mayús+H** desde el editor) con tus personajes, bases y objetos en tres pestañas, y el paso en que quedó cada personaje. El editor se abre al elegir un proyecto o al terminar de armar un personaje. **Nueva base** crea un cuerpo a partir de medidas. **Nuevo personaje** te lleva por cuatro pasos: base, referencias, armado y modelado. Consulta [Inicio y nuevo personaje](docs/commands.md#nuevo-personaje).
 
 ## Referencias con Sunburst
 
-**Herramientas → Mesa de referencias…** (**Ctrl+Mayús+G**) dibuja las ocho vistas del personaje a partir de una sola imagen y las coloca detrás del modelo. Para una sola referencia o una lámina 2 × 2, abre **Herramientas → Referencia suelta o lámina 2 × 2…**. Elige una guía de identidad entre las imágenes del proyecto, una referencia incrustada o una captura del visor. Puedes incluir una segunda guía para detalles o empezar con una descripción escrita.
+**Herramientas → Mesa de referencias…** (**Ctrl+Mayús+G**) parte de una descripción y un ejemplo aprobado, dibuja las ocho vistas del personaje y las coloca detrás del modelo. Para una sola referencia o una lámina 2 × 2, abre **Herramientas → Referencia suelta o lámina 2 × 2…**. Elige una guía de identidad entre las imágenes del proyecto, una referencia incrustada o una captura del visor. Puedes incluir una segunda guía para detalles o empezar con una descripción escrita.
 
 **Previsualizar guía 1 sin generar** permite probar el encuadre y los recortes en local. **Generar · 1 imagen** usa [GPT-Image-2.6 Sunburst](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst) y consume saldo de la API de OpenAI. Pega la clave en el campo protegido y pulsa **Guardar en llavero** para reutilizarla al abrir Genesis. También puedes usarla solo durante esa sesión del diálogo o configurar `OPENAI_API_KEY` antes de iniciar el editor. Consulta [uso, privacidad y almacenamiento](docs/commands.md#generar-referencias-con-sunburst).
 

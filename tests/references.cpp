@@ -216,7 +216,7 @@ QImage figure(QColor color = QColor(60, 40, 30)) {
     return image;
 }
 void testCharacter(const QDir &root) {
-    CHECK(characterIdea(7) == characterIdea(7) && characterIdea(7) != characterIdea(8));
+    CHECK(characterIdea(7) == characterIdea(7) && characterIdea(7) != characterIdea(8) && !characterIdea(7).face.isEmpty());
     Scene scene;
     execute(scene, {{"command", "anatomy.create"}, {"profile", "female"}});
     scene.refs["front"].image = figure();
@@ -329,6 +329,21 @@ void testHub(const QDir &root) {
     import->click();
     hub.findChild<QScrollArea *>("hubCharacters")->findChild<QPushButton *>("hubEmpty")->click();
     CHECK(created == 2 && base.isEmpty() && bodies == 1 && imported == 1);
+    // A dialog as a page: closing the window goes back to the projects.
+    for (bool agree : {true, false}) {
+        QDialog page;
+        QTimer::singleShot(0, &hub, [&] {
+            CHECK(hub.page() == &page && page.isVisible() && !page.isWindow() && !make->isVisible());
+            if (agree)
+                page.accept();
+            else
+                hub.close();
+        });
+        CHECK(hub.run(page) == (agree ? QDialog::Accepted : QDialog::Rejected) && !hub.page() && hub.isVisible() && !page.isVisible());
+    }
+    auto dressed = body;
+    execute(dressed, {{"command", "strands.create"}, {"style", "short"}});
+    CHECK(coverImage(dressed, {160, 120}) != cover);
     // Copy, rename and change of kind
     CHECK(root.mkpath("Elfo/referencia/Mesa Elfo"));
     QFile table(root.filePath("Elfo/referencia/Mesa Elfo/mesa.json"));
@@ -452,15 +467,72 @@ void testTurnaround() {
     const auto colors = mainColors(figure(QColor("#c02040")), 4);
     CHECK(!colors.isEmpty() && std::abs(colors.first().red() - 0xc0) < 12 && std::abs(colors.first().green() - 0x20) < 12);
 }
+// A description, an example that can be changed, and the views that follow the approved one.
+void testExample(const QDir &root) {
+    Network network;
+    Scene scene;
+    execute(scene, {{"command", "identity.create"}, {"profile", "male"}});
+    const auto folder = root.filePath("Ejemplo");
+    {
+        ReferenceStudio table(nullptr, scene, folder, network);
+        table.guide("Paso");
+        table.show();
+        auto button = [&](const char *id) { return table.findChild<QPushButton *>(id); };
+        auto words = [&](const char *id) { return table.findChild<QPlainTextEdit *>(id); };
+        auto *draw = button("drawOrigin"), *advance = button("advance"), *fix = button("fixOrigin");
+        CHECK(!draw->isEnabled() && !advance->isEnabled() && !button("originFromModel")->isVisible());
+        words("ideaFace")->setPlainText("Ojos dorados.");
+        words("ideaHair")->setPlainText("Trenza larga");
+        words("ideaClothes")->setPlainText("Capa verde");
+        table.findChild<QLineEdit *>("apiKey")->setText("test-secret");
+        draw->click();
+        // The base travels as a guide, and the words are told apart.
+        CHECK(network.calls == 1 && network.sent.count("name=\"image[]\"") == 1);
+        CHECK(network.sent.contains("Rostro: Ojos dorados. Cabello: Trenza larga. Vestimenta: Capa verde."));
+        auto *bar = table.findChild<QProgressBar *>("drawingProgress");
+        CHECK(bar->isVisible() && bar->maximum() == 0); // Nothing to compare the first one with
+        network.last->complete(200, response(figure()));
+        CHECK(!bar->isVisible());
+        CHECK(network.calls == 1 && advance->isEnabled() && draw->text().contains("Otro ejemplo") && !fix->isEnabled());
+        words("exampleFixes")->setPlainText("sin capa");
+        fix->click();
+        CHECK(network.calls == 2 && network.sent.contains("sin capa"));
+        CHECK(bar->isVisible() && bar->maximum() == 100 && bar->value() <= 95);
+        network.last->complete(200, response(figure(Qt::darkBlue)));
+        // The first example comes back.
+        auto *gallery = table.findChild<QListWidget *>("examples");
+        CHECK(gallery->count() == 2 && gallery->currentRow() == 1 && gallery->isVisible());
+        gallery->setCurrentRow(0);
+        CHECK(tableOrigin(folder) == figure());
+        // Liking it draws the fronts and stops there.
+        advance->click();
+        network.last->complete(200, response(figure()));
+        network.last->complete(200, response(figure()));
+        CHECK(network.calls == 4 && advance->text().contains("6 imágenes") && table.isVisible());
+        advance->click();
+        for (int i = 0; i < 6; ++i)
+            network.last->complete(200, response(figure()));
+        CHECK(network.calls == 10 && advance->text() == "Crear el personaje");
+        // Another example asks for its own views, and going back keeps the ones that were drawn.
+        gallery->setCurrentRow(1);
+        auto *board = dynamic_cast<ReferenceBoard *>(table.findChild<QWidget *>("referenceBoard"));
+        CHECK(advance->text().contains("2 imágenes") && board->cells[0].note == "otro ejemplo");
+        gallery->setCurrentRow(0);
+        CHECK(advance->text() == "Crear el personaje");
+        table.close();
+    }
+    ReferenceStudio table(nullptr, scene, folder, network);
+    CHECK(table.findChild<QListWidget *>("examples")->count() == 2 && table.drawings().size() == 8);
+    CHECK(table.findChild<QPlainTextEdit *>("ideaHair")->toPlainText() == "Trenza larga");
+}
 void testStudio(const QDir &root) {
     Network network;
     Scene scene;
     execute(scene, {{"command", "identity.create"}, {"profile", "female"}});
     const auto folder = root.filePath("Mesa");
-    const auto capture = [](const QString &, const QString &) { return figure(Qt::white); };
     CHECK(figure().save(root.filePath("origen.png")));
     {
-        ReferenceStudio table(nullptr, scene, folder, capture, network);
+        ReferenceStudio table(nullptr, scene, folder, network);
         table.show();
         auto button = [&](const char *id) { return table.findChild<QPushButton *>(id); };
         auto *advance = button("advance"), *redo = button("redoView"), *fix = button("fixView");
@@ -473,9 +545,11 @@ void testStudio(const QDir &root) {
         CHECK(!advance->isEnabled());
         table.openOrigin(root.filePath("origen.png"));
         CHECK(advance->isEnabled() && network.calls == 0);
-        advance->click();
+        CHECK(advance->text().contains("Me gusta") && advance->text().contains("2 imágenes"));
+        advance->click(); // without a key nothing goes out
         QApplication::processEvents();
-        CHECK(board->isVisible() && advance->text().contains("2 imágenes"));
+        CHECK(board->isVisible() && advance->text().contains("2 imágenes") && network.calls == 0);
+        CHECK(!board->cells[0].model.isNull() && board->cells[4].model != board->cells[5].model);
         // The other views wait for their front.
         QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(1).center());
         CHECK(board->selected == 1 && !redo->isEnabled());
@@ -538,18 +612,19 @@ void testStudio(const QDir &root) {
         CHECK(table.result() == QDialog::Rejected);
     }
     {
-        ReferenceStudio guided(nullptr, scene, folder, capture, network);
+        ReferenceStudio guided(nullptr, scene, folder, network);
         auto *skip = guided.findChild<QPushButton *>("skipDrawings");
         guided.show();
         CHECK(!skip->isVisible());
         guided.guide("Paso");
-        CHECK(skip->isVisible());
+        CHECK(skip->isVisible() && skip->text().contains("estos dibujos"));
+        CHECK(guided.findChild<QPushButton *>("advance")->text() == "Crear el personaje");
         skip->click();
-        CHECK(guided.result() == QDialog::Accepted && guided.drawings().isEmpty());
+        CHECK(guided.result() == QDialog::Accepted && guided.drawings().size() == 8);
         CHECK(tableOrigin(folder) == figure() && tableOrigin(root.filePath("falta")).isNull());
     }
     // The table comes back as it was, and gives only what is ticked.
-    ReferenceStudio table(nullptr, scene, folder, capture, network);
+    ReferenceStudio table(nullptr, scene, folder, network);
     auto *board = dynamic_cast<ReferenceBoard *>(table.findChild<QWidget *>("referenceBoard"));
     CHECK(table.drawings().size() == 8 && board->cells[0].drawing == figure(Qt::darkBlue));
     table.showStep(2);
@@ -670,6 +745,7 @@ int main(int argc, char **argv) {
         testHub(QDir(QDir(temp.path()).canonicalPath() + "/Inicio"));
         testTurnaround();
         testStudio(QDir(temp.path()));
+        testExample(QDir(temp.path()));
         std::cout << "OK references (offline)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << "\n";

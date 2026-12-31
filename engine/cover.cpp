@@ -9,6 +9,7 @@ namespace {
 QQuaternion turn(const Scene &s) {
     return s.anatomy.profile.isEmpty() ? QQuaternion::fromAxisAndAngle(1, 0, 0, 16) * QQuaternion::fromAxisAndAngle(0, 1, 0, -32) : QQuaternion();
 }
+QImage draw(const Scene &source, QSize size, const CoverFrame &frame, const QQuaternion &rotation, bool plain);
 } // namespace
 CoverFrame coverFrame(const Scene &s, float aspect) {
     const auto rotation = turn(s);
@@ -29,17 +30,26 @@ CoverFrame coverFrame(const Scene &s, float aspect) {
         return {};
     return {(low + high) / 2, std::max({(high.x() - low.x()) / aspect, high.y() - low.y(), .001f}) * 1.1f};
 }
-QImage coverImage(const Scene &source, QSize size, const CoverFrame &frame) {
+QImage coverImage(const Scene &s, QSize size, const CoverFrame &frame) {
+    return draw(s, size, frame, turn(s), false);
+}
+QImage sideImage(const Scene &s, const QString &view, int size, const CoverFrame &frame) {
+    const float angle = view == "side" ? -90 : view == "sideRight" ? 90 : view == "back" ? 180 : 0;
+    const auto rotation = QQuaternion::fromAxisAndAngle(0, 1, 0, angle);
+    return draw(s, {size, size}, {rotation.rotatedVector(frame.center), frame.height}, rotation, true);
+}
+namespace {
+QImage draw(const Scene &source, QSize size, const CoverFrame &frame, const QQuaternion &rotation, bool plain) {
     require(!size.isEmpty() && std::max(size.width(), size.height()) <= 2048 && frame.height > 0, "Tamaño de portada no válido");
     const bool body = nativeBody(source) && source.anatomy.detailLevel && motionReady(source);
     const Scene detailed = body ? characterPreview(source) : Scene{};
     const Scene &s = body ? detailed : source;
-    const auto rotation = turn(s);
     // Twice the size, and reduced at the end, to soften the edges.
     const int wide = size.width() * 2, side = size.height() * 2;
     const float scale = side / frame.height;
     QImage image(wide, side, QImage::Format_RGB32);
-    for (int y = 0; y < side; ++y) {
+    image.fill(QColor(204, 204, 204));
+    for (int y = 0; y < side && !plain; ++y) {
         const float t = float(y) / side;
         auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
         for (int x = 0; x < wide; ++x) {
@@ -115,6 +125,7 @@ QImage coverImage(const Scene &source, QSize size, const CoverFrame &frame) {
     }
     return image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 }
+} // namespace
 QImage coverImage(const Scene &s, QSize size) {
     return coverImage(s, size, coverFrame(s, float(size.width()) / size.height()));
 }

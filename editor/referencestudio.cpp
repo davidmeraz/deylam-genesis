@@ -5,6 +5,7 @@
 #include "section.h"
 #include "sunburst.h"
 #include "theme.h"
+#include <QtConcurrent>
 #include <QtWidgets>
 namespace deylam {
 namespace {
@@ -79,7 +80,7 @@ QString colorNames(const QImage &image) {
     return names.join(", ");
 }
 } // namespace
-QString characterIdea(quint32 seed) {
+CharacterIdea characterIdea(quint32 seed) {
     static const QStringList roles{"Exploradora del bosque", "Mago errante", "Guardiana de un templo", "Espadachín de la corte",
                                    "Alquimista viajera", "Cazador de reliquias", "Capitana de una nave", "Monje de la montaña"};
     static const QStringList themes{"inspiración lunar", "inspiración solar", "motivos de hojas y ramas", "motivos de cristal",
@@ -88,12 +89,19 @@ QString characterIdea(quint32 seed) {
                                     "abrigo asimétrico", "túnica corta con fajín", "chaqueta entallada con capucha"};
     static const QStringList hairs{"cabello largo y suelto", "melena corta y revuelta", "cabello recogido en coleta alta",
                                    "flequillo recto y melena media", "cabello liso hasta los hombros"};
+    static const QStringList faces{"rostro afilado y mirada tranquila", "rostro redondeado y ojos grandes", "mandíbula marcada y cejas rectas",
+                                   "pómulos altos y mirada decidida", "rasgos suaves y una cicatriz en la ceja", "nariz fina y ojos rasgados"};
     static const QStringList palettes{"azul noche, plata y blanco", "verde musgo, cuero y bronce", "burdeos, crema y oro",
                                       "negro, violeta y turquesa", "arena, coral y marfil", "gris, celeste y cobre"};
     QRandomGenerator random(seed);
     const auto one = [&](const QStringList &list) { return list.at(random.bounded(int(list.size()))); };
-    const auto role = one(roles), theme = one(themes), shape = one(shapes), hair = one(hairs), colors = one(palettes);
-    return QString("%1 con %2. %3, %4. Paleta: %5.").arg(role, theme, shape.left(1).toUpper() + shape.mid(1), hair, colors);
+    const auto upper = [](const QString &words) { return words.left(1).toUpper() + words.mid(1); };
+    CharacterIdea idea;
+    idea.who = one(roles) + " con " + one(themes);
+    idea.face = upper(one(faces));
+    idea.hair = upper(one(hairs));
+    idea.clothes = upper(one(shapes)) + ". Paleta: " + one(palettes);
+    return idea;
 }
 QImage tableOrigin(const QString &folder) {
     QFile file(QDir(folder).filePath(memoryFile));
@@ -102,11 +110,11 @@ QImage tableOrigin(const QString &folder) {
     const auto name = QJsonDocument::fromJson(file.readAll()).object()["origin"].toString();
     return name.isEmpty() || QFileInfo(name).fileName() != name ? QImage() : QImage(QDir(folder).filePath(name));
 }
-ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where, Capture capture, QNetworkAccessManager &manager)
+ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where, QNetworkAccessManager &manager)
     : QDialog(parent), scene(s), folder(std::move(where)), network(manager) {
     setObjectName("referenceStudio");
     setWindowTitle("Mesa de referencias");
-    resize(1240, 800);
+    resize(1240, 880);
     slots_.resize(turnaroundRows.size() * turnaroundViews.size());
     auto *outer = new QVBoxLayout(this);
     way = text({});
@@ -120,17 +128,33 @@ ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where,
     source = new MarkPlate;
     source->setObjectName("origin");
     source->marking = false;
-    source->notice = "Suelta aquí la imagen de tu personaje, ábrela desde la derecha o descríbelo para dibujarlo.";
+    source->notice = "Describe a tu personaje y dibuja un ejemplo. Si ya tienes una imagen, suéltala aquí.";
     source->dropped = [this](QString path) { openOrigin(path); };
     board = new ReferenceBoard(scene);
     plate = new MarkPlate;
     plate->setObjectName("closeUp");
-    stage->addWidget(source);
+    auto *first = new QWidget;
+    auto *sample = new QVBoxLayout(first);
+    sample->setContentsMargins(0, 0, 0, 0);
+    sample->addWidget(source, 1);
+    gallery = new QListWidget;
+    gallery->setObjectName("examples");
+    gallery->setViewMode(QListView::IconMode);
+    gallery->setFlow(QListView::LeftToRight);
+    gallery->setWrapping(false);
+    gallery->setMovement(QListView::Static);
+    gallery->setIconSize({96, 72});
+    gallery->setFixedHeight(100);
+    gallery->hide();
+    sample->addWidget(gallery);
+    connect(gallery, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (row >= 0 && row < examples.size() && examples[row] != originFile)
+            openOrigin(QDir(folder).filePath(examples[row]));
+    });
+    stage->addWidget(first);
     stage->addWidget(board);
     stage->addWidget(plate);
-    for (auto &cell : board->cells)
-        if (capture)
-            cell.model = capture(cell.row, cell.view);
+    QtConcurrent::blockingMap(board->cells, [this](ReferenceBoard::Cell &cell) { cell.model = turnaroundImage(scene, cell.row, cell.view); });
     auto *right = new QVBoxLayout;
     columns->addLayout(right);
     side = new QStackedWidget;
@@ -160,26 +184,41 @@ ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where,
     right->addWidget(skip);
     connect(skip, &QPushButton::clicked, this, [this] {
         remember();
-        skipped = true;
         accept();
     });
     cancel = button("Detener", "stop");
     right->addWidget(cancel);
+    progress = new QProgressBar;
+    progress->setObjectName("drawingProgress");
+    progress->setTextVisible(false);
+    progress->setFixedHeight(8);
+    progress->hide();
+    outer->addWidget(progress);
+    clock.setInterval(250);
+    connect(&clock, &QTimer::timeout, this, [this] { tick(); });
     message = text({}, false);
     message->setObjectName("referenceMessage");
     outer->addWidget(message);
     connect(advance, &QPushButton::clicked, this, [this] {
-        if (step == 0)
-            return showStep(1);
         if (step == 2) {
             remember();
             return accept();
         }
         auto cells = missing(true);
+        if (step == 0) {
+            // Approving the example draws only the fronts, to look at them before the rest.
+            showStep(1);
+            if (cells.isEmpty())
+                return;
+        }
         if (cells.isEmpty())
             cells = missing(false);
-        if (cells.isEmpty())
-            return showStep(2);
+        if (cells.isEmpty()) {
+            if (!guided)
+                return showStep(2);
+            remember();
+            return accept();
+        }
         QList<Job> jobs;
         for (int cell : cells)
             jobs << Job{cell, false};
@@ -205,11 +244,15 @@ void ReferenceStudio::guide(const QString &journey) {
     way->setText(journey);
     way->show();
     skip->show();
+    guided = true;
+    fromModel->hide(); // A bare base is no example
+    steps[2]->hide();
+    refresh();
 }
 void ReferenceStudio::buildSteps(QVBoxLayout *outer) {
     auto *row = new QHBoxLayout;
     row->addStretch();
-    const QStringList names{"Origen", "Vistas", "Al modelo"};
+    const QStringList names{"Ejemplo", "Vistas", "Al modelo"};
     for (int i = 0; i < names.size(); ++i) {
         auto *star = new StepStar(names[i], i == 0);
         star->setObjectName(QString("step_%1").arg(i));
@@ -224,50 +267,61 @@ QWidget *ReferenceStudio::originPage() {
     auto *page = new QWidget;
     auto *box = new QVBoxLayout(page);
     box->setContentsMargins(0, 0, 0, 0);
-    box->addWidget(text("Una sola imagen manda. De ella salen las ocho vistas."));
+    auto *words = new QHBoxLayout;
+    box->addLayout(words);
+    words->addWidget(text("El cuerpo ya lo da el modelo. Describe lo demás."), 1);
+    auto *random = button("Idea al azar", "randomIdea");
+    random->setToolTip("Combina oficio, rostro, cabello, ropa y paleta. No usa la API.");
+    words->addWidget(random);
+    const auto field = [&](const QString &name, const char *id, const QString &hint, int height) {
+        box->addWidget(text(name));
+        auto *edit = new QPlainTextEdit;
+        edit->setObjectName(id);
+        edit->setPlaceholderText(hint);
+        edit->setTabChangesFocus(true);
+        edit->setFixedHeight(height);
+        box->addWidget(edit);
+        return edit;
+    };
+    idea = field("Quién es", "idea", "Un guardián del bosque, serio y joven.", 50);
+    face = field("Rostro", "ideaFace", "Forma, ojos, cejas, marcas.", 50);
+    hair = field("Cabello", "ideaHair", "Largo, peinado, color.", 50);
+    clothes = field("Vestimenta", "ideaClothes", "Prendas, calzado, materiales y colores.", 76);
+    connect(random, &QPushButton::clicked, this, [this] {
+        const auto made = characterIdea(QRandomGenerator::global()->generate());
+        idea->setPlainText(made.who);
+        face->setPlainText(made.face);
+        hair->setPlainText(made.hair);
+        clothes->setPlainText(made.clothes);
+    });
+    keep = field("Lo que no puede cambiar", "keep", "La cicatriz va en la mejilla izquierda.", 50);
+    drawOrigin = button({}, "drawOrigin");
+    box->addWidget(drawOrigin);
+    exampleFixes = field("Qué cambiar del ejemplo", "exampleFixes", "El pelo más largo y sin capa.", 50);
+    fixOrigin = button("Corregir el ejemplo · 1 imagen", "fixOrigin");
+    box->addWidget(fixOrigin);
+    for (auto *edit : {idea, face, hair, clothes, exampleFixes})
+        connect(edit, &QPlainTextEdit::textChanged, this, [this] { refresh(); });
     auto *row = new QHBoxLayout;
     box->addLayout(row);
     auto *open = button("Abrir imagen…", "openOrigin");
-    auto *model = button("Usar mi modelo", "originFromModel");
-    model->setToolTip("Toma como origen el personaje tal como está en el visor");
+    fromModel = button("Usar mi modelo", "originFromModel");
+    fromModel->setToolTip("Toma como ejemplo el personaje abierto, tal como está");
     row->addWidget(open);
-    row->addWidget(model);
-    auto *words = new QHBoxLayout;
-    box->addLayout(words);
-    words->addWidget(text("O descríbelo"), 1);
-    auto *random = button("Idea al azar", "randomIdea");
-    random->setToolTip("Combina oficio, tema, silueta, cabello y paleta. No usa la API.");
-    words->addWidget(random);
-    connect(random, &QPushButton::clicked, this,
-            [this] { idea->setPlainText(characterIdea(QRandomGenerator::global()->generate())); });
-    idea = new QPlainTextEdit;
-    idea->setObjectName("idea");
-    idea->setPlaceholderText("Quién es, silueta, cabello, ropa, materiales y colores.");
-    box->addWidget(idea, 1);
-    drawOrigin = button("Dibujar el origen · 1 imagen", "drawOrigin");
-    box->addWidget(drawOrigin);
-    box->addWidget(text("Lo que no puede cambiar"));
-    keep = new QPlainTextEdit;
-    keep->setObjectName("keep");
-    keep->setPlaceholderText("Por ejemplo: la cicatriz va en la mejilla izquierda; el broche es hexagonal.");
-    keep->setMaximumHeight(90);
-    box->addWidget(keep);
-    box->addWidget(text("Colores que encontró Genesis"));
+    row->addWidget(fromModel);
     swatches = new QLabel;
     swatches->setObjectName("swatches");
+    swatches->setToolTip("Colores que encontró Genesis en el ejemplo");
     swatches->setFixedHeight(28);
     box->addWidget(swatches);
+    box->addStretch();
     connect(open, &QPushButton::clicked, this, [this] {
-        const auto path = QFileDialog::getOpenFileName(this, "Elegir la imagen de origen", {}, "Imágenes (*.png *.jpg *.jpeg *.webp)");
+        const auto path = QFileDialog::getOpenFileName(this, "Elegir la imagen de ejemplo", {}, "Imágenes (*.png *.jpg *.jpeg *.webp)");
         if (!path.isEmpty())
             openOrigin(path);
     });
-    connect(model, &QPushButton::clicked, this, [this] {
+    connect(fromModel, &QPushButton::clicked, this, [this] {
         const auto &view = board->cells[turnaroundViews.size()].model;
-        if (view.isNull()) {
-            message->setText("El visor no está disponible para tomar la imagen.");
-            return;
-        }
         try {
             openOrigin(saveProposal(folder, "general", "front", view));
         } catch (const std::exception &e) {
@@ -275,6 +329,7 @@ QWidget *ReferenceStudio::originPage() {
         }
     });
     connect(drawOrigin, &QPushButton::clicked, this, [this] { start({Job{}}); });
+    connect(fixOrigin, &QPushButton::clicked, this, [this] { start({Job{-1, true}}); });
     return page;
 }
 QWidget *ReferenceStudio::viewsPage() {
@@ -366,7 +421,7 @@ QWidget *ReferenceStudio::modelPage() {
 }
 void ReferenceStudio::showStep(int wanted) {
     if (wanted > 0 && origin.isNull()) {
-        message->setText("Elige primero la imagen de origen.");
+        message->setText("Dibuja o abre primero un ejemplo.");
         wanted = 0;
     }
     if (wanted != step)
@@ -402,10 +457,21 @@ QString ReferenceStudio::frontOf(int cell) const {
     const auto &front = slots_[cell - cell % turnaroundViews.size()];
     return front.current < 0 ? QString() : front.versions[front.current].file;
 }
+bool ReferenceStudio::stale(int cell) const {
+    const auto &slot = slots_[cell];
+    return slot.current >= 0 && !slot.versions[slot.current].example.isEmpty() && slot.versions[slot.current].example != originFile;
+}
+QString ReferenceStudio::description() const {
+    QStringList parts;
+    for (auto [name, edit] : {std::pair{"Personaje", idea}, {"Rostro", face}, {"Cabello", hair}, {"Vestimenta", clothes}})
+        if (const auto words = edit->toPlainText().trimmed(); !words.isEmpty())
+            parts << QString("%1: %2.").arg(name, words.endsWith('.') ? words.chopped(1) : words);
+    return parts.join(' ');
+}
 QList<int> ReferenceStudio::missing(bool fronts) const {
     QList<int> cells;
     for (int i = 0; i < slots_.size(); ++i)
-        if ((i % turnaroundViews.size() == 0) == fronts && slots_[i].current < 0)
+        if ((i % turnaroundViews.size() == 0) == fronts && (slots_[i].current < 0 || stale(i)))
             cells << i;
     return cells;
 }
@@ -420,8 +486,8 @@ void ReferenceStudio::refresh() {
         const auto &slot = slots_[i];
         const bool outdated = has && i % turnaroundViews.size() && !slot.versions[slot.current].front.isEmpty() &&
                               slot.versions[slot.current].front != frontOf(i);
-        c.note = outdated ? "otro frente" : QString();
-        ready += has;
+        c.note = stale(i) ? "otro ejemplo" : outdated ? "otro frente" : QString();
+        ready += has && !stale(i);
         uses[i]->setEnabled(has);
         const auto keys = drawingKeys(c.row, c.view);
         const bool replaces = has && std::ranges::any_of(keys, [&](const auto &k) { return scene.refs.contains(k); });
@@ -453,10 +519,21 @@ void ReferenceStudio::refresh() {
     redo->setEnabled(isFront || !frontOf(cell).isEmpty());
     redo->setToolTip(redo->isEnabled() ? QString() : "Dibuja primero el frente: las demás vistas salen de él");
     const auto fronts = missing(true), rest = missing(false);
-    advance->setText(step == 0            ? "Pasar a las vistas"
+    const bool described = !description().isEmpty(), sampled = !origin.isNull();
+    drawOrigin->setText(sampled ? "Otro ejemplo · 1 imagen" : "Dibujar un ejemplo · 1 imagen");
+    drawOrigin->setEnabled(described);
+    if (drawOrigin->property("primary").toBool() == sampled) { // One golden button at a time
+        drawOrigin->setProperty("primary", !sampled);
+        drawOrigin->style()->unpolish(drawOrigin);
+        drawOrigin->style()->polish(drawOrigin);
+    }
+    fixOrigin->setEnabled(sampled && !exampleFixes->toPlainText().trimmed().isEmpty());
+    skip->setText(ready ? "Seguir con estos dibujos" : "Seguir sin dibujos");
+    advance->setText(step == 0            ? fronts.isEmpty() ? QString("Pasar a las vistas") : "Me gusta · dibujar los frentes · " + images(fronts.size())
                      : step == 2          ? QString("Usar %1 en el modelo").arg(used == 1 ? "1 vista" : QString("%1 vistas").arg(used))
                      : !fronts.isEmpty()  ? "Dibujar los frentes · " + images(fronts.size())
                      : !rest.isEmpty()    ? "Completar las vistas · " + images(rest.size())
+                     : guided             ? QString("Crear el personaje")
                                           : QString("Llevar al modelo"));
     advance->setEnabled(!waiting && (step == 0 ? !origin.isNull() : step == 1 || used > 0));
     skip->setEnabled(!waiting);
@@ -473,6 +550,13 @@ void ReferenceStudio::openOrigin(const QString &path) {
             file = saveProposal(folder, "general", "front", image);
         originFile = QFileInfo(file).fileName();
         origin = source->image = image;
+        const QSignalBlocker block(gallery);
+        if (!examples.contains(originFile)) {
+            examples << originFile;
+            gallery->addItem(new QListWidgetItem(QIcon(QPixmap::fromImage(image.scaled(192, 144, Qt::KeepAspectRatio, Qt::SmoothTransformation))), {}));
+        }
+        gallery->setCurrentRow(examples.indexOf(originFile));
+        gallery->setVisible(examples.size() > 1);
         source->update();
         const auto colors = mainColors(image, 6);
         QPixmap strip(300, 24);
@@ -503,7 +587,8 @@ void ReferenceStudio::addVersion(int cell, const QString &path, bool fixed) {
     const auto front = fixed && slot.current >= 0       ? slot.versions[slot.current].front
                        : cell % turnaroundViews.size() ? frontOf(cell)
                                                        : QString();
-    slot.versions << Version{QFileInfo(path).fileName(), front};
+    const auto example = fixed && slot.current >= 0 ? slot.versions[slot.current].example : originFile;
+    slot.versions << Version{QFileInfo(path).fileName(), front, example};
     slot.current = slot.versions.size() - 1;
     showCell(cell);
     remember();
@@ -518,12 +603,26 @@ ImageRequest ReferenceStudio::request(const Job &job) const {
     const auto kept = keep->toPlainText().trimmed();
     const QString facts = kept.isEmpty() ? QString() : "No puede cambiar: " + kept + ". ";
     if (job.cell < 0) {
-        const auto words = idea->toPlainText().trimmed();
+        if (job.fix) {
+            require(!origin.isNull(), "Dibuja o abre primero un ejemplo");
+            r.guides << origin;
+            r.size = "1536x1024";
+            r.prompt = "Corrige esta hoja de diseño. Conserva todo lo que no se menciona: personaje, cuerpo, poses, distribución, "
+                       "fondo y colores. " + facts + "Cambios: " + exampleFixes->toPlainText().trimmed();
+            return r;
+        }
+        const auto words = description();
         require(!words.isEmpty(), "Describe al personaje para dibujarlo");
         r.size = "1536x1024";
         r.prompt = "Hoja de diseño de un personaje de videojuego, anime semirrealista. El mismo personaje adulto y vestido, "
                    "repetido en una sola lámina: cuerpo entero de frente, cuerpo entero de espalda y un retrato grande. Al lado, "
-                   "detalles de la ropa y el calzado. Fondo liso y claro, luz pareja, sin texto. " + facts + words;
+                   "detalles de la ropa y el calzado. Fondo liso y claro, luz pareja, sin texto. ";
+        if (const auto &body = board->cells[turnaroundViews.size()].model; !body.isNull()) {
+            r.guides << body;
+            r.prompt += "La guía es el cuerpo base en 3D: respeta su estatura, su complexión, sus proporciones y el largo de sus "
+                        "brazos y piernas. Diseña solo el rostro, el cabello y la ropa, y no copies su aspecto de maniquí ni su fondo. ";
+        }
+        r.prompt += facts + words;
         return r;
     }
     const auto &cell = board->cells[job.cell];
@@ -542,7 +641,7 @@ ImageRequest ReferenceStudio::request(const Job &job) const {
         r.prompt += facts + "Cambios: " + fixes->toPlainText().trimmed();
         return r;
     }
-    require(!origin.isNull(), "Elige primero la imagen de origen");
+    require(!origin.isNull(), "Dibuja o abre primero un ejemplo");
     r.guides << origin;
     r.prompt = "Vista de referencia para modelar en 3D al personaje de la primera guía. Conserva su identidad, su cabello, su ropa, "
                "sus materiales y sus asimetrías. ";
@@ -581,6 +680,15 @@ void ReferenceStudio::start(QList<Job> jobs) {
         message->setText(QString::fromUtf8(e.what()));
     }
 }
+void ReferenceStudio::tick() {
+    const auto spent = drawing.elapsed();
+    const auto usual = pace.value(quality->currentData().toString());
+    message->setText(QString("Dibujando la imagen %1 de %2 · %3 s").arg(planned - queue.size()).arg(planned).arg(spent / 1000));
+    // The service does not tell how far it is. Without a previous image the bar only moves.
+    progress->setRange(0, usual ? 100 : 0);
+    if (usual)
+        progress->setValue(int(std::min<qint64>(95, spent * 100 / usual)));
+}
 void ReferenceStudio::next(const QString &token) {
     for (auto &cell : board->cells)
         cell.busy = false;
@@ -601,13 +709,19 @@ void ReferenceStudio::next(const QString &token) {
     }
     if (job.cell >= 0)
         board->cells[job.cell].busy = true;
-    message->setText(QString("Dibujando la imagen %1 de %2…").arg(planned - queue.size()).arg(planned));
+    drawing.start();
+    clock.start();
+    tick();
+    progress->show();
     setBusy(true);
     connect(pending, &QNetworkReply::finished, this, [this, job, token] {
         auto *reply = std::exchange(pending, nullptr);
         reply->deleteLater();
+        clock.stop();
+        progress->hide();
         try {
             const auto image = readImageReply(*reply);
+            pace[quality->currentData().toString()] = std::max<qint64>(1, drawing.elapsed());
             const auto cell = job.cell < 0 ? ReferenceBoard::Cell{} : board->cells[job.cell];
             const auto file = saveProposal(folder, job.cell < 0 ? "general" : cell.row == "head" ? "hair" : "body",
                                            job.cell < 0 ? "front" : cell.view, image);
@@ -615,7 +729,10 @@ void ReferenceStudio::next(const QString &token) {
                 openOrigin(file);
             else
                 addVersion(job.cell, file, job.fix);
-            message->setText(queue.isEmpty() ? QString("Listo. Las imágenes están en %1").arg(folder) : QString());
+            message->setText(queue.isEmpty() ? job.cell < 0                                        ? QString("Si te gusta el ejemplo, sigue. Si no, corrígelo o dibuja otro.")
+                             : missing(true).isEmpty() && !missing(false).isEmpty() ? QString("Compara los frentes con tu modelo antes de completar las vistas.")
+                                                                                    : QString("Listo. Las imágenes están en %1").arg(folder)
+                                             : QString());
         } catch (const std::exception &e) {
             // What is already drawn stays. The rest is not asked, to spend nothing on the same error.
             queue.clear();
@@ -630,8 +747,6 @@ void ReferenceStudio::setBusy(bool on) {
 }
 QList<ReferenceStudio::Drawing> ReferenceStudio::drawings() const {
     QList<Drawing> list;
-    if (skipped)
-        return list;
     for (int i = 0; i < board->cells.size(); ++i)
         if (const auto &c = board->cells[i]; !c.drawing.isNull() && uses[i]->isChecked())
             list << Drawing{c.row, c.view, c.drawing};
@@ -642,13 +757,15 @@ void ReferenceStudio::remember() const {
     for (int i = 0; i < slots_.size(); ++i) {
         A list;
         for (const auto &version : slots_[i].versions)
-            list << J{{"file", version.file}, {"front", version.front}};
+            list << J{{"file", version.file}, {"front", version.front}, {"example", version.example}};
         if (!list.isEmpty())
             cells[board->cells[i].row + "_" + board->cells[i].view] = J{{"versions", list}, {"current", slots_[i].current}};
     }
     QSaveFile file(QDir(folder).filePath(memoryFile));
     if (QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
-        file.write(QJsonDocument(J{{"origin", originFile}, {"idea", idea->toPlainText()}, {"keep", keep->toPlainText()}, {"views", cells}}).toJson());
+        file.write(QJsonDocument(J{{"origin", originFile}, {"examples", A::fromStringList(examples)}, {"idea", idea->toPlainText()},
+                                   {"face", face->toPlainText()}, {"hair", hair->toPlainText()}, {"clothes", clothes->toPlainText()},
+                                   {"keep", keep->toPlainText()}, {"views", cells}}).toJson());
         file.commit();
     }
 }
@@ -663,6 +780,9 @@ void ReferenceStudio::recall() {
         return !name.isEmpty() && QFileInfo(name).fileName() == name && QFile::exists(QDir(folder).filePath(name));
     };
     idea->setPlainText(j["idea"].toString());
+    face->setPlainText(j["face"].toString());
+    hair->setPlainText(j["hair"].toString());
+    clothes->setPlainText(j["clothes"].toString());
     keep->setPlainText(j["keep"].toString());
     const auto views = j["views"].toObject();
     for (int i = 0; i < slots_.size(); ++i) {
@@ -671,19 +791,26 @@ void ReferenceStudio::recall() {
         for (const auto &item : cell["versions"].toArray()) {
             const auto entry = item.toObject();
             if (known(entry["file"].toString()))
-                slot.versions << Version{entry["file"].toString(), entry["front"].toString()};
+                slot.versions << Version{entry["file"].toString(), entry["front"].toString(), entry["example"].toString()};
         }
         slot.current = slot.versions.isEmpty() ? -1 : std::clamp(cell["current"].toInt(), 0, int(slot.versions.size()) - 1);
         showCell(i);
     }
-    if (const auto name = j["origin"].toString(); known(name))
+    const auto name = j["origin"].toString();
+    for (const auto &item : j["examples"].toArray())
+        if (const auto file = item.toString(); known(file) && !examples.contains(file)) {
+            const QSignalBlocker block(gallery);
+            examples << file;
+            gallery->addItem(new QListWidgetItem(QIcon(QPixmap(QDir(folder).filePath(file)).scaled(192, 144, Qt::KeepAspectRatio, Qt::SmoothTransformation)), {}));
+        }
+    if (known(name))
         openOrigin(QDir(folder).filePath(name));
 }
 void ReferenceStudio::reject() {
     queue.clear();
     if (pending)
         pending->abort();
-    if (!originFile.isEmpty() || !idea->toPlainText().trimmed().isEmpty())
+    if (!originFile.isEmpty() || !description().isEmpty())
         remember();
     QDialog::reject();
 }

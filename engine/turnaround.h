@@ -16,6 +16,8 @@ struct HeightLine {
 };
 ViewFrame turnaroundFrame(const Scene &, const QString &row);
 QList<HeightLine> turnaroundLines(const Scene &, const QString &row);
+// The model seen in that window, over a plain background.
+QImage turnaroundImage(const Scene &, const QString &row, const QString &view, int size = 1024);
 // Part of the image that the figure covers, from 0 to 1. Needs a plain background.
 std::optional<QRectF> figureArea(const QImage &);
 // Frame of a drawing. The soles and the crown of a body match the ones of the model.

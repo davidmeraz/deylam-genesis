@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.77.0
+# Comandos de Genesis 0.78.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -338,12 +338,14 @@ Con MCP, abre Cuerpo con `genesis_view` y `{"workspace":"body","region":"full","
 
 Abre **Herramientas → Mesa de referencias…** (Ctrl+Mayús+G) o el botón de **Estudio → Referencias**. Necesita un personaje nativo sin cambios manuales en la malla.
 
-1. **Origen:** suelta o abre una imagen, usa tu modelo o descríbelo y pulsa **Dibujar el origen**. En **Lo que no puede cambiar** escribe los rasgos fijos; acompañan todos los pedidos, igual que los colores encontrados en la imagen.
-2. **Vistas:** ocho vistas en dos franjas, cabeza y cuerpo. Las líneas marcan las alturas de tu modelo, y las vistas que faltan lo muestran atenuado. El botón principal dibuja primero los dos frentes; cuando existan, completa las vistas que faltan. El botón indica siempre cuántas imágenes pide.
+1. **Ejemplo:** describe quién es, su **rostro**, su **cabello** y su **vestimenta**, y pulsa **Dibujar un ejemplo**. El cuerpo lo da el modelo, que acompaña el pedido como guía. **Corregir el ejemplo** cambia lo que escribas y **Otro ejemplo** empieza de nuevo. Todos quedan en la tira inferior y puedes volver a cualquiera. También puedes abrir una imagen o usar tu modelo. **Lo que no puede cambiar** acompaña todos los pedidos, igual que los colores del ejemplo. **Me gusta** pasa a las vistas y dibuja los dos frentes.
+2. **Vistas:** ocho vistas en dos franjas, cabeza y cuerpo. Las líneas marcan las alturas de tu modelo, y las vistas que faltan lo muestran atenuado. El botón principal dibuja primero los dos frentes y se detiene para que los compares con el modelo. Después completa las seis vistas que faltan. El botón indica siempre cuántas imágenes pide.
    - **Ver de cerca y marcar** abre la vista elegida. Arrastra para señalar una zona con un recuadro numerado, escribe el cambio y pulsa **Corregir esta vista**. El clic derecho quita un recuadro.
-   - **Versiones** conserva todos los intentos. Una vista marcada **otro frente** se dibujó con un frente distinto del elegido.
+   - **Versiones** conserva todos los intentos. Una vista marcada **otro frente** u **otro ejemplo** se dibujó a partir de una imagen distinta de la elegida. Las de otro ejemplo se vuelven a pedir al completar.
    - **Tu modelo encima del dibujo** compara ambos.
 3. **Al modelo:** elige las vistas y pulsa **Usar**. La cabeza va a las referencias de rostro y cabello, y el cuerpo a las generales. Las láminas del cuerpo sin ropa no cambian. Se puede deshacer.
+
+Mientras dibuja, una barra muestra el tiempo transcurrido. OpenAI no informa el avance: desde la segunda imagen se estima con lo que tardó la anterior.
 
 Cada imagen se cobra en tu cuenta de la API. **Detener** cancela las que faltan, y un error detiene la cola sin perder lo dibujado. La mesa se guarda en `referencia/Mesa <proyecto>` y continúa donde quedó. En un proyecto sin guardar queda en `Diseños/Mesa sin título`.
 
@@ -1251,7 +1253,7 @@ Las medidas cambian proporciones, no añaden musculatura.
 
 ## Nuevo personaje
 
-**Archivo · Inicio…** (`Ctrl+Shift+H`) muestra los proyectos de `Genesis Projects`. Al abrir Genesis sin un archivo aparece solo, y el editor se abre cuando eliges un proyecto, creas un personaje o pulsas **Ir al editor**. Si lo cierras antes, Genesis termina. Cada tarjeta tiene un selector de escena y un botón. La primera escena es la que lleva el nombre de la carpeta o, si no existe, la más reciente. La portada muestra la escena elegida.
+**Archivo · Inicio…** (`Ctrl+Shift+H`) muestra los proyectos de `Genesis Projects`. Al abrir Genesis sin un archivo aparece solo, y el editor se abre cuando eliges un proyecto, terminas de armar un personaje o pulsas **Ir al editor**. Si lo cierras antes, Genesis termina. Cada tarjeta tiene un selector de escena y un botón. La primera escena es la que lleva el nombre de la carpeta o, si no existe, la más reciente. La portada muestra la escena elegida.
 
 Cada pestaña tiene sus acciones:
 
@@ -1267,14 +1269,14 @@ Sin una marca, un proyecto sin cuerpo es un objeto, y uno cuyo nombre termina en
 
 Las fotos se dibujan en segundo plano y se guardan en la caché del usuario hasta que cambia el archivo.
 
-**Nuevo personaje** (`Ctrl+Shift+N`) sigue cuatro pasos:
+**Nuevo personaje** (`Ctrl+Shift+N`) sigue cuatro pasos. Los tres primeros son páginas de **Inicio**, sin abrir el editor:
 
 1. **Base:** elige el cuerpo de un proyecto, uno de fábrica u otro `.dgen`, y escribe el nombre. Se copian su cuerpo, su esqueleto y sus animaciones, y sus láminas quedan en el proyecto original. El personaje se guarda en `Genesis Projects/<nombre>/<nombre>.dgen`. Una carpeta existente no se sobrescribe.
-2. **Referencias:** dibuja las vistas en la [mesa de referencias](#mesa-de-referencias). **Seguir sin dibujos** pasa al armado.
+2. **Referencias:** describe al personaje, aprueba un ejemplo y dibuja sus vistas en la [mesa de referencias](#mesa-de-referencias). **Seguir sin dibujos** pasa al armado, y **Seguir con estos dibujos** usa los que ya existen.
 3. **Armado:** elige rostro, cabello, ropa, colores y animación entre los estilos incluidos y la biblioteca. Pulsa **Piel**, **Tela** u otro color y haz clic en el dibujo para tomarlo.
 4. **Modelado:** trabaja en el editor con los dibujos detrás del modelo.
 
-Cada paso se guarda antes del siguiente. Si cierras una ventana, el personaje queda en ese paso y puedes seguir desde **Inicio**. El paso y la pestaña se anotan en `personaje.json`, en la carpeta del proyecto. Un proyecto sin ese archivo se abre directamente en el editor.
+Cada paso se guarda antes del siguiente. **Volver a Inicio** deja al personaje en ese paso para seguir otro día. El paso y la pestaña se anotan en `personaje.json`, en la carpeta del proyecto. Un proyecto sin ese archivo se abre directamente en el editor.
 
 **Herramientas · Armar con piezas y colores…** repite el armado en cualquier personaje nativo sin cambios manuales en la malla. Se puede deshacer.
 

@@ -118,7 +118,6 @@ class View : public QVulkanWindow {
                (scene.refs.contains("face_front") || scene.refs.contains("face_side") ||
                 scene.refs.contains("face_sideRight"));
     }
-    bool plainBackground = false; // Flat gray behind a capture, so its figure can be told apart
     bool motionMode = false, showBones = false, showStrain = false, showContacts = false;
     bool anatomyRig = false, rigAxes = true, weightMap = false;
     int skinOpacity = 32;
