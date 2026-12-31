@@ -76,6 +76,31 @@ QString projectName(QString name) {
         name.remove(0, 1);
     return name.trimmed();
 }
+// The chosen front of the body in a table, or nothing.
+static QString drawnFront(const QString &table) {
+    QFile file(table + "/mesa.json");
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const auto front = QJsonDocument::fromJson(file.readAll())["views"]["body_front"];
+    const auto name = front["versions"][front["current"].toInt()]["file"].toString();
+    const auto path = table + "/" + name;
+    return !name.isEmpty() && QFileInfo(name).fileName() == name && QFile::exists(path) ? path : QString();
+}
+// The working scene while it wears something. If not, the newest one with clothes, and then with hair.
+static QString bestScene(const ProjectEntry &entry) {
+    const auto own = dressOf(entry.scene);
+    if (own.outfit)
+        return entry.scene;
+    QString haired = own.hair ? entry.scene : QString();
+    for (const auto &scene : entry.scenes) {
+        const auto dress = dressOf(scene);
+        if (dress.outfit)
+            return scene;
+        if (dress.hair && haired.isEmpty())
+            haired = scene;
+    }
+    return haired.isEmpty() ? entry.scene : haired;
+}
 QList<ProjectEntry> listProjects(const QString &root) {
     QList<ProjectEntry> list;
     for (const auto &folder : QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
@@ -99,6 +124,9 @@ QList<ProjectEntry> listProjects(const QString &root) {
             entry.kind = ProjectKind::Object;
         else if (entry.name.split(' ').last().compare("base", Qt::CaseInsensitive) == 0)
             entry.kind = ProjectKind::Base;
+        entry.best = entry.kind == ProjectKind::Character && entry.step == ModelingStep ? bestScene(entry) : entry.scene;
+        if (entry.kind == ProjectKind::Character && !dressOf(entry.best).outfit)
+            entry.drawing = drawnFront(tableOf(entry.folder, QFileInfo(entry.scene).completeBaseName()));
         list << entry;
     }
     std::ranges::sort(list, [](const auto &a, const auto &b) { return a.modified > b.modified; });
@@ -140,14 +168,19 @@ QString renameProject(const ProjectEntry &project, const QString &name) {
         }
     return target;
 }
+QString removeProject(const ProjectEntry &project) {
+    QString place;
+    require(QFile::moveToTrash(project.folder, &place), "No se pudo mover a la papelera. El proyecto quedó como estaba.");
+    return place;
+}
 QString duplicateProject(const ProjectEntry &project, const QString &name) {
     const auto target = freeFolder(QFileInfo(project.folder).absolutePath(), name);
     const auto label = QFileInfo(target).fileName();
     require(QDir().mkpath(target), "No se pudo crear la carpeta");
     auto undo = qScopeGuard([&] { QDir(target).removeRecursively(); });
     const auto copy = [](const QString &from, const QString &to) { require(QFile::copy(from, to), "No se pudo copiar el proyecto"); };
-    copy(project.scene, target + "/" + label + ".dgen");
-    if (const QDir table(tableOf(project.folder, QFileInfo(project.scene).completeBaseName())); table.exists()) {
+    copy(project.best, target + "/" + label + ".dgen");
+    if (const QDir table(tableOf(project.folder, QFileInfo(project.best).completeBaseName())); table.exists()) {
         const auto place = tableOf(target, label);
         require(QDir().mkpath(place), "No se pudo crear la carpeta");
         for (const auto &file : table.entryInfoList(QDir::Files))

@@ -30,7 +30,9 @@ struct Reply : QNetworkReply {
         setError(OperationCanceledError, "cancelled");
         complete(0, {});
     }
-    void complete(int status, QByteArray response) {
+    void complete(int status, QByteArray response, const QByteArray &wait = {}) {
+        if (!wait.isEmpty())
+            setRawHeader("Retry-After", wait);
         setAttribute(QNetworkRequest::HttpStatusCodeAttribute, status);
         body = response;
         setFinished(true);
@@ -44,10 +46,12 @@ struct Reply : QNetworkReply {
         body.remove(0, n);
         return n;
     }
+    qint64 bytesAvailable() const override { return body.size() + QNetworkReply::bytesAvailable(); }
 };
 
 struct Network : QNetworkAccessManager {
     Reply *last = nullptr;
+    QList<Reply *> all;
     QByteArray sent;
     int calls = 0;
     QNetworkReply *createRequest(Operation op, const QNetworkRequest &request,
@@ -59,6 +63,7 @@ struct Network : QNetworkAccessManager {
         ++calls;
         sent = outgoing->readAll();
         last = new Reply(request, this);
+        all << last;
         return last;
     }
 };
@@ -281,6 +286,51 @@ void testHub(const QDir &root) {
     // Both marks live in the same file.
     setProjectKind(root.filePath("Elfo"), ProjectKind::Character);
     CHECK(journeyStep(root.filePath("Elfo")) == AssemblyStep);
+    // A finished character shows itself dressed. An unfinished one keeps its working scene.
+    {
+        const QDir folder(root.filePath("Elfo/Versiones"));
+        const auto best = [&] {
+            for (const auto &p : listProjects(root.path()))
+                if (p.name == "Elfo")
+                    return QFileInfo(p.best).completeBaseName();
+            return QString();
+        };
+        auto haired = body, dressed = body;
+        execute(haired, {{"command", "strands.create"}, {"style", "short"}});
+        execute(dressed, {{"command", "atelier.create"}, {"style", "ranger"}});
+        save(dressed, folder.filePath("Traje.dgen"), {});
+        CHECK(dressOf(folder.filePath("Traje.dgen")).outfit && !dressOf(root.filePath("Elfo/Elfo.dgen")).outfit);
+        CHECK(best() == "Elfo");
+        setJourneyStep(root.filePath("Elfo"), ModelingStep);
+        CHECK(best() == "Traje");
+        save(haired, folder.filePath("Pelo.dgen"), {}); // Newer, but without clothes
+        CHECK(best() == "Traje");
+        QFile::remove(folder.filePath("Traje.dgen"));
+        CHECK(best() == "Pelo" && dressOf(folder.filePath("Pelo.dgen")).hair);
+        QFile::remove(folder.filePath("Pelo.dgen"));
+        CHECK(best() == "Elfo");
+        setJourneyStep(root.filePath("Elfo"), AssemblyStep);
+        // Without clothes, its drawn front stands for it.
+        const auto drawing = [&] {
+            for (const auto &p : listProjects(root.path()))
+                if (p.name == "Elfo")
+                    return p.drawing;
+            return QString();
+        };
+        CHECK(drawing().isEmpty() && root.mkpath("Elfo/referencia/Mesa Elfo"));
+        const QDir table(root.filePath("Elfo/referencia/Mesa Elfo"));
+        CHECK(figure().save(table.filePath("dos.png")));
+        QFile memory(table.filePath("mesa.json"));
+        CHECK(memory.open(QIODevice::WriteOnly) &&
+              memory.write(R"({"views":{"body_front":{"current":1,"versions":[{"file":"uno.png"},{"file":"dos.png"}]}}})") > 0);
+        memory.close();
+        CHECK(drawing() == table.filePath("dos.png") && ProjectCard(listProjects(root.path())[0]).pictured());
+        save(dressed, root.filePath("Elfo/Elfo.dgen"), {});
+        CHECK(drawing().isEmpty());
+        save(body, root.filePath("Elfo/Elfo.dgen"), figure());
+        QDir(root.filePath("Elfo/referencia")).removeRecursively();
+        date("Elfo/Elfo.dgen", 1);
+    }
     // Pictures frame the whole figure, whatever the camera of the project.
     const auto cover = coverImage(body, {160, 120});
     CHECK(cover.size() == QSize(160, 120) && cover.pixel(80, 40) != cover.pixel(3, 40) && coverImage(Scene{}, {40, 40}).size() == QSize(40, 40));
@@ -311,10 +361,7 @@ void testHub(const QDir &root) {
     CHECK(QTest::qWaitFor([&] { return elf->pictured(); }, 20000) && !cards(ProjectKind::Object).first()->pictured());
     elf->go->click();
     CHECK(opened.endsWith("/Elfo/Elfo.dgen") && step == AssemblyStep);
-    elf->scenes->setCurrentIndex(1);
-    CHECK(elf->go->text() == "Abrir");
-    elf->go->click();
-    CHECK(opened.endsWith("Elfo 2.dgen") && step == ModelingStep);
+    CHECK(elf->scenes->isHidden() && elf->scenes->count() == 1);
     hub.findChild<QPushButton *>("hubObjectsTab")->click();
     CHECK(hub.tab() == ProjectKind::Object && !make->isVisible() && import->isVisible());
     auto *house = cards(ProjectKind::Object).first();
@@ -430,6 +477,40 @@ void testHub(const QDir &root) {
     shape.findChild<QPushButton *>("saveBase")->click(); // Before the preview catches up
     CHECK(shape.result() == QDialog::Accepted && path == root.filePath("Joven/Joven.dgen"));
     CHECK(made.anatomy.params["height"].toDouble() == 150 && motionReady(made) && load(root.filePath("Bruja/Bruja.dgen")).anatomy.params["height"].toDouble() != 150);
+    // A base with more scenes shows and opens only the working one.
+    CHECK(QFile::copy(entry("Bruja").scene, root.filePath("Bruja/Vieja.dgen")));
+    setProjectKind(root.filePath("Bruja"), ProjectKind::Base);
+    hub.reload();
+    auto *witch = cards(ProjectKind::Base).first();
+    CHECK(witch->project.scenes.size() == 2 && witch->scenes->count() == 1 && witch->scenes->isHidden());
+    CHECK(witch->scene().endsWith("/Bruja/Bruja.dgen") && !action(witch, "hubRemove"));
+    // Only an agreed removal takes the character away, and it can come back from the trash.
+    const auto answer = [&](const char *name, const char *id) {
+        QTimer::singleShot(0, &hub, [id] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            CHECK(box && box->defaultButton() == box->button(QMessageBox::Cancel));
+            (id ? box->findChild<QPushButton *>(id) : box->button(QMessageBox::Cancel))->click();
+        });
+        hub.remove(entry(name));
+    };
+    used = root.filePath("Elfo");
+    hub.remove(entry("Elfo")); // Open in the editor: it does not even ask
+    CHECK(QFile::exists(root.filePath("Elfo/Elfo.dgen")));
+    used.clear();
+    answer("Elfo", nullptr);
+    CHECK(QFile::exists(root.filePath("Elfo/Elfo.dgen")));
+    hub.duplicate(entry("Elfo"), "Descartado");
+    const auto place = removeProject(entry("Descartado"));
+    CHECK(!QFileInfo::exists(root.filePath("Descartado")) && QFile::exists(place + "/Descartado.dgen"));
+    hub.duplicate(entry("Elfo"), "Descartado 2");
+    answer("Descartado 2", "confirmRemove");
+    CHECK(!QFileInfo::exists(root.filePath("Descartado 2")) && cards(ProjectKind::Character).size() == 1);
+    const auto trash = QFileInfo(place).dir();
+    CHECK(QFile::exists(trash.filePath("Descartado 2/Descartado 2.dgen")));
+    for (const auto &gone : {QFileInfo(place).fileName(), QString("Descartado 2")}) {
+        QDir(trash.filePath(gone)).removeRecursively();
+        QFile::remove(trash.filePath("../info/" + gone + ".trashinfo"));
+    }
 }
 void testTurnaround() {
     Scene s;
@@ -497,7 +578,7 @@ void testExample(const QDir &root) {
         words("exampleFixes")->setPlainText("sin capa");
         fix->click();
         CHECK(network.calls == 2 && network.sent.contains("sin capa"));
-        CHECK(bar->isVisible() && bar->maximum() == 100 && bar->value() <= 95);
+        CHECK(bar->isVisible() && bar->maximum() == 1000 && bar->value() <= 950);
         network.last->complete(200, response(figure(Qt::darkBlue)));
         // The first example comes back.
         auto *gallery = table.findChild<QListWidget *>("examples");
@@ -506,13 +587,16 @@ void testExample(const QDir &root) {
         CHECK(tableOrigin(folder) == figure());
         // Liking it draws the fronts and stops there.
         advance->click();
-        network.last->complete(200, response(figure()));
-        network.last->complete(200, response(figure()));
+        CHECK(network.calls == 4 && bar->isVisible());
+        network.all[2]->complete(200, response(figure()));
+        CHECK(bar->value() >= 500 && bar->value() < 1000); // One of two
+        network.all[3]->complete(200, response(figure()));
         CHECK(network.calls == 4 && advance->text().contains("6 imágenes") && table.isVisible());
         advance->click();
-        for (int i = 0; i < 6; ++i)
-            network.last->complete(200, response(figure()));
-        CHECK(network.calls == 10 && advance->text() == "Crear el personaje");
+        CHECK(network.calls == 10);
+        for (int i = 9; i >= 4; --i) // In any order
+            network.all[i]->complete(200, response(figure()));
+        CHECK(!bar->isVisible() && advance->text() == "Crear el personaje");
         // Another example asks for its own views, and going back keeps the ones that were drawn.
         gallery->setCurrentRow(1);
         auto *board = dynamic_cast<ReferenceBoard *>(table.findChild<QWidget *>("referenceBoard"));
@@ -557,20 +641,34 @@ void testStudio(const QDir &root) {
         CHECK(network.calls == 0 && advance->isEnabled());
         table.findChild<QLineEdit *>("apiKey")->setText("test-secret");
         advance->click();
-        CHECK(network.calls == 1 && !advance->isEnabled() && board->cells[0].busy);
+        CHECK(network.calls == 2 && !advance->isEnabled() && board->cells[0].busy && board->cells[4].busy);
         CHECK(network.sent.count("name=\"image[]\"") == 2); // origin and model
-        network.last->complete(200, response(figure()));
-        CHECK(network.calls == 2 && board->cells[4].busy && !board->cells[0].busy);
-        network.last->complete(200, response(figure()));
+        CHECK(!board->grab().isNull());
+        network.all[1]->complete(200, response(figure()));
+        CHECK(board->cells[0].busy && !board->cells[4].busy && !advance->isEnabled());
+        network.all[0]->complete(200, response(figure()));
         CHECK(network.calls == 2 && advance->text().contains("6 imágenes") && redo->isEnabled());
         advance->click();
-        CHECK(network.calls == 3 && network.sent.count("name=\"image[]\"") == 3); // and the front
+        CHECK(network.calls == 8 && network.sent.count("name=\"image[]\"") == 3); // and the front
+        // Too many at once: that one is asked again. Any other error only leaves its view missing.
+        network.all[7]->complete(429, R"({"error":{"code":"rate_limit_exceeded"}})", "1");
+        CHECK(board->cells[7].busy && board->cells[7].seconds < 0);
+        for (int i : {3, 4, 5})
+            network.all[i]->complete(429, "test-secret");
+        network.all[6]->complete(200, response(figure()));
+        network.all[2]->complete(200, response(figure()));
+        CHECK(!advance->isEnabled() && QTest::qWaitFor([&] { return network.calls == 9; }));
         network.last->complete(200, response(figure()));
-        // An error stops the queue and keeps what is done.
-        CHECK(network.calls == 4);
-        network.last->complete(429, "test-secret");
-        CHECK(network.calls == 4 && advance->text().contains("5 imágenes") && !board->cells[1].drawing.isNull());
-        for (int i : {2, 3, 5, 6, 7})
+        CHECK(advance->text().contains("3 imágenes") && !board->cells[1].drawing.isNull() && !board->cells[7].drawing.isNull());
+        // Stopping also forgets the ones that were waiting.
+        advance->click();
+        CHECK(network.calls == 12);
+        network.last->complete(429, R"({"error":{"code":"rate_limit_exceeded"}})", "1");
+        button("stop")->click();
+        CHECK(advance->isEnabled() && !button("stop")->isVisible() && !board->cells[2].busy);
+        QTest::qWait(1200);
+        CHECK(network.calls == 12);
+        for (int i : {2, 3, 5})
             table.openDrawing(i, root.filePath("origen.png"));
         CHECK(advance->text() == "Llevar al modelo");
         // Marks on the drawing travel as a second image.
@@ -589,7 +687,7 @@ void testStudio(const QDir &root) {
         CHECK(plate->marks.size() == 1 && plate->annotated() != plate->image);
         fixes->setPlainText("1: sin guante");
         fix->click();
-        CHECK(network.calls == 5 && network.sent.count("name=\"image[]\"") == 2 && network.sent.contains("sin guante"));
+        CHECK(network.calls == 13 && network.sent.count("name=\"image[]\"") == 2 && network.sent.contains("sin guante"));
         network.last->complete(200, response(figure(Qt::darkBlue)));
         auto *versions = table.findChild<QListWidget *>("versions");
         CHECK(versions->count() == 2 && versions->currentRow() == 1 && plate->marks.isEmpty());
@@ -603,7 +701,7 @@ void testStudio(const QDir &root) {
         fixes->setPlainText("más larga");
         fix->click();
         network.last->complete(200, response(figure()));
-        CHECK(network.calls == 6 && versions->count() == 2 && !board->cells[1].note.isEmpty());
+        CHECK(network.calls == 14 && versions->count() == 2 && !board->cells[1].note.isEmpty());
         QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(0).center());
         versions->setCurrentRow(0);
         CHECK(board->cells[1].note.isEmpty() && board->cells[0].drawing == figure());
@@ -632,7 +730,7 @@ void testStudio(const QDir &root) {
     CHECK(table.drawings().size() == 7);
     table.findChild<QPlainTextEdit *>("keep")->setPlainText("broche hexagonal");
     table.findChild<QPushButton *>("advance")->click();
-    CHECK(table.result() == QDialog::Accepted && scene.refs.isEmpty() && network.calls == 6);
+    CHECK(table.result() == QDialog::Accepted && scene.refs.isEmpty() && network.calls == 14);
     QFile memory(QDir(folder).filePath("mesa.json"));
     CHECK(memory.open(QIODevice::ReadOnly));
     const auto text = memory.readAll();

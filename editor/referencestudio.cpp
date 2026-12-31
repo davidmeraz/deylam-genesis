@@ -194,7 +194,7 @@ ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where,
     progress->setFixedHeight(8);
     progress->hide();
     outer->addWidget(progress);
-    clock.setInterval(250);
+    clock.setInterval(60);
     connect(&clock, &QTimer::timeout, this, [this] { tick(); });
     message = text({}, false);
     message->setObjectName("referenceMessage");
@@ -224,11 +224,7 @@ ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where,
             jobs << Job{cell, false};
         start(jobs);
     });
-    connect(cancel, &QPushButton::clicked, this, [this] {
-        queue.clear();
-        if (pending)
-            pending->abort();
-    });
+    connect(cancel, &QPushButton::clicked, this, [this] { stop(); });
     board->chosen = [this](int cell) { select(cell); };
     board->opened = [this](int) {
         if (look->isEnabled() && !closeUp)
@@ -537,7 +533,7 @@ void ReferenceStudio::refresh() {
                                           : QString("Llevar al modelo"));
     advance->setEnabled(!waiting && (step == 0 ? !origin.isNull() : step == 1 || used > 0));
     skip->setEnabled(!waiting);
-    cancel->setVisible(waiting && pending);
+    cancel->setVisible(waiting && (!flights.isEmpty() || delayed));
     board->update();
 }
 void ReferenceStudio::openOrigin(const QString &path) {
@@ -669,77 +665,138 @@ ImageRequest ReferenceStudio::request(const Job &job) const {
     return r;
 }
 void ReferenceStudio::start(QList<Job> jobs) {
-    if (waiting || pending || jobs.isEmpty())
+    if (waiting || !flights.isEmpty() || delayed || jobs.isEmpty())
         return;
     try {
         request(jobs.first()); // Says what is missing before asking for the key
-        queue = jobs;
-        planned = jobs.size();
-        key->use([this](QString token) { next(token); });
+        key->use([this, jobs](QString token) {
+            ++round;
+            planned = jobs.size();
+            done = 0;
+            failure.clear();
+            drawing.start();
+            setBusy(true);
+            QList<QImage> guides;
+            for (const auto &job : jobs)
+                guides << request(job).guides;
+            prepareGuides(guides);
+            for (const auto &job : jobs)
+                send(job, token);
+            if (!flights.isEmpty()) {
+                clock.start();
+                progress->show();
+                tick();
+            }
+            settle();
+        });
     } catch (const std::exception &e) {
         message->setText(QString::fromUtf8(e.what()));
     }
 }
 void ReferenceStudio::tick() {
-    const auto spent = drawing.elapsed();
+    // The service does not tell how far it is. The time of the last image gives an estimate.
     const auto usual = pace.value(quality->currentData().toString());
-    message->setText(QString("Dibujando la imagen %1 de %2 · %3 s").arg(planned - queue.size()).arg(planned).arg(spent / 1000));
-    // The service does not tell how far it is. Without a previous image the bar only moves.
-    progress->setRange(0, usual ? 100 : 0);
-    if (usual)
-        progress->setValue(int(std::min<qint64>(95, spent * 100 / usual)));
-}
-void ReferenceStudio::next(const QString &token) {
-    for (auto &cell : board->cells)
-        cell.busy = false;
-    if (queue.isEmpty()) {
-        setBusy(false);
-        return;
+    double total = done;
+    for (const auto &flight : std::as_const(flights)) {
+        const auto spent = flight.time.elapsed();
+        const double part = usual ? std::min(.95, double(spent) / usual) : 0;
+        total += part;
+        if (flight.job.cell < 0)
+            continue;
+        auto &cell = board->cells[flight.job.cell];
+        cell.seconds = int(spent / 1000);
+        cell.progress = usual ? float(part) : -1;
     }
-    const auto job = queue.takeFirst();
+    progress->setRange(0, usual ? 1000 : 0);
+    if (usual)
+        progress->setValue(int(total * 1000 / planned));
+    message->setText((planned == 1 ? QString("Dibujando la imagen") : QString("%1 de %2 imágenes listas").arg(done).arg(planned)) +
+                     QString(" · %1 s").arg(drawing.elapsed() / 1000) + (delayed ? " · OpenAI pidió esperar para algunas" : ""));
+    board->updateBusy();
+}
+void ReferenceStudio::send(Job job, const QString &token) {
+    if (job.cell >= 0) {
+        auto &cell = board->cells[job.cell];
+        cell.busy = true;
+        cell.seconds = 0;
+        cell.progress = -1;
+    }
     try {
-        pending = requestImage(network, token, request(job));
+        auto *reply = requestImage(network, token, request(job));
+        Flight flight{job, {}};
+        flight.time.start();
+        flights.insert(reply, flight);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, token] { receive(reply, token); });
     } catch (const std::exception &e) {
-        queue.clear();
-        setBusy(false);
         if (!validApiKey(token))
             settings->header->setChecked(true);
-        message->setText(QString::fromUtf8(e.what()));
-        return;
+        failure = QString::fromUtf8(e.what());
+        if (job.cell >= 0)
+            board->cells[job.cell].busy = false;
     }
+}
+void ReferenceStudio::receive(QNetworkReply *reply, const QString &token) {
+    auto [job, time] = flights.take(reply);
+    reply->deleteLater();
+    // An account draws only some images a minute. The ones left out were not charged, and are asked again.
+    if (const int wait = retryDelay(*reply); wait && ++job.tries < 4) {
+        ++delayed;
+        if (job.cell >= 0)
+            board->cells[job.cell].seconds = -1;
+        QTimer::singleShot(wait * 1000, this, [this, job, token, started = round] {
+            if (started != round)
+                return;
+            --delayed;
+            send(job, token);
+            settle();
+        });
+        return tick();
+    }
+    ++done;
     if (job.cell >= 0)
-        board->cells[job.cell].busy = true;
-    drawing.start();
-    clock.start();
-    tick();
-    progress->show();
-    setBusy(true);
-    connect(pending, &QNetworkReply::finished, this, [this, job, token] {
-        auto *reply = std::exchange(pending, nullptr);
-        reply->deleteLater();
-        clock.stop();
-        progress->hide();
-        try {
-            const auto image = readImageReply(*reply);
-            pace[quality->currentData().toString()] = std::max<qint64>(1, drawing.elapsed());
-            const auto cell = job.cell < 0 ? ReferenceBoard::Cell{} : board->cells[job.cell];
-            const auto file = saveProposal(folder, job.cell < 0 ? "general" : cell.row == "head" ? "hair" : "body",
-                                           job.cell < 0 ? "front" : cell.view, image);
-            if (job.cell < 0)
-                openOrigin(file);
-            else
-                addVersion(job.cell, file, job.fix);
-            message->setText(queue.isEmpty() ? job.cell < 0                                        ? QString("Si te gusta el ejemplo, sigue. Si no, corrígelo o dibuja otro.")
-                             : missing(true).isEmpty() && !missing(false).isEmpty() ? QString("Compara los frentes con tu modelo antes de completar las vistas.")
-                                                                                    : QString("Listo. Las imágenes están en %1").arg(folder)
-                                             : QString());
-        } catch (const std::exception &e) {
-            // What is already drawn stays. The rest is not asked, to spend nothing on the same error.
-            queue.clear();
-            message->setText(QString::fromUtf8(e.what()));
-        }
-        next(token);
-    });
+        board->cells[job.cell].busy = false;
+    try {
+        const auto image = readImageReply(*reply);
+        pace[quality->currentData().toString()] = std::max<qint64>(1, time.elapsed());
+        const auto cell = job.cell < 0 ? ReferenceBoard::Cell{} : board->cells[job.cell];
+        const auto file = saveProposal(folder, job.cell < 0 ? "general" : cell.row == "head" ? "hair" : "body",
+                                       job.cell < 0 ? "front" : cell.view, image);
+        if (job.cell < 0)
+            openOrigin(file);
+        else
+            addVersion(job.cell, file, job.fix);
+        if (job.cell < 0)
+            message->setText("Si te gusta el ejemplo, sigue. Si no, corrígelo o dibuja otro.");
+        else if (missing(true).isEmpty() && !missing(false).isEmpty())
+            message->setText("Compara los frentes con tu modelo antes de completar las vistas.");
+        else
+            message->setText(QString("Listo. Las imágenes están en %1").arg(folder));
+    } catch (const std::exception &e) {
+        failure = QString::fromUtf8(e.what()); // The others go on: they were already asked
+    }
+    settle();
+}
+void ReferenceStudio::settle() {
+    if (!flights.isEmpty() || delayed)
+        return tick();
+    clock.stop();
+    progress->hide();
+    for (auto &cell : board->cells)
+        cell.busy = false;
+    setBusy(false);
+    if (!failure.isEmpty())
+        message->setText(failure);
+}
+void ReferenceStudio::stop() {
+    if (flights.isEmpty() && !delayed)
+        return;
+    ++round;
+    delayed = 0;
+    for (auto *reply : flights.keys())
+        reply->abort();
+    if (failure.isEmpty())
+        failure = "Dibujo detenido.";
+    settle();
 }
 void ReferenceStudio::setBusy(bool on) {
     waiting = on;
@@ -807,9 +864,7 @@ void ReferenceStudio::recall() {
         openOrigin(QDir(folder).filePath(name));
 }
 void ReferenceStudio::reject() {
-    queue.clear();
-    if (pending)
-        pending->abort();
+    stop();
     if (!originFile.isEmpty() || !description().isEmpty())
         remember();
     QDialog::reject();

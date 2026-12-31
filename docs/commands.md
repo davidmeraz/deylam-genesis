@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.78.0
+# Comandos de Genesis 0.79.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -345,9 +345,9 @@ Abre **Herramientas → Mesa de referencias…** (Ctrl+Mayús+G) o el botón de 
    - **Tu modelo encima del dibujo** compara ambos.
 3. **Al modelo:** elige las vistas y pulsa **Usar**. La cabeza va a las referencias de rostro y cabello, y el cuerpo a las generales. Las láminas del cuerpo sin ropa no cambian. Se puede deshacer.
 
-Mientras dibuja, una barra muestra el tiempo transcurrido. OpenAI no informa el avance: desde la segunda imagen se estima con lo que tardó la anterior.
+Las vistas de un mismo pedido se dibujan a la vez. Cada una muestra un círculo con su tiempo, y la barra reúne el avance de todas. OpenAI no informa el avance: se estima con lo que tardó la última imagen de la misma calidad. Si la cuenta supera su límite de imágenes por minuto, las que faltan quedan **En espera** y se piden de nuevo, hasta tres veces.
 
-Cada imagen se cobra en tu cuenta de la API. **Detener** cancela las que faltan, y un error detiene la cola sin perder lo dibujado. La mesa se guarda en `referencia/Mesa <proyecto>` y continúa donde quedó. En un proyecto sin guardar queda en `Diseños/Mesa sin título`.
+Cada imagen se cobra en tu cuenta de la API. **Detener** cancela las que faltan, aunque OpenAI puede cobrar las que ya empezó. Un error deja solo su vista sin dibujar. La mesa se guarda en `referencia/Mesa <proyecto>` y continúa donde quedó. En un proyecto sin guardar queda en `Diseños/Mesa sin título`.
 
 Los dibujos son guías visuales. Genesis no los convierte en geometría.
 
@@ -1253,19 +1253,19 @@ Las medidas cambian proporciones, no añaden musculatura.
 
 ## Nuevo personaje
 
-**Archivo · Inicio…** (`Ctrl+Shift+H`) muestra los proyectos de `Genesis Projects`. Al abrir Genesis sin un archivo aparece solo, y el editor se abre cuando eliges un proyecto, terminas de armar un personaje o pulsas **Ir al editor**. Si lo cierras antes, Genesis termina. Cada tarjeta tiene un selector de escena y un botón. La primera escena es la que lleva el nombre de la carpeta o, si no existe, la más reciente. La portada muestra la escena elegida.
+**Archivo · Inicio…** (`Ctrl+Shift+H`) muestra los proyectos de `Genesis Projects`. Al abrir Genesis sin un archivo aparece solo, y el editor se abre cuando eliges un proyecto, terminas de armar un personaje o pulsas **Ir al editor**. Si lo cierras antes, Genesis termina. Las tarjetas de personajes y bases muestran una sola escena, y las de objetos tienen un selector. Las demás versiones siguen en la carpeta y se abren con **Abrir archivo…**. Un personaje terminado muestra y abre su escena principal si lleva ropa; si no, la más reciente con ropa y, a falta de ella, con cabello. Mientras no lleva ropa, su foto es el frente del cuerpo dibujado en la mesa de referencias. Una base usa siempre su escena principal. La primera escena es la que lleva el nombre de la carpeta o, si no existe, la más reciente. La portada muestra la escena elegida.
 
 Cada pestaña tiene sus acciones:
 
 | Pestaña | Botón de la tarjeta | Acciones |
 | --- | --- | --- |
 | **Personajes** | **Seguir** retoma el paso y **Abrir** entra al editor | **Abrir archivo…** y **Nuevo personaje** |
-| **Bases** | **Crear personaje** parte de la escena elegida | **Nueva base** |
+| **Bases** | **Crear personaje** parte de su escena principal | **Nueva base** |
 | **Objetos** | **Abrir** | **Importar modelo…** y **Nuevo objeto** |
 
 Una tarjeta punteada crea un elemento de su pestaña. En **Objetos**, cada carpeta con escenas es una colección.
 
-Sin una marca, un proyecto sin cuerpo es un objeto, y uno cuyo nombre termina en «Base» es una base. **•••**, o el botón derecho sobre la tarjeta, permite cambiar el nombre y abrir la carpeta. Los personajes y las bases también se duplican y pasan de una pestaña a otra con **Usar como base** y **Pasar a Personajes**. Una base se edita con **Abrir en el editor**. El nombre no cambia mientras el proyecto está abierto en el editor. Un duplicado lleva la escena principal y su mesa de referencias, sin las otras escenas.
+Sin una marca, un proyecto sin cuerpo es un objeto, y uno cuyo nombre termina en «Base» es una base. **•••**, o el botón derecho sobre la tarjeta, permite cambiar el nombre y abrir la carpeta. Los personajes y las bases también se duplican y pasan de una pestaña a otra con **Usar como base** y **Pasar a Personajes**. Una base se edita con **Abrir en el editor**. El nombre no cambia mientras el proyecto está abierto en el editor. **Eliminar…** envía la carpeta completa de un personaje a la papelera, después de confirmarlo. No se puede eliminar mientras está abierto en el editor. Un duplicado lleva la escena de la tarjeta y su mesa de referencias, sin las otras escenas.
 
 Las fotos se dibujan en segundo plano y se guardan en la caché del usuario hasta que cambia el archivo.
 

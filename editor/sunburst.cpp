@@ -1,4 +1,7 @@
 #include "sunburst.h"
+#include <QCache>
+#include <QSet>
+#include <QtConcurrent>
 #include "scene.h"
 #include "references.h"
 #include <QBuffer>
@@ -14,7 +17,7 @@
 
 namespace deylam {
 namespace {
-QByteArray guidePng(const QImage &image) {
+QByteArray encodeGuide(const QImage &image) {
     require(!image.isNull(), "Guía vacía");
     // Send only rendered pixels. Paths, EXIF, PNG text and project data stay local.
     QImage pixels(image.size().boundedTo({2048, 2048}) == image.size()
@@ -29,8 +32,20 @@ QByteArray guidePng(const QImage &image) {
     painter.end();
     QBuffer buffer;
     buffer.open(QIODevice::WriteOnly);
-    require(pixels.save(&buffer, "PNG"), "No se pudo codificar la guía");
+    require(pixels.save(&buffer, "PNG", 90), "No se pudo codificar la guía");
     return buffer.data();
+}
+// The views of one request share most of their guides. Each one is encoded once.
+QCache<qint64, QByteArray> &encoded() {
+    static QCache<qint64, QByteArray> cache(16);
+    return cache;
+}
+QByteArray guidePng(const QImage &image) {
+    if (const auto *kept = encoded().object(image.cacheKey()))
+        return *kept;
+    const auto bytes = encodeGuide(image);
+    encoded().insert(image.cacheKey(), new QByteArray(bytes));
+    return bytes;
 }
 } // namespace
 
@@ -40,6 +55,18 @@ bool validApiKey(const QString &key) {
            std::all_of(token.begin(), token.end(), [](uchar c) { return c > 32 && c < 127; });
 }
 
+void prepareGuides(const QList<QImage> &guides) {
+    QList<QImage> fresh;
+    QSet<qint64> seen;
+    for (const auto &guide : guides)
+        if (const auto id = guide.cacheKey(); !guide.isNull() && !encoded().contains(id) && !seen.contains(id)) {
+            seen << id;
+            fresh << guide;
+        }
+    const auto bytes = QtConcurrent::blockingMapped(fresh, encodeGuide);
+    for (int i = 0; i < fresh.size(); ++i)
+        encoded().insert(fresh[i].cacheKey(), new QByteArray(bytes[i]));
+}
 QNetworkReply *requestImage(QNetworkAccessManager &network, const QString &key,
                             const ImageRequest &input) {
     require(validApiKey(key), "Introduce una clave de API válida o configura OPENAI_API_KEY");
@@ -82,6 +109,16 @@ QNetworkReply *requestImage(QNetworkAccessManager &network, const QString &key,
     return reply;
 }
 
+int retryDelay(QNetworkReply &reply) {
+    if (reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 429)
+        return 0;
+    // The body is only compared, never shown.
+    const auto error = QJsonDocument::fromJson(reply.peek(64 * 1024))["error"];
+    if (error["code"].toString() != "rate_limit_exceeded")
+        return 0;
+    const int asked = reply.rawHeader("Retry-After").toInt();
+    return asked > 0 ? std::min(asked, 60) : 20;
+}
 QImage readImageReply(QNetworkReply &reply) {
     const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     // Do not display a server error body. It may contain parts of the credential or prompt.

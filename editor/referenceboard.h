@@ -1,5 +1,6 @@
 #pragma once
 #include "turnaround.h"
+#include <QElapsedTimer>
 #include <QWidget>
 #include <functional>
 namespace deylam {
@@ -12,11 +13,14 @@ class ReferenceBoard final : public QWidget {
         ViewFrame place;    // Where the drawing goes in the scene
         QString note;       // Waiting, outdated...
         bool busy = false;
+        float progress = -1;  // Estimated, from 0 to 1. Negative while there is nothing to compare with
+        int seconds = -1;     // Since it was asked. Negative while it waits for its turn
     };
     QList<Cell> cells;
     int selected = 0;
     float mix = 0; // Model over the drawing
     std::function<void(int)> chosen, opened;
+    void updateBusy(); // Moves the circles
     explicit ReferenceBoard(const Scene &);
     void setDrawing(int cell, const QImage &);
     QRect cellRect(int cell) const;
@@ -26,7 +30,9 @@ class ReferenceBoard final : public QWidget {
     const Scene &scene;
     QMap<QString, ViewFrame> frames;
     QMap<QString, QList<HeightLine>> lines;
+    QElapsedTimer spin;
     int cellAt(QPoint) const;
+    void paintCircle(QPainter &, const QRectF &, const Cell &) const;
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseDoubleClickEvent(QMouseEvent *) override;

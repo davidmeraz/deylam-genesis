@@ -71,6 +71,7 @@ class CardCover final : public QWidget {
   public:
     QPixmap image;
     bool portrait = false; // Characters are shown from the hips up
+    bool drawn = false; // The drawing of the character stays in place of the model
     int step = ModelingStep;
 
   private:
@@ -108,6 +109,7 @@ ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
     layout->setSpacing(0);
     cover = new CardCover;
     cover->portrait = project.kind == ProjectKind::Character;
+    cover->drawn = !project.drawing.isEmpty() && cover->image.load(project.drawing);
     layout->addWidget(cover, 1);
     auto *over = new QVBoxLayout(cover);
     over->setContentsMargins(14, 12, 14, 4);
@@ -157,11 +159,15 @@ ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
     auto order = project.scenes;
     order.removeOne(project.scene);
     order.prepend(project.scene);
+    if (project.kind != ProjectKind::Object)
+        order = {project.best};
     for (const auto &path : std::as_const(order))
         scenes->addItem(QDir(project.folder).relativeFilePath(path).chopped(5), path);
     scenes->view()->setMinimumWidth(300);
     scenes->setEnabled(order.size() > 1);
     row->addWidget(scenes, 5);
+    // Characters and bases give one scene. The others stay in their folder.
+    scenes->setHidden(project.kind != ProjectKind::Object);
     go = plainButton({}, "hubEnter", true);
     go->setMinimumHeight(40);
     go->setCursor(Qt::PointingHandCursor);
@@ -177,13 +183,13 @@ QString ProjectCard::scene() const {
     return scenes->currentData().toString();
 }
 int ProjectCard::step() const {
-    return project.kind == ProjectKind::Character && scenes->currentIndex() == 0 ? project.step : int(ModelingStep);
+    return project.kind == ProjectKind::Character && scene() == project.best ? project.step : int(ModelingStep);
 }
 bool ProjectCard::pictured() const {
     return !cover->image.isNull();
 }
 void ProjectCard::picture(const QString &path, const QImage &image) {
-    if (path != scene())
+    if (path != scene() || cover->drawn)
         return;
     cover->image = QPixmap::fromImage(image);
     cover->update();

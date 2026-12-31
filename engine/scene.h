@@ -183,5 +183,10 @@ QList<Mesh> loadModel(QString, bool &rig);
 void exportModel(const Scene &, QString);
 void save(const Scene &, QString, QImage);
 Scene load(QString);
-bool hasCharacter(const QString &path); // Reads the names inside the file, not the scene
+// Both read the names inside the file, not the scene.
+bool hasCharacter(const QString &path);
+struct Dress {
+    bool outfit = false, hair = false;
+};
+Dress dressOf(const QString &path);
 } // namespace deylam

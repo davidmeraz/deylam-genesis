@@ -1,6 +1,7 @@
 #pragma once
 #include <QTimer>
 #include <QElapsedTimer>
+#include <QHash>
 #include "scene.h"
 #include <QDialog>
 #include <functional>
@@ -51,15 +52,21 @@ class ReferenceStudio final : public QDialog {
     struct Job {
         int cell = -1; // -1 draws the example
         bool fix = false;
+        int tries = 0;
+    };
+    struct Flight {
+        Job job;
+        QElapsedTimer time;
     };
     const Scene &scene;
     QString folder, originFile;
     QNetworkAccessManager &network;
-    QNetworkReply *pending = nullptr;
+    QHash<QNetworkReply *, Flight> flights; // All the images of a request are drawn at the same time
+    int delayed = 0, round = 0;            // Jobs that will be asked again, and the request they belong to
     QList<Slot> slots_;
-    QList<Job> queue;
     QStringList examples; // Files, oldest first
-    int planned = 0, step = 0;
+    int planned = 0, done = 0, step = 0;
+    QString failure;
     QProgressBar *progress;
     QTimer clock;
     QElapsedTimer drawing;
@@ -93,7 +100,10 @@ class ReferenceStudio final : public QDialog {
     QList<int> missing(bool fronts) const;
     void addVersion(int cell, const QString &file, bool fixed = false);
     void start(QList<Job>);
-    void next(const QString &token);
+    void send(Job, const QString &token);
+    void receive(QNetworkReply *, const QString &token);
+    void settle(); // Ends the request when nothing is left
+    void stop();
     ImageRequest request(const Job &) const;
     void setBusy(bool);
     void remember() const;

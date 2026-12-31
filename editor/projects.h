@@ -13,11 +13,13 @@ void setJourneyStep(const QString &folder, int step);
 enum class ProjectKind { Character, Base, Object };
 void setProjectKind(const QString &folder, ProjectKind);
 struct ProjectEntry {
-    QString name, folder, scene; // Scene that opens by default
+    QString name, folder, scene; // Working scene
     QStringList scenes;          // Newest first
     QDateTime modified;
     int step = ModelingStep;
     ProjectKind kind = ProjectKind::Character;
+    QString best;    // The one that shows a character: dressed, if there is any
+    QString drawing; // Its front in the table of references, while it has no clothes
 };
 QList<ProjectEntry> listProjects(const QString &root); // Newest first
 // A project of objects by folders, newest first.
@@ -28,7 +30,9 @@ QString projectName(QString);
 QString freeFolder(const QString &root, const QString &name);
 // Both give the new folder. A failure leaves everything as it was.
 QString renameProject(const ProjectEntry &, const QString &name);
-QString duplicateProject(const ProjectEntry &, const QString &name); // Working scene and its table
+QString duplicateProject(const ProjectEntry &, const QString &name); // The best scene and its table
+// Moves the whole folder to the trash of the system, and tells where it went.
+QString removeProject(const ProjectEntry &);
 // Pictures of projects, drawn in the background and kept for each version of a file.
 class CoverMaker final {
   public:

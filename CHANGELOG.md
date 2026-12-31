@@ -1,5 +1,14 @@
 # Historial
 
+## 0.79.0 · Inicio ordenado y vistas a la vez
+
+- La mesa de referencias dibuja al mismo tiempo todas las vistas de un pedido. Cada una tiene su círculo de carga y la barra reúne el avance de todas.
+- Si OpenAI pide esperar por exceso de imágenes, repite solo las que faltan. Un error en una vista ya no detiene las demás.
+- Un personaje terminado muestra y abre su escena vestida más reciente. Las tarjetas de personajes y bases ya no tienen selector; las demás versiones siguen en su carpeta.
+- Mientras un personaje no tiene ropa, su tarjeta muestra el dibujo de frente de su mesa de referencias.
+- Una base muestra y abre su escena principal.
+- Añade **Eliminar…** al menú de un personaje. Pide confirmación y envía su carpeta a la papelera.
+
 ## 0.78.0 · Del ejemplo al personaje
 
 - **Nuevo personaje** y **Nueva base** transcurren dentro de **Inicio**. El editor se abre al terminar el armado.

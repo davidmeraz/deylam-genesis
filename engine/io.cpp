@@ -15,6 +15,7 @@
 #include <atomic>
 #include <thread>
 #include <archive.h>
+#include <functional>
 #include <archive_entry.h>
 #include <assimp/Importer.hpp>
 #include <assimp/Exporter.hpp>
@@ -317,17 +318,33 @@ void save(const Scene &s, QString path, QImage preview) {
                             {"active", s.selection.object}}));
     require(archive_write_close(w) == ARCHIVE_OK && file.commit(), "No se pudo guardar");
 }
-bool hasCharacter(const QString &path) {
+namespace {
+// Goes through the names until one is enough.
+void eachName(const QString &path, const std::function<bool(const QString &)> &enough) {
     std::unique_ptr<archive, decltype(&archive_read_free)> reader(archive_read_new(), archive_read_free);
     auto *r = reader.get();
     archive_read_support_format_zip(r);
     if (archive_read_open_filename(r, path.toUtf8(), 10240) != ARCHIVE_OK)
-        return false;
+        return;
     archive_entry *e;
     while (archive_read_next_header(r, &e) == ARCHIVE_OK)
-        if (QString(archive_entry_pathname(e)).startsWith("anatomy/"))
-            return true;
-    return false;
+        if (enough(archive_entry_pathname(e)))
+            return;
+}
+} // namespace
+bool hasCharacter(const QString &path) {
+    bool found = false;
+    eachName(path, [&](const QString &name) { return found = name.startsWith("anatomy/"); });
+    return found;
+}
+Dress dressOf(const QString &path) {
+    Dress dress;
+    eachName(path, [&](const QString &name) {
+        dress.outfit |= name == "anatomy/atelier.json";
+        dress.hair |= name == "anatomy/strands.json";
+        return dress.outfit && dress.hair;
+    });
+    return dress;
 }
 Scene load(QString path) {
     std::unique_ptr<archive, decltype(&archive_read_free)> reader(archive_read_new(), archive_read_free);

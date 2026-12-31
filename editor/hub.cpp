@@ -242,6 +242,10 @@ void Hub::fillMenu(QMenu *menu, const ProjectCard *card) {
     }
     menu->addSeparator();
     menu->addAction("Abrir la carpeta", this, [p] { QDesktopServices::openUrl(QUrl::fromLocalFile(p.folder)); });
+    if (p.kind == ProjectKind::Character) {
+        menu->addSeparator();
+        menu->addAction("Eliminar…", this, [this, p] { remove(p); })->setObjectName("hubRemove");
+    }
 }
 void Hub::enter(const ProjectCard *card) {
     const auto scene = card->scene(); // Opening can reload the cards
@@ -271,6 +275,27 @@ void Hub::rename(const ProjectEntry &project, const QString &name) {
 }
 void Hub::duplicate(const ProjectEntry &project, const QString &name) {
     attempt([&] { return duplicateProject(project, name); });
+}
+void Hub::remove(ProjectEntry project) {
+    attempt([&] {
+        require(!actions.inUse(project.folder), "Este personaje está abierto en el editor. Abre otro antes de eliminarlo.");
+        QMessageBox box(QMessageBox::NoIcon, "Eliminar personaje", QString("¿Eliminar «%1»?").arg(project.name), QMessageBox::Cancel, this);
+        box.setObjectName("removeProject");
+        box.setTextFormat(Qt::PlainText);
+        box.setInformativeText(QString("Toda su carpeta va a la papelera, con %1 y sus dibujos. Puedes recuperarla desde allí.")
+                                   .arg(project.scenes.size() == 1 ? QString("su escena") : QString("sus %1 escenas").arg(project.scenes.size())));
+        box.button(QMessageBox::Cancel)->setText("Cancelar");
+        auto *agree = box.addButton("Mover a la papelera", QMessageBox::DestructiveRole);
+        agree->setObjectName("confirmRemove");
+        box.setDefaultButton(QMessageBox::Cancel);
+        box.setEscapeButton(QMessageBox::Cancel);
+        box.exec();
+        if (box.clickedButton() == agree) {
+            removeProject(project);
+            say(QString("«%1» está en la papelera.").arg(project.name));
+        }
+        return QString();
+    });
 }
 void Hub::showEvent(QShowEvent *event) {
     QDialog::showEvent(event);

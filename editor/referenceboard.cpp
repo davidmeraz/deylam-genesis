@@ -16,6 +16,7 @@ QString viewLabel(const QString &view) {
     return labels.value(view, view);
 }
 ReferenceBoard::ReferenceBoard(const Scene &s) : scene(s) {
+    spin.start();
     setObjectName("referenceBoard");
     setFocusPolicy(Qt::StrongFocus);
     for (const auto &row : turnaroundRows) {
@@ -47,6 +48,29 @@ int ReferenceBoard::cellAt(QPoint point) const {
             return i;
     return -1;
 }
+void ReferenceBoard::updateBusy() {
+    for (int i = 0; i < cells.size(); ++i)
+        if (cells[i].busy)
+            update(cellRect(i));
+}
+void ReferenceBoard::paintCircle(QPainter &p, const QRectF &rect, const Cell &c) const {
+    const double size = std::min(76., rect.width() * .34);
+    QRectF ring(0, 0, size, size);
+    ring.moveCenter(rect.center());
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(gold(55), 5));
+    p.drawEllipse(ring);
+    if (c.seconds >= 0) {
+        // Angles in sixteenths of a degree, clockwise from the top.
+        const bool known = c.progress >= 0;
+        const int from = known ? 90 : 90 - int(spin.elapsed() * 360 / 1200 % 360);
+        p.setPen(QPen(gold(), 5, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(ring, from * 16, known ? -int(c.progress * 360 * 16) : -90 * 16);
+    }
+    p.setPen(gold());
+    p.drawText(ring, Qt::AlignCenter, c.seconds >= 0 ? QString("%1 s").arg(c.seconds) : QString("…"));
+    p.drawText(QRectF(rect.left(), ring.bottom() + 8, rect.width(), 20), Qt::AlignCenter, c.seconds >= 0 ? "Dibujando" : "En espera");
+}
 void ReferenceBoard::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
@@ -74,8 +98,7 @@ void ReferenceBoard::paintEvent(QPaintEvent *) {
         }
         if (c.busy) {
             p.fillRect(rect, QColor(10, 11, 13, 150));
-            p.setPen(gold());
-            p.drawText(rect, Qt::AlignCenter, "Dibujando…");
+            paintCircle(p, rect, c);
         }
         p.restore();
         const bool active = i == selected;

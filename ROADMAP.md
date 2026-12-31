@@ -68,6 +68,7 @@
 | 0.76.0 Bases | Inicio por secciones, bases propias a partir de medidas y fotos con el mismo encuadre. |
 | 0.77.0 Pestañas de Inicio | Personajes, bases y objetos por separado, con portadas y sus propias acciones. |
 | 0.78.0 Del ejemplo al personaje | Descripción, ejemplo aprobado, vistas y armado dentro de Inicio, sin abrir el editor. |
+| 0.79.0 Inicio ordenado y vistas a la vez | Personajes con su mejor atuendo, una sola escena por tarjeta y proyectos que se envían a la papelera. Vistas dibujadas en paralelo. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
 Las versiones posteriores a 0.52.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

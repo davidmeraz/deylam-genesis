@@ -29,6 +29,7 @@ class Hub final : public QDialog {
     // The new name comes from outside in the tests.
     void rename(const ProjectEntry &, const QString &name);
     void duplicate(const ProjectEntry &, const QString &name);
+    void remove(ProjectEntry); // Asks before
 
   private:
     struct Page {
