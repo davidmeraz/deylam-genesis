@@ -85,29 +85,6 @@ QString colorNames(const QImage &image) {
     return names.join(", ");
 }
 } // namespace
-CharacterIdea characterIdea(quint32 seed) {
-    static const QStringList roles{"Exploradora del bosque", "Mago errante", "Guardiana de un templo", "Espadachín de la corte",
-                                   "Alquimista viajera", "Cazador de reliquias", "Capitana de una nave", "Monje de la montaña"};
-    static const QStringList themes{"inspiración lunar", "inspiración solar", "motivos de hojas y ramas", "motivos de cristal",
-                                    "detalles de tormenta", "bordados de fuego", "aire marino", "ornamentos antiguos"};
-    static const QStringList shapes{"silueta esbelta con capa larga", "silueta ancha en los hombros", "falda en paneles",
-                                    "abrigo asimétrico", "túnica corta con fajín", "chaqueta entallada con capucha"};
-    static const QStringList hairs{"cabello largo y suelto", "melena corta y revuelta", "cabello recogido en coleta alta",
-                                   "flequillo recto y melena media", "cabello liso hasta los hombros"};
-    static const QStringList faces{"rostro afilado y mirada tranquila", "rostro redondeado y ojos grandes", "mandíbula marcada y cejas rectas",
-                                   "pómulos altos y mirada decidida", "rasgos suaves y una cicatriz en la ceja", "nariz fina y ojos rasgados"};
-    static const QStringList palettes{"azul noche, plata y blanco", "verde musgo, cuero y bronce", "burdeos, crema y oro",
-                                      "negro, violeta y turquesa", "arena, coral y marfil", "gris, celeste y cobre"};
-    QRandomGenerator random(seed);
-    const auto one = [&](const QStringList &list) { return list.at(random.bounded(int(list.size()))); };
-    const auto upper = [](const QString &words) { return words.left(1).toUpper() + words.mid(1); };
-    CharacterIdea idea;
-    idea.who = one(roles) + " con " + one(themes);
-    idea.face = upper(one(faces));
-    idea.hair = upper(one(hairs));
-    idea.clothes = upper(one(shapes)) + ". Paleta: " + one(palettes);
-    return idea;
-}
 QImage tableOrigin(const QString &folder) {
     QFile file(QDir(folder).filePath(memoryFile));
     if (!file.open(QIODevice::ReadOnly))
@@ -291,6 +268,7 @@ QWidget *ReferenceStudio::originPage() {
     auto *random = button("Idea al azar", "randomIdea");
     random->setToolTip("Combina oficio, rostro, cabello, ropa y paleta. No usa la API.");
     words->addWidget(random);
+    writeIdea = button("Completar con IA", "writeIdea");
     const auto field = [&](const QString &name, const char *id, const QString &hint, int height) {
         box->addWidget(text(name));
         auto *edit = new QPlainTextEdit;
@@ -302,15 +280,17 @@ QWidget *ReferenceStudio::originPage() {
         return edit;
     };
     idea = field("Quién es", "idea", "Un guardián del bosque, serio y joven.", 50);
+    box->addWidget(writeIdea);
+    connect(writeIdea, &QPushButton::clicked, this, [this] { write(); });
     face = field("Rostro", "ideaFace", "Forma, ojos, cejas, marcas.", 50);
     hair = field("Cabello", "ideaHair", "Largo, peinado, color.", 50);
     clothes = field("Vestimenta", "ideaClothes", "Prendas, calzado, materiales y colores.", 76);
     connect(random, &QPushButton::clicked, this, [this] {
         const auto made = characterIdea(QRandomGenerator::global()->generate());
         idea->setPlainText(made.who);
-        face->setPlainText(made.face);
-        hair->setPlainText(made.hair);
-        clothes->setPlainText(made.clothes);
+        for (auto *edit : {face, hair, clothes})
+            edit->clear();
+        propose(made);
     });
     keep = field("Lo que no puede cambiar", "keep", "La cicatriz va en la mejilla izquierda.", 50);
     drawOrigin = button({}, "drawOrigin");
@@ -318,7 +298,7 @@ QWidget *ReferenceStudio::originPage() {
     exampleFixes = field("Qué cambiar del ejemplo", "exampleFixes", "El pelo más largo y sin capa.", 50);
     fixOrigin = button("Corregir el ejemplo · 1 imagen", "fixOrigin");
     box->addWidget(fixOrigin);
-    for (auto *edit : {idea, face, hair, clothes, exampleFixes})
+    for (auto *edit : {idea, face, hair, clothes, keep, exampleFixes})
         connect(edit, &QPlainTextEdit::textChanged, this, [this] { refresh(); });
     auto *row = new QHBoxLayout;
     box->addLayout(row);
@@ -533,6 +513,59 @@ QString ReferenceStudio::description() const {
             parts << QString("%1: %2.").arg(name, words.endsWith('.') ? words.chopped(1) : words);
     return parts.join(' ');
 }
+CharacterIdea ReferenceStudio::openParts() const {
+    const auto part = [](const QPlainTextEdit *edit, const QString &ours) {
+        const auto words = edit->toPlainText().trimmed();
+        return words == ours ? QString() : words;
+    };
+    return {idea->toPlainText().trimmed(), part(face, proposed.face), part(hair, proposed.hair), part(clothes, proposed.clothes),
+            part(keep, proposed.keep)};
+}
+void ReferenceStudio::propose(const CharacterIdea &made) {
+    const auto written = openParts();
+    for (auto [edit, before, words, ours] : {std::tuple{face, &written.face, &made.face, &proposed.face},
+                                             {hair, &written.hair, &made.hair, &proposed.hair},
+                                             {clothes, &written.clothes, &made.clothes, &proposed.clothes},
+                                             {keep, &written.keep, &made.keep, &proposed.keep}})
+        if (before->isEmpty() && !words->isEmpty()) {
+            *ours = words->trimmed();
+            // As one edit, so Ctrl+Z brings the previous words back.
+            QTextCursor all(edit->document());
+            all.select(QTextCursor::Document);
+            all.insertText(*ours);
+        }
+}
+void ReferenceStudio::write() {
+    if (waiting)
+        return;
+    key->use([this](QString token) {
+        try {
+            writing = requestIdea(network, token, openParts());
+        } catch (const std::exception &e) {
+            if (!validApiKey(token))
+                settings->header->setChecked(true);
+            setBusy(false);
+            return message->setText(QString::fromUtf8(e.what()));
+        }
+        progress->setRange(0, 0);
+        progress->show();
+        setBusy(true);
+        message->setText("Escribiendo la descripción…");
+        connect(writing, &QNetworkReply::finished, this, [this] {
+            auto *reply = std::exchange(writing, nullptr);
+            reply->deleteLater();
+            progress->hide();
+            try {
+                propose(readIdeaReply(*reply));
+                message->setText("Revisa la descripción y cambia lo que quieras antes de dibujar.");
+                remember();
+            } catch (const std::exception &e) {
+                message->setText(QString::fromUtf8(e.what()));
+            }
+            setBusy(false);
+        });
+    });
+}
 ReferenceStudio::Round ReferenceStudio::next() const {
     if (missing(Fronts).isEmpty())
         for (int wanted = Views; wanted < Rounds; ++wanted) {
@@ -615,6 +648,15 @@ void ReferenceStudio::refresh() {
     const bool described = !description().isEmpty(), sampled = !origin.isNull();
     drawOrigin->setText(sampled ? "Otro ejemplo · 1 imagen" : "Dibujar un ejemplo · 1 imagen");
     drawOrigin->setEnabled(described);
+    const auto parts = openParts();
+    const bool room = parts.face.isEmpty() || parts.hair.isEmpty() || parts.clothes.isEmpty() || parts.keep.isEmpty();
+    const bool again = !proposed.face.isEmpty() || !proposed.hair.isEmpty() || !proposed.clothes.isEmpty() || !proposed.keep.isEmpty();
+    writeIdea->setEnabled(room && !parts.who.isEmpty());
+    writeIdea->setText(again ? "Otra propuesta con IA" : "Completar con IA");
+    writeIdea->setToolTip(parts.who.isEmpty() ? "Escribe primero quién es"
+                          : room             ? "Describe el rostro, el cabello, la vestimenta y lo que no puede cambiar. Lo que escribiste tú no se toca. "
+                                               "Usa la API, con un costo mucho menor que el de una imagen."
+                                             : "Todo lo escribiste tú. Borra una parte para que la proponga");
     if (drawOrigin->property("primary").toBool() == sampled) { // One golden button at a time
         drawOrigin->setProperty("primary", !sampled);
         drawOrigin->style()->unpolish(drawOrigin);
@@ -629,7 +671,7 @@ void ReferenceStudio::refresh() {
                                           : QString("Llevar al modelo"));
     advance->setEnabled(!waiting && (step == 0 ? !origin.isNull() : step == 1 || used > 0));
     skip->setEnabled(!waiting);
-    cancel->setVisible(waiting && (!flights.isEmpty() || delayed));
+    cancel->setVisible(waiting && (!flights.isEmpty() || delayed || writing));
     board->update();
 }
 void ReferenceStudio::openOrigin(const QString &path) {
@@ -924,6 +966,8 @@ void ReferenceStudio::settle() {
         message->setText(failure);
 }
 void ReferenceStudio::stop() {
+    if (writing)
+        return writing->abort();
     if (flights.isEmpty() && !delayed)
         return;
     ++round;
@@ -962,7 +1006,8 @@ void ReferenceStudio::remember() const {
     if (QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
         file.write(QJsonDocument(J{{"origin", originFile}, {"examples", A::fromStringList(examples)}, {"idea", idea->toPlainText()},
                                    {"face", face->toPlainText()}, {"hair", hair->toPlainText()}, {"clothes", clothes->toPlainText()},
-                                   {"keep", keep->toPlainText()}, {"withoutGarments", A::fromStringList(left)}, {"views", cells}}).toJson());
+                                   {"keep", keep->toPlainText()}, {"proposed", J{{"face", proposed.face}, {"hair", proposed.hair}, {"clothes", proposed.clothes}, {"keep", proposed.keep}}},
+                                   {"withoutGarments", A::fromStringList(left)}, {"views", cells}}).toJson());
         file.commit();
     }
 }
@@ -981,6 +1026,8 @@ void ReferenceStudio::recall() {
     hair->setPlainText(j["hair"].toString());
     clothes->setPlainText(j["clothes"].toString());
     keep->setPlainText(j["keep"].toString());
+    const auto ours = j["proposed"].toObject();
+    proposed = {{}, ours["face"].toString(), ours["hair"].toString(), ours["clothes"].toString(), ours["keep"].toString()};
     for (const auto &row : j["withoutGarments"].toArray())
         if (auto *wears = worn.value(row.toString()))
             wears->setChecked(false);

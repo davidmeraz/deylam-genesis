@@ -605,6 +605,72 @@ void testCutout() {
             photo.setPixelColor(x, y, QColor(x, y, (x * 7 + y * 13) % 256));
     CHECK(cutout(photo) == photo);
 }
+// A short idea becomes a description, and the words of the person stay.
+void testWriter(const QDir &root) {
+    Network network;
+    Scene scene;
+    execute(scene, {{"command", "identity.create"}, {"profile", "male"}});
+    const auto folder = root.filePath("Descripción");
+    const auto answer = [](const QString &tone, const QString &status = "completed") {
+        const J parts{{"rostro", "Rostro " + tone}, {"cabello", "Cabello " + tone}, {"vestimenta", "Ropa " + tone}, {"conservar", "Marca " + tone}};
+        const J text{{"type", "output_text"}, {"text", QString(QJsonDocument(parts).toJson())}};
+        return QJsonDocument(J{{"status", status}, {"output", A{J{{"type", "reasoning"}}, J{{"type", "message"}, {"content", A{text}}}}}}).toJson();
+    };
+    {
+        ReferenceStudio table(nullptr, scene, folder, network);
+        table.show();
+        auto words = [&](const char *id) { return table.findChild<QPlainTextEdit *>(id); };
+        auto *write = table.findChild<QPushButton *>("writeIdea"), *stop = table.findChild<QPushButton *>("stop");
+        auto *message = table.findChild<QLabel *>("referenceMessage");
+        CHECK(!write->isEnabled());
+        words("idea")->setPlainText("Un mago elfo \"viejo\"");
+        write->click(); // Without a key nothing goes out
+        CHECK(network.calls == 0 && write->isEnabled());
+        table.findChild<QLineEdit *>("apiKey")->setText("test-secret");
+        words("ideaHair")->setPlainText("Trenza blanca");
+        write->click();
+        CHECK(network.calls == 1 && network.last->url().path() == "/v1/responses" && !write->isEnabled() && stop->isVisible());
+        const auto sent = QJsonDocument::fromJson(network.sent).object();
+        CHECK(sent["store"] == QJsonValue(false) && sent["model"] == "gpt-6-luna" && sent["text"].toObject()["format"].toObject()["strict"].toBool());
+        const auto asked = sent["input"].toArray().last().toObject()["content"].toString();
+        CHECK(asked.contains("elfo \"viejo\"") && asked.contains("Ya escrito, cabello: Trenza blanca") && !asked.contains("Ya escrito, rostro"));
+        network.last->complete(200, answer("uno"));
+        CHECK(words("ideaFace")->toPlainText() == "Rostro uno" && words("keep")->toPlainText() == "Marca uno");
+        CHECK(words("ideaHair")->toPlainText() == "Trenza blanca" && words("idea")->toPlainText().startsWith("Un mago"));
+        CHECK(write->text().contains("Otra propuesta") && table.findChild<QPushButton *>("drawOrigin")->isEnabled());
+        // Another one replaces only what nobody touched, and it can be undone.
+        words("ideaClothes")->setPlainText("Capa verde");
+        write->click();
+        CHECK(!network.sent.contains("Rostro uno") && network.sent.contains("Capa verde"));
+        network.last->complete(200, answer("dos"));
+        CHECK(words("ideaFace")->toPlainText() == "Rostro dos" && words("ideaClothes")->toPlainText() == "Capa verde");
+        words("ideaFace")->undo();
+        CHECK(words("ideaFace")->toPlainText() == "Rostro uno");
+        words("ideaFace")->redo();
+        // Whatever goes wrong leaves the words alone.
+        const auto fails = [&](int status, const QByteArray &body) {
+            write->click();
+            network.last->complete(status, body);
+            CHECK(write->isEnabled() && !stop->isVisible() && words("ideaFace")->toPlainText() == "Rostro dos");
+            CHECK(!message->text().contains("test-secret") && !message->text().isEmpty());
+        };
+        fails(429, "test-secret");
+        fails(200, answer("tres", "incomplete"));
+        fails(200, "{}");
+        fails(200, R"({"status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"test-secret"}]}]})");
+        write->click();
+        stop->click();
+        CHECK(write->isEnabled() && words("ideaFace")->toPlainText() == "Rostro dos");
+        table.close();
+    }
+    // Another day, the table still knows whose words they are.
+    ReferenceStudio table(nullptr, scene, folder, network);
+    auto *write = table.findChild<QPushButton *>("writeIdea");
+    CHECK(write->isEnabled() && write->text().contains("Otra propuesta"));
+    for (const char *id : {"ideaFace", "keep"})
+        table.findChild<QPlainTextEdit *>(id)->setPlainText("Mío");
+    CHECK(!write->isEnabled());
+}
 // A description, an example that can be changed, and the views that follow the approved one.
 void testExample(const QDir &root) {
     Network network;
@@ -938,6 +1004,7 @@ int main(int argc, char **argv) {
         testCutout();
         testStudio(QDir(temp.path()));
         testExample(QDir(temp.path()));
+        testWriter(QDir(temp.path()));
         std::cout << "OK references (offline)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << "\n";

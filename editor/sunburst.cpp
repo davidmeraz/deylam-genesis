@@ -120,20 +120,23 @@ int retryDelay(QNetworkReply &reply) {
     const int asked = reply.rawHeader("Retry-After").toInt();
     return asked > 0 ? std::min(asked, 60) : 20;
 }
-QImage readImageReply(QNetworkReply &reply) {
+void checkReply(QNetworkReply &reply, const QString &model) {
     const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     // Do not display a server error body. It may contain parts of the credential or prompt.
     require(reply.error() != QNetworkReply::OperationCanceledError,
             "Solicitud cancelada. Puede haber consumo si OpenAI ya la procesó.");
     require(status != 401, "Clave rechazada. Revisa la clave de la API de OpenAI.");
     require(status != 403 && status != 404,
-            "Comprueba que tu proyecto de OpenAI tenga acceso a Sunburst.");
+            "Comprueba que tu proyecto de OpenAI tenga acceso a " + model + ".");
     require(status != 429, "Límite de solicitudes o saldo insuficiente. Revisa tu cuenta de API.");
-    require(status != 400, "OpenAI rechazó la solicitud. Revisa el texto, las guías y el formato.");
+    require(status != 400, "OpenAI rechazó la solicitud. Revisa el texto y las guías.");
     require(status != 0,
             "No se pudo contactar con OpenAI. Comprueba la conexión y el tiempo de espera.");
     require(status == 200 && reply.error() == QNetworkReply::NoError,
-            QString("No se pudo generar la referencia (HTTP %1).").arg(status));
+            QString("No se pudo completar la solicitud (HTTP %1).").arg(status));
+}
+QImage readImageReply(QNetworkReply &reply) {
+    checkReply(reply, "Sunburst");
     const auto data = QJsonDocument::fromJson(reply.readAll()).object()["data"].toArray();
     auto bytes = QByteArray::fromBase64Encoding(data.at(0).toObject()["b64_json"].toString().toLatin1(),
                                                 QByteArray::AbortOnBase64DecodingErrors);

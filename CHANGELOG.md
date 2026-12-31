@@ -1,5 +1,10 @@
 # Historial
 
+## 0.83.0 · Descripción automática
+
+- **Completar con IA** convierte una frase en la descripción del personaje: rostro, cabello, vestimenta y lo que no puede cambiar. **Otra propuesta con IA** la cambia.
+- Lo que escribe o corrige la persona no se reemplaza, y cada propuesta se puede deshacer en su campo.
+
 ## 0.82.0 · Prendas por separado
 
 - La mesa de referencias añade **Prendas**: ropa, capa, cinturón con accesorios y botas, diez vistas que se piden solo para las prendas marcadas. El botón principal empieza por la página abierta.

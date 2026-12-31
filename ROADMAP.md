@@ -72,6 +72,7 @@
 | 0.80.0 Editor despejado | Sin barra lateral ni botones duplicados. Propiedades por secciones en rostro, expresión y cabello. Orientador en el visor y una sola barra superior. |
 | 0.81.0 Rostro propio | Bases sin rostro. Referencias desde arriba, del rostro sin cabello y de las expresiones. |
 | 0.82.0 Prendas por separado | Referencias de cada prenda, panel propio en Vestimenta y dibujos sin fondo. |
+| 0.83.0 Descripción automática | Una frase se convierte en rostro, cabello, vestimenta y rasgos fijos, listos para revisar. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
 Las versiones posteriores a 0.52.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

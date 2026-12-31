@@ -2,6 +2,7 @@
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QHash>
+#include "ideawriter.h"
 #include "scene.h"
 #include <QDialog>
 #include <functional>
@@ -87,7 +88,7 @@ class ReferenceStudio final : public QDialog {
     Section *settings;
     ApiKeyField *key;
     QComboBox *quality;
-    QPushButton *drawOrigin, *fixOrigin, *fromModel, *advance, *redo, *fix, *look, *cancel, *skip;
+    QPushButton *drawOrigin, *fixOrigin, *fromModel, *writeIdea, *advance, *redo, *fix, *look, *cancel, *skip;
     QList<QCheckBox *> uses;
     QWidget *wardrobe;
     QMap<QString, QCheckBox *> worn; // The garments that the character has
@@ -99,6 +100,11 @@ class ReferenceStudio final : public QDialog {
     void showCell(int cell);
     void refresh();
     QString description() const;
+    QNetworkReply *writing = nullptr; // The text model at work
+    CharacterIdea proposed;           // Last words put by the table. What the person wrote is never replaced
+    CharacterIdea openParts() const;  // The written parts, with the ones that can be replaced left empty
+    void propose(const CharacterIdea &);
+    void write();
     bool stale(int cell) const; // Drawn from another example
     // The drawing that a view follows: the front of its row, and for the head without hair the one that has it.
     int guideOf(int cell) const;
@@ -122,10 +128,4 @@ class ReferenceStudio final : public QDialog {
 };
 // Image that a saved table started from.
 QImage tableOrigin(const QString &folder);
-struct CharacterIdea {
-    QString who, face, hair, clothes;
-    bool operator==(const CharacterIdea &) const = default;
-};
-// Put together from lists. The same seed gives the same idea.
-CharacterIdea characterIdea(quint32 seed);
 } // namespace deylam

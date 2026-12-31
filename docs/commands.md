@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.82.0
+# Comandos de Genesis 0.83.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -338,7 +338,7 @@ Con MCP, abre Cuerpo con `genesis_view` y `{"workspace":"body","region":"full","
 
 Abre **Herramientas → Mesa de referencias…** (Ctrl+Mayús+G) o el botón de **Estudio → Referencias**. Necesita un personaje nativo sin cambios manuales en la malla.
 
-1. **Ejemplo:** describe quién es, su **rostro**, su **cabello** y su **vestimenta**, y pulsa **Dibujar un ejemplo**. El cuerpo lo da el modelo, que acompaña el pedido como guía. **Corregir el ejemplo** cambia lo que escribas y **Otro ejemplo** empieza de nuevo. Todos quedan en la tira inferior y puedes volver a cualquiera. También puedes abrir una imagen o usar tu modelo. **Lo que no puede cambiar** acompaña todos los pedidos, igual que los colores del ejemplo. **Me gusta** pasa a las vistas y dibuja los dos frentes.
+1. **Ejemplo:** describe quién es, su **rostro**, su **cabello** y su **vestimenta**, y pulsa **Dibujar un ejemplo**. Con solo una frase en **Quién es**, **Completar con IA** escribe las demás partes y lo que no puede cambiar. **Otra propuesta con IA** las cambia. Lo que escribes o corriges tú no se reemplaza: borra una parte para que la proponga. El cuerpo lo da el modelo, que acompaña el pedido como guía. **Corregir el ejemplo** cambia lo que escribas y **Otro ejemplo** empieza de nuevo. Todos quedan en la tira inferior y puedes volver a cualquiera. También puedes abrir una imagen o usar tu modelo. **Lo que no puede cambiar** acompaña todos los pedidos, igual que los colores del ejemplo. **Me gusta** pasa a las vistas y dibuja los dos frentes.
 2. **Vistas:** tres páginas. **Cabello y cuerpo** tiene la cabeza con su peinado, también desde arriba, y el cuerpo vestido. **Rostro y expresión** tiene la cabeza sin cabello, para diseñar bien el rostro, y cinco expresiones. **Prendas** separa el conjunto en ropa, capa, cinturón con sus accesorios y botas, para ver lo que unas tapan de otras. Las líneas marcan las alturas de tu modelo, y las vistas que faltan lo muestran atenuado. El botón principal empieza por la página abierta, avanza por rondas y se detiene en cada una para que la revises. Indica siempre cuántas imágenes pide:
 
    | Ronda | Imágenes | Parte de |
@@ -363,6 +363,8 @@ Los dibujos se muestran sin su fondo en la mesa, los paneles y el visor. Genesis
 En **Vestimenta**, el panel de referencias tiene un botón para el conjunto y otro para cada prenda. El dibujo sigue la vista de la cámara. **Superponer** lo coloca sobre el modelo con la opacidad elegida, y empieza apagado.
 
 Las vistas de un mismo pedido se dibujan a la vez. Cada una muestra un círculo con su tiempo, y la barra reúne el avance de todas. OpenAI no informa el avance: se estima con lo que tardó la última imagen de la misma calidad. Si la cuenta supera su límite de imágenes por minuto, las que faltan quedan **En espera** y se piden de nuevo, hasta tres veces.
+
+**Completar con IA** usa GPT-6 Luna, que se cobra aparte y cuesta mucho menos que una imagen. Solo envía el texto de estos campos, sin imágenes ni datos del proyecto, y pide a OpenAI que no guarde la respuesta. **Idea al azar** no usa la API.
 
 Cada imagen se cobra en tu cuenta de la API. **Detener** cancela las que faltan, aunque OpenAI puede cobrar las que ya empezó. Un error deja solo su vista sin dibujar. La mesa se guarda en `referencia/Mesa <proyecto>` y continúa donde quedó. En un proyecto sin guardar queda en `Diseños/Mesa sin título`.
 
