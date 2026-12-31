@@ -34,4 +34,5 @@ jobs:
       - run: cmake --preset ${{ matrix.preset }} -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - run: cmake --build --preset ${{ matrix.preset }}
       # Shared machines give no reliable times.
-      - run: ctest --test-dir build/${{ matrix.preset }} -j 4 --output-on-failure --timeout 1500 -E '^performance$'
+      # The container has no trash until the data folder exists, and the removal of projects is tested with it.
+      - run: mkdir -p ~/.local/share && TMPDIR=~ ctest --test-dir build/${{ matrix.preset }} -j 4 --output-on-failure --timeout 1500 -E '^performance$'
