@@ -1,47 +1,53 @@
 #pragma once
 #include "projectcards.h"
 #include <QDialog>
-class QToolButton;
+class QButtonGroup;
+class QGridLayout;
+class QScrollArea;
+class QStackedWidget;
 namespace deylam {
-class ReferencePlate;
-// First screen: the chosen project in large, and all of them below by kind.
+// First screen: characters, bases and objects, each in its own tab with its own actions.
 // It is not modal, so the editor keeps answering while it is open.
 class Hub final : public QDialog {
   public:
     struct Actions {
         std::function<void(const QString &scene, int step)> open;
         std::function<void(const QString &base)> createCharacter; // Empty to choose the base
-        std::function<void()> createBase, createObject, browse, leave;
+        std::function<void()> createBase, createObject, importObject, browse, leave;
         std::function<bool(const QString &folder)> inUse;
     };
     Hub(QString root, Actions);
-    void reload(const QString &select = {}); // Folder to choose
+    void reload(const QString &select = {}); // Folder to show
     void say(const QString &);
-    const ProjectEntry *chosen() const;
+    void showTab(ProjectKind);
+    ProjectKind tab() const;
+    const QList<ProjectCard *> &cards(ProjectKind kind) const { return pages[int(kind)].cards; }
     // The new name comes from outside in the tests.
-    void rename(const QString &name);
-    void duplicate(const QString &name);
+    void rename(const ProjectEntry &, const QString &name);
+    void duplicate(const ProjectEntry &, const QString &name);
 
   private:
+    struct Page {
+        QScrollArea *scroll;
+        QGridLayout *grid;
+        QList<ProjectCard *> cards;
+        QList<QWidget *> widgets; // Cards and empty places
+        QString makeText;
+        std::function<void()> make;
+    };
     QString root;
     Actions actions;
     CoverMaker covers;
-    QList<ProjectEntry> projects;
-    int current = -1;
-    struct Section {
-        QWidget *box;
-        Shelf *shelf;
-        QLabel *empty;
-    };
-    std::array<Section, 3> sections;
-    ReferencePlate *picture;
-    QLabel *kind, *title, *state, *message;
-    JourneyPath *path;
-    QPushButton *enter, *edit;
-    QToolButton *scenes, *more;
-    void choose(int project);
-    void enterProject();
+    std::array<Page, 3> pages;
+    QButtonGroup *tabs;
+    QStackedWidget *stack, *tools;
+    QLabel *message;
+    void addPage(ProjectKind, const QString &name, const char *id, const QList<QPushButton *> &buttons);
+    void fill(ProjectKind, const QList<ProjectEntry> &, const QString &select);
+    void fillMenu(QMenu *, const ProjectCard *);
+    void enter(const ProjectCard *);
     void attempt(const std::function<QString()> &);
     QString ask(const QString &title, const QString &name);
+    void showEvent(QShowEvent *) override;
 };
 } // namespace deylam

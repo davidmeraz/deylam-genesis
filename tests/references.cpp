@@ -282,54 +282,87 @@ void testHub(const QDir &root) {
     setProjectKind(root.filePath("Elfo"), ProjectKind::Character);
     CHECK(journeyStep(root.filePath("Elfo")) == AssemblyStep);
     // Pictures frame the whole figure, whatever the camera of the project.
-    const auto cover = coverImage(body, 120);
-    CHECK(cover.size() == QSize(120, 120) && cover.pixel(60, 40) != cover.pixel(3, 40) && coverImage(Scene{}, 40).size() == QSize(40, 40));
+    const auto cover = coverImage(body, {160, 120});
+    CHECK(cover.size() == QSize(160, 120) && cover.pixel(80, 40) != cover.pixel(3, 40) && coverImage(Scene{}, {40, 40}).size() == QSize(40, 40));
+    // Objects in folders of their own
+    CHECK(root.mkpath("Varios/Casa"));
+    save(chair, root.filePath("Varios/Casa/Mesa.dgen"), {});
+    save(chair, root.filePath("Varios/Casa/Cama.dgen"), {});
     QString opened, base, used;
-    int step = -1, created = 0, bodies = 0;
+    int step = -1, created = 0, bodies = 0, imported = 0;
     Hub hub(root.path(), {[&](const QString &file, int at) { opened = file, step = at; }, [&](const QString &from) { ++created, base = from; },
-                          [&] { ++bodies; }, [] {}, [] {}, [] {}, [&](const QString &folder) { return folder == used; }});
+                          [&] { ++bodies; }, [] {}, [&] { ++imported; }, [] {}, [] {}, [&](const QString &folder) { return folder == used; }});
     hub.reload();
     hub.show();
-    CHECK(!hub.isModal());
-    const auto shelf = [&](const char *id) { return static_cast<Shelf *>(hub.findChild<QListWidget *>(id)); };
-    auto *characters = shelf("hubCharacters"), *own = shelf("hubBases"), *objects = shelf("hubObjects");
-    auto *enter = hub.findChild<QPushButton *>("hubEnter");
-    CHECK(characters->count() == 1 && own->count() == 0 && objects->count() == 1 && enter->text() == "Seguir en Armado");
-    CHECK(QTest::qWaitFor([&] { return characters->item(0)->data(Qt::DecorationRole).isValid() && objects->item(0)->data(Qt::DecorationRole).isValid(); }, 20000));
-    enter->click();
+    CHECK(!hub.isModal() && hub.tab() == ProjectKind::Character);
+    const auto cards = [&](ProjectKind kind) { return hub.cards(kind); };
+    const auto action = [](ProjectCard *card, const char *id) {
+        emit card->menu->aboutToShow();
+        const auto list = card->menu->actions();
+        const auto it = std::ranges::find(list, id, &QAction::objectName);
+        return it == list.end() ? nullptr : *it;
+    };
+    CHECK(cards(ProjectKind::Character).size() == 1 && cards(ProjectKind::Base).isEmpty() && cards(ProjectKind::Object).size() == 2);
+    // Each tab shows its own actions and only its own cards.
+    auto *make = hub.findChild<QPushButton *>("hubNewCharacter"), *import = hub.findChild<QPushButton *>("hubImport");
+    CHECK(make->isVisible() && !import->isVisible());
+    auto *elf = cards(ProjectKind::Character).first();
+    CHECK(elf->go->text() == "Seguir" && elf->isVisible() && !cards(ProjectKind::Object).first()->isVisible());
+    CHECK(QTest::qWaitFor([&] { return elf->pictured(); }, 20000) && !cards(ProjectKind::Object).first()->pictured());
+    elf->go->click();
     CHECK(opened.endsWith("/Elfo/Elfo.dgen") && step == AssemblyStep);
-    hub.findChild<QToolButton *>("hubScenes")->menu()->actions().first()->trigger();
+    elf->scenes->setCurrentIndex(1);
+    CHECK(elf->go->text() == "Abrir");
+    elf->go->click();
     CHECK(opened.endsWith("Elfo 2.dgen") && step == ModelingStep);
-    objects->setCurrentRow(0);
-    enter->click();
-    CHECK(opened.endsWith("Silla.dgen") && characters->selectedItems().isEmpty());
-    hub.findChild<QPushButton *>("hubNewCharacter")->click();
+    hub.findChild<QPushButton *>("hubObjectsTab")->click();
+    CHECK(hub.tab() == ProjectKind::Object && !make->isVisible() && import->isVisible());
+    auto *house = cards(ProjectKind::Object).first();
+    CHECK(house->project.name == "Casa" && house->scenes->count() == 2 && QTest::qWaitFor([&] { return house->pictured(); }, 20000));
+    house->scenes->setCurrentIndex(1);
+    house->go->click();
+    CHECK(opened == house->project.scenes[1] && !action(house, "hubDuplicate") && action(house, "hubRename"));
+    // Its folder holds another collection.
+    CHECK(cards(ProjectKind::Object).last()->project.name == "Varios" && !action(cards(ProjectKind::Object).last(), "hubRename"));
+    make->click();
     hub.findChild<QPushButton *>("hubNewBase")->click();
-    CHECK(created == 1 && base.isEmpty() && bodies == 1);
+    import->click();
+    hub.findChild<QScrollArea *>("hubCharacters")->findChild<QPushButton *>("hubEmpty")->click();
+    CHECK(created == 2 && base.isEmpty() && bodies == 1 && imported == 1);
     // Copy, rename and change of kind
     CHECK(root.mkpath("Elfo/referencia/Mesa Elfo"));
     QFile table(root.filePath("Elfo/referencia/Mesa Elfo/mesa.json"));
     CHECK(table.open(QIODevice::WriteOnly) && table.write("{}") == 2);
     table.close();
-    hub.reload(root.filePath("Elfo"));
-    hub.duplicate("Varios"); // Taken
-    CHECK(listProjects(root.path()).size() == 2 && hub.chosen()->name == "Elfo");
-    hub.duplicate("Maga");
-    CHECK(hub.chosen()->name == "Maga" && hub.chosen()->step == AssemblyStep && hub.chosen()->scenes.size() == 1);
+    const auto entry = [&](const char *name) {
+        for (const auto &p : listProjects(root.path()))
+            if (p.name == name)
+                return p;
+        return ProjectEntry{};
+    };
+    hub.duplicate(entry("Elfo"), "Varios"); // Taken
+    CHECK(listProjects(root.path()).size() == 2 && hub.findChild<QLabel *>("hubMessage")->isVisible());
+    hub.duplicate(entry("Elfo"), "Maga");
+    CHECK(hub.tab() == ProjectKind::Character && cards(ProjectKind::Character).size() == 2);
+    CHECK(entry("Maga").step == AssemblyStep && entry("Maga").scenes.size() == 1);
     CHECK(QFile::exists(root.filePath("Maga/referencia/Mesa Maga/mesa.json")) && QFile::exists(root.filePath("Elfo/Elfo.dgen")));
     used = root.filePath("Maga");
-    hub.rename("Bruja");
-    CHECK(hub.chosen()->name == "Maga" && QFile::exists(root.filePath("Maga/Maga.dgen")));
+    hub.rename(entry("Maga"), "Bruja");
+    CHECK(QFile::exists(root.filePath("Maga/Maga.dgen")));
     used.clear();
-    hub.rename("Elfo");
-    CHECK(hub.chosen()->name == "Maga");
-    hub.rename("Bruja");
-    CHECK(hub.chosen()->name == "Bruja" && hub.chosen()->scene.endsWith("/Bruja/Bruja.dgen") && !QFileInfo::exists(root.filePath("Maga")));
-    CHECK(QFile::exists(root.filePath("Bruja/referencia/Mesa Bruja/mesa.json")) && load(hub.chosen()->scene).anatomy.profile == "female");
-    hub.findChild<QAction *>("hubMove")->trigger();
-    CHECK(own->count() == 1 && characters->count() == 1);
-    enter->click();
-    CHECK(created == 2 && base.endsWith("/Bruja.dgen"));
+    hub.rename(entry("Maga"), "Elfo");
+    CHECK(QFile::exists(root.filePath("Maga/Maga.dgen")));
+    hub.rename(entry("Maga"), "Bruja");
+    CHECK(entry("Bruja").scene.endsWith("/Bruja/Bruja.dgen") && !QFileInfo::exists(root.filePath("Maga")));
+    CHECK(QFile::exists(root.filePath("Bruja/referencia/Mesa Bruja/mesa.json")) && load(entry("Bruja").scene).anatomy.profile == "female");
+    for (auto *card : cards(ProjectKind::Character))
+        if (card->project.name == "Bruja") {
+            action(card, "hubMove")->trigger();
+            break;
+        }
+    CHECK(hub.tab() == ProjectKind::Base && cards(ProjectKind::Base).size() == 1 && cards(ProjectKind::Character).size() == 1);
+    cards(ProjectKind::Base).first()->go->click();
+    CHECK(created == 3 && base.endsWith("/Bruja.dgen"));
     // Base of a new character
     Scene given;
     QString path;

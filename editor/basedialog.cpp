@@ -76,7 +76,7 @@ BaseDialog::BaseDialog(QWidget *parent, QString where, const QString &chosen, Cr
     outer->addWidget(plainLabel(journeyText(BaseStep)));
     auto *columns = new QHBoxLayout;
     outer->addLayout(columns, 1);
-    bases = new Shelf("bases", false);
+    bases = new Shelf("bases");
     columns->addWidget(bases, 1);
     auto *side = new QWidget;
     side->setFixedWidth(400);
@@ -143,7 +143,7 @@ void BaseDialog::choose(int row) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         auto restore = qScopeGuard([] { QGuiApplication::restoreOverrideCursor(); });
         body = loadBase(base);
-        plate->image = coverImage(body, plateSize);
+        plate->image = coverImage(body, {plateSize, plateSize});
         loaded = base;
         message->clear();
     } catch (const std::exception &e) {
@@ -299,7 +299,8 @@ void BodyDialog::rebuild(bool fine) {
         auto shown = body;
         if (!fine)
             shown.anatomy.detailLevel = 0;
-        plate->image = coverImage(shown, fine ? plateSize : plateSize / 2, measureFrame);
+        const int side = fine ? plateSize : plateSize / 2;
+        plate->image = coverImage(shown, {side, side}, measureFrame);
         plate->height = values["height"].toDouble() * .01;
         plate->heads = values["heads"].toDouble();
         message->clear();

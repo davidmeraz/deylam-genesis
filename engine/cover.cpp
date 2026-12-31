@@ -10,7 +10,7 @@ QQuaternion turn(const Scene &s) {
     return s.anatomy.profile.isEmpty() ? QQuaternion::fromAxisAndAngle(1, 0, 0, 16) * QQuaternion::fromAxisAndAngle(0, 1, 0, -32) : QQuaternion();
 }
 } // namespace
-CoverFrame coverFrame(const Scene &s) {
+CoverFrame coverFrame(const Scene &s, float aspect) {
     const auto rotation = turn(s);
     V low(1e9f, 1e9f, 1e9f), high = -low;
     for (const auto &mesh : s.meshes) {
@@ -27,28 +27,28 @@ CoverFrame coverFrame(const Scene &s) {
     }
     if (low.x() > high.x())
         return {};
-    return {(low + high) / 2, std::max({high.x() - low.x(), high.y() - low.y(), .001f}) * 1.1f};
+    return {(low + high) / 2, std::max({(high.x() - low.x()) / aspect, high.y() - low.y(), .001f}) * 1.1f};
 }
-QImage coverImage(const Scene &source, int size, const CoverFrame &frame) {
-    require(size > 0 && size <= 2048 && frame.height > 0, "Tamaño de portada no válido");
+QImage coverImage(const Scene &source, QSize size, const CoverFrame &frame) {
+    require(!size.isEmpty() && std::max(size.width(), size.height()) <= 2048 && frame.height > 0, "Tamaño de portada no válido");
     const bool body = nativeBody(source) && source.anatomy.detailLevel && motionReady(source);
     const Scene detailed = body ? characterPreview(source) : Scene{};
     const Scene &s = body ? detailed : source;
     const auto rotation = turn(s);
     // Twice the size, and reduced at the end, to soften the edges.
-    const int side = size * 2;
+    const int wide = size.width() * 2, side = size.height() * 2;
     const float scale = side / frame.height;
-    QImage image(side, side, QImage::Format_RGB32);
+    QImage image(wide, side, QImage::Format_RGB32);
     for (int y = 0; y < side; ++y) {
         const float t = float(y) / side;
         auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
-        for (int x = 0; x < side; ++x) {
-            const float dx = float(x) / side - .5f, dy = t - .42f;
+        for (int x = 0; x < wide; ++x) {
+            const float dx = (x - wide / 2.f) / side, dy = t - .42f;
             const float glow = std::max(0.f, 1 - std::sqrt(dx * dx + dy * dy) * 1.5f);
             line[x] = qRgb(24 + int(34 * glow), 26 + int(36 * glow), 32 + int(44 * glow));
         }
     }
-    std::vector<float> depth(size_t(side) * side, -1e9f);
+    std::vector<float> depth(size_t(wide) * side, -1e9f);
     const V key = V(-.45f, .62f, .75f).normalized(), fill = V(.8f, .1f, .5f).normalized();
     std::vector<V> points, normals;
     // The skin under the clothes is not drawn, as in the viewport.
@@ -69,7 +69,7 @@ QImage coverImage(const Scene &source, int size, const CoverFrame &frame) {
         normals.resize(mesh.points.size());
         for (int i = 0; i < mesh.points.size(); ++i) {
             const V p = rotation.rotatedVector(matrix.map(mesh.points[i])) - frame.center;
-            points[i] = V(side / 2.f + p.x() * scale, side / 2.f - p.y() * scale, p.z());
+            points[i] = V(wide / 2.f + p.x() * scale, side / 2.f - p.y() * scale, p.z());
             normals[i] = shaded ? rotation.rotatedVector(upright.mapVector(mesh.normals[i])).normalized() : V(0, 0, 1);
         }
         const auto triangle = [&](int a, int b, int c) {
@@ -78,7 +78,7 @@ QImage coverImage(const Scene &source, int size, const CoverFrame &frame) {
             if (std::abs(area) < 1e-6f)
                 return;
             const int left = std::max(0, int(std::floor(std::min({p.x(), q.x(), r.x()})))),
-                      right = std::min(side - 1, int(std::ceil(std::max({p.x(), q.x(), r.x()})))),
+                      right = std::min(wide - 1, int(std::ceil(std::max({p.x(), q.x(), r.x()})))),
                       top = std::max(0, int(std::floor(std::min({p.y(), q.y(), r.y()})))),
                       bottom = std::min(side - 1, int(std::ceil(std::max({p.y(), q.y(), r.y()}))));
             for (int y = top; y <= bottom; ++y)
@@ -89,7 +89,7 @@ QImage coverImage(const Scene &source, int size, const CoverFrame &frame) {
                     if (u < 0 || v < 0 || w < 0)
                         continue;
                     const float z = u * p.z() + v * q.z() + w * r.z();
-                    auto &near = depth[size_t(y) * side + x];
+                    auto &near = depth[size_t(y) * wide + x];
                     if (z <= near)
                         continue;
                     if (opacity > .5f)
@@ -113,9 +113,9 @@ QImage coverImage(const Scene &source, int size, const CoverFrame &frame) {
                 triangle(face[0], face[k - 1], face[k]);
         }
     }
-    return image.scaled(size, size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    return image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 }
-QImage coverImage(const Scene &s, int size) {
-    return coverImage(s, size, coverFrame(s));
+QImage coverImage(const Scene &s, QSize size) {
+    return coverImage(s, size, coverFrame(s, float(size.width()) / size.height()));
 }
 } // namespace deylam

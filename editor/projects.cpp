@@ -7,7 +7,8 @@ namespace deylam {
 namespace {
 constexpr auto markFile = "personaje.json";
 const QStringList stepKeys{"base", "references", "assembly", "modeling"}, kindKeys{"character", "base", "object"};
-constexpr int coverSize = 400, keptCovers = 300;
+constexpr QSize coverSize{800, 600};
+constexpr int keptCovers = 300;
 J readMark(const QString &folder) {
     QFile file(QDir(folder).filePath(markFile));
     return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : J{};
@@ -32,11 +33,17 @@ QString coverFile(const QString &scene) {
     const QFileInfo info(scene);
     const auto version = factory(scene) ? scene + GENESIS_VERSION
                                         : info.absoluteFilePath() + QString::number(info.lastModified().toMSecsSinceEpoch());
-    return coverFolder().filePath(QCryptographicHash::hash(version.toUtf8(), QCryptographicHash::Sha1).toHex() + ".png");
+    return coverFolder().filePath(QCryptographicHash::hash((version + QString::number(coverSize.width())).toUtf8(), QCryptographicHash::Sha1).toHex() + ".png");
 }
 QImage drawCover(const QString &scene, const QString &file) {
     try {
-        const auto image = coverImage(factory(scene) ? buildCharacter({}, characterBase(scene)) : load(scene), coverSize);
+        const auto shown = factory(scene) ? buildCharacter({}, characterBase(scene)) : load(scene);
+        auto frame = coverFrame(shown, float(coverSize.width()) / coverSize.height());
+        if (shown.anatomy.profile.isEmpty()) { // Room for the labels of the card
+            frame.height *= 1.3f;
+            frame.center.setY(frame.center.y() - frame.height * .03f);
+        }
+        const auto image = coverImage(shown, coverSize, frame);
         if (coverFolder().mkpath(".")) {
             image.save(file);
             const auto old = coverFolder().entryInfoList({"*.png"}, QDir::Files, QDir::Time);
@@ -95,6 +102,17 @@ QList<ProjectEntry> listProjects(const QString &root) {
         list << entry;
     }
     std::ranges::sort(list, [](const auto &a, const auto &b) { return a.modified > b.modified; });
+    return list;
+}
+QList<ProjectEntry> collections(const ProjectEntry &project) {
+    QList<ProjectEntry> list;
+    for (const auto &scene : project.scenes) { // Newest first
+        const QFileInfo file(scene);
+        auto it = std::ranges::find(list, file.absolutePath(), &ProjectEntry::folder);
+        if (it == list.end())
+            it = list.insert(list.end(), {file.dir().dirName(), file.absolutePath(), scene, {}, file.lastModified(), ModelingStep, project.kind});
+        it->scenes << scene;
+    }
     return list;
 }
 QString freeFolder(const QString &root, const QString &name) {

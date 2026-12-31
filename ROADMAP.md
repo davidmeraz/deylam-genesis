@@ -66,6 +66,7 @@
 | 0.74.0 Mesa de referencias | Ocho vistas del personaje desde una sola imagen, alineadas con el modelo y corregidas con marcas. |
 | 0.75.0 Inicio | Proyectos a la vista y un camino guiado desde la base hasta el modelado. |
 | 0.76.0 Bases | Inicio por secciones, bases propias a partir de medidas y fotos con el mismo encuadre. |
+| 0.77.0 Pestañas de Inicio | Personajes, bases y objetos por separado, con portadas y sus propias acciones. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
 Las versiones posteriores a 0.52.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

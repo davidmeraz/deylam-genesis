@@ -253,7 +253,7 @@ void Studio::newCharacter(const QString &base) {
                           const auto folder = QFileInfo(file).absolutePath();
                           require(QDir().mkpath(folder), "No se pudo crear la carpeta del personaje");
                           const auto tidy = qScopeGuard([&] { QDir().rmdir(folder); }); // Only when nothing was saved
-                          save(character, file, coverImage(character, 480));
+                          save(character, file, coverImage(character, {480, 480}));
                           setProjectKind(folder, ProjectKind::Character);
                           setJourneyStep(folder, ReferenceStep);
                           openDocument(character, file);
@@ -269,7 +269,7 @@ void Studio::newBase() {
                           const auto folder = QFileInfo(file).absolutePath();
                           require(QDir().mkpath(folder), "No se pudo crear la carpeta de la base");
                           const auto tidy = qScopeGuard([&] { QDir().rmdir(folder); }); // Only when nothing was saved
-                          save(body, file, coverImage(body, 480));
+                          save(body, file, coverImage(body, {480, 480}));
                           setProjectKind(folder, ProjectKind::Base);
                           made = folder;
                           return true;
@@ -332,6 +332,16 @@ void Studio::openHub(const QString &select) {
                              if (!objects)
                                  switchEditor(true);
                              if (dispatch({{"command", "project.new"}}) && s.meshes.isEmpty())
+                                 hub->hide();
+                         },
+                         [this] {
+                             const auto file = QFileDialog::getOpenFileName(hub.get(), "Importar modelo", {}, "Modelos (*.obj *.fbx *.glb *.gltf)");
+                             if (file.isEmpty())
+                                 return;
+                             reveal();
+                             if (!objects)
+                                 switchEditor(true);
+                             if (dispatch({{"command", "project.new"}}) && s.meshes.isEmpty() && dispatch({{"command", "scene.import"}, {"path", file}}))
                                  hub->hide();
                          },
                          [this, open] {

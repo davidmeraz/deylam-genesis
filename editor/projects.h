@@ -20,6 +20,8 @@ struct ProjectEntry {
     ProjectKind kind = ProjectKind::Character;
 };
 QList<ProjectEntry> listProjects(const QString &root); // Newest first
+// A project of objects by folders, newest first.
+QList<ProjectEntry> collections(const ProjectEntry &);
 // Name that is safe for a folder. Empty when nothing usable is left.
 QString projectName(QString);
 // Folder of a project that does not exist yet.

@@ -940,7 +940,7 @@ static int newCharacter(Studio &w) {
     seen.clear();
     press(w, "openHub");
     auto *enter = w.hub->findChild<QPushButton *>("hubEnter");
-    if (enter->text() != "Seguir en Armado")
+    if (enter->text() != "Seguir")
         return failed();
     enter->click();
     hand.stop();

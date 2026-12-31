@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(DeylamGenesis VERSION 0.76.0 LANGUAGES CXX)
+project(DeylamGenesis VERSION 0.77.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -23,7 +23,7 @@ add_library(genesis engine/atlas.cpp engine/atlasfit.cpp engine/atlasmotion.cpp 
 target_link_libraries(genesis PUBLIC Qt6::Gui PRIVATE assimp::assimp LibArchive::LibArchive)
 target_include_directories(genesis PUBLIC engine)
 set_source_files_properties(engine/io.cpp engine/animationexport.cpp editor/main.cpp editor/live.cpp editor/studio.cpp editor/studiolayout.cpp editor/studiodocument.cpp editor/studiocommands.cpp editor/studiomenus.cpp
-    editor/projects.cpp mcp/session.cpp tests/mcp.cpp tests/editor.cpp PROPERTIES COMPILE_DEFINITIONS "GENESIS_VERSION=\"${PROJECT_VERSION}\"")
+    editor/projects.cpp editor/hub.cpp mcp/session.cpp tests/mcp.cpp tests/editor.cpp PROPERTIES COMPILE_DEFINITIONS "GENESIS_VERSION=\"${PROJECT_VERSION}\"")
 add_library(genesis-mcp mcp/session.cpp)
 target_include_directories(genesis-mcp PUBLIC mcp)
 target_link_libraries(genesis-mcp PUBLIC genesis)

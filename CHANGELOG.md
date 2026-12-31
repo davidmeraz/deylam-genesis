@@ -1,5 +1,11 @@
 # Historial
 
+## 0.77.0 · Pestañas de Inicio
+
+- Separa **Inicio** en tres pestañas, **Personajes**, **Bases** y **Objetos**, cada una con sus acciones y el menú de sus tarjetas. Toma el diseño de Deylam Hub.
+- Cada tarjeta tiene su portada, un selector de escena y el botón que entra. La portada muestra la escena elegida.
+- Los objetos se reparten por carpetas, y **Importar modelo…** crea un proyecto a partir de un OBJ, FBX o GLB.
+
 ## 0.76.0 · Bases
 
 - Rediseña **Inicio**: el proyecto elegido en grande con sus pasos, y debajo **Personajes**, **Bases** y **Objetos**.
