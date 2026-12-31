@@ -4,33 +4,42 @@
 #include "section.h"
 #include <QtWidgets>
 namespace deylam {
-PortraitReferences::PortraitReferences(View &v, std::function<bool(J)> dispatch, bool hair)
-    : view(v), prefix(hair ? "hair_" : "face_"), enabled(hair ? v.hairOverlay : v.faceOverlay),
-      alpha(hair ? v.hairOpacity : v.faceOpacity) {
+PortraitReferences::PortraitReferences(View &v, std::function<bool(J)> dispatch, Kind which, std::function<void()> table)
+    : view(v), kind(which), enabled(which == Hair ? v.hairOverlay : v.faceOverlay),
+      alpha(which == Hair ? v.hairOpacity : v.faceOpacity) {
     setObjectName("handGuide");
+    const bool hair = kind == Hair;
+    selected = kind == Expression ? "neutral" : "front";
     auto *layout = new QVBoxLayout(this);
     auto *views = new QGridLayout;
     layout->addLayout(views);
     const auto keys =
-        hair ? QStringList{"front", "side", "back", "top"} : QStringList{"front", "side", "sideRight"};
-    const auto names = hair ? QStringList{"Frente", "Perfil izq.", "Espalda", "Arriba"}
-                            : QStringList{"Frente", "Perfil izq.", "Perfil der."};
+        hair              ? QStringList{"front", "side", "back", "top"}
+        : kind == Expression ? QStringList{"neutral", "happy", "angry", "sad", "surprised", "closed"}
+                          : QStringList{"front", "side", "sideRight", "top"};
+    const auto names = hair                 ? QStringList{"Frente", "Perfil izq.", "Espalda", "Arriba"}
+                       : kind == Expression ? QStringList{"Neutral", "Alegre", "Enojo", "Triste", "Sorpresa", "Cerrados"}
+                                            : QStringList{"Frente", "Perfil izq.", "Perfil der.", "Arriba"};
+    const int across = kind == Expression ? 3 : 2;
     for (int i = 0; i < keys.size(); ++i) {
         const auto key = keys[i];
         auto *button = new QPushButton(names[i]);
-        button->setObjectName(prefix + key);
+        button->setObjectName(name(key));
         button->setCheckable(true);
         button->setIconSize({32, 36});
         button->setMinimumHeight(48);
         buttons.insert(key, button);
-        views->addWidget(button, hair ? i / 2 : 0, hair ? i % 2 : i);
+        views->addWidget(button, i / across, i % across);
         connect(button, &QPushButton::clicked, this, [this, dispatch, key, hair] {
-            dispatch({{"command", hair ? "strands.frame" : "identity.frame"}, {"view", key}});
+            if (kind == Expression)
+                view.expressionShown = key;
+            dispatch({{"command", hair ? "strands.frame" : "identity.frame"}, {"view", kind == Expression ? QString("front") : key}});
             sync();
         });
     }
     plate = new ReferencePlate;
     plate->setMinimumSize(280, 150);
+    plate->notice = "Sin dibujo. Puedes hacerlo en la mesa de referencias.";
     layout->addWidget(plate, 1);
     auto *row = new QHBoxLayout;
     overlay = new QCheckBox("Superponer");
@@ -51,6 +60,12 @@ PortraitReferences::PortraitReferences(View &v, std::function<bool(J)> dispatch,
         alpha = n;
         view.refresh(false);
     });
+    if (table) {
+        auto *draw = new QPushButton("Dibujar en la mesa…");
+        draw->setObjectName("openTable");
+        layout->addWidget(draw);
+        connect(draw, &QPushButton::clicked, this, table);
+    }
     if (hair) {
         auto *alignment = new QHBoxLayout;
         layout->addLayout(alignment);
@@ -79,12 +94,17 @@ PortraitReferences::PortraitReferences(View &v, std::function<bool(J)> dispatch,
     }
 }
 
+QString PortraitReferences::name(const QString &key) const {
+    return kind == Expression ? View::expressionKey(key) : (kind == Hair ? "hair_" : "face_") + key;
+}
 void PortraitReferences::sync() {
     const auto &s = view.scene;
-    if (buttons.contains(s.cam.side))
+    if (kind == Expression)
+        selected = view.expressionShown;
+    else if (buttons.contains(s.cam.side))
         selected = s.cam.side;
     for (auto it = buttons.cbegin(); it != buttons.cend(); ++it) {
-        auto image = s.refs.value(prefix + it.key()).image;
+        auto image = s.refs.value(name(it.key())).image;
         it.value()->setEnabled(!image.isNull());
         it.value()->setChecked(selected == it.key());
         if (icons.value(it.key()) != image.cacheKey()) {
@@ -100,7 +120,7 @@ void PortraitReferences::sync() {
     opacity->setEnabled(enabled);
     opacity->setValue(alpha);
     if (hairScale) {
-        auto r = s.refs.value(prefix + selected);
+        auto r = s.refs.value(name(selected));
         QSignalBlocker a(hairScale), b(hairX), c(hairY);
         for (auto *n : {hairScale, hairX, hairY})
             n->setEnabled(enabled && s.cam.side == selected && !r.image.isNull());
@@ -129,6 +149,7 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
     }
     layout->addWidget(start);
     create = new QPushButton("Crear rostro");
+    create->setProperty("primary", true);
     layout->addWidget(create);
     connect(create, &QPushButton::clicked, this, [this] { dispatch({{"command", "identity.create"}}); });
     tools = new QWidget;
@@ -235,7 +256,10 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
         choices->addWidget(b, index / 3, index % 3);
         index++;
         connect(b, &QPushButton::clicked, this,
-                [this, name] { dispatch({{"command", "identity.expression"}, {"name", name}}); });
+                [this, name] {
+                    view.expressionShown = name;
+                    dispatch({{"command", "identity.expression"}, {"name", name}});
+                });
     }
     for (auto t : traits) {
         QString key = t.key;
@@ -289,6 +313,11 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
     auto *reset = new QPushButton("Restablecer rostro");
     box->addWidget(reset);
     connect(reset, &QPushButton::clicked, this, [this] { dispatch({{"command", "identity.reset"}}); });
+    auto *remove = new QPushButton("Quitar el rostro");
+    remove->setObjectName("removeFace");
+    remove->setToolTip("Deja la cabeza lisa para empezar otro rostro. Se puede deshacer.");
+    box->addWidget(remove);
+    connect(remove, &QPushButton::clicked, this, [this] { dispatch({{"command", "identity.clear"}}); });
     layout->addStretch();
     focusTraits(false);
     sync();
@@ -317,7 +346,7 @@ void IdentityPanel::sync() {
                 ? "La geometría cambió. Deshaz la edición para recuperar los controles."
                 : "El rostro necesita un cuerpo nativo. Crea uno en Cuerpo con un proyecto nuevo.");
     else if (p.isEmpty())
-        status->setText("Añade rasgos a esta base de Anatomy.");
+        status->setText("Este cuerpo todavía no tiene rostro. Créalo y dale forma sobre tus referencias.");
     if (!native || p.isEmpty())
         return;
     const bool linked = p.value("useSculptedHead").toBool();

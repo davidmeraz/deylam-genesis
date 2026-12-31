@@ -12,8 +12,12 @@ QColor gold(int alpha = 255) {
 } // namespace
 QString viewLabel(const QString &view) {
     static const QMap<QString, QString> labels{
-        {"front", "Frente"}, {"side", "Perfil izquierdo"}, {"sideRight", "Perfil derecho"}, {"back", "Espalda"}};
+        {"front", "Frente"}, {"side", "Perfil izquierdo"}, {"sideRight", "Perfil derecho"}, {"back", "Espalda"},
+        {"top", "Desde arriba"}, {"happy", "Alegre"}, {"angry", "Enojo"}, {"sad", "Triste"}, {"surprised", "Sorpresa"}, {"closed", "Ojos cerrados"}};
     return labels.value(view, view);
+}
+QString stripLabel(const QString &row) {
+    return row == "head" ? "Cabello" : row == "body" ? "Cuerpo" : row == "face" ? "Rostro sin cabello" : "Expresión";
 }
 ReferenceBoard::ReferenceBoard(const Scene &s) : scene(s) {
     spin.start();
@@ -22,7 +26,7 @@ ReferenceBoard::ReferenceBoard(const Scene &s) : scene(s) {
     for (const auto &row : turnaroundRows) {
         frames[row] = turnaroundFrame(s, row);
         lines[row] = turnaroundLines(s, row);
-        for (const auto &view : turnaroundViews)
+        for (const auto &view : turnaroundViews(row))
             cells << Cell{row, view, {}, {}, {}, {}, false};
     }
 }
@@ -33,24 +37,40 @@ void ReferenceBoard::setDrawing(int cell, const QImage &image) {
         c.place = drawingFrame(scene, c.row, image);
     update();
 }
+int ReferenceBoard::pageOf(const QString &row) {
+    return turnaroundRows.indexOf(row) / 2;
+}
+QStringList ReferenceBoard::rows(int page) const {
+    return turnaroundRows.mid(page * 2, 2);
+}
+int ReferenceBoard::cellOf(const QString &row, const QString &view) const {
+    for (int i = 0; i < cells.size(); ++i)
+        if (cells[i].row == row && (view.isEmpty() || cells[i].view == view))
+            return i;
+    return -1;
+}
 QRect ReferenceBoard::cellRect(int cell) const {
-    const int columns = turnaroundViews.size(), rows = turnaroundRows.size();
+    const auto strips = rows(pageOf(cells[cell].row));
+    const int rows = strips.size(), strip = strips.indexOf(cells[cell].row), column = cell - cellOf(cells[cell].row);
+    int columns = 0;
+    for (const auto &row : strips)
+        columns = std::max(columns, int(turnaroundViews(row).size()));
     const int wide = (width() - gutter - (columns - 1) * gap) / columns;
     const int tall = (height() - rows * caption - (rows - 1) * stripGap) / rows;
     const int side = std::max(40, std::min(wide, tall));
     const int left = gutter + (width() - gutter - columns * side - (columns - 1) * gap) / 2;
     const int top = (height() - rows * (side + caption) - (rows - 1) * stripGap) / 2;
-    return {left + cell % columns * (side + gap), top + cell / columns * (side + caption + stripGap), side, side};
+    return {left + column * (side + gap), top + strip * (side + caption + stripGap), side, side};
 }
 int ReferenceBoard::cellAt(QPoint point) const {
     for (int i = 0; i < cells.size(); ++i)
-        if (cellRect(i).adjusted(0, 0, 0, caption).contains(point))
+        if (pageOf(cells[i].row) == page && cellRect(i).adjusted(0, 0, 0, caption).contains(point))
             return i;
     return -1;
 }
 void ReferenceBoard::updateBusy() {
     for (int i = 0; i < cells.size(); ++i)
-        if (cells[i].busy)
+        if (cells[i].busy && pageOf(cells[i].row) == page)
             update(cellRect(i));
 }
 void ReferenceBoard::paintCircle(QPainter &p, const QRectF &rect, const Cell &c) const {
@@ -74,9 +94,10 @@ void ReferenceBoard::paintCircle(QPainter &p, const QRectF &rect, const Cell &c)
 void ReferenceBoard::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
-    const int columns = turnaroundViews.size();
     for (int i = 0; i < cells.size(); ++i) {
         const auto &c = cells[i];
+        if (pageOf(c.row) != page)
+            continue;
         const QRectF rect = cellRect(i);
         const auto frame = frames.value(c.row);
         p.save();
@@ -114,9 +135,11 @@ void ReferenceBoard::paintEvent(QPaintEvent *) {
         p.drawText(below, Qt::AlignRight | Qt::AlignVCenter, !c.note.isEmpty() ? c.note : drawn ? QString() : QString("falta"));
     }
     // Heights over the whole strip, so a view that does not match stands out.
-    for (int row = 0; row < turnaroundRows.size(); ++row) {
-        const auto key = turnaroundRows[row];
-        const QRectF first = cellRect(row * columns), last = cellRect(row * columns + columns - 1);
+    for (const auto &key : rows(page)) {
+        const auto views = turnaroundViews(key);
+        // From above there are no heights to match.
+        const int from = cellOf(key), count = views.size() - views.contains("top");
+        const QRectF first = cellRect(from), last = cellRect(from + count - 1);
         const auto frame = frames.value(key);
         for (const auto &line : lines.value(key)) {
             const float y = first.center().y() - (line.y - frame.anchor.y()) * first.height() / frame.height;
@@ -143,11 +166,14 @@ void ReferenceBoard::mouseDoubleClickEvent(QMouseEvent *event) {
         opened(selected);
 }
 void ReferenceBoard::keyPressEvent(QKeyEvent *event) {
-    const int columns = turnaroundViews.size(), step = event->key() == Qt::Key_Left ? -1 : event->key() == Qt::Key_Right ? 1
-                                                       : event->key() == Qt::Key_Up ? -columns : event->key() == Qt::Key_Down ? columns : 0;
-    if (!step || selected + step < 0 || selected + step >= cells.size())
+    const int across = event->key() == Qt::Key_Left ? -1 : event->key() == Qt::Key_Right ? 1 : 0;
+    const int down = event->key() == Qt::Key_Up ? -1 : event->key() == Qt::Key_Down ? 1 : 0;
+    const auto strips = rows(page);
+    const auto row = cells[selected].row;
+    const int strip = strips.indexOf(row) + down, column = selected - cellOf(row) + across;
+    if ((!across && !down) || strip < 0 || strip >= strips.size() || column < 0 || column >= turnaroundViews(strips[strip]).size() + (down ? 1 : 0))
         return QWidget::keyPressEvent(event);
-    selected += step;
+    selected = cellOf(strips[strip]) + std::min(column, int(turnaroundViews(strips[strip]).size()) - 1);
     update();
     if (chosen)
         chosen(selected);

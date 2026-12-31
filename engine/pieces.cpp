@@ -77,6 +77,12 @@ int applyColors(Scene &s, const J &data) {
             dyed[key] = data["outfit"][key];
     if (!face.isEmpty())
         set(s, "identity.set", face), ++applied;
+    else if (data.contains("skinColor") && s.anatomy.identity.isEmpty()) {
+        // Without a face, the skin waits on the body for it.
+        const QColor skin(data["skinColor"].toString());
+        require(skin.isValid(), "Color de piel inválido");
+        s.meshes.first().color = skin, ++applied;
+    }
     if (!dyed.isEmpty())
         set(s, "atelier.set", dyed), ++applied;
     if (data.contains("hair") && !s.anatomy.hair.locks.empty())

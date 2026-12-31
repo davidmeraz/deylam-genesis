@@ -4,7 +4,7 @@
 #include <QWidget>
 #include <functional>
 namespace deylam {
-// Two strips, head and body. The heights of the model cross the four views of each one.
+// Two pages of two strips: hair and body, face and expressions. The heights of the model cross the views of each strip.
 class ReferenceBoard final : public QWidget {
   public:
     struct Cell {
@@ -17,13 +17,15 @@ class ReferenceBoard final : public QWidget {
         int seconds = -1;     // Since it was asked. Negative while it waits for its turn
     };
     QList<Cell> cells;
-    int selected = 0;
+    int selected = 0, page = 0;
     float mix = 0; // Model over the drawing
     std::function<void(int)> chosen, opened;
     void updateBusy(); // Moves the circles
     explicit ReferenceBoard(const Scene &);
     void setDrawing(int cell, const QImage &);
-    QRect cellRect(int cell) const;
+    int cellOf(const QString &row, const QString &view = {}) const; // The first one of the row without a view
+    static int pageOf(const QString &row);
+    QRect cellRect(int cell) const; // In its own page
     QSize minimumSizeHint() const override { return {620, 380}; }
 
   private:
@@ -31,6 +33,7 @@ class ReferenceBoard final : public QWidget {
     QMap<QString, ViewFrame> frames;
     QMap<QString, QList<HeightLine>> lines;
     QElapsedTimer spin;
+    QStringList rows(int page) const;
     int cellAt(QPoint) const;
     void paintCircle(QPainter &, const QRectF &, const Cell &) const;
     void paintEvent(QPaintEvent *) override;
@@ -64,4 +67,5 @@ class MarkPlate final : public QWidget {
     void dropEvent(QDropEvent *) override;
 };
 QString viewLabel(const QString &view);
+QString stripLabel(const QString &row);
 } // namespace deylam

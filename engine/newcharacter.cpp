@@ -8,12 +8,16 @@ void add(Scene &s, const QString &kind, const QString &part, const char *command
     if (part.isEmpty())
         return;
     if (part == "none") {
-        require(command, "Un personaje necesita rostro y colores");
+        require(command, "Un personaje necesita colores");
         if (hasPiece(s, kind))
             execute(s, {{"command", QString(command) + ".clear"}});
     } else if (part.startsWith(stylePrefix)) {
         require(command, "Esta parte no tiene estilos incluidos");
-        execute(s, {{"command", QString(command) + ".create"}, {"style", part.mid(stylePrefix.size())}});
+        const auto style = part.mid(stylePrefix.size());
+        if (kind != "face")
+            return execute(s, {{"command", QString(command) + ".create"}, {"style", style}}), void();
+        require(style == "base", "Rostro incluido desconocido");
+        execute(s, {{"command", QString(command) + (hasPiece(s, kind) ? ".reset" : ".create")}});
     } else {
         const auto piece = readPiece(part);
         require(piece.kind == kind, "La pieza elegida no corresponde a esa parte");
@@ -21,7 +25,7 @@ void add(Scene &s, const QString &kind, const QString &part, const char *command
     }
 }
 } // namespace
-Scene characterBase(const QString &base) {
+Scene characterBase(const QString &base, bool withFace) {
     Scene s;
     if (base == "male" || base == "female")
         execute(s, {{"command", "anatomy.create"}, {"profile", base}});
@@ -30,14 +34,14 @@ Scene characterBase(const QString &base) {
         require(nativeBody(s) && currentMaster(s),
                 "La base necesita un cuerpo nativo sin cambios manuales en la malla");
         s.refs.clear();
+        if (!withFace && !s.anatomy.identity.isEmpty())
+            execute(s, {{"command", "identity.clear"}});
     }
     return s;
 }
 Scene buildCharacter(const CharacterPlan &plan, const Scene &base) {
     Scene s = base;
-    if (s.anatomy.identity.isEmpty())
-        execute(s, {{"command", "identity.create"}});
-    add(s, "face", plan.face, nullptr);
+    add(s, "face", plan.face, "identity");
     add(s, "hair", plan.hair, "strands");
     add(s, "outfit", plan.outfit, "atelier");
     add(s, "colors", plan.colors, nullptr);
@@ -71,7 +75,10 @@ J characterCommand(Scene &s, const J &j) {
     plan.palette = j["palette"].toObject();
     for (const auto &clip : j["clips"].toArray())
         plan.clips << clip.toString();
-    s = buildCharacter(plan, characterBase(plan.base));
+    const auto base = characterBase(plan.base, true);
+    if (plan.face.isEmpty() && base.anatomy.identity.isEmpty())
+        plan.face = "style:base"; // A command always gave a face
+    s = buildCharacter(plan, base);
     return s.stats();
 }
 } // namespace deylam

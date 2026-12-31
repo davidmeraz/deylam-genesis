@@ -1,7 +1,7 @@
 #include "studio.h"
 namespace deylam {
 void Studio::showComparison() {
-    if (v->faceReferences() || v->hairReferences()) {
+    if (v->portraitReferences()) {
         portraitComparison = true;
         guides->setCurrentWidget(comparison);
         comparisonDock->setWindowTitle("Comparación");
@@ -130,16 +130,17 @@ void Studio::sync() {
     motion->sync();
     syncEnvironment();
     intelligence->sync();
-    if (!v->faceReferences() && !v->hairReferences())
+    if (!v->portraitReferences())
         portraitComparison = false;
-    if ((v->faceReferences() || v->hairReferences()) && !portraitComparison) {
-        auto *panel = v->hairReferences() ? hairRefs : faceRefs;
+    if (v->portraitReferences() && !portraitComparison) {
+        auto *panel = v->hairReferences() ? hairRefs : v->expressionReferences() ? expressionRefs : faceRefs;
         if (guides->currentWidget() != panel) {
             if (guides->currentWidget() == comparison)
                 restoreComparison = !comparisonDock->isHidden();
             guides->setCurrentWidget(panel);
             comparisonDock->setWindowTitle(v->hairReferences() ? "Cabello · Referencias"
-                                                               : "Rostro · Referencias");
+                                            : v->expressionReferences() ? "Expresión · Referencias"
+                                                                        : "Rostro · Referencias");
             if (!automation)
                 comparisonDock->show();
         }

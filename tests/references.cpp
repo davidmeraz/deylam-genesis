@@ -250,7 +250,7 @@ void testCharacter(const QDir &root) {
     dialog.findChild<QPushButton *>("applyCharacter")->click();
     const auto &given = dialog.character();
     CHECK(dialog.result() == QDialog::Accepted && given.anatomy.hair.style == "bob");
-    CHECK(given.anatomy.identity["skinColor"] == "#ff0000" && given.anatomy.outfit["fabric"] == "#ff0000" &&
+    CHECK(given.anatomy.identity.isEmpty() && given.meshes.first().color.name() == "#ff0000" && given.anatomy.outfit["fabric"] == "#ff0000" &&
           given.anatomy.profile == "female");
     // The drawings of the project stay, and the open scene is not touched.
     CHECK(given.refs["front"].image == figure() && scene.anatomy.outfit.isEmpty());
@@ -538,13 +538,28 @@ void testTurnaround() {
     s.refs["body_front"].image = sheet();
     s.refs["mask_hair_front"].image = sheet();
     for (const auto &row : turnaroundRows)
-        for (const auto &view : turnaroundViews)
+        for (const auto &view : turnaroundViews(row))
             placeDrawing(s, row, view, figure());
     CHECK(s.refs["body_front"].image == sheet() && !s.refs.contains("mask_hair_front"));
     for (const QString key : {"front", "side", "sideRight", "back", "face_front", "face_side", "face_sideRight", "hair_front",
-                              "hair_side", "hair_sideRight", "hair_back"})
+                              "hair_side", "hair_sideRight", "hair_back", "face_top", "hair_top", "expression_happy", "expression_closed"})
         CHECK(s.refs[key].image == figure() && s.refs[key].height > 0);
-    CHECK(s.refs.size() == 12);
+    CHECK(s.refs.size() == 19);
+    fails([&] { drawingKeys("face", "back"); });
+    // The face alone wins over the one with hair, which stays for the hair.
+    placeDrawing(s, "head", "top", figure(Qt::darkBlue));
+    placeDrawing(s, "face", "top", figure());
+    CHECK(s.refs["face_top"].image == figure() && s.refs["hair_top"].image == figure(Qt::darkBlue));
+    // The rows without hair leave it out, and from above only the head is seen.
+    const auto haired = turnaroundImage(s, "head", "top", 128), bald = turnaroundImage(s, "face", "top", 128);
+    CHECK(haired != bald && figureArea(bald) && figureArea(bald)->width() < .6);
+    CHECK(turnaroundImage(s, "face", "front", 128) != turnaroundImage(s, "head", "front", 128));
+    CHECK(turnaroundImage(s, "expression", "happy", 128) != turnaroundImage(s, "expression", "closed", 128));
+    // A base has no face yet, and its table still opens.
+    execute(s, {{"command", "identity.clear"}});
+    CHECK(s.anatomy.identity.isEmpty() && !s.anatomy.hair.locks.empty());
+    CHECK(!turnaroundImage(s, "expression", "happy", 64).isNull() && figureArea(turnaroundImage(s, "face", "front", 64)));
+    execute(s, {{"command", "identity.create"}});
     const auto colors = mainColors(figure(QColor("#c02040")), 4);
     CHECK(!colors.isEmpty() && std::abs(colors.first().red() - 0xc0) < 12 && std::abs(colors.first().green() - 0x20) < 12);
 }
@@ -591,11 +606,17 @@ void testExample(const QDir &root) {
         network.all[2]->complete(200, response(figure()));
         CHECK(bar->value() >= 500 && bar->value() < 1000); // One of two
         network.all[3]->complete(200, response(figure()));
-        CHECK(network.calls == 4 && advance->text().contains("6 imágenes") && table.isVisible());
-        advance->click();
-        CHECK(network.calls == 10);
-        for (int i = 9; i >= 4; --i) // In any order
-            network.all[i]->complete(200, response(figure()));
+        CHECK(network.calls == 4 && advance->text().contains("8 imágenes") && table.isVisible());
+        // Three rounds, because the face without hair follows its front, and the expressions follow the face.
+        int from = 4;
+        for (int count : {8, 3, 5}) {
+            advance->click();
+            CHECK(network.calls == from + count && network.sent.contains("sin nada de cabello"));
+            for (int i = from + count - 1; i >= from; --i) // In any order
+                network.all[i]->complete(200, response(figure()));
+            from += count;
+        }
+        CHECK(network.sent.contains("ojos cerrados"));
         CHECK(!bar->isVisible() && advance->text() == "Crear el personaje");
         // Another example asks for its own views, and going back keeps the ones that were drawn.
         gallery->setCurrentRow(1);
@@ -606,7 +627,7 @@ void testExample(const QDir &root) {
         table.close();
     }
     ReferenceStudio table(nullptr, scene, folder, network);
-    CHECK(table.findChild<QListWidget *>("examples")->count() == 2 && table.drawings().size() == 8);
+    CHECK(table.findChild<QListWidget *>("examples")->count() == 2 && table.drawings().size() == 18);
     CHECK(table.findChild<QPlainTextEdit *>("ideaHair")->toPlainText() == "Trenza larga");
 }
 void testStudio(const QDir &root) {
@@ -633,7 +654,7 @@ void testStudio(const QDir &root) {
         advance->click(); // without a key nothing goes out
         QApplication::processEvents();
         CHECK(board->isVisible() && advance->text().contains("2 imágenes") && network.calls == 0);
-        CHECK(!board->cells[0].model.isNull() && board->cells[4].model != board->cells[5].model);
+        CHECK(!board->cells[0].model.isNull() && board->cells[5].model != board->cells[6].model);
         // The other views wait for their front.
         QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(1).center());
         CHECK(board->selected == 1 && !redo->isEnabled());
@@ -641,35 +662,50 @@ void testStudio(const QDir &root) {
         CHECK(network.calls == 0 && advance->isEnabled());
         table.findChild<QLineEdit *>("apiKey")->setText("test-secret");
         advance->click();
-        CHECK(network.calls == 2 && !advance->isEnabled() && board->cells[0].busy && board->cells[4].busy);
+        CHECK(network.calls == 2 && !advance->isEnabled() && board->cells[0].busy && board->cells[5].busy);
         CHECK(network.sent.count("name=\"image[]\"") == 2); // origin and model
         CHECK(!board->grab().isNull());
         network.all[1]->complete(200, response(figure()));
-        CHECK(board->cells[0].busy && !board->cells[4].busy && !advance->isEnabled());
+        CHECK(board->cells[0].busy && !board->cells[5].busy && !advance->isEnabled());
         network.all[0]->complete(200, response(figure()));
-        CHECK(network.calls == 2 && advance->text().contains("6 imágenes") && redo->isEnabled());
+        CHECK(network.calls == 2 && advance->text().contains("8 imágenes") && redo->isEnabled());
         advance->click();
-        CHECK(network.calls == 8 && network.sent.count("name=\"image[]\"") == 3); // and the front
+        CHECK(network.calls == 10 && network.sent.count("name=\"image[]\"") == 3); // and the front
         // Too many at once: that one is asked again. Any other error only leaves its view missing.
         network.all[7]->complete(429, R"({"error":{"code":"rate_limit_exceeded"}})", "1");
         CHECK(board->cells[7].busy && board->cells[7].seconds < 0);
         for (int i : {3, 4, 5})
             network.all[i]->complete(429, "test-secret");
         network.all[6]->complete(200, response(figure()));
-        network.all[2]->complete(200, response(figure()));
-        CHECK(!advance->isEnabled() && QTest::qWaitFor([&] { return network.calls == 9; }));
+        for (int i : {2, 8, 9})
+            network.all[i]->complete(200, response(figure()));
+        CHECK(!advance->isEnabled() && QTest::qWaitFor([&] { return network.calls == 11; }));
         network.last->complete(200, response(figure()));
         CHECK(advance->text().contains("3 imágenes") && !board->cells[1].drawing.isNull() && !board->cells[7].drawing.isNull());
         // Stopping also forgets the ones that were waiting.
         advance->click();
-        CHECK(network.calls == 12);
+        CHECK(network.calls == 14);
         network.last->complete(429, R"({"error":{"code":"rate_limit_exceeded"}})", "1");
         button("stop")->click();
         CHECK(advance->isEnabled() && !button("stop")->isVisible() && !board->cells[2].busy);
         QTest::qWait(1200);
-        CHECK(network.calls == 12);
-        for (int i : {2, 3, 5})
+        CHECK(network.calls == 14);
+        for (int i : {2, 3, 4})
             table.openDrawing(i, root.filePath("origen.png"));
+        CHECK(advance->text().contains("Completar el rostro") && advance->text().contains("3 imágenes") && board->page == 0);
+        for (int i : {10, 11, 12})
+            table.openDrawing(i, root.filePath("origen.png"));
+        // The expressions are in the other page, which opens by itself.
+        auto *pages = table.findChild<QTabBar *>("boardPages");
+        CHECK(pages->tabText(0) == "Cabello y cuerpo" && pages->tabText(1).contains("faltan 5"));
+        advance->click();
+        CHECK(network.calls == 19 && board->page == 1 && pages->currentIndex() == 1 && board->cells[board->selected].view == "happy");
+        for (int i = 14; i < 19; ++i)
+            network.all[i]->complete(200, response(figure()));
+        QTest::keyClick(board, Qt::Key_Up);
+        CHECK(board->selected == board->cellOf("face"));
+        pages->setCurrentIndex(0);
+        CHECK(board->selected == 0 && board->page == 0);
         CHECK(advance->text() == "Llevar al modelo");
         // Marks on the drawing travel as a second image.
         QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(0).center());
@@ -687,12 +723,12 @@ void testStudio(const QDir &root) {
         CHECK(plate->marks.size() == 1 && plate->annotated() != plate->image);
         fixes->setPlainText("1: sin guante");
         fix->click();
-        CHECK(network.calls == 13 && network.sent.count("name=\"image[]\"") == 2 && network.sent.contains("sin guante"));
+        CHECK(network.calls == 20 && network.sent.count("name=\"image[]\"") == 2 && network.sent.contains("sin guante"));
         network.last->complete(200, response(figure(Qt::darkBlue)));
         auto *versions = table.findChild<QListWidget *>("versions");
         CHECK(versions->count() == 2 && versions->currentRow() == 1 && plate->marks.isEmpty());
         // The views of the first front are told apart, and the first version comes back.
-        CHECK(!board->cells[1].note.isEmpty() && board->cells[5].note.isEmpty());
+        CHECK(!board->cells[1].note.isEmpty() && !board->cells[9].note.isEmpty() && board->cells[6].note.isEmpty());
         // Fixing one of them does not bring it to the new front.
         QTest::mouseClick(plate, Qt::RightButton, {}, a);
         button("closeUpButton")->click();
@@ -701,7 +737,7 @@ void testStudio(const QDir &root) {
         fixes->setPlainText("más larga");
         fix->click();
         network.last->complete(200, response(figure()));
-        CHECK(network.calls == 14 && versions->count() == 2 && !board->cells[1].note.isEmpty());
+        CHECK(network.calls == 21 && versions->count() == 2 && !board->cells[1].note.isEmpty());
         QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(0).center());
         versions->setCurrentRow(0);
         CHECK(board->cells[1].note.isEmpty() && board->cells[0].drawing == figure());
@@ -718,19 +754,19 @@ void testStudio(const QDir &root) {
         CHECK(skip->isVisible() && skip->text().contains("estos dibujos"));
         CHECK(guided.findChild<QPushButton *>("advance")->text() == "Crear el personaje");
         skip->click();
-        CHECK(guided.result() == QDialog::Accepted && guided.drawings().size() == 8);
+        CHECK(guided.result() == QDialog::Accepted && guided.drawings().size() == 18);
         CHECK(tableOrigin(folder) == figure() && tableOrigin(root.filePath("falta")).isNull());
     }
     // The table comes back as it was, and gives only what is ticked.
     ReferenceStudio table(nullptr, scene, folder, network);
     auto *board = dynamic_cast<ReferenceBoard *>(table.findChild<QWidget *>("referenceBoard"));
-    CHECK(table.drawings().size() == 8 && board->cells[0].drawing == figure(Qt::darkBlue));
+    CHECK(table.drawings().size() == 18 && board->cells[0].drawing == figure(Qt::darkBlue));
     table.showStep(2);
     table.findChild<QCheckBox *>("use_head_back")->setChecked(false);
-    CHECK(table.drawings().size() == 7);
+    CHECK(table.drawings().size() == 17);
     table.findChild<QPlainTextEdit *>("keep")->setPlainText("broche hexagonal");
     table.findChild<QPushButton *>("advance")->click();
-    CHECK(table.result() == QDialog::Accepted && scene.refs.isEmpty() && network.calls == 14);
+    CHECK(table.result() == QDialog::Accepted && scene.refs.isEmpty() && network.calls == 21);
     QFile memory(QDir(folder).filePath("mesa.json"));
     CHECK(memory.open(QIODevice::ReadOnly));
     const auto text = memory.readAll();

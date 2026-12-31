@@ -163,6 +163,8 @@ void CharacterDialog::fillParts() {
     for (auto *box : {face, hair, outfit, colors})
         box->addItem("Como está", QString());
     clip->addItem("Solo las que tiene", QString());
+    face->addItem("Sin rostro", "none");
+    face->addItem("Rostro inicial", "style:base");
     hair->addItem("Sin cabello", "none");
     outfit->addItem("Sin ropa", "none");
     for (auto [id, label] : {std::pair{"vivo", "Melena viva"}, {"short", "Corto"}, {"bob", "Bob"}, {"long", "Largo"}})

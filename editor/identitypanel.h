@@ -10,8 +10,12 @@ namespace deylam {
 class ReferencePlate;
 class Section;
 class PortraitReferences : public QWidget {
+  public:
+    enum Kind { Face, Hair, Expression };
+
+  private:
     View &view;
-    QString prefix;
+    Kind kind;
     bool &enabled;
     int &alpha;
     ReferencePlate *plate;
@@ -20,10 +24,11 @@ class PortraitReferences : public QWidget {
     QCheckBox *overlay;
     QSlider *opacity;
     QSpinBox *hairScale = nullptr, *hairX = nullptr, *hairY = nullptr;
-    QString selected = "front";
+    QString selected;
+    QString name(const QString &key) const; // Of the reference in the scene
 
   public:
-    PortraitReferences(View &, std::function<bool(J)>, bool hair = false);
+    PortraitReferences(View &, std::function<bool(J)>, Kind = Face, std::function<void()> table = {});
     void sync();
 };
 class IdentityPanel : public QWidget {

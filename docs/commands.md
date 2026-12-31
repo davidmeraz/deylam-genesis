@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.80.0
+# Comandos de Genesis 0.81.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -339,11 +339,20 @@ Con MCP, abre Cuerpo con `genesis_view` y `{"workspace":"body","region":"full","
 Abre **Herramientas → Mesa de referencias…** (Ctrl+Mayús+G) o el botón de **Estudio → Referencias**. Necesita un personaje nativo sin cambios manuales en la malla.
 
 1. **Ejemplo:** describe quién es, su **rostro**, su **cabello** y su **vestimenta**, y pulsa **Dibujar un ejemplo**. El cuerpo lo da el modelo, que acompaña el pedido como guía. **Corregir el ejemplo** cambia lo que escribas y **Otro ejemplo** empieza de nuevo. Todos quedan en la tira inferior y puedes volver a cualquiera. También puedes abrir una imagen o usar tu modelo. **Lo que no puede cambiar** acompaña todos los pedidos, igual que los colores del ejemplo. **Me gusta** pasa a las vistas y dibuja los dos frentes.
-2. **Vistas:** ocho vistas en dos franjas, cabeza y cuerpo. Las líneas marcan las alturas de tu modelo, y las vistas que faltan lo muestran atenuado. El botón principal dibuja primero los dos frentes y se detiene para que los compares con el modelo. Después completa las seis vistas que faltan. El botón indica siempre cuántas imágenes pide.
+2. **Vistas:** dos páginas. **Cabello y cuerpo** tiene la cabeza con su peinado, también desde arriba, y el cuerpo vestido. **Rostro y expresión** tiene la cabeza sin cabello, para diseñar bien el rostro, y cinco expresiones. Las líneas marcan las alturas de tu modelo, y las vistas que faltan lo muestran atenuado. El botón principal avanza por rondas y se detiene en cada una para que la revises. Indica siempre cuántas imágenes pide:
+
+   | Ronda | Imágenes | Parte de |
+   | --- | --- | --- |
+   | Frentes del cabello y del cuerpo | 2 | El ejemplo |
+   | Demás vistas de cabello y cuerpo, y frente del rostro sin cabello | 8 | Los frentes |
+   | Demás vistas del rostro sin cabello | 3 | Su frente |
+   | Expresiones: alegre, enojo, triste, sorpresa y ojos cerrados | 5 | El frente del rostro sin cabello |
+
+   Puedes parar en cualquiera y seguir otro día. Una mesa anterior conserva sus dibujos y pide solo los nuevos.
    - **Ver de cerca y marcar** abre la vista elegida. Arrastra para señalar una zona con un recuadro numerado, escribe el cambio y pulsa **Corregir esta vista**. El clic derecho quita un recuadro.
    - **Versiones** conserva todos los intentos. Una vista marcada **otro frente** u **otro ejemplo** se dibujó a partir de una imagen distinta de la elegida. Las de otro ejemplo se vuelven a pedir al completar.
    - **Tu modelo encima del dibujo** compara ambos.
-3. **Al modelo:** elige las vistas y pulsa **Usar**. La cabeza va a las referencias de rostro y cabello, y el cuerpo a las generales. Las láminas del cuerpo sin ropa no cambian. Se puede deshacer.
+3. **Al modelo:** elige las vistas y pulsa **Usar**. La cabeza con peinado va a **Cabello**, la cabeza sin cabello a **Rostro**, las expresiones a **Expresión** y el cuerpo a las referencias generales. Si falta el rostro sin cabello, **Rostro** usa la cabeza con peinado. Las láminas del cuerpo sin ropa no cambian. Se puede deshacer.
 
 Las vistas de un mismo pedido se dibujan a la vez. Cada una muestra un círculo con su tiempo, y la barra reúne el avance de todas. OpenAI no informa el avance: se estima con lo que tardó la última imagen de la misma calidad. Si la cuenta supera su límite de imágenes por minuto, las que faltan quedan **En espera** y se piden de nuevo, hasta tres veces.
 
@@ -444,16 +453,17 @@ El ejemplo [identity.json](../examples/identity.json) parte de una escena vacía
 
 | Operación | Parámetros y efecto |
 |---|---|
-| identity.create | En una escena vacía requiere profile male o female. Añade un rostro y lo encuadra |
+| identity.create | En una escena vacía requiere profile male o female. Añade un rostro y lo encuadra. Conserva el color de piel del cuerpo y, si la cabeza está esculpida, sigue su forma |
 | identity.mode | enabled activa o desactiva el panel del visor |
 | identity.references | Imágenes de primer plano para front, side y sideRight. Se guardan juntas en el proyecto. |
-| identity.frame | Vista opcional en `view` con front, side o sideRight. Encuadra el rostro en vista ortográfica, frontal por defecto. Usa camera.set con view orbit para girar o camera.frame para ver la figura completa |
+| identity.clear | Quita el rostro y las orejas. Conserva el cuerpo, su piel, la escultura, el cabello y la ropa |
+| identity.frame | Vista opcional en `view` con front, side, sideRight o top. Encuadra el rostro en vista ortográfica, frontal por defecto. Usa camera.set con view orbit para girar o camera.frame para ver la figura completa |
 | identity.set | values acepta uno o varios de los campos siguientes |
 | identity.expression | name admite neutral, happy, angry, sad, surprised o closed. intensity entre 0 y 1, por defecto 1. Sustituye blink, brow, smile y open |
 | identity.reset | Restablece los rasgos y colores del perfil. Conserva las medidas de Anatomy |
 | identity.stats | Devuelve values y current. Si el vínculo está inactivo, los cambios de parámetros quedan bloqueados |
 
-En **Rostro**, selecciona una miniatura para encuadrar la cara de frente, de perfil izquierdo o de perfil derecho. **Superponer** muestra la referencia en la vista ortográfica. El control de opacidad solo afecta al visor. Vuelve a pulsar **Rostro** para regresar desde **Comparar cráneo**. Las tres imágenes se guardan en el archivo DGEN sin sustituir las referencias de cuerpo ni las del ajuste de cráneo.
+En **Rostro**, selecciona una miniatura para encuadrar la cara de frente, de perfil izquierdo, de perfil derecho o desde arriba. En **Expresión**, cada botón muestra el dibujo de ese gesto, y **Neutral** muestra el frente del rostro. Al elegir una expresión en las propiedades, su dibujo aparece al lado. **Dibujar en la mesa…** abre la mesa de referencias. **Superponer** muestra la referencia en la vista ortográfica. El control de opacidad solo afecta al visor. Vuelve a pulsar **Rostro** para regresar desde **Comparar cráneo**. Las tres imágenes se guardan en el archivo DGEN sin sustituir las referencias de cuerpo ni las del ajuste de cráneo.
 
 ```json
 {"command":"identity.references","front":"Frente.png","side":"Perfil izquierdo.png","sideRight":"Perfil derecho.png"}
@@ -1271,9 +1281,9 @@ Las fotos se dibujan en segundo plano y se guardan en la caché del usuario hast
 
 **Nuevo personaje** (`Ctrl+Shift+N`) sigue cuatro pasos. Los tres primeros son páginas de **Inicio**, sin abrir el editor:
 
-1. **Base:** elige el cuerpo de un proyecto, uno de fábrica u otro `.dgen`, y escribe el nombre. Se copian su cuerpo, su esqueleto y sus animaciones, y sus láminas quedan en el proyecto original. El personaje se guarda en `Genesis Projects/<nombre>/<nombre>.dgen`. Una carpeta existente no se sobrescribe.
+1. **Base:** elige el cuerpo de un proyecto, uno de fábrica u otro `.dgen`, y escribe el nombre. Se copian su cuerpo, su esqueleto y sus animaciones. Su rostro y sus láminas quedan en el proyecto original: una base se muestra y se usa sin rostro, y cada personaje crea el suyo. El personaje se guarda en `Genesis Projects/<nombre>/<nombre>.dgen`. Una carpeta existente no se sobrescribe.
 2. **Referencias:** describe al personaje, aprueba un ejemplo y dibuja sus vistas en la [mesa de referencias](#mesa-de-referencias). **Seguir sin dibujos** pasa al armado, y **Seguir con estos dibujos** usa los que ya existen.
-3. **Armado:** elige rostro, cabello, ropa, colores y animación entre los estilos incluidos y la biblioteca. Pulsa **Piel**, **Tela** u otro color y haz clic en el dibujo para tomarlo.
+3. **Armado:** elige rostro, cabello, ropa, colores y animación entre los estilos incluidos y la biblioteca. El personaje empieza sin rostro: elige uno de la biblioteca o **Rostro inicial**, o créalo después en **Cabeza → Rostro** con **Crear rostro**. Pulsa **Piel**, **Tela** u otro color y haz clic en el dibujo para tomarlo.
 4. **Modelado:** trabaja en el editor con los dibujos detrás del modelo.
 
 Cada paso se guarda antes del siguiente. **Volver a Inicio** deja al personaje en ese paso para seguir otro día. El paso y la pestaña se anotan en `personaje.json`, en la carpeta del proyecto. Un proyecto sin ese archivo se abre directamente en el editor.
@@ -1288,7 +1298,7 @@ En la consola, con un proyecto vacío:
 {"command":"character.create","base":"male","face":"/ruta/Rostro.dgpiece","hair":"style:vivo","outfit":"style:hooded","clips":["/ruta/Correr.dgpiece"],"palette":{"skinColor":"#d9a883","hair":"#442211","outfit":{"fabric":"#223344"}}}
 ```
 
-`base` admite `male`, `female` o un `.dgen`. Cada parte admite la ruta de una pieza, `style:<nombre>` y `none` para el cabello y la ropa. Una parte omitida queda como en la base.
+`base` admite `male`, `female` o un `.dgen`. Cada parte admite la ruta de una pieza, `style:<nombre>` y `none`. En `face`, `style:base` es el rostro inicial. Una parte omitida queda como en la base; si la base no tiene rostro, se crea el inicial.
 
 ## Biblioteca de piezas
 

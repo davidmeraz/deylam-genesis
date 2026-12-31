@@ -100,7 +100,7 @@ class Studio : public QMainWindow {
     ReachPanel *arms, *legs;
     QStackedWidget *guides = new QStackedWidget;
     bool restoreComparison = false, portraitComparison = false;
-    PortraitReferences *faceRefs, *hairRefs;
+    PortraitReferences *faceRefs, *expressionRefs, *hairRefs;
     void showComparison();
     QAction *anatomyMode;
     QMap<QString, QAction *> spaces;

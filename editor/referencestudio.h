@@ -17,6 +17,7 @@ class QProgressBar;
 class QPushButton;
 class QSlider;
 class QStackedWidget;
+class QTabBar;
 class QVBoxLayout;
 namespace deylam {
 class ApiKeyField;
@@ -24,7 +25,7 @@ class MarkPlate;
 class ReferenceBoard;
 class Section;
 struct ImageRequest;
-// Table to draw a character: a description, an example that is approved, its eight views and their way to the model.
+// Table to draw a character: a description, an example that is approved, its views and their way to the model.
 // Everything stays in its folder, so the work goes on another day.
 class ReferenceStudio final : public QDialog {
   public:
@@ -78,6 +79,7 @@ class ReferenceStudio final : public QDialog {
     QStackedWidget *stage, *side;
     MarkPlate *source, *plate;
     ReferenceBoard *board;
+    QTabBar *pages;
     QPlainTextEdit *idea, *face, *hair, *clothes, *keep, *fixes, *exampleFixes;
     QLabel *swatches, *title, *message, *summary, *way;
     QListWidget *versions, *gallery;
@@ -96,8 +98,14 @@ class ReferenceStudio final : public QDialog {
     void refresh();
     QString description() const;
     bool stale(int cell) const; // Drawn from another example
-    QString frontOf(int cell) const;
-    QList<int> missing(bool fronts) const;
+    // The drawing that a view follows: the front of its row, and for the head without hair the one that has it.
+    int guideOf(int cell) const;
+    QString frontOf(int cell) const; // Its file
+    // Views are asked in rounds, because each one needs the previous drawings.
+    enum Round { Fronts, Views, Faces, Expressions, Rounds };
+    Round roundOf(int cell) const;
+    QList<int> missing(Round) const;
+    Round next() const; // Rounds when nothing is left
     void addVersion(int cell, const QString &file, bool fixed = false);
     void start(QList<Job>);
     void send(Job, const QString &token);

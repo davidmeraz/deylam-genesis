@@ -1,5 +1,6 @@
 #include "turnaround.h"
 #include "cover.h"
+#include "anatomy.h"
 #include "identity.h"
 #include "motion.h"
 #include "strands.h"
@@ -27,10 +28,35 @@ void check(const Scene &s, const QString &row) {
     require(turnaroundRows.contains(row), "Fila de referencias desconocida");
     require(nativeBody(s) && currentMaster(s), "La mesa necesita un personaje nativo sin cambios manuales en la malla");
 }
+// Seen from above, the body would cover the image under the head. The refined skin stays as it is.
+Scene headOnly(const Scene &source) {
+    Scene head = characterPreview(source);
+    head.anatomy.detailLevel = 0;
+    head.anatomy.outfit = {};
+    const float height = source.anatomy.params["height"].toDouble() * .01f;
+    const float chin = height - height / float(source.anatomy.params["heads"].toDouble());
+    for (auto &mesh : head.meshes) {
+        if (mesh.name.startsWith("Hair."))
+            continue;
+        const auto matrix = mesh.transform.matrix();
+        mesh.faces.removeIf([&](const Face &face) {
+            return std::ranges::any_of(face, [&](int i) { return matrix.map(mesh.points[i]).y() < chin; });
+        });
+    }
+    return head;
+}
 } // namespace
+QStringList turnaroundViews(const QString &row) {
+    if (row == "expression")
+        return {"happy", "angry", "sad", "surprised", "closed"};
+    if (row == "face")
+        return {"front", "side", "sideRight", "top"};
+    return row == "head" ? QStringList{"front", "side", "sideRight", "back", "top"}
+                         : QStringList{"front", "side", "sideRight", "back"};
+}
 ViewFrame turnaroundFrame(const Scene &s, const QString &row) {
     check(s, row);
-    if (row == "head") {
+    if (row != "body") {
         const float unit = headUnit(s.anatomy), height = s.anatomy.params["height"].toDouble() * .01f;
         return {{0, height - 110 * unit, 0}, 350 * unit};
     }
@@ -39,12 +65,24 @@ ViewFrame turnaroundFrame(const Scene &s, const QString &row) {
 }
 QImage turnaroundImage(const Scene &s, const QString &row, const QString &view, int size) {
     const auto frame = turnaroundFrame(s, row);
-    return sideImage(s, view, size, {frame.anchor, frame.height});
+    const auto draw = [&](const Scene &shown, const QString &side) {
+        return sideImage(side == "top" ? headOnly(shown) : shown, side, size, {frame.anchor, frame.height});
+    };
+    if (row == "head" || row == "body")
+        return draw(s, view);
+    Scene bare = s;
+    if (!bare.anatomy.hair.locks.empty())
+        execute(bare, {{"command", "strands.clear"}});
+    if (row == "face")
+        return draw(bare, view);
+    if (!bare.anatomy.identity.isEmpty())
+        execute(bare, {{"command", "identity.expression"}, {"name", view}});
+    return draw(bare, "front");
 }
 QList<HeightLine> turnaroundLines(const Scene &s, const QString &row) {
     check(s, row);
     const float height = s.anatomy.params["height"].toDouble() * .01f;
-    if (row == "head") {
+    if (row != "body") {
         const float head = height / s.anatomy.params["heads"].toDouble();
         return {{"Coronilla", height}, {"Ojos", height - head / 2}, {"Mentón", height - head}};
     }
@@ -94,9 +132,11 @@ ViewFrame drawingFrame(const Scene &s, const QString &row, const QImage &image) 
     return frame;
 }
 QStringList drawingKeys(const QString &row, const QString &view) {
-    require(turnaroundRows.contains(row) && turnaroundViews.contains(view), "Vista de referencia desconocida");
+    require(turnaroundRows.contains(row) && turnaroundViews(row).contains(view), "Vista de referencia desconocida");
     if (row == "body")
         return {view};
+    if (row != "head")
+        return {row + "_" + view};
     return view == "back" ? QStringList{"hair_back"} : QStringList{"face_" + view, "hair_" + view};
 }
 void placeDrawing(Scene &s, const QString &row, const QString &view, const QImage &image) {

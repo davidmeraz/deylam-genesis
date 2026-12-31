@@ -396,6 +396,20 @@ int main(int argc, char **argv) {
         if (!v.faceOverlay)
             return failed();
         overlay->click();
+        // Each expression has its drawing, and choosing one shows it.
+        s.refs["expression_happy"].image = QImage(12, 16, QImage::Format_ARGB32);
+        s.refs["expression_happy"].image.fill(Qt::magenta);
+        v.expressionMode = true;
+        PortraitReferences feelings(v, [&](J) { return true; }, PortraitReferences::Expression);
+        feelings.sync();
+        auto *happy = feelings.findChild<QPushButton *>("expression_happy"), *sad = feelings.findChild<QPushButton *>("expression_sad");
+        if (!v.expressionReferences() || v.faceReferences() || !happy || !happy->isEnabled() || !sad || sad->isEnabled())
+            return failed();
+        happy->click();
+        if (v.expressionShown != "happy" || !happy->isChecked())
+            return failed();
+        v.expressionShown = "neutral";
+        v.expressionMode = false;
         s.refs = refs;
     }
     auto *link = face.findChild<QCheckBox *>("useSculptedHead");
@@ -449,7 +463,7 @@ int main(int argc, char **argv) {
         PortraitReferences panel(v, [&](J cmd) {
             execute(s, cmd);
             return true;
-        }, true);
+        }, PortraitReferences::Hair);
         for (QString k : {"front", "side", "back", "top"}) {
             auto &image = s.refs["hair_" + k].image;
             image = QImage(20, 18, QImage::Format_RGB32);

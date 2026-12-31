@@ -166,7 +166,7 @@ void Hub::showTab(ProjectKind kind) {
     tools->setCurrentIndex(int(kind));
     // Only what is on the screen is drawn.
     for (auto *card : pages[int(kind)].cards)
-        card->picture(card->scene(), covers.get(card->scene()));
+        card->picture(card->scene(), covers.get(card->scene(), kind == ProjectKind::Base));
 }
 void Hub::say(const QString &words) {
     message->setText(words);
@@ -200,7 +200,7 @@ void Hub::fill(ProjectKind kind, const QList<ProjectEntry> &projects, const QStr
         auto *card = new ProjectCard(project);
         card->setProperty("current", project.folder == select);
         card->enter = [this, card] { enter(card); };
-        card->changed = [this, card] { card->picture(card->scene(), covers.get(card->scene())); };
+        card->changed = [this, card, kind] { card->picture(card->scene(), covers.get(card->scene(), kind == ProjectKind::Base)); };
         connect(card->menu, &QMenu::aboutToShow, this, [this, card] { fillMenu(card->menu, card); });
         p.cards << card;
         place(card);

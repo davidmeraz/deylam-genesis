@@ -29,15 +29,24 @@ bool factory(const QString &scene) {
 QDir coverFolder() {
     return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/covers";
 }
-QString coverFile(const QString &scene) {
+QString coverFile(const QString &scene, bool base) {
     const QFileInfo info(scene);
     const auto version = factory(scene) ? scene + GENESIS_VERSION
                                         : info.absoluteFilePath() + QString::number(info.lastModified().toMSecsSinceEpoch());
-    return coverFolder().filePath(QCryptographicHash::hash((version + QString::number(coverSize.width())).toUtf8(), QCryptographicHash::Sha1).toHex() + ".png");
+    return coverFolder().filePath(QCryptographicHash::hash((version + (base ? "base" : "") + QString::number(coverSize.width())).toUtf8(), QCryptographicHash::Sha1).toHex() + ".png");
 }
-QImage drawCover(const QString &scene, const QString &file) {
+Scene coverScene(const QString &scene, bool base) {
+    if (base || factory(scene)) {
+        try {
+            return characterBase(scene);
+        } catch (const std::exception &) { // A body with manual changes shows as it is
+        }
+    }
+    return load(scene);
+}
+QImage drawCover(const QString &scene, bool base, const QString &file) {
     try {
-        const auto shown = factory(scene) ? buildCharacter({}, characterBase(scene)) : load(scene);
+        const auto shown = coverScene(scene, base);
         auto frame = coverFrame(shown, float(coverSize.width()) / coverSize.height());
         if (shown.anatomy.profile.isEmpty()) { // Room for the labels of the card
             frame.height *= 1.3f;
@@ -204,7 +213,7 @@ QString duplicateProject(const ProjectEntry &project, const QString &name) {
 }
 CoverMaker::CoverMaker() {
     QObject::connect(&watcher, &QFutureWatcher<QImage>::finished, &watcher, [this] {
-        const auto scene = std::exchange(current, QString());
+        const auto scene = std::exchange(current, Order{}).scene;
         const auto image = watcher.result();
         next();
         if (ready && !image.isNull())
@@ -215,12 +224,13 @@ CoverMaker::~CoverMaker() {
     watcher.disconnect();
     watcher.waitForFinished();
 }
-QImage CoverMaker::get(const QString &scene) {
-    if (const QImage kept(coverFile(scene)); !kept.isNull())
+QImage CoverMaker::get(const QString &scene, bool base) {
+    if (const QImage kept(coverFile(scene, base)); !kept.isNull())
         return kept;
-    if (scene != current && !queue.contains(scene))
-        queue << scene;
-    if (current.isEmpty())
+    const Order order{scene, base};
+    if (order != current && !queue.contains(order))
+        queue << order;
+    if (current.scene.isEmpty())
         next();
     return {};
 }
@@ -228,6 +238,6 @@ void CoverMaker::next() {
     if (queue.isEmpty())
         return;
     current = queue.takeFirst();
-    watcher.setFuture(QtConcurrent::run(drawCover, current, coverFile(current)));
+    watcher.setFuture(QtConcurrent::run(drawCover, current.scene, current.base, coverFile(current.scene, current.base)));
 }
 } // namespace deylam

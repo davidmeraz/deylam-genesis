@@ -43,12 +43,17 @@ class CoverMaker final {
     std::function<void(const QString &scene, const QImage &)> ready;
     CoverMaker();
     ~CoverMaker();
-    // The kept picture, or a null one while it is drawn. Also takes "male" and "female".
-    QImage get(const QString &scene);
+    // The kept picture, or a null one while it is drawn. Also takes "male" and "female". A base shows no face.
+    QImage get(const QString &scene, bool base = false);
 
   private:
-    QStringList queue;
-    QString current;
+    struct Order {
+        QString scene;
+        bool base = false;
+        bool operator==(const Order &) const = default;
+    };
+    QList<Order> queue;
+    Order current;
     QFutureWatcher<QImage> watcher;
     void next();
 };

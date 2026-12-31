@@ -1,5 +1,14 @@
 # Historial
 
+## 0.81.0 · Rostro propio
+
+- Las bases se muestran y se usan sin rostro. Cada personaje nuevo empieza con la cabeza lisa y crea el suyo, y el archivo de la base no cambia. El armado añade **Sin rostro** y **Rostro inicial**.
+- La mesa de referencias suma la vista desde arriba, cuatro vistas del rostro sin cabello y cinco expresiones, en dos páginas y por rondas. Las mesas anteriores conservan sus dibujos.
+- **Expresión** tiene su propio panel de referencias, que sigue la expresión elegida. **Rostro** añade la vista desde arriba.
+- **Quitar el rostro** y el comando `identity.clear` devuelven la cabeza lisa.
+- **Crear rostro** conserva el color de piel del cuerpo y sigue la forma de una cabeza esculpida. Las orejas redondas se apoyan en ella en lugar de flotar.
+- Un botón bloqueado se ve apagado en todas las ventanas.
+
 ## 0.80.0 · Editor despejado
 
 - Quita la barra de herramientas de la izquierda y los botones de tema, deshacer, rehacer y guardar. Sus acciones siguen en el menú **Genesis** y con sus atajos. El tema se cambia en **Genesis → Ventana**.

@@ -1,4 +1,6 @@
 #include "references.h"
+#include "atelier.h"
+#include "master.h"
 #include "identity.h"
 #include "strands.h"
 #include "intelligence.h"
@@ -38,8 +40,32 @@ void checkIdentity(const J &p) {
     require(p.size() == std::ssize(traits) + 3 + linked, "Rasgo desconocido");
 }
 static const QStringList portraitViews{"front", "side", "sideRight"};
+// The face of a sculpted head follows it from the start.
+static bool sculptedHead(const Anatomy &a) {
+    const auto master = bodyMaster(a.profile == "female").points;
+    const auto &rest = a.rest.first();
+    const float chin = a.height * (1 - 1 / float(a.heads)), scale = a.height / 1.8f;
+    for (int i = 0; i < rest.size() && i < master.size(); ++i)
+        if (rest[i].y() > chin && (rest[i] - master[i] * scale).length() > .003f)
+            return true;
+    return false;
+}
+static void clearFace(Scene &s) {
+    auto &a = s.anatomy;
+    a.identity = {};
+    for (int i = wardrobeStart(s) - 1; i > 0; --i) {
+        s.materials.remove(s.meshes[i].name);
+        s.meshes.removeAt(i);
+        a.rest.removeAt(i);
+        a.evaluated.removeAt(i);
+        a.transforms.removeAt(i);
+    }
+    s.selection = {0, {}};
+    s.edit = false;
+    evaluateBody(s, a.params);
+}
 static void portrait(Scene &s, const QString &side = "front") {
-    require(portraitViews.contains(side), "Elige frente o uno de los dos perfiles");
+    require(portraitViews.contains(side) || side == "top", "Elige frente, un perfil o la vista desde arriba");
     execute(s, {{"command", "camera.set"}, {"view", side}});
     auto &p = s.anatomy.params;
     float height = p["height"].toDouble() * .01, head = height / p["heads"].toDouble();
@@ -86,7 +112,12 @@ J identityCommand(Scene &s, const J &j) {
             s.refs = std::move(next.refs);
         } else if (cmd == "identity.frame")
             portrait(s, j.value("view").toString("front"));
-        else {
+        else if (cmd == "identity.clear") {
+            require(!a.identity.isEmpty(), "Este cuerpo no tiene rostro");
+            Scene next = s;
+            clearFace(next);
+            s = std::move(next);
+        } else {
             require(create == a.identity.isEmpty(),
                     create ? "Ya hay un rostro" : "Crea el rostro primero");
             auto p = a.identity;
@@ -94,6 +125,11 @@ J identityCommand(Scene &s, const J &j) {
                 p = defaults(a.profile == "female");
                 if (a.identity.value("useSculptedHead").toBool())
                     p["useSculptedHead"] = true;
+                if (create && sculptedHead(a))
+                    p["useSculptedHead"] = true;
+                // A body that already has its skin keeps it.
+                if (create && s.meshes.first().color != bodyMaster(a.profile == "female").color)
+                    p["skinColor"] = s.meshes.first().color.name();
             } else if (cmd == "identity.expression")
                 express(p, j["name"].toString(),
                         j.value("intensity").toDouble(j.contains("intensity") ? -1 : 1));

@@ -150,8 +150,15 @@ class View : public QVulkanWindow {
     bool faceReferences() const {
         return identityMode && !expressionMode &&
                (scene.refs.contains("face_front") || scene.refs.contains("face_side") ||
-                scene.refs.contains("face_sideRight"));
+                scene.refs.contains("face_sideRight") || scene.refs.contains("face_top"));
     }
+    QString expressionShown = "neutral"; // Drawing next to the model in Expresión
+    static QString expressionKey(const QString &name) { return name == "neutral" ? "face_front" : "expression_" + name; }
+    bool expressionReferences() const {
+        return identityMode && expressionMode &&
+               std::ranges::any_of(scene.refs.keys(), [](const auto &k) { return k == "face_front" || k.startsWith("expression_"); });
+    }
+    bool portraitReferences() const { return faceReferences() || hairReferences() || expressionReferences(); }
     bool motionMode = false, showBones = false, showStrain = false, showContacts = false;
     bool anatomyRig = false, rigAxes = true, weightMap = false;
     int skinOpacity = 32;

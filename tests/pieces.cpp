@@ -142,15 +142,37 @@ int main() {
         const auto base = characterBase(heir.base);
         const auto child = buildCharacter(heir, base);
         CHECK(child.refs.isEmpty() && child.anatomy.hair.locks.empty() && !base.anatomy.hair.locks.empty());
-        CHECK(child.anatomy.outfit == source.anatomy.outfit && child.anatomy.identity == source.anatomy.identity &&
-              child.meshes.first().points == source.meshes.first().points);
+        CHECK(child.anatomy.outfit == source.anatomy.outfit &&
+              child.meshes.first().points.size() == source.meshes.first().points.size());
         heir.outfit = files["hair"];
         CHECK(fails([&] { buildCharacter(heir, base); }));
-        heir.outfit.clear(), heir.face = "none";
+        // Each character makes its own face. The one of the base only comes when it is asked for.
+        CHECK(!source.anatomy.identity.isEmpty() && base.anatomy.identity.isEmpty() && child.anatomy.identity.isEmpty());
+        CHECK(std::ranges::none_of(child.meshes, [](const auto &m) { return m.name.startsWith("Face.") || m.name == "Ears"; }));
+        CHECK(std::ranges::count_if(child.meshes, [](const auto &m) { return m.name.startsWith("Wear."); }) ==
+              std::ranges::count_if(source.meshes, [](const auto &m) { return m.name.startsWith("Wear."); }));
+        CHECK(characterBase(heir.base, true).anatomy.identity == source.anatomy.identity);
+        CHECK(child.meshes.first().color == source.meshes.first().color && currentMaster(child));
+        save(child, dir.filePath("bare.dgen"), {});
+        auto bareHead = load(dir.filePath("bare.dgen"));
+        CHECK(bareHead.anatomy.identity.isEmpty() && bareHead.meshes.size() == child.meshes.size());
+        CHECK(fails([&] { execute(bareHead, {{"command", "identity.clear"}}); }));
+        execute(bareHead, {{"command", "identity.create"}});
+        CHECK(QColor(bareHead.anatomy.identity["skinColor"].toString()) == source.meshes.first().color);
+        // The same traits give back the same body.
+        auto traits = source.anatomy.identity;
+        execute(bareHead, {{"command", "identity.set"}, {"values", traits}});
+        CHECK(bareHead.meshes.first().points == source.meshes.first().points);
+        heir.outfit.clear(), heir.face = "style:base", heir.palette = {{"skinColor", "#203040"}};
+        CHECK(buildCharacter(heir, base).anatomy.identity["skinColor"] == "#203040");
+        heir.face = "none";
+        const auto blank = buildCharacter(heir, characterBase(heir.base, true));
+        CHECK(blank.anatomy.identity.isEmpty() && blank.meshes.first().color.name() == "#203040");
+        heir.face = "style:other";
         CHECK(fails([&] { buildCharacter(heir, base); }));
         Scene command;
         execute(command, {{"command", "character.create"}, {"base", "male"}, {"hair", "style:short"}});
-        CHECK(command.anatomy.hair.style == "short");
+        CHECK(command.anatomy.hair.style == "short" && !command.anatomy.identity.isEmpty());
         CHECK(fails([&] { execute(command, {{"command", "character.create"}}); }));
         std::cout << "OK Pieces: face, hair, clothes, colors and clips move between bodies\n";
         return 0;

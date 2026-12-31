@@ -906,15 +906,16 @@ static int referenceTable(Studio &w) {
         if (!table)
             return;
         auto *board = dynamic_cast<ReferenceBoard *>(table->findChild<QWidget *>("referenceBoard"));
-        const auto &model = board->cells[4].model;
-        square = !model.isNull() && model.width() == model.height() && board->cells[4].model != board->cells[5].model;
+        const int cell = board->cellOf("body");
+        const auto &model = board->cells[cell].model;
+        square = !model.isNull() && model.width() == model.height() && board->cells[cell].model != board->cells[cell + 1].model;
         // The capture of the model is a drawing that matches it.
         const auto frame = turnaroundFrame(w.s, "body"), place = drawingFrame(w.s, "body", model);
         square = square && figureArea(model) && std::abs(place.height / frame.height - 1) < .03f &&
                  std::abs(place.anchor.y() - frame.anchor.y()) < .02f * frame.height;
         model.save(dir.filePath("vista.png"));
         table->openOrigin(dir.filePath("vista.png"));
-        table->openDrawing(4, dir.filePath("vista.png"));
+        table->openDrawing(cell, dir.filePath("vista.png"));
         table->showStep(2);
         table->findChild<QPushButton *>("advance")->click();
         if (table->isVisible())
@@ -1006,9 +1007,10 @@ static int newCharacter(Studio &w) {
         } else if (auto *table = dynamic_cast<ReferenceStudio *>(top)) {
             seen << "table";
             auto *board = dynamic_cast<ReferenceBoard *>(table->findChild<QWidget *>("referenceBoard"));
-            board->cells[4].model.save(root + "/vista.png");
+            const int cell = board->cellOf("body");
+            board->cells[cell].model.save(root + "/vista.png");
             table->openOrigin(root + "/vista.png");
-            table->openDrawing(4, root + "/vista.png");
+            table->openDrawing(cell, root + "/vista.png");
             table->findChild<QPushButton *>("skipDrawings")->click(); // With the only view
         } else if (auto *parts = dynamic_cast<CharacterDialog *>(top)) {
             seen << "parts";

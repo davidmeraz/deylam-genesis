@@ -35,7 +35,8 @@ QImage coverImage(const Scene &s, QSize size, const CoverFrame &frame) {
 }
 QImage sideImage(const Scene &s, const QString &view, int size, const CoverFrame &frame) {
     const float angle = view == "side" ? -90 : view == "sideRight" ? 90 : view == "back" ? 180 : 0;
-    const auto rotation = QQuaternion::fromAxisAndAngle(0, 1, 0, angle);
+    // From above, the nose points down.
+    const auto rotation = view == "top" ? QQuaternion::fromAxisAndAngle(1, 0, 0, 90) : QQuaternion::fromAxisAndAngle(0, 1, 0, angle);
     return draw(s, {size, size}, {rotation.rotatedVector(frame.center), frame.height}, rotation, true);
 }
 namespace {

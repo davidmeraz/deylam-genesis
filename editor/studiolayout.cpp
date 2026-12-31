@@ -324,7 +324,7 @@ void Studio::workspace(QString name) {
     }
     portraitComparison = false;
     v->setWorkspace(name);
-    if ((v->limb().active || v->faceReferences() || v->hairReferences()) && !automation) {
+    if ((v->limb().active || v->portraitReferences()) && !automation) {
         comparisonDock->show();
         comparisonDock->raise();
     }

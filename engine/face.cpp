@@ -61,6 +61,7 @@ struct Portrait {
     QMap<QString, Mesh> parts;
     QColor ink, iris, tone;
     int side = 1;
+    float earSeat = 0; // From the side of the initial head to the one of a sculpted head
     float anime, angular;
     bool sculpted = p.value("useSculptedHead").toBool();
     float get(const char *key) const { return p[key].toInt() * .01f; }
@@ -530,6 +531,17 @@ struct Portrait {
         p.setZ(18 - .84f * (p.x() - 72) - .12f * root + depth * (.24f + 1.04f * fold));
         return p;
     }
+    void seatEars(const Mesh &body) {
+        constexpr float initial = 86;
+        float width = 0;
+        for (const auto &point : body.points) {
+            const auto v = (point - chin) / scale;
+            if (std::abs(v.y() - 80) < 6 && std::abs(v.z() + 2) < 9)
+                width = std::max(width, std::abs(v.x()));
+        }
+        if (width > 0)
+            earSeat = width - initial;
+    }
     void ear() {
         auto &m = part("Ears", tone);
         float tip = get("ears");
@@ -555,6 +567,7 @@ struct Portrait {
                 V pointOnEar(x, y, z);
                 if (rim > 0)
                     pointOnEar += rim * (sweptEar(i, radius, depth) - pointOnEar);
+                pointOnEar.setX(pointOnEar.x() + (1 - std::min(rim, 1.f)) * earSeat);
                 pointOnEar.setX(side * pointOnEar.x());
                 m.points << chin + scale * skull.project(pointOnEar, true);
             }
@@ -668,6 +681,8 @@ void buildFace(Scene &s) {
     Portrait face(a);
     Mesh &body = s.meshes.first();
     face.shape(body);
+    if (face.sculpted)
+        face.seatEars(body);
     body.update();
     a.evaluated[0] = body.points;
     face.mouth();

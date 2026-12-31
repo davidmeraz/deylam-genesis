@@ -121,9 +121,11 @@ QList<CharacterDialog::Drawing> drawingsOf(const Scene &scene, const QString &fi
     QList<CharacterDialog::Drawing> drawings;
     if (const auto origin = tableOrigin(tableFolder(file)); !origin.isNull())
         drawings << CharacterDialog::Drawing{"Ejemplo", origin};
-    for (auto [key, label] : {std::pair{"front", "Cuerpo · frente"}, {"face_front", "Cabeza · frente"}, {"side", "Cuerpo · perfil izquierdo"},
-                              {"sideRight", "Cuerpo · perfil derecho"}, {"back", "Cuerpo · espalda"}, {"hair_back", "Cabeza · espalda"}})
-        if (const auto image = scene.refs.value(key).image; !image.isNull())
+    for (auto [key, label] : {std::pair{"front", "Cuerpo · frente"}, {"hair_front", "Cabello · frente"}, {"face_front", "Rostro · frente"}, {"side", "Cuerpo · perfil izquierdo"},
+                              {"sideRight", "Cuerpo · perfil derecho"}, {"back", "Cuerpo · espalda"}, {"hair_back", "Cabello · espalda"}})
+        // Without a drawing of the face alone, it is the same as the one with hair.
+        if (const auto image = scene.refs.value(key).image;
+            !image.isNull() && std::ranges::none_of(drawings, [&](const auto &d) { return d.image == image; }))
             drawings << CharacterDialog::Drawing{label, image};
     return drawings;
 }

@@ -73,6 +73,10 @@ QPushButton *button(const QString &words, const char *id, bool primary = false) 
 QString images(int n) {
     return QString(n == 1 ? "%1 imagen" : "%1 imágenes").arg(n);
 }
+// Folder names of the files that a view saves.
+QString target(const ReferenceBoard::Cell &cell) {
+    return cell.row == "head" ? "hair" : cell.row == "body" ? "body" : "face";
+}
 QString colorNames(const QImage &image) {
     QStringList names;
     for (const auto &color : mainColors(image, 6))
@@ -115,7 +119,6 @@ ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where,
     setObjectName("referenceStudio");
     setWindowTitle("Mesa de referencias");
     resize(1240, 880);
-    slots_.resize(turnaroundRows.size() * turnaroundViews.size());
     auto *outer = new QVBoxLayout(this);
     way = text({});
     way->hide();
@@ -131,6 +134,7 @@ ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where,
     source->notice = "Describe a tu personaje y dibuja un ejemplo. Si ya tienes una imagen, suéltala aquí.";
     source->dropped = [this](QString path) { openOrigin(path); };
     board = new ReferenceBoard(scene);
+    slots_.resize(board->cells.size());
     plate = new MarkPlate;
     plate->setObjectName("closeUp");
     auto *first = new QWidget;
@@ -152,7 +156,22 @@ ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where,
             openOrigin(QDir(folder).filePath(examples[row]));
     });
     stage->addWidget(first);
-    stage->addWidget(board);
+    auto *views = new QWidget;
+    auto *sheets = new QVBoxLayout(views);
+    sheets->setContentsMargins(0, 0, 0, 0);
+    pages = new QTabBar;
+    pages->setObjectName("boardPages");
+    pages->setExpanding(false);
+    pages->setDrawBase(false);
+    pages->addTab({});
+    pages->addTab({});
+    sheets->addWidget(pages);
+    sheets->addWidget(board, 1);
+    connect(pages, &QTabBar::currentChanged, this, [this](int page) {
+        if (page != board->page)
+            select(board->cellOf(page ? "face" : "head"));
+    });
+    stage->addWidget(views);
     stage->addWidget(plate);
     QtConcurrent::blockingMap(board->cells, [this](ReferenceBoard::Cell &cell) { cell.model = turnaroundImage(scene, cell.row, cell.view); });
     auto *right = new QVBoxLayout;
@@ -204,15 +223,15 @@ ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where,
             remember();
             return accept();
         }
-        auto cells = missing(true);
+        const auto cells = missing(step == 0 ? Fronts : next());
         if (step == 0) {
             // Approving the example draws only the fronts, to look at them before the rest.
             showStep(1);
             if (cells.isEmpty())
                 return;
         }
-        if (cells.isEmpty())
-            cells = missing(false);
+        if (!cells.isEmpty() && ReferenceBoard::pageOf(board->cells[cells.first()].row) != board->page)
+            select(cells.first());
         if (cells.isEmpty()) {
             if (!guided)
                 return showStep(2);
@@ -317,7 +336,7 @@ QWidget *ReferenceStudio::originPage() {
             openOrigin(path);
     });
     connect(fromModel, &QPushButton::clicked, this, [this] {
-        const auto &view = board->cells[turnaroundViews.size()].model;
+        const auto &view = board->cells[board->cellOf("body")].model;
         try {
             openOrigin(saveProposal(folder, "general", "front", view));
         } catch (const std::exception &e) {
@@ -401,8 +420,8 @@ QWidget *ReferenceStudio::modelPage() {
     box->addWidget(text("Cada dibujo queda detrás del modelo, a su misma escala, para tallar y peinar sobre él."));
     for (int i = 0; i < board->cells.size(); ++i) {
         const auto &cell = board->cells[i];
-        if (i % turnaroundViews.size() == 0)
-            box->addWidget(text(cell.row == "head" ? "Cabeza · rostro y cabello" : "Cuerpo · vestuario", false));
+        if (i == board->cellOf(cell.row))
+            box->addWidget(text(stripLabel(cell.row), false));
         auto *use = new QCheckBox;
         use->setObjectName("use_" + cell.row + "_" + cell.view);
         use->setChecked(true);
@@ -427,6 +446,8 @@ void ReferenceStudio::showStep(int wanted) {
 }
 void ReferenceStudio::select(int cell) {
     board->selected = cell;
+    board->page = ReferenceBoard::pageOf(board->cells[cell].row);
+    pages->setCurrentIndex(board->page);
     fixes->clear();
     plate->marks.clear();
     const QSignalBlocker block(versions);
@@ -449,8 +470,27 @@ void ReferenceStudio::showCell(int cell) {
         plate->update();
     }
 }
+int ReferenceStudio::guideOf(int cell) const {
+    const auto &c = board->cells[cell];
+    if (c.row == "expression")
+        return board->cellOf("face");
+    if (c.view != "front")
+        return board->cellOf(c.row);
+    return c.row == "face" ? board->cellOf("head") : -1;
+}
+ReferenceStudio::Round ReferenceStudio::roundOf(int cell) const {
+    const auto &c = board->cells[cell];
+    if (c.row == "expression")
+        return Expressions;
+    if (c.row == "face")
+        return c.view == "front" ? Views : Faces;
+    return c.view == "front" ? Fronts : Views;
+}
 QString ReferenceStudio::frontOf(int cell) const {
-    const auto &front = slots_[cell - cell % turnaroundViews.size()];
+    const int guide = guideOf(cell);
+    if (guide < 0)
+        return {};
+    const auto &front = slots_[guide];
     return front.current < 0 ? QString() : front.versions[front.current].file;
 }
 bool ReferenceStudio::stale(int cell) const {
@@ -464,26 +504,33 @@ QString ReferenceStudio::description() const {
             parts << QString("%1: %2.").arg(name, words.endsWith('.') ? words.chopped(1) : words);
     return parts.join(' ');
 }
-QList<int> ReferenceStudio::missing(bool fronts) const {
+ReferenceStudio::Round ReferenceStudio::next() const {
+    int wanted = Fronts;
+    while (wanted < Rounds && missing(Round(wanted)).isEmpty())
+        ++wanted;
+    return Round(wanted);
+}
+QList<int> ReferenceStudio::missing(Round wanted) const {
     QList<int> cells;
     for (int i = 0; i < slots_.size(); ++i)
-        if ((i % turnaroundViews.size() == 0) == fronts && (slots_[i].current < 0 || stale(i)))
+        if (roundOf(i) == wanted && (slots_[i].current < 0 || stale(i)))
             cells << i;
     return cells;
 }
 void ReferenceStudio::refresh() {
     const int cell = board->selected;
     const auto &current = board->cells[cell];
-    const bool drawn = !current.drawing.isNull(), isFront = cell % turnaroundViews.size() == 0;
-    int ready = 0, used = 0, replaced = 0;
+    const bool drawn = !current.drawing.isNull(), isFront = guideOf(cell) < 0;
+    int ready = 0, used = 0, replaced = 0, left[2]{};
     for (int i = 0; i < slots_.size(); ++i) {
         auto &c = board->cells[i];
         const bool has = !c.drawing.isNull();
         const auto &slot = slots_[i];
-        const bool outdated = has && i % turnaroundViews.size() && !slot.versions[slot.current].front.isEmpty() &&
+        const bool outdated = has && guideOf(i) >= 0 && !slot.versions[slot.current].front.isEmpty() &&
                               slot.versions[slot.current].front != frontOf(i);
         c.note = stale(i) ? "otro ejemplo" : outdated ? "otro frente" : QString();
         ready += has && !stale(i);
+        left[ReferenceBoard::pageOf(c.row)] += !has || stale(i);
         uses[i]->setEnabled(has);
         const auto keys = drawingKeys(c.row, c.view);
         const bool replaces = has && std::ranges::any_of(keys, [&](const auto &k) { return scene.refs.contains(k); });
@@ -505,16 +552,23 @@ void ReferenceStudio::refresh() {
     settings->setEnabled(!waiting);
     settings->setVisible(step < 2);
     stage->setCurrentIndex(step == 0 ? 0 : step == 1 && closeUp && drawn ? 2 : 1);
-    title->setText(QString(current.row == "head" ? "Cabeza · " : "Cuerpo · ") + viewLabel(current.view));
+    title->setText(stripLabel(current.row) + " · " + viewLabel(current.view));
+    for (int i = 0; i < 2; ++i) {
+        const auto name = QString(i ? "Rostro y expresión" : "Cabello y cuerpo");
+        pages->setTabText(i, left[i] ? QString(left[i] == 1 ? "%1 · falta %2" : "%1 · faltan %2").arg(name).arg(left[i]) : name);
+    }
     look->setEnabled(drawn);
-    look->setText(closeUp && drawn ? "Volver a las ocho vistas" : "Ver de cerca y marcar");
+    look->setText(closeUp && drawn ? "Volver a las vistas" : "Ver de cerca y marcar");
     fixes->setPlaceholderText(plate->marks.isEmpty() ? "Describe el cambio, o arrastra sobre la imagen para señalar dónde."
                                                      : "1: sin guante\n2: la bota más alta");
     fix->setEnabled(drawn && !fixes->toPlainText().trimmed().isEmpty());
     redo->setText(drawn ? "Otra versión · 1 imagen" : "Dibujar · 1 imagen");
     redo->setEnabled(isFront || !frontOf(cell).isEmpty());
-    redo->setToolTip(redo->isEnabled() ? QString() : "Dibuja primero el frente: las demás vistas salen de él");
-    const auto fronts = missing(true), rest = missing(false);
+    redo->setToolTip(redo->isEnabled() ? QString() : current.row == "face" && current.view == "front" ? "Dibuja primero el frente con cabello: el rostro sale de él"
+                                                             : "Dibuja primero el frente: las demás vistas salen de él");
+    const auto fronts = missing(Fronts);
+    const auto following = next();
+    static const QStringList asks{"Dibujar los frentes", "Completar las vistas", "Completar el rostro", "Dibujar las expresiones"};
     const bool described = !description().isEmpty(), sampled = !origin.isNull();
     drawOrigin->setText(sampled ? "Otro ejemplo · 1 imagen" : "Dibujar un ejemplo · 1 imagen");
     drawOrigin->setEnabled(described);
@@ -527,8 +581,7 @@ void ReferenceStudio::refresh() {
     skip->setText(ready ? "Seguir con estos dibujos" : "Seguir sin dibujos");
     advance->setText(step == 0            ? fronts.isEmpty() ? QString("Pasar a las vistas") : "Me gusta · dibujar los frentes · " + images(fronts.size())
                      : step == 2          ? QString("Usar %1 en el modelo").arg(used == 1 ? "1 vista" : QString("%1 vistas").arg(used))
-                     : !fronts.isEmpty()  ? "Dibujar los frentes · " + images(fronts.size())
-                     : !rest.isEmpty()    ? "Completar las vistas · " + images(rest.size())
+                     : following < Rounds ? asks[following] + " · " + images(missing(following).size())
                      : guided             ? QString("Crear el personaje")
                                           : QString("Llevar al modelo"));
     advance->setEnabled(!waiting && (step == 0 ? !origin.isNull() : step == 1 || used > 0));
@@ -572,7 +625,7 @@ void ReferenceStudio::openOrigin(const QString &path) {
 void ReferenceStudio::openDrawing(int cell, const QString &path) {
     try {
         const auto &c = board->cells[cell];
-        addVersion(cell, saveProposal(folder, c.row == "head" ? "hair" : "body", c.view, readPlate(path)));
+        addVersion(cell, saveProposal(folder, target(c), c.row == "expression" ? "front" : c.view, readPlate(path)));
     } catch (const std::exception &e) {
         message->setText(QString::fromUtf8(e.what()));
     }
@@ -581,8 +634,7 @@ void ReferenceStudio::addVersion(int cell, const QString &path, bool fixed) {
     auto &slot = slots_[cell];
     // A fix keeps the front of the drawing that it comes from.
     const auto front = fixed && slot.current >= 0       ? slot.versions[slot.current].front
-                       : cell % turnaroundViews.size() ? frontOf(cell)
-                                                       : QString();
+                                                : frontOf(cell);
     const auto example = fixed && slot.current >= 0 ? slot.versions[slot.current].example : originFile;
     slot.versions << Version{QFileInfo(path).fileName(), front, example};
     slot.current = slot.versions.size() - 1;
@@ -613,7 +665,7 @@ ImageRequest ReferenceStudio::request(const Job &job) const {
         r.prompt = "Hoja de diseño de un personaje de videojuego, anime semirrealista. El mismo personaje adulto y vestido, "
                    "repetido en una sola lámina: cuerpo entero de frente, cuerpo entero de espalda y un retrato grande. Al lado, "
                    "detalles de la ropa y el calzado. Fondo liso y claro, luz pareja, sin texto. ";
-        if (const auto &body = board->cells[turnaroundViews.size()].model; !body.isNull()) {
+        if (const auto &body = board->cells[board->cellOf("body")].model; !body.isNull()) {
             r.guides << body;
             r.prompt += "La guía es el cuerpo base en 3D: respeta su estatura, su complexión, sus proporciones y el largo de sus "
                         "brazos y piernas. Diseña solo el rostro, el cabello y la ropa, y no copies su aspecto de maniquí ni su fondo. ";
@@ -622,8 +674,8 @@ ImageRequest ReferenceStudio::request(const Job &job) const {
         return r;
     }
     const auto &cell = board->cells[job.cell];
-    const bool head = cell.row == "head";
-    const auto view = viewLabel(cell.view).toLower();
+    const bool bald = cell.row == "face" || cell.row == "expression";
+    const auto view = cell.row == "expression" ? QString("frente") : viewLabel(cell.view).toLower();
     if (job.fix) {
         require(!plate->image.isNull(), "Esta vista no tiene dibujo");
         r.guides << plate->image;
@@ -641,22 +693,39 @@ ImageRequest ReferenceStudio::request(const Job &job) const {
     r.guides << origin;
     r.prompt = "Vista de referencia para modelar en 3D al personaje de la primera guía. Conserva su identidad, su cabello, su ropa, "
                "sus materiales y sus asimetrías. ";
+    if (bald)
+        r.prompt = "Estudio del rostro para modelar en 3D al personaje de la primera guía, sin nada de cabello en la cabeza: cráneo liso y "
+                   "despejado, sin gorro, capucha ni accesorios. Conserva su identidad: forma del rostro, ojos, cejas, nariz, boca, orejas, "
+                   "color de piel, vello facial y marcas. ";
     int n = 1;
-    if (const auto front = frontOf(job.cell); job.cell % turnaroundViews.size() && !front.isEmpty()) {
-        r.guides << board->cells[job.cell - job.cell % turnaroundViews.size()].drawing;
-        r.prompt += QString("La guía %1 es el frente ya aprobado: mismo diseño, mismas alturas y misma escala. ").arg(++n);
+    if (!frontOf(job.cell).isEmpty()) {
+        const auto &guide = board->cells[guideOf(job.cell)];
+        r.guides << guide.drawing;
+        r.prompt += (bald && guide.row == "head" ? QString("La guía %1 es su frente ya aprobado, con cabello: es el mismo rostro, con los rasgos en el "
+                                                           "mismo lugar y a la misma escala. ")
+                                                 : QString("La guía %1 es el frente ya aprobado: mismo diseño, mismas alturas y misma escala. ")).arg(++n);
     }
     if (!cell.model.isNull()) {
         r.guides << cell.model;
         r.prompt += QString("La guía %1 es el modelo 3D en esta vista: copia exactamente su encuadre, su escala, su pose y sus "
                             "proporciones, pero no su aspecto ni su fondo. ").arg(++n);
     }
-    r.prompt += head ? "Solo la cabeza y el cuello, con el peinado completo dentro de la imagen y expresión neutra. "
-                     : "Cuerpo entero y vestido, de la cabeza a los pies, con las manos y el calzado completos. ";
+    static const QMap<QString, QString> feelings{
+        {"happy", "alegre: sonrisa abierta, mejillas elevadas y ojos algo entrecerrados"},
+        {"angry", "enojado: cejas bajas y juntas, mirada dura y boca tensa"},
+        {"sad", "triste: cejas elevadas por dentro, mirada baja y comisuras caídas"},
+        {"surprised", "sorprendido: ojos muy abiertos, cejas altas y boca abierta"},
+        {"closed", "sereno, con los ojos cerrados y la boca relajada"}};
+    r.prompt += cell.row == "expression" ? QString("Solo la cabeza y el cuello. Cambia únicamente la expresión, sin mover el cráneo, las orejas ni el cuello: gesto %1. ")
+                                               .arg(feelings.value(cell.view))
+                : bald                   ? "Solo la cabeza y el cuello, con las orejas a la vista y expresión neutra. "
+                : cell.row == "head"     ? "Solo la cabeza y el cuello, con el peinado completo dentro de la imagen y expresión neutra. "
+                                         : "Cuerpo entero y vestido, de la cabeza a los pies, con las manos y el calzado completos. ";
     r.prompt += "Proyección ortográfica, " + view +
                 (cell.view == "side"        ? ", con la nariz hacia la izquierda de la imagen"
                  : cell.view == "sideRight" ? ", con la nariz hacia la derecha de la imagen"
                  : cell.view == "back"      ? ", sin que se vea el rostro"
+                 : cell.view == "top"       ? ", con la cámara justo encima de la coronilla y la nariz hacia abajo en la imagen. Solo se ve la parte superior de la cabeza, sin hombros"
                                             : "") +
                 ". Una sola figura centrada, fondo gris claro liso, luz pareja, sin sombras en el suelo ni texto. ";
     if (const auto colors = colorNames(origin); !colors.isEmpty())
@@ -759,16 +828,18 @@ void ReferenceStudio::receive(QNetworkReply *reply, const QString &token) {
         const auto image = readImageReply(*reply);
         pace[quality->currentData().toString()] = std::max<qint64>(1, time.elapsed());
         const auto cell = job.cell < 0 ? ReferenceBoard::Cell{} : board->cells[job.cell];
-        const auto file = saveProposal(folder, job.cell < 0 ? "general" : cell.row == "head" ? "hair" : "body",
-                                       job.cell < 0 ? "front" : cell.view, image);
+        const auto file = saveProposal(folder, job.cell < 0 ? "general" : target(cell),
+                                       job.cell < 0 || cell.row == "expression" ? "front" : cell.view, image);
         if (job.cell < 0)
             openOrigin(file);
         else
             addVersion(job.cell, file, job.fix);
         if (job.cell < 0)
             message->setText("Si te gusta el ejemplo, sigue. Si no, corrígelo o dibuja otro.");
-        else if (missing(true).isEmpty() && !missing(false).isEmpty())
+        else if (next() == Views && roundOf(job.cell) == Fronts)
             message->setText("Compara los frentes con tu modelo antes de completar las vistas.");
+        else if (next() == Faces && roundOf(job.cell) == Views)
+            message->setText("Mira el rostro sin cabello en Rostro y expresión: las demás vistas del rostro salen de él.");
         else
             message->setText(QString("Listo. Las imágenes están en %1").arg(folder));
     } catch (const std::exception &e) {

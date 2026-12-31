@@ -18,7 +18,7 @@
 using namespace deylam;
 namespace {
 const QStringList edits{"anatomy.detail", "anatomy.sculpt",  "anatomy.create", "anatomy.refine",
-                        "anatomy.set",    "identity.create", "identity.set",   "identity.expression",
+                        "anatomy.set",    "identity.create", "identity.set",   "identity.expression", "identity.clear",
                         "strands.create", "strands.layer",   "strands.set",    "atelier.create",
                         "strands.edit", "strands.comb", "strands.profile", "strands.align",
                         "strands.fit", "strands.anchor", "strands.hairline", "strands.fill",

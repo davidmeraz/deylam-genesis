@@ -784,7 +784,7 @@ struct Renderer : QVulkanWindowRenderer {
                 }
             auto color = earStudy ? s.meshes.first().color : celestial() ? finish.color : m.color;
             V c(color.redF(), color.greenF(), color.blueF());
-            if (!celestial() && (active || earStudy) && s.anatomy.outfit.isEmpty() &&
+            if (!celestial() && (active || earStudy) && !nativeBody(s) && s.anatomy.outfit.isEmpty() &&
                 s.anatomy.identity.isEmpty() && s.anatomy.hair.locks.empty())
                 c = .81f * c + .19f * V(.72, .56, 1);
             const bool hair =
@@ -1027,7 +1027,7 @@ struct Renderer : QVulkanWindowRenderer {
                !w->topologyMode && !w->scene.edit && w->scene.style != "wire";
     }
     bool clean() const {
-        return !w->bodyMode && !w->comparePlates && !(w->faceReferences() && w->faceOverlay) && celestial() && w->scene.celestial.value("clean").toBool() &&
+        return !w->bodyMode && !w->comparePlates && !((w->faceReferences() || w->expressionReferences()) && w->faceOverlay) && celestial() && w->scene.celestial.value("clean").toBool() &&
                !w->strandsMode && w->tool.isEmpty();
     }
     void paintContacts(QPainter &p, const Pane &pane) const {
@@ -1139,6 +1139,10 @@ struct Renderer : QVulkanWindowRenderer {
             if (w->faceReferences() && (w->faceOverlay || !w->comparePlates)) {
                 r = w->faceOverlay && (s.cam.ortho || s.quad) ? s.refs.value("face_" + pane.side)
                                                              : Reference{};
+                r.opacity = w->faceOpacity * .01f;
+            } else if (w->expressionReferences() && (w->faceOverlay || !w->comparePlates)) {
+                r = w->faceOverlay && (s.cam.ortho || s.quad) && pane.side == "front" ? s.refs.value(View::expressionKey(w->expressionShown))
+                                                                                     : Reference{};
                 r.opacity = w->faceOpacity * .01f;
             } else if (w->hairReferences() && (w->hairOverlay || !w->comparePlates)) {
                 r = w->hairOverlay && (s.cam.ortho || s.quad) ? s.refs.value("hair_" + pane.side)

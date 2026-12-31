@@ -968,9 +968,12 @@ void Studio::buildPanels() {
     connect(studyDock, &QDockWidget::visibilityChanged, this, plates);
     comparison = new ComparisonPanel(*v, [this](J j) { return run(j); });
     guides->addWidget(comparison);
-    faceRefs = new PortraitReferences(*v, [this](J j) { return dispatch(j); });
+    const auto table = [this] { openReferenceStudio(); };
+    faceRefs = new PortraitReferences(*v, [this](J j) { return dispatch(j); }, PortraitReferences::Face, table);
     guides->addWidget(faceRefs);
-    hairRefs = new PortraitReferences(*v, [this](J j) { return dispatch(j); }, true);
+    expressionRefs = new PortraitReferences(*v, [this](J j) { return dispatch(j); }, PortraitReferences::Expression, table);
+    guides->addWidget(expressionRefs);
+    hairRefs = new PortraitReferences(*v, [this](J j) { return dispatch(j); }, PortraitReferences::Hair, table);
     guides->addWidget(hairRefs);
     guides->addWidget(hands->reference);
     guides->addWidget(feet->reference);

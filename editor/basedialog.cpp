@@ -98,7 +98,7 @@ BaseDialog::BaseDialog(QWidget *parent, QString where, const QString &chosen, Cr
     covers.ready = [this](const QString &scene, const QImage &image) { bases->picture(scene, image); };
     const auto add = [this](const QString &label, const QString &scene, const QString &below) {
         bases->add(label, scene, below);
-        bases->picture(scene, covers.get(scene));
+        bases->picture(scene, covers.get(scene, true));
     };
     const auto projects = listProjects(root);
     for (const auto &p : projects)

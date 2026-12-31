@@ -6,7 +6,7 @@
 namespace deylam {
 QStringList referenceViews(const QString &target) {
     if (target == "face")
-        return {"front", "side", "sideRight"};
+        return {"front", "side", "sideRight", "top"};
     if (target == "hair" || target == "body" || target == "general")
         return sheetViews + QStringList{"sideRight", "sheet"};
     return {};

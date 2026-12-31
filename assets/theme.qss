@@ -22,6 +22,7 @@ QToolBar::separator {background:@line@;width:1px;height:1px;margin:7px 5px;}
 QToolButton,QPushButton {padding:6px 10px;background:@button@;border:1px solid transparent;border-radius:5px;}
 QToolButton:checked,QPushButton:checked {background:@goldFill@;color:@goldText@;border-color:@goldLine@;}
 /* One golden button per panel: its main action. */
+QPushButton:disabled {color:@disabled@;background:@inactive@;}
 QPushButton#confirmSave:enabled, QPushButton[primary="true"]:enabled, #motionSheet QPushButton#play:enabled, #intelligence QPushButton#fit:enabled, QPushButton#follow:enabled, #motionReview QPushButton#applyRunPreset:enabled, #motionReview QPushButton#reviewSeek:enabled, QPushButton#generate:enabled {background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #f3d48c,stop:1 #cf9f45);border-color:#f7e0a6;color:#1c1606;}
 QPushButton#confirmSave:hover:enabled, QPushButton[primary="true"]:hover:enabled, #motionSheet QPushButton#play:hover:enabled, #intelligence QPushButton#fit:hover:enabled, QPushButton#follow:hover:enabled, #motionReview QPushButton#applyRunPreset:hover:enabled, #motionReview QPushButton#reviewSeek:hover:enabled, QPushButton#generate:hover:enabled {background:#f7dd9d;}
 QToolBar#main {background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 @barStart@,stop:0.52 @barMid@,stop:1 @barEnd@);}
