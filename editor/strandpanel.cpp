@@ -1,4 +1,5 @@
 #include "strandpanel.h"
+#include "section.h"
 #include "identity.h"
 #include "strands.h"
 #include <QtWidgets>
@@ -328,7 +329,8 @@ void comparison(QWidget *parent, View &v) {
 StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     setObjectName("strandPanel");
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(5, 5, 5, 5);
+    layout->setContentsMargins(10, 8, 10, 8);
+    layout->setSpacing(8);
     status = new QLabel;
     status->setWordWrap(true);
     layout->addWidget(status);
@@ -338,7 +340,6 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     layout->addWidget(profile);
     create = new QPushButton;
     create->setObjectName("createHair");
-    layout->addWidget(create);
     connect(create, &QPushButton::clicked, this, [this] {
         dispatch({{"command", "strands.create"},
                   {"profile", profile->currentData().toString()}, {"style", "vivo"}});
@@ -360,7 +361,6 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
             dispatch({{"command", "motion.play"}});
     });
     auto *load = new QPushButton("Referencia 2 × 2…");
-    layout->addWidget(load);
     connect(load, &QPushButton::clicked, this, [this] {
         auto file =
             QFileDialog::getOpenFileName(this, "Frente y perfil arriba, espalda y superior abajo", {},
@@ -377,8 +377,21 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     layout->addWidget(tools);
     auto *box = new QVBoxLayout(tools);
     box->setContentsMargins(0, 0, 0, 0);
+    box->setSpacing(4);
+    auto *last = new QHBoxLayout;
+    layout->addLayout(last);
+    last->addWidget(create);
+    layout->addWidget(load);
+    auto section = [box](const QString &name, const QString &title, bool open = true) {
+        auto *block = new Section("hair" + name, title, open);
+        box->addWidget(block);
+        return block->content;
+    };
+    auto *form = section("Shape", "Forma"), *areas = section("Zones", "Volumen por zonas", false);
+    auto *guides = section("Guides", "Mechones"), *look = section("View", "Vista");
+    auto *review = section("Review", "Ajuste y revisión", false);
     auto *integrationRow = new QHBoxLayout;
-    box->addLayout(integrationRow);
+    review->addLayout(integrationRow);
     auto *fit = new QPushButton("Integración…");
     auto *compare = new QPushButton("Comparar…");
     fit->setObjectName("hairIntegration");
@@ -389,13 +402,13 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     connect(compare, &QPushButton::clicked, this, [this] { comparison(this, view); });
     auto *fill = new QPushButton("Cobertura y relleno…");
     fill->setObjectName("hairCoverage");
-    box->addWidget(fill);
+    review->addWidget(fill);
     connect(fill, &QPushButton::clicked, this, [this] { coverage(this, view); });
     solo = new QCheckBox("Solo cabello");
     solo->setObjectName("hairOnly");
     solo->setToolTip(
         "Muestra solo los mechones visibles. Oculta temporalmente el personaje y el casquete.");
-    box->addWidget(solo);
+    look->addWidget(solo);
     connect(solo, &QCheckBox::clicked, this, [this](bool on) {
         view.hairOnly = on;
         xray->setEnabled(!on);
@@ -408,9 +421,9 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     xray->addItem("Personaje translúcido", "character");
     xray->addItem("Cabello translúcido", "hair");
     xray->setToolTip("Inspecciona la unión en modo sólido. Solo afecta al visor de Cabello.");
-    box->addWidget(xray);
+    look->addWidget(xray);
     auto *alpha = new QHBoxLayout;
-    box->addLayout(alpha);
+    look->addLayout(alpha);
     alpha->addWidget(new QLabel("Opacidad"));
     opacity = new QSlider(Qt::Horizontal);
     opacity->setObjectName("xrayOpacity");
@@ -429,7 +442,7 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         view.refresh(false);
     });
     auto *views = new QHBoxLayout;
-    box->addLayout(views);
+    look->insertLayout(0, views);
     for (QString side : {"front", "side", "back", "orbit"}) {
         auto *b = new QPushButton(side == "front"  ? "Frente"
                                   : side == "side" ? "Perfil"
@@ -440,8 +453,9 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
                 [this, side] { dispatch({{"command", "strands.frame"}, {"view", side}}); });
     }
     auto *opts = new QHBoxLayout;
-    box->addLayout(opts);
+    form->addLayout(opts);
     color = new QPushButton("Color");
+    color->setIconSize({26, 16});
     opts->addWidget(color);
     connect(color, &QPushButton::clicked, this, [this] {
         auto c = QColorDialog::getColor(view.scene.anatomy.hair.color, this, "Color del cabello");
@@ -449,7 +463,7 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
             dispatch({{"command", "strands.set"}, {"values", J{{"color", c.name()}}}});
     });
     show = new QCheckBox("Ver guía");
-    opts->addWidget(show);
+    look->addWidget(show);
     connect(show, &QCheckBox::clicked, this, [this](bool on) {
         view.showGuide = on;
         view.refresh(false);
@@ -464,7 +478,8 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         controls[key] = {slider, value};
         int row = grid->rowCount();
-        grid->addWidget(new QLabel(label), row, 0);
+        grid->setRowMinimumHeight(row, 24);
+        grid->addWidget(rowLabel(label), row, 0);
         grid->addWidget(slider, row, 1);
         grid->addWidget(value, row, 2);
         connect(slider, &QSlider::sliderPressed, this, [this] { before = view.scene; });
@@ -494,15 +509,16 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
         });
     };
     auto *global = new QGridLayout;
-    box->addLayout(global);
+    form->addLayout(global);
     add(global, "length", "Longitud", 65, 145, false);
     add(global, "volume", "Volumen", 65, 145, false);
     add(global, "wave", "Ondulación", 0, 100, false);
-    auto *zones = new QGroupBox("Volumen por zonas · %");
+    auto *zones = new QWidget;
     zones->setToolTip("100 conserva la forma original. Las raíces quedan fijas y el ajuste se "
                       "atenúa cerca del casquete.");
-    box->addWidget(zones);
+    areas->addWidget(zones);
     auto *region = new QGridLayout(zones);
+    region->setContentsMargins(0, 0, 0, 0);
     add(region, "frontVolume", "Frente", 75, 125, false);
     add(region, "crownVolume", "Coronilla", 75, 125, false);
     add(region, "backVolume", "Posterior", 75, 125, false);
@@ -520,19 +536,19 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
                                {"sideVolume", 100}}}});
     });
     auto *layers = new QHBoxLayout;
-    box->addLayout(layers);
+    // Below the guides of the layer.
     auto *amount = new QSpinBox;
     amount->setRange(1, 32);
     amount->setValue(16);
     amount->setSuffix(" mechones");
     layers->addWidget(amount);
-    auto *layer = new QPushButton("+ Capa");
+    auto *layer = new QPushButton("Añadir capa");
     layer->setObjectName("addLayer");
     layers->addWidget(layer);
     connect(layer, &QPushButton::clicked, this,
             [this, amount] { dispatch({{"command", "strands.layer"}, {"count", amount->value()}}); });
     auto *row = new QHBoxLayout;
-    box->addLayout(row);
+    guides->addLayout(row);
     lock = new QComboBox;
     row->addWidget(lock, 1);
     connect(lock, &QComboBox::activated, this, [this](int i) {
@@ -553,7 +569,7 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
     });
     protect = new QCheckBox("Proteger guía del ajuste y peine");
     protect->setObjectName("protectGuide");
-    box->addWidget(protect);
+    guides->addWidget(protect);
     connect(protect, &QCheckBox::clicked, this, [this](bool on) {
         if (!dispatch({{"command", "strands.edit"},
                        {"index", selectedLock(view.scene)},
@@ -561,7 +577,7 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
             sync();
     });
     part = new QWidget;
-    box->addWidget(part);
+    guides->addWidget(part);
     auto *grid = new QGridLayout(part);
     grid->setContentsMargins(0, 0, 0, 0);
     add(grid, "width", "Ancho", 2, 85, true);
@@ -624,9 +640,11 @@ StrandPanel::StrandPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch
                             "raíces. Esc cancela.");
     help->setWordWrap(true);
     help->setObjectName("sub");
-    box->addWidget(help);
+    guides->addWidget(help);
+    guides->addLayout(layers);
     auto *clear = new QPushButton("Quitar peinado");
-    box->addWidget(clear);
+    last->addWidget(clear);
+    clear->setObjectName("clearHair");
     connect(clear, &QPushButton::clicked, this, [this] { dispatch({{"command", "strands.clear"}}); });
     layout->addStretch();
     sync();
@@ -646,7 +664,9 @@ void StrandPanel::sync() {
             ? "Añade cabello al cuerpo actual."
             : "Se necesita una base nativa de Anatomy. Si modificaste la geometría, deshaz la edición.");
     tools->setVisible(active);
-    create->setText(active ? "Reemplazar por melena viva" : "Crear melena viva");
+    findChild<QPushButton *>("clearHair")->setVisible(active);
+    create->setText(active ? "Reemplazar" : "Crear melena viva");
+    create->setToolTip(active ? "Cambia todo el peinado por una melena viva nueva" : "");
     if (!active)
         return;
     solo->setChecked(view.hairOnly);
@@ -656,9 +676,7 @@ void StrandPanel::sync() {
     opacity->setValue(view.xrayOpacity);
     opacityValue->setText(QString::number(view.xrayOpacity) + " %");
     show->setChecked(view.showGuide);
-    QPixmap swatch(18, 14);
-    swatch.fill(h.color);
-    color->setIcon(QIcon(swatch));
+    color->setIcon(QIcon(colorChip(h.color)));
     while (lock->count() > h.locks.size())
         lock->removeItem(lock->count() - 1);
     for (int i = 0; i < h.locks.size(); ++i) {

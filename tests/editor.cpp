@@ -35,10 +35,10 @@ static bool drawFigure(const QString &path, bool profile) {
 static QStringList zones(Studio &w) {
     QStringList names;
     QApplication::processEvents(); // the toolbar updates its rows with the next layout
-    if (auto *bar = w.findChild<QToolBar *>("zones"))
+    if (auto *bar = w.primaryBar)
         for (auto *button : bar->findChildren<QToolButton *>())
             if (auto *action = button->defaultAction();
-                action && action->objectName().startsWith("workspace_") && button->isVisibleTo(bar))
+                action && button->property("zone").toBool() && button->isVisibleTo(bar))
                 names << action->objectName().mid(10);
     return names;
 }
@@ -123,7 +123,7 @@ static int objectLibrary(Studio &w, const QString &file) {
     auto *make = w.library->findChild<QToolButton *>("make_cube");
     auto *materials = w.findChild<QToolButton *>("objectMaterials");
     if (!search || !count || !size || !make || !materials || !w.library->isVisible() ||
-        w.dockWidgetArea(w.scenePanel) != Qt::LeftDockWidgetArea || !w.modelTools->isHidden() ||
+        w.dockWidgetArea(w.scenePanel) != Qt::LeftDockWidgetArea ||
         !w.vertexTools->isHidden() || !w.objectRow->isVisible() || !w.showLibrary->isChecked())
         return failed();
     w.showLibrary->click();
@@ -172,13 +172,13 @@ static int objectLibrary(Studio &w, const QString &file) {
         return failed();
     // A resize may queue several layout requests while Vulkan recreates the swapchain.
     w.setFixedSize(1152, 742);
-    auto *save = w.primaryBar->findChild<QToolButton *>("saveButton");
+    auto *save = w.primaryBar->findChild<QToolButton *>("objectModeButton");
     if (!save || !QTest::qWaitFor([&] {
             return save->isVisible() && w.primaryBar->rect().contains(save->geometry()) &&
                    make->toolButtonStyle() == Qt::ToolButtonTextBesideIcon;
         }, 2000)) {
         std::cerr << "Object toolbar " << w.primaryBar->width() << " px, needs "
-                  << w.primaryBar->sizeHint().width() << " px, save visible " << (save && save->isVisible())
+                  << w.primaryBar->sizeHint().width() << " px, last button visible " << (save && save->isVisible())
                   << ", compact " << (make->toolButtonStyle() == Qt::ToolButtonTextBesideIcon) << '\n';
         return failed();
     }
@@ -400,6 +400,99 @@ static int environments(Studio &w) {
         return failed();
     return 0;
 }
+// The corner of the viewport turns the camera with the mouse.
+static int compass(Studio &w) {
+    auto &v = *w.v;
+    auto mouse = [&](QEvent::Type type, QPointF at, Qt::MouseButtons held) {
+        QMouseEvent event(type, at, v.mapToGlobal(at), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                          held, {});
+        QApplication::sendEvent(&v, &event);
+    };
+    auto click = [&](QPointF at) {
+        mouse(QEvent::MouseMove, at, Qt::NoButton);
+        mouse(QEvent::MouseButtonPress, at, Qt::LeftButton);
+        mouse(QEvent::MouseButtonRelease, at, Qt::NoButton);
+    };
+    auto ball = [&](const QString &label) {
+        for (const auto &b : v.compassBalls())
+            if (b.label == label)
+                return b.at;
+        return QPointF(-1, -1);
+    };
+    press(w, "workspace_body");
+    press(w, "view_0");
+    const auto cursor = w.history.cursor;
+    const auto selected = w.s.selection.object;
+    click(ball("Perfil izquierdo"));
+    if (w.s.cam.side != "side" || !marked(w, "view_1"))
+        return failed();
+    press(w, "view_0");
+    click(ball("Perfil derecho"));
+    if (w.s.cam.side != "sideRight")
+        return failed();
+    // The ball in front is the current view. Another click turns to the opposite one.
+    press(w, "view_0");
+    click(v.compassCenter());
+    if (w.s.cam.side != "back" || w.s.cam.yaw != 180)
+        return failed();
+    click(ball("Arriba"));
+    if (w.s.cam.side != "top")
+        return failed();
+    press(w, "view_0");
+    click(ball("Abajo"));
+    if (w.s.cam.pitch != -89 || !w.s.cam.ortho || !marked(w, "view_4"))
+        return failed();
+    // Dragging from anywhere on the disc orbits.
+    press(w, "view_0");
+    const auto start = v.compassCenter() + QPointF(-28, 28);
+    mouse(QEvent::MouseButtonPress, start, Qt::LeftButton);
+    mouse(QEvent::MouseMove, start + QPointF(-40, 10), Qt::LeftButton);
+    mouse(QEvent::MouseButtonRelease, start + QPointF(-40, 10), Qt::NoButton);
+    if (w.s.cam.side != "orbit" || std::abs(w.s.cam.yaw - 14) > .01 || std::abs(w.s.cam.pitch - 3.5) > .01)
+        return failed();
+    if (w.history.cursor != cursor || w.s.selection.object != selected)
+        return failed();
+    // The round buttons run their action. Pressing one and leaving it does nothing.
+    const auto actions = v.cornerActions();
+    const int four = actions.indexOf(w.quad), board = actions.indexOf(w.compare);
+    if (four < 0 || board < 0)
+        return failed();
+    if (v.cornerPoint(four).x() > 60 || v.compassCenter().x() < v.width() / 2)
+        return failed();
+    click(v.cornerPoint(four));
+    if (!w.s.quad)
+        return failed();
+    mouse(QEvent::MouseButtonPress, v.cornerPoint(four), Qt::LeftButton);
+    mouse(QEvent::MouseButtonRelease, QPointF(200, 200), Qt::NoButton);
+    if (!w.s.quad)
+        return failed();
+    press(w, "view_0");
+    const bool open = !w.comparisonDock->isHidden();
+    click(v.cornerPoint(board));
+    if (w.comparisonDock->isHidden() != open)
+        return failed();
+    QApplication::processEvents();
+    click(v.cornerPoint(board));
+    // A hand offers its own cameras.
+    press(w, "workspace_hands");
+    press(w, "view_0");
+    click(v.compassCenter());
+    if (v.hand.angle != 1)
+        return failed();
+    press(w, "view_0");
+    // Saved pictures leave the controls out.
+    press(w, "workspace_body");
+    mouse(QEvent::MouseMove, v.compassCenter(), Qt::NoButton);
+    QApplication::processEvents();
+    const auto screen = v.grab(), picture = w.snap();
+    const QRect corner(QPoint(int((v.compassCenter().x() - 50) * v.devicePixelRatio()), 0),
+                       QSize(int(100 * v.devicePixelRatio()), int(120 * v.devicePixelRatio())));
+    if (!v.compass || screen.copy(corner) == picture.copy(corner))
+        return failed();
+    mouse(QEvent::MouseMove, QPointF(200, 200), Qt::NoButton);
+    // One bar at the top. The rest of the height is for the viewport.
+    return w.findChildren<QToolBar *>(Qt::FindDirectChildrenOnly).size() == 1 ? 0 : failed();
+}
 static int organization(Studio &w) {
     const QList<std::pair<QString, QStringList>> stages{
         {"stage_body", {"body", "torso", "headNeck", "arms", "hands", "legs", "feet"}},
@@ -429,12 +522,16 @@ static int organization(Studio &w) {
     if (w.v->workspace() != "feet" || zones(w) != stages.first().second)
         return failed();
 
-    auto *toggle = w.findChild<QToolButton *>("toggleTools");
-    if (!toggle || !toggle->isVisible() || toggle->icon().isNull() || toggle->width() > 24 ||
-        !w.modelTools->isHidden() || toggle->parentWidget() != w.centralWidget() ||
-        toggle->y() < 8 || toggle->geometry().right() >= w.viewportContainer->x() ||
+    // The viewport starts at the edge of the window and the top bar only changes of space.
+    if (w.toolBarArea(w.primaryBar) != Qt::TopToolBarArea || w.findChild<QToolBar *>("tools") ||
         w.findChild<QAction *>("stage_face")->text() != "Cabeza")
         return failed();
+    for (auto *bar : w.findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
+        if (w.toolBarArea(bar) != Qt::TopToolBarArea)
+            return failed();
+    for (auto *action : {w.undo, w.redo, w.themeSwitch})
+        if (w.primaryBar->actions().contains(action))
+            return failed();
     for (auto *action : w.primaryBar->actions())
         if (action->text() == "Vestuario" || action->text() == "Vista final")
             return failed();
@@ -443,13 +540,6 @@ static int organization(Studio &w) {
         if (w.v->workspace() != id || !zones(w).empty())
             return failed();
     }
-    toggle->click();
-    if (w.modelTools->isHidden())
-        return failed();
-    toggle->click();
-    if (!w.modelTools->isHidden())
-        return failed();
-    toggle->click();
     // Extremities name their own cameras. The rest of the character shares five.
     press(w, "workspace_hands");
     auto *second = w.findChild<QAction *>("view_1");
@@ -474,19 +564,38 @@ static int organization(Studio &w) {
     if (w.s.quad || w.s.cam.side != "front" || !marked(w, "view_0"))
         return failed();
 
-    // The modelling tools stand together on the left.
-    const auto *left = w.findChild<QToolBar *>("tools");
-    auto *add = w.findChild<QToolButton *>("addMesh");
-    if (!add || !add->menu() || add->menu()->actions().isEmpty() ||
-        !left || left->toolButtonStyle() != Qt::ToolButtonTextUnderIcon)
-        return failed();
-    auto *mainBar = w.findChild<QToolBar *>("main");
-    if (!mainBar || !mainBar->widgetForAction(w.undo) || !mainBar->widgetForAction(w.redo) ||
-        !mainBar->findChild<QToolButton *>("saveButton"))
+    // What left the bars stays in the menus, with its keys.
+    const auto active = w.actions();
+    for (auto [action, keys] : {std::pair{w.undo, QKeySequence(QKeySequence::Undo)},
+                                std::pair{w.redo, QKeySequence("Ctrl+Shift+Z")}})
+        if (!active.contains(action) || action->shortcut() != keys || action->icon().isNull())
+            return failed();
+    if (std::none_of(active.begin(), active.end(),
+                     [](QAction *action) { return action->shortcut() == QKeySequence(QKeySequence::Save); }))
         return failed();
     for (auto *tool : {w.sculpt, w.edit, w.topologyMode})
-        if (!left || !left->actions().contains(tool) || tool->icon().isNull())
+        if (tool->icon().isNull() || w.pieceTools.empty())
             return failed();
+    // The status bar says when something is not saved.
+    const bool dirty = w.dirty;
+    for (bool pending : {true, false}) {
+        w.dirty = pending;
+        w.sync();
+        if (w.unsaved->isHidden() == pending)
+            return failed();
+    }
+    w.dirty = dirty;
+    w.sync();
+    // Rostro and Expresión show their own controls only.
+    for (QString space : {"expression", "face"}) {
+        press(w, "workspace_" + space);
+        const bool feeling = space == "expression";
+        if (w.identity->findChild<QSlider *>("smile")->isVisibleTo(w.identity) !=
+                (feeling && !w.s.anatomy.identity.isEmpty()) ||
+            w.identity->findChild<QSlider *>("nose")->isVisibleTo(w.identity) !=
+                (!feeling && !w.s.anatomy.identity.isEmpty()))
+            return failed();
+    }
     return 0;
 }
 // The comparison and the guides of the zones share the left panel. Each one keeps its own width.
@@ -542,7 +651,7 @@ static int drawer(Studio &w) {
     w.s.cam.yaw = 37;
     press(w, "stage_animation");
     QApplication::processEvents();
-    if (w.clipDock->isHidden() || !w.toggleTools->isHidden() || !w.modelTools->isHidden() || !w.scenePanel->isHidden() ||
+    if (w.clipDock->isHidden() || !w.scenePanel->isHidden() ||
         !w.tabs->tabBar()->isHidden() || !w.animationTools->isVisible() ||
         !w.animationAction->isChecked() || !w.skeletonTree->isEnabled())
         return failed();
@@ -565,7 +674,7 @@ static int drawer(Studio &w) {
         return failed();
     press(w, "creationMode");
     if (w.v->motionMode || w.s.cam.yaw != 37 || w.v->workspace() != "body" ||
-        !w.clipDock->isHidden() || w.modelTools->isHidden() || w.tabs->tabBar()->isHidden())
+        !w.clipDock->isHidden() || w.tabs->tabBar()->isHidden())
         return failed();
     if (w.studyDock->isHidden() || w.tabs->currentWidget() != w.intelligence)
         return failed();
@@ -629,7 +738,7 @@ static int layout(Studio &w) {
     w.studyDock->show();
     press(w, "resetLayout");
     if (front(w) != "Propiedades" || titled(w.scenePanel) || titled(w.properties) || w.apart->isChecked() ||
-        w.scenePanel->isFloating() || !w.studyDock->isHidden() || !w.modelTools->isHidden())
+        w.scenePanel->isFloating() || !w.studyDock->isHidden())
         return failed();
     // Floating one of the two gives both their titles back.
     w.scenePanel->setFloating(true);
@@ -931,6 +1040,27 @@ static int newCharacter(Studio &w) {
     if (seen != QStringList{"parts"} || w.path != file || w.dirty || w.s.anatomy.hair.style != "bob" ||
         load(file).anatomy.hair.style != "bob" || !load(file).refs.contains("front") || journeyStep(root + "/Prueba") != ModelingStep)
         return failed();
+    // Its body comes from the base, so the stage is not offered. The menu still opens it.
+    auto offered = [&] {
+        QApplication::processEvents(); // The bar hides its buttons in the next layout
+        auto *button = w.primaryBar->widgetForAction(w.findChild<QAction *>("stage_body"));
+        return button && button->isVisible();
+    };
+    press(w, "workspace_face");
+    if (offered() || !marked(w, "stage_face"))
+        return failed();
+    press(w, "workspace_torso");
+    if (w.v->workspace() != "torso" || !offered())
+        return failed();
+    press(w, "workspace_face");
+    if (offered())
+        return failed();
+    w.dirty = false;
+    setProjectKind(root + "/Prueba", ProjectKind::Base);
+    w.openDocument(load(file), file);
+    press(w, "workspace_face");
+    if (!offered())
+        return failed();
     w.openDocument(original, {});
     w.hub.reset(); // It belongs to the folder of the test
     w.dirty = false;
@@ -951,9 +1081,9 @@ static int theme(Studio &w) {
     const auto image = w.grab().toImage();
     const auto cursor = w.history.cursor;
     const auto dirty = w.dirty;
-    if (!w.themeSwitch->isVisible() || lightTheme || qApp->styleSheet().contains('@'))
+    if (!w.windows->actions().contains(w.themeSwitch) || lightTheme || qApp->styleSheet().contains('@'))
         return failed();
-    w.themeSwitch->click();
+    w.themeSwitch->trigger();
     QApplication::processEvents();
     if (!checkSavePrompt(w, true))
         return failed();
@@ -965,7 +1095,7 @@ static int theme(Studio &w) {
         w.palette().color(QPalette::Window).lightness() < 200 ||
         w.stats->palette().color(QPalette::WindowText).lightness() > 140)
         return failed();
-    w.themeSwitch->click();
+    w.themeSwitch->trigger();
     QApplication::processEvents();
     if (lightTheme || w.settings.value("lightTheme").toBool() || w.dirty != dirty ||
         w.history.cursor != cursor || w.palette().color(QPalette::Window).lightness() > 90)
@@ -1139,7 +1269,7 @@ int main(int argc, char **argv) {
             w.guides->minimumSizeHint().height() < w.hands->reference->minimumSizeHint().height())
             return failed();
 
-        for (auto *part : {radialNavigation, environments, organization, guideWidth, drawer, bodyPanel, layout, theme, limbs})
+        for (auto *part : {radialNavigation, environments, organization, compass, guideWidth, drawer, bodyPanel, layout, theme, limbs})
             if (const int failure = part(w))
                 return failure;
 
@@ -1171,8 +1301,8 @@ int main(int argc, char **argv) {
 
         // Adding a primitive from Body starts a separate object history.
         const auto count = w.s.meshes.size();
-        auto *add = w.findChild<QToolButton *>("addMesh");
-        add->menu()->actions().first()->trigger();
+        auto *add = w.findChild<QMenu *>("meshMenu");
+        add->actions().first()->trigger();
         if (!w.objectAction->isChecked() || w.v->bodyMode || w.s.meshes.size() != 1 ||
             w.s.selection.object != 0 || !w.undo->isEnabled() || w.redo->isEnabled())
             return failed();

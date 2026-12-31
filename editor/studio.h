@@ -111,8 +111,10 @@ class Studio : public QMainWindow {
     QAction *creationAction, *animationAction, *objectAction, *animationTools, *objectTools, *mainSpacer;
     QAction *outfitAction, *outfitTools, *outfitRow, *onlyClothes, *underClothes, *exportOutfit;
     bool comparingOutfit = false;
-    QToolBar *primaryBar, *modelTools;
-    QToolButton *toggleTools, *themeSwitch;
+    QToolBar *primaryBar;
+    QAction *zoneMark; // the spaces of the stage follow it
+    QAction *themeSwitch;
+    QLabel *unsaved = new QLabel("●  Sin guardar");
     QWidget *viewportContainer;
     QDockWidget *clipDock;
     QTreeWidget *skeletonTree;
@@ -161,6 +163,10 @@ class Studio : public QMainWindow {
     void animationLayout();
     void syncEnvironment();
     void openSpace(const QString &name);
+    // The body of a character comes from its base. Its stage is only for bases and new scenes.
+    bool ownsBody();
+    std::optional<bool> bodyOwner; // for the path below
+    QString bodyPath;
     void openStage(int i);
     // Keep the last character space for each stage while editing a mesh.
     void syncStages();
@@ -249,6 +255,7 @@ class Studio : public QMainWindow {
     bool discard();
     bool write(bool as = false);
     void closeEvent(QCloseEvent *e) override;
+    void changeEvent(QEvent *e) override;
     QMenu *windows;
     RadialMenu *radial, *shading;
     void openRadial();

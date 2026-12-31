@@ -8,6 +8,7 @@
 #include "torso.h"
 #include "reach.h"
 #include <memory>
+class QAction;
 namespace deylam {
 struct Pose;
 struct Rig;
@@ -24,6 +25,14 @@ SurfaceHit surface(const Scene &, const Pane &, QPointF, int skip = -1);
 inline const QStringList cameraViews{"front", "side", "back", "top", "orbit"};
 inline const QStringList cameraLabels{"Frente", "Perfil", "Espalda", "Arriba", "3D"};
 class View : public QVulkanWindow {
+    int compassHot = -1;
+    bool compassInside = false, compassHeld = false, compassTurned = false;
+    QPointF compassStart;
+    void hoverCompass(QPointF);
+    bool pressCompass(QPointF);
+    bool dragCompass(QPointF, QPointF delta);
+    bool releaseCompass(QPointF);
+
   public:
     Scene scene, base;
     int revision = 1, geom = 1, frames = 0;
@@ -77,6 +86,31 @@ class View : public QVulkanWindow {
     void focusLimb(int angle);
     // Fixed cameras of the current space. An empty label marks one that it lacks.
     QStringList viewLabels() const;
+    // Orientation control of the corner. Off for captures and for a viewport without a window.
+    struct CompassBall {
+        V axis;
+        QPointF at;
+        float depth;
+        QString letter, label;
+        QColor color;
+        bool active;
+    };
+    bool compass = false;
+    QList<QAction *> corner; // round buttons below it
+    QList<CompassBall> compassBalls() const;
+    QPointF compassCenter() const;
+    QPointF cornerPoint(int index) const;
+    QList<QAction *> cornerActions() const;
+    int compassHit(QPointF) const;
+    bool overDisc(QPointF) const;
+    bool overCompass(QPointF) const;
+    // Room that the round buttons take from what is drawn at the left edge.
+    int columnWidth(const Pane &pane) const { return compass && !pane.rect.left() ? 46 : 0; }
+    bool compassBusy() const { return compassHeld; }
+    int compassTarget(int ball) const; // the opposite one when it is already in view
+    void lookAlong(int ball);
+    void orbit(QPointF delta);
+    void paintCompass(QPainter &) const;
     int viewIndex() const; // -1 with a free camera or several panes
     void lookFrom(int index);
     void setLimbVolume(bool enabled, int angle);
@@ -227,6 +261,7 @@ class View : public QVulkanWindow {
     void keyPressEvent(QKeyEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
+    void mouseDoubleClickEvent(QMouseEvent *) override;
     void wheelEvent(QWheelEvent *) override;
 };
 } // namespace deylam

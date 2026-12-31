@@ -7,7 +7,7 @@ QLabel[axis="1"] {color:@jade@;}
 QLabel[axis="2"] {color:@ice@;}
 QLabel[topologyHeading="true"] {color:@gold@;padding-top:5px;}
 QLineEdit:focus,QComboBox:focus,QSpinBox:focus,QDoubleSpinBox:focus,QPlainTextEdit:focus {border-color:@goldLine@;}
-QTabWidget::pane {border:1px solid @line@;}
+QTabWidget::pane {border:0;border-top:1px solid @line@;}
 QMainWindow::separator {background:@edge@;width:3px;height:3px;}
 QDockWidget::title {background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 @barStart@,stop:1 @panel@);padding:9px;color:@gold@;}
 QDockWidget::close-button,QDockWidget::float-button {background:@button@;}
@@ -19,40 +19,24 @@ QMenu::item:disabled {color:@disabled@;}
 QMenu::separator {height:1px;background:@line@;margin:5px 8px;}
 QToolBar {background:@panel@;spacing:6px;padding:6px;border:0;}
 QToolBar::separator {background:@line@;width:1px;height:1px;margin:7px 5px;}
-QToolButton,QPushButton,QTabBar::tab {padding:6px 10px;background:@button@;border:1px solid transparent;border-radius:5px;}
-QToolButton:checked,QPushButton:checked,QTabBar::tab:selected {background:@goldFill@;color:@goldText@;border-color:@goldLine@;}
+QToolButton,QPushButton {padding:6px 10px;background:@button@;border:1px solid transparent;border-radius:5px;}
+QToolButton:checked,QPushButton:checked {background:@goldFill@;color:@goldText@;border-color:@goldLine@;}
 /* One golden button per panel: its main action. */
 QPushButton#confirmSave:enabled, QPushButton[primary="true"]:enabled, #motionSheet QPushButton#play:enabled, #intelligence QPushButton#fit:enabled, QPushButton#follow:enabled, #motionReview QPushButton#applyRunPreset:enabled, #motionReview QPushButton#reviewSeek:enabled, QPushButton#generate:enabled {background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #f3d48c,stop:1 #cf9f45);border-color:#f7e0a6;color:#1c1606;}
 QPushButton#confirmSave:hover:enabled, QPushButton[primary="true"]:hover:enabled, #motionSheet QPushButton#play:hover:enabled, #intelligence QPushButton#fit:hover:enabled, QPushButton#follow:hover:enabled, #motionReview QPushButton#applyRunPreset:hover:enabled, #motionReview QPushButton#reviewSeek:hover:enabled, QPushButton#generate:hover:enabled {background:#f7dd9d;}
 QToolBar#main {background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 @barStart@,stop:0.52 @barMid@,stop:1 @barEnd@);}
-QToolBar#main QToolButton#themeSwitch {padding:6px;border-radius:13px;}
-QToolBar#main QToolButton#themeSwitch:hover {background:@hover@;}
 QToolBar#main QToolButton {padding:9px 20px;background:transparent;}
-QToolBar#main QToolButton#undoButton,QToolBar#main QToolButton#redoButton {padding:7px;}
-QToolBar#main QToolButton#saveButton {color:@gold@;border:1px solid @goldLine@;padding:7px 14px;}
-QToolBar#tools {background:@window@;spacing:3px;padding:4px;}
-QToolBar#tools QToolButton {min-width:64px;padding:6px 3px;background:transparent;color:@muted@;}
-QToolBar#tools QToolButton:hover {background:@hover@;color:@bright@;}
-QToolBar#tools QToolButton:checked {background:@goldFill@;color:@goldText@;border-color:@goldLine@;}
-QToolBar#tools QToolButton#addMesh {background:@panel@;color:@gold@;}
-QToolBar#tools QToolButton#addMesh:hover {background:@hover@;}
-QToolBar#tools::separator {height:1px;margin:5px 6px;}
 QToolBar#main QToolButton:hover {background:@hover@;}
 QToolBar#main QToolButton:checked {background:@goldFill@;}
-QToolBar#zones {background:@window@;spacing:4px;padding:3px 6px;border-bottom:1px solid @edge@;}
-QToolBar#zones QToolButton {padding:6px 7px;background:@panel@;}
-QToolBar#zones QToolButton:hover {background:@hover@;}
-QToolBar#zones QToolButton:checked {background:@goldFill@;}
-QToolButton#toggleTools {padding:0;border:0;background:transparent;}
-QToolButton#toggleTools:hover {background:@hover@;}
-QToolBar#zones QToolButton[zone="true"] {padding:7px 6px;background:transparent;color:@muted@;border:0;border-bottom:2px solid transparent;border-radius:0;}
-QToolBar#zones QToolButton[zone="true"]:hover {color:@goldText@;}
-QToolBar#zones QToolButton[zone="true"]:checked {background:transparent;color:@goldText@;border-bottom:2px solid @track@;}
-QToolButton[section="true"] {padding:8px 9px;background:@panel@;color:@gold@;text-align:left;}
-QToolButton[section="true"]:hover {background:@button@;}
-QToolButton[section="true"]:checked {background:@panel@;color:@gold@;border-color:transparent;}
+QToolBar#main #outfitFocus QToolButton, QToolBar#main #outfitOptions QToolButton {padding:7px 9px;}
+QToolBar#main QToolButton[zone="true"] {padding:9px 8px;background:transparent;color:@muted@;border:0;border-bottom:2px solid transparent;border-radius:0;}
+QToolBar#main QToolButton[zone="true"]:hover {color:@goldText@;}
+QToolBar#main QToolButton[zone="true"]:checked {background:transparent;color:@goldText@;border-bottom:2px solid @track@;}
+/* A section is a line and a title. Its controls stay on the same background. */
+QToolButton[section="true"] {padding:9px 2px 7px 2px;background:transparent;color:@muted@;border:0;border-top:1px solid @line@;border-radius:0;text-align:left;}
+QToolButton[section="true"]:hover {background:transparent;color:@goldText@;}
+QToolButton[section="true"]:checked {background:transparent;color:@gold@;border-color:@line@;}
 QStatusBar QToolButton {padding:1px 10px;}
-#bodyPanel QDoubleSpinBox {padding:3px;}
 QTreeWidget,QListWidget,QPlainTextEdit,QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox {background:@base@;selection-background-color:@goldFill@;selection-color:@goldText@;border:1px solid @line@;padding:5px;border-radius:4px;}
 QTreeView::item,QListView::item{height:24px;}
 QComboBox QAbstractItemView {background:@menu@;selection-background-color:@goldFill@;selection-color:@goldText@;}
@@ -72,27 +56,35 @@ QToolBar#main #primitives QToolButton {padding:7px 10px;}
 #primitives QLabel {color:@jade@;padding:0 6px;}
 QLabel#sub {color:@muted@;}
 QTabBar {qproperty-drawBase:0;}
-QTabBar::tab {margin:3px;}
+QTabBar::tab {padding:8px 11px;margin:0;background:transparent;color:@muted@;border:0;border-bottom:2px solid transparent;}
+QTabBar::tab:hover {color:@goldText@;}
+QTabBar::tab:selected {color:@goldText@;border-bottom:2px solid @track@;}
+QTabBar::tab:disabled {color:@disabled@;}
+QLabel#unsaved {color:@gold@;padding:0 8px;}
 QScrollBar:vertical {width:10px;background:@base@;}
 QScrollBar::handle:vertical {background:@outline@;border-radius:4px;min-height:24px;}
 QToolButton#brush {padding:7px 2px;}
-QSlider::groove:horizontal {background:@line@;border-radius:2px;height:5px;}
+QSlider::groove:horizontal {background:@line@;border-radius:2px;height:4px;}
 QSlider::sub-page:horizontal {background:@track@;border-radius:2px;}
-QSlider::handle:horizontal {background:@knob@;width:13px;margin:-4px 0;border-radius:6px;}
+QSlider::handle:horizontal {background:@knob@;width:12px;margin:-4px 0;border-radius:6px;}
+QSlider::sub-page:horizontal:disabled {background:@outline@;}
+QSlider::handle:horizontal:disabled {background:@outline@;}
 QScrollArea, QScrollArea > QWidget > QWidget {background:@window@;}
-QWidget#faceTab {background:@window@;}
-#identityPanel QPushButton, #identityPanel QTabBar::tab {padding:4px 5px;}
-#identityPanel QSpinBox {padding:3px;}
-#strandPanel QPushButton, #strandPanel QComboBox {padding:4px 5px;}
+#identityPanel QPushButton {padding:6px 5px;}
+/* Numbers wait quietly next to their slider and light up when they can be written. */
+#identityPanel QSpinBox, #atelier QSpinBox, #celestial QSpinBox, #bodyPanel QDoubleSpinBox {padding:3px;background:@panel@;border:1px solid transparent;}
+#identityPanel QSpinBox:hover, #atelier QSpinBox:hover, #celestial QSpinBox:hover, #bodyPanel QDoubleSpinBox:hover {border-color:@outline@;}
+#identityPanel QSpinBox:focus, #atelier QSpinBox:focus, #celestial QSpinBox:focus, #bodyPanel QDoubleSpinBox:focus {border-color:@goldLine@;}
+#identityPanel QSpinBox:disabled {color:@disabled@;background:transparent;}
+#strandPanel QPushButton, #strandPanel QComboBox {padding:6px 5px;}
 QWidget#clothTab {background:@window@;}
-#atelier QPushButton, #atelier QTabBar::tab, #atelier QComboBox {padding:4px 5px;}
-#atelier QSpinBox {padding:3px;}
+#atelier QPushButton, #atelier QComboBox {padding:6px 5px;}
+#atelier QTabBar::tab {padding:7px 7px;}
 QWidget#lightTab {background:@window@;}
-#celestial QPushButton, #celestial QTabBar::tab, #celestial QComboBox {padding:5px 6px;}
-#celestial QSpinBox {padding:3px;}
+#celestial QPushButton, #celestial QComboBox {padding:6px 6px;}
 #motionSheet QPushButton:disabled, #motion QPushButton:disabled {color:@disabled@;background:@inactive@;}
 QWidget#motionTab {background:@window@;}
-#motion QPushButton, #motion QTabBar::tab, #motion QComboBox {padding:5px 6px;}
+#motion QPushButton, #motion QComboBox {padding:5px 6px;}
 #motion QSpinBox {padding:4px;}
 #intelligence QPushButton, #intelligence QToolButton, #intelligence QComboBox, #intelligence QSpinBox {padding:4px;}
 #comparison QPushButton, #comparison QToolButton, #comparison QComboBox {padding:5px 7px;}
@@ -115,11 +107,12 @@ QLabel#liveBadge { background:@jadeFill@; color:@jade@; border-radius:5px;  padd
 QPushButton#apply:disabled, QPushButton#generate:disabled {color:@disabled@;background:@inactive@;border-color:transparent;}
 
 /* Animation workspace */
+#motionTabs QTabBar::tab {padding:7px 9px;}
+#motionTabs QTabBar::tab:selected {color:@ice@;border-bottom-color:@iceLine@;}
 QLabel#skeletonTitle {color:@ice@;padding:5px 9px;}
 QWidget#animationTools QPushButton {background:transparent;padding:8px 7px;}
 QWidget#animationTools QPushButton:hover {background:@hover@;}
-QWidget#animationTools QPushButton:checked, #motionTabs QTabBar::tab:selected,
-#motionSheet QPushButton:checked {background:@iceFill@;border:1px solid @iceLine@;color:@ice@;}
+QWidget#animationTools QPushButton:checked, #motionSheet QPushButton:checked {background:@iceFill@;border:1px solid @iceLine@;color:@ice@;}
 QWidget#animationTools QPushButton:disabled {color:@disabled@;}
 QDockWidget#animationLibrary::title {color:@ice@;}
 #animationLibrary QTreeWidget {selection-background-color:#235878;selection-color:#f2faff;}
@@ -145,9 +138,9 @@ QToolBar#main #primitives QToolButton {padding:7px 10px;color:@muted@;}
 QToolBar#main #primitives QToolButton:hover {color:@bright@;background:@hover@;}
 QToolBar#main #primitives QToolButton:checked {color:@jade@;background:@jadeFill@;border-color:@jadeLine@;}
 QToolBar#main #primitives QToolButton#objectExport {padding-right:16px;}
-QToolBar#zones #pieceTools QToolButton {background:transparent;padding:5px 6px;color:@muted@;}
-QToolBar#zones #pieceTools QToolButton:hover {background:@hover@;color:@bright@;}
-QToolBar#zones #pieceTools QToolButton:checked {background:@jadeFill@;color:@jade@;border-color:@jadeLine@;}
+QToolBar#main #pieceTools QToolButton {background:transparent;padding:5px 6px;color:@muted@;}
+QToolBar#main #pieceTools QToolButton:hover {background:@hover@;color:@bright@;}
+QToolBar#main #pieceTools QToolButton:checked {background:@jadeFill@;color:@jade@;border-color:@jadeLine@;}
 #objectLibrary QToolButton[section="true"], #objectInspector QToolButton[section="true"], QToolButton#section_pieceTransform {color:@jade@;padding:6px;background:@panel@;}
 #objectLibrary QToolButton[section="true"]:hover,#objectInspector QToolButton[section="true"]:hover, QToolButton#section_pieceTransform:hover {background:@hover@;}
 #objectLibrary QToolButton[tile="true"], #objectInspector QToolButton[tile="true"] {padding:5px 2px;border:1px solid @line@;border-radius:7px;background:qlineargradient(x1:0,y1:0,x2:.6,y2:1,stop:0 @button@,stop:1 @panel@);}
@@ -172,10 +165,10 @@ QTreeWidget#pieceTree::indicator {width:17px;height:17px;border:none;background:
 QTreeWidget#pieceTree::indicator:checked {image:url(:/assets/eye-open.svg);}
 QTreeWidget#pieceTree::indicator:hover {background:@hover@;border-radius:4px;}
 #objectInspector QLabel#keyHint {background:@button@;color:@gold@;border-radius:4px;padding:4px 8px;}
-QToolBar#main QToolButton#workspace_outfitButton:checked {background:@silkFill@;border-color:@silkLine@;color:@silk@;}
+QToolBar#main QToolButton#workspace_outfitButton:checked {background:@goldFill@;border-color:@goldLine@;color:@goldText@;}
 QToolBar#main #outfitFocus QToolButton {padding:7px 10px;}
-#atelier QLabel#patternTitle {color:@silk@;padding:5px 0;}
-#atelier QPushButton#dress, #atelier QPushButton#tryPlay:checked {color:@silk@;background:@silkFill@;border:1px solid @silkLine@;}
+#atelier QLabel#patternTitle {color:@gold@;padding:5px 0;}
+#atelier QPushButton#dress, #atelier QPushButton#tryPlay:checked {color:@goldText@;background:@goldFill@;border:1px solid @goldLine@;}
 #atelier QLabel#fitNote {background:@panel@;color:@muted@;padding:7px;border-radius:5px;}
 #pieceList::item {height:170px;padding:4px;}
 QListWidget[shelf="true"] {background:transparent;border:none;padding:0;}

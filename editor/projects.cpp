@@ -69,6 +69,23 @@ void setJourneyStep(const QString &folder, int step) {
 void setProjectKind(const QString &folder, ProjectKind kind) {
     writeMark(folder, "kind", kindKeys.at(int(kind)));
 }
+ProjectKind projectKind(const QString &folder, const QString &scene) {
+    if (const int kind = kindKeys.indexOf(readMark(folder)["kind"].toString()); kind >= 0)
+        return ProjectKind(kind);
+    if (!hasCharacter(scene))
+        return ProjectKind::Object;
+    return QFileInfo(folder).fileName().split(' ').last().compare("base", Qt::CaseInsensitive) == 0
+               ? ProjectKind::Base
+               : ProjectKind::Character;
+}
+QString projectFolder(const QString &root, const QString &file) {
+    if (file.isEmpty())
+        return {};
+    const auto inside = QDir(root).relativeFilePath(QFileInfo(file).absoluteFilePath());
+    if (inside.startsWith("..") || QDir::isAbsolutePath(inside) || !inside.contains('/'))
+        return {};
+    return root + "/" + inside.section('/', 0, 0);
+}
 QString projectName(QString name) {
     static const QRegularExpression unsafe(R"([/\\:*?"<>|\x00-\x1f])");
     name = name.trimmed().replace(unsafe, "-");
@@ -117,13 +134,7 @@ QList<ProjectEntry> listProjects(const QString &root) {
         // The scene with the name of the folder is the working one.
         const auto own = folder.filePath() + "/" + folder.fileName() + ".dgen";
         entry.scene = entry.scenes.contains(own) ? own : entry.scenes.first();
-        // Without a mark, the content and the name say what it is.
-        if (const int kind = kindKeys.indexOf(readMark(entry.folder)["kind"].toString()); kind >= 0)
-            entry.kind = ProjectKind(kind);
-        else if (!hasCharacter(entry.scene))
-            entry.kind = ProjectKind::Object;
-        else if (entry.name.split(' ').last().compare("base", Qt::CaseInsensitive) == 0)
-            entry.kind = ProjectKind::Base;
+        entry.kind = projectKind(entry.folder, entry.scene);
         entry.best = entry.kind == ProjectKind::Character && entry.step == ModelingStep ? bestScene(entry) : entry.scene;
         if (entry.kind == ProjectKind::Character && !dressOf(entry.best).outfit)
             entry.drawing = drawnFront(tableOf(entry.folder, QFileInfo(entry.scene).completeBaseName()));

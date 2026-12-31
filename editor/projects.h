@@ -12,6 +12,10 @@ int journeyStep(const QString &folder);
 void setJourneyStep(const QString &folder, int step);
 enum class ProjectKind { Character, Base, Object };
 void setProjectKind(const QString &folder, ProjectKind);
+// Without a mark, the content of the scene and the name say what it is.
+ProjectKind projectKind(const QString &folder, const QString &scene);
+// Folder of the project that holds a file. Empty outside the root.
+QString projectFolder(const QString &root, const QString &file);
 struct ProjectEntry {
     QString name, folder, scene; // Working scene
     QStringList scenes;          // Newest first

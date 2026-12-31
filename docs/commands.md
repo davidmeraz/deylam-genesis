@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.79.0
+# Comandos de Genesis 0.80.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -495,7 +495,7 @@ Los valores numéricos de identity.set son enteros. Los tamaños relativos usan 
 | brow, smile | −100–100 | Inclinación de cejas y curvatura de la boca |
 | skinColor, irisColor, inkColor | #RRGGBB | Piel, iris y trazo |
 
-Activa **Rostro → Usar malla de Cabeza y cuello** para conservar el perfil esculpido al añadir rasgos. El vínculo se guarda en el proyecto y se mantiene al restablecer el rostro.
+Activa **Rostro → Malla y comparación → Usar malla de Cabeza y cuello** para conservar el perfil esculpido al añadir rasgos. El vínculo se guarda en el proyecto y se mantiene al restablecer el rostro.
 
 ```json
 {"command":"identity.set","values":{"useSculptedHead":true}}
@@ -612,7 +612,7 @@ En MCP, `genesis_hair_roots` diagnostica sin argumentos. Usa `{"operation":"fit"
 
 ### Integración capilar multicapa
 
-En **Cabello → Cobertura y relleno**, ajusta el borde de estudio y pulsa **Simular**. El mapa se lee de sien a sien con la parte alta del nacimiento arriba. Los puntos rojos siguen expuestos, los verdes reciben cobertura nueva y los grises ya estaban cubiertos. **Ver antes** restaura la escena inicial y **Aplicar** guarda una sola edición. Activa **Rehacer** para sustituir el relleno existente. Esto reemplaza también las ediciones manuales de esas dos capas. Si una guía de relleno está protegida, la operación se cancela.
+En **Cabello → Ajuste y revisión → Cobertura y relleno**, ajusta el borde de estudio y pulsa **Simular**. El mapa se lee de sien a sien con la parte alta del nacimiento arriba. Los puntos rojos siguen expuestos, los verdes reciben cobertura nueva y los grises ya estaban cubiertos. **Ver antes** restaura la escena inicial y **Aplicar** guarda una sola edición. Activa **Rehacer** para sustituir el relleno existente. Esto reemplaza también las ediciones manuales de esas dos capas. Si una guía de relleno está protegida, la operación se cancela.
 
 ```json
 {"command":"strands.coverage","lowerMm":8}

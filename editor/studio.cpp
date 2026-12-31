@@ -22,20 +22,9 @@ Studio::Studio(QVulkanInstance &instance, bool batch) : automation(batch) {
         }
     v->setPreferredColorFormats({VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM});
     auto *canvas = new QWidget;
-    toggleTools = new QToolButton(canvas);
     auto *row = new QHBoxLayout(canvas);
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(0);
-    toggleTools->setObjectName("toggleTools");
-    toggleTools->setFocusPolicy(Qt::NoFocus);
-    toggleTools->setFixedSize(22, 24);
-    toggleTools->setIconSize({14, 14});
-    toggleTools->setVisible(!automation);
-    auto *edge = new QVBoxLayout;
-    edge->addSpacing(10);
-    edge->addWidget(toggleTools);
-    edge->addStretch();
-    row->addLayout(edge);
     viewportContainer = QWidget::createWindowContainer(v);
     viewportContainer->setMinimumSize(360, 260);
     row->addWidget(viewportContainer, 1);
@@ -51,6 +40,7 @@ Studio::Studio(QVulkanInstance &instance, bool batch) : automation(batch) {
         }
     };
     v->commit = [this](Scene old, QString label) { record(old, label); };
+    v->compass = !automation;
     buildMenus();
     buildPanels();
     statusBar()->addWidget(stats, 1);
@@ -58,14 +48,17 @@ Studio::Studio(QVulkanInstance &instance, bool batch) : automation(batch) {
     study->setDefaultAction(studyDock->toggleViewAction());
     study->setToolTip("Referencias, consola, historial, IA multivista y línea de tiempo");
     study->setFocusPolicy(Qt::NoFocus);
+    unsaved->setObjectName("unsaved");
+    unsaved->setToolTip("Guardar · Ctrl+S");
+    unsaved->hide();
+    statusBar()->addPermanentWidget(unsaved);
     statusBar()->addPermanentWidget(study);
     statusBar()->addPermanentWidget(fps);
     if (!automation) {
         restoreGeometry(settings.value("geometry").toByteArray());
         restoreState(settings.value("layout").toByteArray(), layoutVersion);
         libraryOpen = settings.value("objectLibraryOpen", true).toBool();
-        // Older layouts always included the full modelling toolbar.
-        modelTools->setVisible(settings.value("toolsExpanded", false).toBool());
+
         if (const int width = settings.value("comparisonWidth").toInt())
             pageWidths[comparison] = width;
         trimTitles();
@@ -220,6 +213,7 @@ void Studio::sync() {
         properties->raise();
     }
     brushes->sync();
+    unsaved->setVisible(dirty);
     setWindowTitle(
         QString("%1%2  —  Deylam Genesis  " GENESIS_VERSION)
             .arg(dirty ? "* " : "", path.isEmpty() ? "Sin título" : QFileInfo(path).fileName()));
@@ -412,6 +406,7 @@ bool Studio::eventFilter(QObject *watched, QEvent *event) {
         return true;
     }
     if (event->type() == QEvent::MouseButtonPress && canDeletePiece() &&
+        (watched != v || !v->overCompass(static_cast<QMouseEvent *>(event)->position())) &&
         (watched == v || watched == tree->viewport())) {
         auto *mouse = static_cast<QMouseEvent *>(event);
         if (watched == v && mouse->button() == Qt::LeftButton && mouse->buttons() == Qt::LeftButton &&

@@ -114,6 +114,7 @@ void Studio::buildMenus() {
     auto *view = new QMenu("Vista", this);
     auto *places = new QMenu("Espacios", this);
     auto *mesh = new QMenu("Malla", this);
+    mesh->setObjectName("meshMenu");
     auto *tools = new QMenu("Herramientas", this);
     windows = new QMenu("Ventana", this);
     auto *help = new QMenu("Ayuda", this);
@@ -139,11 +140,7 @@ void Studio::buildMenus() {
     connect(brand, &QToolButton::clicked, this, [this] { openRadial(); });
     bar->addWidget(brand);
     bar->addSeparator();
-    auto *zones = new QToolBar("Zonas y vistas");
-    zones->setObjectName("zones");
-    zones->setMovable(false);
-    addToolBarBreak();
-    addToolBar(zones);
+    zoneMark = bar->addSeparator();
     for (int i = 0; i < stages.size(); ++i) {
         const auto &stage = stages[i];
         auto *row = new QWidget;
@@ -171,7 +168,7 @@ void Studio::buildMenus() {
         }
         const auto first = stage.spaces.first().first;
         recent << first;
-        zoneRows << zones->addWidget(row);
+        zoneRows << bar->addWidget(row);
         if (stage.menuOnly) {
             stageActions << nullptr;
             continue;
@@ -180,7 +177,7 @@ void Studio::buildMenus() {
         if (first == "animation") {
             animationAction = open;
         } else
-            bar->addAction(open);
+            bar->insertAction(zoneMark, open);
         connect(open, &QAction::triggered, this, [this, i, open] {
             if (open != animationAction || !animating)
                 openStage(i);
@@ -209,6 +206,7 @@ void Studio::buildMenus() {
     }
     outfitTools = bar->addWidget(focus);
     auto *options = new QWidget;
+    options->setObjectName("outfitOptions");
     auto *optionsLayout = new QHBoxLayout(options);
     optionsLayout->setContentsMargins(0, 0, 0, 0);
     optionsLayout->setSpacing(5);
@@ -236,14 +234,11 @@ void Studio::buildMenus() {
         v->refresh();
     });
     exportOutfit = option("Exportar traje…", "exportOutfit");
-    outfitRow = zones->addWidget(options);
+    outfitRow = bar->addWidget(options);
     auto *pieceRow = new QWidget;
     pieceRow->setObjectName("pieceTools");
-    objectRow = zones->addWidget(pieceRow);
+    objectRow = bar->addWidget(pieceRow);
     objectRow->setVisible(false);
-    auto *gap = new QWidget;
-    gap->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    zones->addWidget(gap);
     file->addAction(toolIcon("M14 3H5V21H19V8ZM14 3V8H19M12 11V17M9 14H15"), "Nuevo", QKeySequence::New,
                     [this] {
                         if (dispatch({{"command", "project.new"}}) && !objects && s.meshes.empty())
@@ -308,12 +303,11 @@ void Studio::buildMenus() {
         button->setObjectName(action->objectName() + "Button");
         button->setProperty("environment", true);
     }
-    bar->addSeparator();
-    themeSwitch = new QToolButton;
-    themeSwitch->setObjectName("themeSwitch");
-    themeSwitch->setIconSize({19, 19});
-    updateThemeButton();
-    connect(themeSwitch, &QToolButton::clicked, this, [this] {
+    for (auto *action : {undo, redo, saveProject})
+        action->setToolTip(action->text() + " (" + action->shortcut().toString(QKeySequence::NativeText) + ")");
+    undo->setIcon(toolIcon("M9 5L3 11L9 17M3 11H15C19 11 21 14 21 19"));
+    redo->setIcon(toolIcon("M15 5L21 11L15 17M21 11H9C5 11 3 14 3 19"));
+    themeSwitch = windows->addAction(QString(), [this] {
         if (!applyTheme(!lightTheme))
             return;
         settings.setValue("lightTheme", lightTheme);
@@ -321,18 +315,9 @@ void Studio::buildMenus() {
         v->refresh();
         message(lightTheme ? "Alba de plata · Tema claro" : "Noche astral · Tema oscuro");
     });
-    bar->addWidget(themeSwitch);
-    for (auto *action : {undo, redo, saveProject})
-        action->setToolTip(action->text() + " (" + action->shortcut().toString(QKeySequence::NativeText) + ")");
-    undo->setIcon(toolIcon("M9 5L3 11L9 17M3 11H15C19 11 21 14 21 19"));
-    redo->setIcon(toolIcon("M15 5L21 11L15 17M21 11H9C5 11 3 14 3 19"));
-    bar->addActions({undo, redo, saveProject});
-    bar->widgetForAction(undo)->setObjectName("undoButton");
-    bar->widgetForAction(redo)->setObjectName("redoButton");
-    auto *saveButton = qobject_cast<QToolButton *>(bar->widgetForAction(saveProject));
-    saveButton->setObjectName("saveButton");
-    saveButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    saveButton->setIconSize({18, 18});
+    themeSwitch->setObjectName("themeSwitch");
+    updateThemeButton();
+    windows->addSeparator();
     auto toggle = [this](bool *value) {
         return [this, value] {
             if (!busy) {
@@ -357,34 +342,6 @@ void Studio::buildMenus() {
     const QStringList moves{"G", "R", "S"}, moveNames{"Mover", "Rotar", "Escalar"},
         moveIcons{"M12 2V22M2 12H22M9 5L12 2 15 5M9 19L12 22 15 19M5 9L2 12 5 15M19 9L22 12 19 15",
                   "M20 10A8 8 0 1 0 19 17M20 4V10H14", "M4 14V20H10M14 4H20V10M4 20L20 4"};
-    auto *left = modelTools = new QToolBar("Herramientas");
-    left->setObjectName("tools");
-    left->setMovable(false);
-    left->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-    left->setIconSize({21, 21});
-    auto *addMesh = new QToolButton;
-    addMesh->setObjectName("addMesh");
-    addMesh->setText("Añadir");
-    addMesh->setToolTip("Añadir una malla a la escena");
-    addMesh->setIcon(toolIcon("M12 4V20M4 12H20"));
-    addMesh->setIconSize(left->iconSize());
-    addMesh->setToolButtonStyle(left->toolButtonStyle());
-    addMesh->setMenu(mesh);
-    addMesh->setPopupMode(QToolButton::InstantPopup);
-    left->addWidget(addMesh);
-    left->addSeparator();
-    addToolBar(Qt::LeftToolBarArea, left);
-    toggleTools->setCheckable(true);
-    connect(toggleTools, &QToolButton::clicked, left, &QToolBar::setVisible);
-    auto updateToggle = [this](bool expanded) {
-        toggleTools->setChecked(expanded);
-        toggleTools->setIcon(toolIcon(expanded ? "M15 5L8 12L15 19" : "M9 5L16 12L9 19", themeSilver, "#575771"));
-        const QString label = expanded ? "Contraer herramientas" : "Mostrar herramientas";
-        toggleTools->setToolTip(label);
-        toggleTools->setAccessibleName(label);
-    };
-    connect(left->toggleViewAction(), &QAction::toggled, toggleTools, updateToggle);
-    updateToggle(false);
     auto *toolRow = new QHBoxLayout(pieceRow);
     toolRow->setContentsMargins(0, 0, 0, 0);
     toolRow->setSpacing(3);
@@ -392,7 +349,7 @@ void Studio::buildMenus() {
         auto *button = new QToolButton;
         button->setDefaultAction(action);
         button->setIconSize({17, 17});
-        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
         button->setFocusPolicy(Qt::NoFocus);
         toolRow->addWidget(button);
         pieceTools << button;
@@ -407,10 +364,8 @@ void Studio::buildMenus() {
         action->setToolTip(moveNames[i] + " (" + op + ")");
         action->setIconText(moveNames[i]);
         action->setIcon(toolIcon(moveIcons[i]));
-        left->addAction(action);
         pieceButton(action);
     }
-    left->addSeparator();
     sculpt = tools->addAction("Esculpir\tB", [this] {
         v->setSculpt(!v->sculptMode);
         properties->show();
@@ -431,7 +386,6 @@ void Studio::buildMenus() {
     topologyMode->setIcon(toolIcon("M3 6L11 3L21 6V18L13 21L3 18ZM3 12L12 15L21 12M11 3L12 15L13 21M3 6L12 9L21 6"));
     sculpt->setIconText("Esculpir");
     topologyMode->setIconText("Topología");
-    left->addActions({sculpt, edit, topologyMode});
     toolRow->addSpacing(8);
     for (auto *action : {sculpt, edit, topologyMode})
         pieceButton(action);
@@ -495,19 +449,18 @@ void Studio::buildMenus() {
         });
         action->setCheckable(true);
         action->setObjectName("view_" + QString::number(i));
-        zones->addAction(action);
         views << action;
     }
     quad = view->addAction(
         "4 vistas", [this, toggle] { toggle(v->limb().active ? &v->limb().quad : &s.quad)(); });
     quad->setCheckable(true);
-    zones->addAction(quad);
-    zones->addSeparator();
+    quad->setToolTip("Cuatro vistas a la vez");
+    quad->setIcon(toolIcon("M4 4H20V20H4ZM12 4V20M4 12H20"));
     grid = view->addAction("Cuadrícula", toggle(&s.grid));
     grid->setCheckable(true);
     axes = view->addAction("Ejes", toggle(&s.axes));
     axes->setCheckable(true);
-    zones->addAction(view->addAction("Encuadrar", QKeySequence("F"), [this] {
+    auto *fit = view->addAction("Encuadrar", QKeySequence("F"), [this] {
         if (v->limb().active) {
             v->focusLimb(v->limb().angle);
             quad->setChecked(false);
@@ -515,7 +468,17 @@ void Studio::buildMenus() {
         }
         s.frame(v->topologyMode && s.selection.object >= 0);
         v->refresh(false);
-    }));
+    });
+    fit->setToolTip("Encuadrar · F");
+    fit->setIcon(toolIcon("M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15M9 9H15V15H9Z"));
+    auto *lens = view->addAction("Cambiar perspectiva y ortográfica", [this] {
+        auto &camera = v->limb().active ? v->limb().camera : s.cam;
+        camera.ortho = !camera.ortho;
+        v->refresh(false);
+    });
+    lens->setObjectName("lens");
+    lens->setToolTip("Perspectiva u ortográfica");
+    lens->setIcon(toolIcon("M3 7L9 4V20L3 17ZM9 4L21 8V16L9 20M9 12H21"));
     style->addItems({"Sólido", "Alambre", "Con aristas"});
 
     shading = new RadialMenu(this);
@@ -536,21 +499,38 @@ void Studio::buildMenus() {
         });
         shading->addStyle(entry);
     }
-    zones->addWidget(style);
-    inkMenu = zones->addWidget(lineMenu(*v, this, [this](J j) { return dispatch(j); }));
+    // The corner of the viewport shows them. The box keeps the value for the rest of the window.
+    style->setParent(this);
+    style->hide();
+    auto *shade = new QAction("Modo de visualización", this);
+    shade->setToolTip("Modo de visualización");
+    shade->setIcon(toolIcon("M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 3V21M12 8H20M12 13H21M12 18H18"));
+    connect(shade, &QAction::triggered, this, [this] { shading->popup(QCursor::pos(), animating); });
+    auto *lines = lineMenu(*v, this, [this](J j) { return dispatch(j); });
+    lines->hide();
+    inkMenu = new QAction("Líneas", this);
+    inkMenu->setToolTip("Líneas anatómicas · Ctrl + Mayús + arrastre para dibujar");
+    inkMenu->setIcon(toolIcon("M4 20Q6 12 11 13Q15 14 13 9Q12 5 20 4"));
+    connect(inkMenu, &QAction::triggered, this, [lines] { lines->menu()->popup(QCursor::pos()); });
     connect(style, &QComboBox::currentIndexChanged, this, [this](int i) {
         if (!busy && i >= 0) {
             s.style = QStringList{"solid", "wire", "edges"}[i];
             v->refresh();
         }
     });
-    zones->addSeparator();
-    compare = zones->addAction("Comparar", [this](bool on) {
+    compare = view->addAction("Comparar", [this](bool on) {
         comparisonDock->setVisible(on);
         comparisonDock->raise();
     });
     compare->setCheckable(true);
-    compare->setToolTip("Muestra el personaje junto a sus dibujos");
+    compare->setToolTip("Comparar con los dibujos");
+    compare->setIcon(toolIcon("M4 4H20V20H4ZM12 2V22M7 15L9 10M15 10L17 15"));
+    v->corner = {fit, quad, lens, shade, inkMenu, compare};
+    for (auto *action : v->corner)
+        connect(action, &QAction::changed, v, [this] {
+            ++v->revision;
+            v->requestUpdate();
+        });
     library = new ObjectLibrary(*tree, *mesh, [this](J j) { return dispatch(j); }, [this] {
         v->setSculpt(true);
         v->requestActivate();
@@ -1032,7 +1012,6 @@ void Studio::buildPanels() {
     }
     arrange();
     buildAnimationTools();
-    creationMenus << apart << scenePanel->toggleViewAction() << comparisonDock->toggleViewAction()
-                  << modelTools->toggleViewAction();
+    creationMenus << apart << scenePanel->toggleViewAction() << comparisonDock->toggleViewAction();
 }
 } // namespace deylam

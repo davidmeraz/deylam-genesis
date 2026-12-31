@@ -1,6 +1,7 @@
 #include "identitypanel.h"
 #include "referenceplate.h"
 #include "identity.h"
+#include "section.h"
 #include <QtWidgets>
 namespace deylam {
 PortraitReferences::PortraitReferences(View &v, std::function<bool(J)> dispatch, bool hair)
@@ -112,7 +113,8 @@ void PortraitReferences::sync() {
 IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     auto *layout = new QVBoxLayout(this);
     setObjectName("identityPanel");
-    layout->setContentsMargins(5, 5, 5, 5);
+    layout->setContentsMargins(10, 8, 10, 8);
+    layout->setSpacing(8);
     status = new QLabel;
     status->setWordWrap(true);
     layout->addWidget(status);
@@ -133,6 +135,7 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
     layout->addWidget(tools);
     auto *box = new QVBoxLayout(tools);
     box->setContentsMargins(0, 0, 0, 0);
+    box->setSpacing(8);
     auto *camera = new QHBoxLayout;
     box->addLayout(camera);
     for (QString name : {"Retrato", "¾", "Cuerpo"}) {
@@ -145,14 +148,6 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
                 dispatch({{"command", "camera.set"}, {"view", "orbit"}});
         });
     }
-    auto *headRow = new QHBoxLayout;
-    box->addLayout(headRow);
-    auto sheet = new QPushButton("Lámina 2×2…");
-    sheet->setToolTip("Sin cabello. Arriba, frente y espalda. Abajo, perfil y vista superior.");
-    study = new QPushButton("Comparar cráneo");
-    study->setObjectName("compareHead");
-    headRow->addWidget(sheet);
-    headRow->addWidget(study);
     hideHair = new QCheckBox("Ocultar cabello en el visor");
     hideHair->setObjectName("hideHair");
     box->addWidget(hideHair);
@@ -160,10 +155,62 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
         view.hideHair = hidden;
         view.refresh();
     });
+    auto group = [] {
+        auto *page = new QWidget;
+        auto *column = new QVBoxLayout(page);
+        column->setContentsMargins(0, 0, 0, 0);
+        column->setSpacing(4);
+        return page;
+    };
+    box->addWidget(expression = group());
+    box->addWidget(shape = group());
+    auto section = [](QWidget *page, const QString &name, const QString &title, bool open = true) {
+        auto *block = new Section("face" + name, title, open);
+        page->layout()->addWidget(block);
+        return block;
+    };
+    auto rows = [](Section *block) {
+        auto *grid = new QGridLayout;
+        block->content->addLayout(grid);
+        grid->setVerticalSpacing(4);
+        grid->setColumnStretch(1, 1);
+        return grid;
+    };
+    auto *poses = rows(section(expression, "Expression", "Expresión"));
+    auto *colorSection = section(shape, "Colors", "Colores");
+    auto *swatches = new QHBoxLayout;
+    colorSection->content->addLayout(swatches);
+    for (QString key : {"skinColor", "irisColor", "inkColor"}) {
+        auto *b = new QPushButton(key == "skinColor" ? "Piel" : key == "irisColor" ? "Iris" : "Trazo");
+        b->setIconSize({26, 16});
+        swatches->addWidget(b);
+        colors.insert(key, b);
+        connect(b, &QPushButton::clicked, this, [this, key, b] {
+            auto color = QColorDialog::getColor(QColor(view.scene.anatomy.identity[key].toString()),
+                                                this, b->text());
+            if (color.isValid())
+                dispatch({{"command", "identity.set"}, {"values", J{{key, color.name()}}}});
+        });
+    }
+    auto *features = rows(section(shape, "Features", "Rasgos"));
+    auto *eyes = rows(section(shape, "Eyes", "Ojos"));
+    auto *lids = rows(section(shape, "Lids", "Párpados", false));
+    auto *bone = rows(section(shape, "Profile", "Mandíbula y mentón", false));
+    auto *cranium = rows(skull = section(shape, "Skull", "Cráneo", false));
+    auto *ears = rows(section(shape, "Ears", "Orejas", false));
+    auto *model = section(shape, "Model", "Malla y comparación", false);
+    auto *headRow = new QHBoxLayout;
+    model->content->addLayout(headRow);
+    auto sheet = new QPushButton("Lámina 2×2…");
+    sheet->setToolTip("Sin cabello. Arriba, frente y espalda. Abajo, perfil y vista superior.");
+    study = new QPushButton("Comparar cráneo");
+    study->setObjectName("compareHead");
+    headRow->addWidget(sheet);
+    headRow->addWidget(study);
     useSculptedHead = new QCheckBox("Usar malla de Cabeza y cuello");
     useSculptedHead->setObjectName("useSculptedHead");
     useSculptedHead->setToolTip("Adapta los rasgos a la escultura. Edita el perfil en Cabeza y cuello.");
-    box->addWidget(useSculptedHead);
+    model->content->addWidget(useSculptedHead);
     connect(useSculptedHead, &QCheckBox::clicked, this, [this](bool enabled) {
         if (!dispatch({{"command", "identity.set"}, {"values", J{{"useSculptedHead", enabled}}}}))
             sync();
@@ -177,37 +224,6 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
         if (!path.isEmpty() && dispatch({{"command", "intelligence.headSheet"}, {"path", path}}))
             dispatch({{"command", "intelligence.compare"}, {"head", true}});
     });
-    auto *swatches = new QHBoxLayout;
-    box->addLayout(swatches);
-    for (QString key : {"skinColor", "irisColor", "inkColor"}) {
-        auto *b = new QPushButton(key == "skinColor" ? "Piel" : key == "irisColor" ? "Iris" : "Trazo");
-        swatches->addWidget(b);
-        colors.insert(key, b);
-        connect(b, &QPushButton::clicked, this, [this, key, b] {
-            auto color = QColorDialog::getColor(QColor(view.scene.anatomy.identity[key].toString()),
-                                                this, b->text());
-            if (color.isValid())
-                dispatch({{"command", "identity.set"}, {"values", J{{key, color.name()}}}});
-        });
-    }
-    tabs = new QTabWidget;
-    box->addWidget(tabs);
-    auto tab = [&](QString label) {
-        auto *page = new QWidget;
-        page->setObjectName("faceTab");
-        tabs->addTab(page, label);
-        auto *grid = new QGridLayout(page);
-        grid->setContentsMargins(2, 4, 2, 4);
-        grid->setVerticalSpacing(4);
-        grid->setColumnStretch(1, 1);
-        grid->setAlignment(Qt::AlignTop);
-        return grid;
-    };
-    auto *poses = tab("Expresión"), *shape = tab("Rostro"), *eyes = tab("Ojos");
-    auto *bone = tab("Perfil"), *lids = tab("Párpados");
-    auto *skull = tab("Cráneo"), *ears = tab("Orejas");
-    tabs->setUsesScrollButtons(true);
-    tabs->tabBar()->setExpanding(false);
     auto *choices = new QGridLayout;
     choices->setSpacing(4);
     poses->addLayout(choices, 0, 0, 1, 3);
@@ -224,12 +240,12 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
     for (auto t : traits) {
         QString key = t.key;
         auto *g = key.startsWith("ear")                                                      ? ears
-                  : key == "anime" || key == "angular"                                       ? shape
-                  : cranialTrait(key)                                                        ? skull
+                  : key == "anime" || key == "angular"                                       ? features
+                  : cranialTrait(key)                                                        ? cranium
                   : key.endsWith("Lid") || key == "lash"                                     ? lids
                   : key.startsWith("eye")                                                    ? eyes
                   : refinementTrait(key)                                                     ? bone
-                  : QStringList{"jaw", "nose", "mouth"}.contains(key)                        ? shape
+                  : QStringList{"jaw", "nose", "mouth"}.contains(key)                        ? features
                   : QStringList{"width", "spacing", "iris", "opening", "tilt"}.contains(key) ? eyes
                                                                                              : poses;
         auto *slider = new QSlider(Qt::Horizontal);
@@ -243,7 +259,7 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
         field->setAlignment(Qt::AlignCenter);
         field->setButtonSymbols(QAbstractSpinBox::NoButtons);
         int row = g->rowCount();
-        g->addWidget(new QLabel(t.label), row, 0);
+        g->addWidget(rowLabel(t.label), row, 0);
         g->addWidget(slider, row, 1);
         g->addWidget(field, row, 2);
         connect(slider, &QSlider::sliderPressed, this, [this] { before = view.scene; });
@@ -274,9 +290,13 @@ IdentityPanel::IdentityPanel(View &v, std::function<bool(J)> fn) : view(v), disp
     box->addWidget(reset);
     connect(reset, &QPushButton::clicked, this, [this] { dispatch({{"command", "identity.reset"}}); });
     layout->addStretch();
+    focusTraits(false);
     sync();
 }
-void IdentityPanel::focusTraits(bool expression) { tabs->setCurrentIndex(expression ? 0 : 1); }
+void IdentityPanel::focusTraits(bool on) {
+    expression->setVisible(on);
+    shape->setVisible(!on);
+}
 void IdentityPanel::sync() {
     const auto &s = view.scene;
     const auto &p = s.anatomy.identity;
@@ -302,6 +322,7 @@ void IdentityPanel::sync() {
         return;
     const bool linked = p.value("useSculptedHead").toBool();
     useSculptedHead->setChecked(linked);
+    skull->setNote(linked ? "Sigue la malla" : "");
     for (auto t : traits) {
         auto *slider = sliders[t.key];
         const auto key = QString::fromLatin1(t.key);
@@ -314,9 +335,7 @@ void IdentityPanel::sync() {
         fields[t.key]->setValue(slider->value());
     }
     for (auto it = colors.begin(); it != colors.end(); ++it) {
-        QPixmap dot(15, 15);
-        dot.fill(QColor(p[it.key()].toString()));
-        it.value()->setIcon(QIcon(dot));
+        it.value()->setIcon(QIcon(colorChip(QColor(p[it.key()].toString()))));
     }
 }
 } // namespace deylam

@@ -160,6 +160,8 @@ void View::inkSample(QPointF pos) {
     refresh(false);
 }
 void View::mouseReleaseEvent(QMouseEvent *e) {
+    if (e->button() == Qt::LeftButton && releaseCompass(e->position()))
+        return;
     if(rigDrag && e->button()==Qt::LeftButton){
         moveRig(e->position());
         finish(true);
@@ -183,6 +185,8 @@ void View::mouseReleaseEvent(QMouseEvent *e) {
 }
 bool View::event(QEvent *e) {
     if (e->type() == QEvent::Leave) {
+        if (compassInside && !compassHeld)
+            hoverCompass({-1, -1});
         cursorVisible = false;
         if (sculptMode || drawing)
             refresh(false);

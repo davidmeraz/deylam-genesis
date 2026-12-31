@@ -683,6 +683,8 @@ void View::mousePressEvent(QMouseEvent *e) {
         finish(!rigDrag && dragKnot < 0 && !stroke && e->button() == Qt::LeftButton);
         return;
     }
+    if (e->button() == Qt::LeftButton && pressCompass(last))
+        return;
     if (e->button() == Qt::LeftButton && e->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier)) {
         const auto mode = scene.celestial.value("lineMode").toString();
         if ((mode != "anime" && mode != "anatomy") || !nativeBody(scene) || scene.edit ||
@@ -749,9 +751,19 @@ void View::mousePressEvent(QMouseEvent *e) {
     if (e->button() == Qt::LeftButton)
         pick(last, e->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier));
 }
+// A quick second click on the corner counts as another click.
+void View::mouseDoubleClickEvent(QMouseEvent *e) {
+    if (e->button() == Qt::LeftButton && tool.isEmpty() && pressCompass(e->position()))
+        return;
+    QVulkanWindow::mouseDoubleClickEvent(e);
+}
 void View::mouseMoveEvent(QMouseEvent *e) {
     auto pos = e->position(), delta = pos - last;
     last = pos;
+    if (dragCompass(pos, delta))
+        return;
+    if (compass && !e->buttons() && tool.isEmpty())
+        hoverCompass(pos);
     if (rigDrag) return moveRig(pos);
     if (tool == "Tinta") {
         if ((pos - sample).manhattanLength() >= 5)
@@ -822,9 +834,7 @@ void View::mouseMoveEvent(QMouseEvent *e) {
         if (e->modifiers() & Qt::ShiftModifier)
             c.target -= (p.right * delta.x() - p.up * delta.y()) * p.pixel;
         else {
-            c.side = "orbit";
-            c.yaw -= delta.x() * .35;
-            c.pitch = qBound(-89.f, float(c.pitch + delta.y() * .35), 89.f);
+            orbit(delta);
         }
         refresh(false);
     }

@@ -2,13 +2,13 @@
 #include "view.h"
 #include <QWidget>
 class QCheckBox;
-class QTabWidget;
 class QSlider;
 class QSpinBox;
 class QLabel;
 class QPushButton;
 namespace deylam {
 class ReferencePlate;
+class Section;
 class PortraitReferences : public QWidget {
     View &view;
     QString prefix;
@@ -31,7 +31,8 @@ class IdentityPanel : public QWidget {
     std::function<bool(J)> dispatch;
     QLabel *status;
     QPushButton *create, *study;
-    QTabWidget *tabs;
+    QWidget *expression, *shape; // Expresión and Rostro show one each
+    Section *skull;
     QCheckBox *hideHair, *useSculptedHead;
     QWidget *start, *tools;
     QMap<QString, QPushButton *> colors;

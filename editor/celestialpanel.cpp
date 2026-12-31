@@ -150,7 +150,7 @@ QToolButton *lineMenu(View &v, QWidget *parent, std::function<bool(J)> dispatch)
 CelestialPanel::CelestialPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     setObjectName("celestial");
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(6, 6, 6, 6);
+    layout->setContentsMargins(10, 8, 10, 8);
     auto check = [&](QString key, QString label, bool local = false) {
         auto *box = new QCheckBox(label);
         box->setObjectName(key);

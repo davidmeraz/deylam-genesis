@@ -364,7 +364,12 @@ void Studio::openPieces() {
 }
 QImage Studio::snap() {
     require(v->supportsGrab(), "Captura no disponible");
+    // The controls of the corner are not part of the picture.
+    const bool compass = std::exchange(v->compass, false);
+    v->refresh(false);
     auto img = v->grab();
+    v->compass = compass;
+    v->refresh(false);
     return img;
 }
 bool Studio::isObjectProject(const Scene &scene) const {
@@ -423,6 +428,7 @@ void Studio::openDocument(const Scene &next, QString file) {
     if (hub)
         hub->hide();
     history = {};
+    bodyOwner.reset();
     path = file;
     dirty = false;
     forgetCopy(objects);
@@ -465,6 +471,14 @@ bool Studio::write(bool as) {
         f += ".dgen";
     return dispatch({{"command", "project.save"}, {"path", f}});
 }
+void Studio::changeEvent(QEvent *e) {
+    QMainWindow::changeEvent(e);
+    // The first screen can turn a character into a base while the editor waits.
+    if (e->type() == QEvent::ActivationChange && isActiveWindow() && bodyOwner) {
+        bodyOwner.reset();
+        syncStages();
+    }
+}
 void Studio::closeEvent(QCloseEvent *e) {
     if (!automation && !discard()) {
         e->ignore();
@@ -494,7 +508,6 @@ void Studio::closeEvent(QCloseEvent *e) {
         }
         settings.setValue("geometry", saveGeometry());
         settings.setValue("layout", saveState(layoutVersion));
-        settings.setValue("toolsExpanded", !modelTools->isHidden());
         settings.setValue("comparisonWidth", pageWidths.value(comparison));
         for (auto *header : sectionHeaders())
             settings.setValue("sections/" + header->objectName(), header->isChecked());

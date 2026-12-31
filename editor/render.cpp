@@ -24,7 +24,7 @@
 #include <QFile>
 namespace deylam {
 // The ruler is anchored to the master, not to the viewport or reference image.
-static void bodyGuides(QPainter &p, const Pane &pane, const Anatomy &a) {
+static void bodyGuides(QPainter &p, const Pane &pane, const Anatomy &a, int inset) {
     if (pane.side == "top" || pane.side == "orbit" || pane.vp(3, 3) != 1)
         return;
     auto rect = pane.rect;
@@ -34,7 +34,7 @@ static void bodyGuides(QPainter &p, const Pane &pane, const Anatomy &a) {
     auto projected = pane.vp.map(a.origin);
     double floor = rect.top() + (1 - projected.y()) * rect.height() * .5;
     double span = height * .01 / pane.pixel;
-    int left = rect.left() + 28, right = rect.right() - 26;
+    int left = rect.left() + 28 + inset, right = rect.right() - 26;
     if (span < 1 || span > 1e6)
         return;
     p.save();
@@ -1199,13 +1199,13 @@ struct Renderer : QVulkanWindowRenderer {
                                   7, 7);
                 }
             } else if (w->anatomyMode && w->measurements && currentMaster(s))
-                bodyGuides(p, pane, s.anatomy);
+                bodyGuides(p, pane, s.anatomy, w->columnWidth(pane));
             else if (s.guides)
                 for (int i = 0; i <= s.divisions; i++) {
                     int y = cy + h * (float(i) / s.divisions - .5f);
                     p.setPen(QColor(237, 201, 120, 110));
-                    p.drawLine(rect.left() + 30, y, rect.right() - 15, y);
-                    p.drawText(rect.left() + 10, y + 4, QString::number(i));
+                    p.drawLine(rect.left() + 30 + w->columnWidth(pane), y, rect.right() - 15, y);
+                    p.drawText(rect.left() + 10 + w->columnWidth(pane), y + 4, QString::number(i));
                 }
             if (s.edit && s.selection.object >= 0 && s.meshes[s.selection.object].visible) {
                 auto &m = s.meshes[s.selection.object];
@@ -1261,6 +1261,7 @@ struct Renderer : QVulkanWindowRenderer {
             p.setBrush(QColor(240, 178, 65, 34));
             p.drawRect(w->selectionBox);
         }
+        w->paintCompass(p);
         painted = w->revision;
     }
     void startNextFrame() override {
@@ -1297,7 +1298,7 @@ struct Renderer : QVulkanWindowRenderer {
                                  0, 1, &barrier, 0, nullptr, 0, nullptr);
             f.geom = built;
         }
-        const bool hud = !w->selectionBox.isEmpty() || !clean() || (!clip.empty() && w->showBones) || measuring();
+        const bool hud = w->compass || !w->selectionBox.isEmpty() || !clean() || (!clip.empty() && w->showBones) || measuring();
         if (hud && painted != w->revision)
             paint();
         if (!f.hud.handle || (hud && f.revision != painted)) {

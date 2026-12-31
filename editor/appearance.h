@@ -41,9 +41,6 @@ inline bool applyTheme(bool light) {
         {"@jade@", "#a5eddb", "#16584c"},
         {"@jadeFill@", "#1c413e", "#d0e8df"},
         {"@jadeLine@", "#4bab98", "#3e8c7d"},
-        {"@silk@", "#e3d6ff", "#5b387e"},
-        {"@silkFill@", "#382b4c", "#e6daf3"},
-        {"@silkLine@", "#9c82c8", "#9674b1"},
         {"@warning@", "#ffb890", "#913923"},
         {"@bright@", "#f2f3f5", "#1d2026"},
     };

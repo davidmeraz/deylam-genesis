@@ -1,5 +1,17 @@
 # Historial
 
+## 0.80.0 · Editor despejado
+
+- Quita la barra de herramientas de la izquierda y los botones de tema, deshacer, rehacer y guardar. Sus acciones siguen en el menú **Genesis** y con sus atajos. El tema se cambia en **Genesis → Ventana**.
+- La barra de estado muestra **Sin guardar** mientras haya cambios pendientes.
+- Las propiedades de **Rostro** y **Cabello** se ordenan en secciones que se pliegan y recuerdan su estado. **Expresión** muestra solo sus controles.
+- Unifica pestañas, secciones, deslizadores y campos en todos los paneles. Un control bloqueado se ve apagado y **Cráneo** indica cuándo sigue la malla.
+- **Vestimenta** abandona el violeta y usa el dorado del resto de la interfaz.
+- Añade un orientador en la esquina del visor. Sus bolas cambian la vista y al arrastrarlo gira la cámara. A la izquierda del visor están Encuadrar, Cuatro vistas, Perspectiva, Modo de visualización, Líneas y Comparar.
+- Quita la segunda barra superior. Los espacios de cada etapa y las herramientas de Objetos pasan a la barra principal, y el visor gana altura.
+- **Cuerpo** aparece solo en bases y escenas nuevas. En un personaje se abre desde **Genesis → Espacios**.
+- Las capturas y miniaturas no incluyen los controles del visor.
+
 ## 0.79.0 · Inicio ordenado y vistas a la vez
 
 - La mesa de referencias dibuja al mismo tiempo todas las vistas de un pedido. Cada una tiene su círculo de carga y la barra reúne el avance de todas.

@@ -2,14 +2,11 @@
 namespace deylam {
 void Studio::resizeEvent(QResizeEvent *event) {
     QMainWindow::resizeEvent(event);
-    for (auto *button : pieceTools)
-        button->setToolButtonStyle(width() < 1330 ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
     for (auto *button : libraryTools)
-        button->setToolButtonStyle(width() < (button == showLibrary ? 1080 : 1220)
+        button->setToolButtonStyle(width() < (button == showLibrary ? 1200 : 1420)
                                        ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
 }
 void Studio::arrangeObjects() {
-    modelTools->hide();
     comparisonDock->hide();
     for (auto *dock : {scenePanel, properties})
         dock->setFloating(false);
@@ -25,9 +22,7 @@ void Studio::objectLayout(bool on) {
         beforeObjects = saveState(layoutVersion);
     else
         libraryOpen = !scenePanel->isHidden();
-    modelTools->toggleViewAction()->setVisible(!on);
     apart->setVisible(!on);
-    toggleTools->setVisible(!on && !automation);
     scenePanel->setWindowTitle(on ? "Biblioteca" : "Escena");
     v->objectMode = on;
     style->setToolTip(on ? "Modo de visualización · Z" : "Modo de visualización");
@@ -47,12 +42,10 @@ void Studio::objectLayout(bool on) {
     }
 }
 void Studio::animationLayout() {
-    modelTools->hide();
     comparisonDock->hide();
     scenePanel->hide();
     for (auto *bar : findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
-        if (bar != modelTools)
-            bar->show();
+        bar->show();
     for (auto *dock : {studyDock, properties, clipDock})
         dock->setFloating(false);
     setCorner(Qt::BottomLeftCorner, Qt::BottomDockWidgetArea);
@@ -78,7 +71,6 @@ void Studio::syncEnvironment() {
         animationTools->setVisible(animating);
         for (auto *action : creationMenus)
             action->setVisible(!animating);
-        toggleTools->setVisible(!animating && !automation);
         studyButton->setVisible(!animating);
         studyDock->setWindowTitle(animating ? "Línea de tiempo" : "Estudio");
         properties->setWindowTitle(animating ? "Propiedades de animación" : "Propiedades");
@@ -149,7 +141,7 @@ void Studio::syncEnvironment() {
         if (!action || action == animationAction || action == outfitAction)
             continue;
         if (characters && !primaryBar->actions().contains(action))
-            primaryBar->insertAction(mainSpacer, action);
+            primaryBar->insertAction(zoneMark, action);
         else if (!characters && primaryBar->actions().contains(action))
             primaryBar->removeAction(action);
     }
@@ -177,6 +169,14 @@ void Studio::openStage(int i) {
     // Extremities need a linked body. Without one the stage starts over.
     openSpace(motionReady(s) ? recent[i] : stages[i].spaces.first().first);
 }
+bool Studio::ownsBody() {
+    if (!bodyOwner || bodyPath != path) {
+        const auto folder = projectFolder(projectsDirectory(), path);
+        bodyOwner = folder.isEmpty() || projectKind(folder, path) != ProjectKind::Character;
+        bodyPath = path;
+    }
+    return *bodyOwner;
+}
 void Studio::syncStages() {
     const auto space = v->workspace();
     for (int i = 0; i < stages.size(); ++i)
@@ -191,6 +191,10 @@ void Studio::syncStages() {
             stageActions[i]->setChecked(active);
         zoneRows[i]->setVisible(active && !stages[i].menuOnly && stages[i].spaces.size() > 1);
     }
+    // The menu still opens the body of a character. Its stage shows up while it is there.
+    if (!objects)
+        stageActions[0]->setVisible(stageActions[0]->isChecked() || ownsBody());
+    zoneMark->setVisible(!v->motionMode && std::any_of(zoneRows.begin(), zoneRows.end(), [](QAction *row) { return row->isVisible(); }));
     for (auto it = spaces.begin(); it != spaces.end(); ++it)
         it.value()->setChecked(it.key() == space);
 }
@@ -263,7 +267,6 @@ void Studio::arrange() {
         bar->show();
     for (auto *dock : {properties, scenePanel, studyDock, comparisonDock})
         dock->setFloating(false);
-    modelTools->hide();
     setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
     addDockWidget(Qt::LeftDockWidgetArea, comparisonDock);
     addDockWidget(Qt::BottomDockWidgetArea, studyDock);
@@ -342,8 +345,7 @@ QList<QToolButton *> Studio::sectionHeaders() const {
 }
 void Studio::updateThemeButton() {
     const QString name = lightTheme ? "Noche astral · Tema oscuro" : "Alba de plata · Tema claro";
-    themeSwitch->setToolTip("Cambiar a " + name);
-    themeSwitch->setAccessibleName(themeSwitch->toolTip());
+    themeSwitch->setText("Cambiar a " + name);
     themeSwitch->setIcon(toolIcon(lightTheme
         ? "M20 15A9 9 0 0 1 9 3A9 9 0 1 0 20 15ZM16 3V9M13 6H19M21 10V12M20 11H22"
         : "M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12ZM12 2V5M12 19V22M2 12H5M19 12H22M5 5L7 7M17 17L19 19M19 5L17 7M7 17L5 19"));
