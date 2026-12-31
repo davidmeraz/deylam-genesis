@@ -1,4 +1,5 @@
 #pragma once
+#include "cutout.h"
 #include <QMouseEvent>
 #include <QPainter>
 #include <QWidget>
@@ -39,7 +40,7 @@ class ReferencePlate : public QWidget {
             return;
         }
         p.setRenderHint(QPainter::SmoothPixmapTransform);
-        p.drawImage(target(), image);
+        p.drawImage(target(), withoutPaper(image));
     }
 };
 } // namespace deylam

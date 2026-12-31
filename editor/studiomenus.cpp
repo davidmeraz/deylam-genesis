@@ -975,6 +975,8 @@ void Studio::buildPanels() {
     guides->addWidget(expressionRefs);
     hairRefs = new PortraitReferences(*v, [this](J j) { return dispatch(j); }, PortraitReferences::Hair, table);
     guides->addWidget(hairRefs);
+    garmentRefs = new PortraitReferences(*v, [this](J j) { return dispatch(j); }, PortraitReferences::Garment, table);
+    guides->addWidget(garmentRefs);
     guides->addWidget(hands->reference);
     guides->addWidget(feet->reference);
     guides->addWidget(torso->reference);

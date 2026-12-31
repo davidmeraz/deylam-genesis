@@ -133,12 +133,12 @@ void Studio::sync() {
     if (!v->portraitReferences())
         portraitComparison = false;
     if (v->portraitReferences() && !portraitComparison) {
-        auto *panel = v->hairReferences() ? hairRefs : v->expressionReferences() ? expressionRefs : faceRefs;
+        auto *panel = v->garmentReferences() ? garmentRefs : v->hairReferences() ? hairRefs : v->expressionReferences() ? expressionRefs : faceRefs;
         if (guides->currentWidget() != panel) {
             if (guides->currentWidget() == comparison)
                 restoreComparison = !comparisonDock->isHidden();
             guides->setCurrentWidget(panel);
-            comparisonDock->setWindowTitle(v->hairReferences() ? "Cabello · Referencias"
+            comparisonDock->setWindowTitle(v->garmentReferences() ? "Vestimenta · Referencias" : v->hairReferences() ? "Cabello · Referencias"
                                             : v->expressionReferences() ? "Expresión · Referencias"
                                                                         : "Rostro · Referencias");
             if (!automation)

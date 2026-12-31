@@ -1,36 +1,48 @@
 #include "identitypanel.h"
+#include "cutout.h"
 #include "referenceplate.h"
 #include "identity.h"
 #include "section.h"
 #include <QtWidgets>
 namespace deylam {
 PortraitReferences::PortraitReferences(View &v, std::function<bool(J)> dispatch, Kind which, std::function<void()> table)
-    : view(v), kind(which), enabled(which == Hair ? v.hairOverlay : v.faceOverlay),
-      alpha(which == Hair ? v.hairOpacity : v.faceOpacity) {
+    : view(v), kind(which), enabled(which == Garment ? v.garmentOverlay : which == Hair ? v.hairOverlay : v.faceOverlay),
+      alpha(which == Garment ? v.garmentOpacity : which == Hair ? v.hairOpacity : v.faceOpacity) {
     setObjectName("handGuide");
     const bool hair = kind == Hair;
-    selected = kind == Expression ? "neutral" : "front";
+    selected = kind == Garment ? "full" : kind == Expression ? "neutral" : "front";
     auto *layout = new QVBoxLayout(this);
     auto *views = new QGridLayout;
     layout->addLayout(views);
     const auto keys =
         hair              ? QStringList{"front", "side", "back", "top"}
+        : kind == Garment ? QStringList{"full", "clothes", "cape", "belt", "boots"}
         : kind == Expression ? QStringList{"neutral", "happy", "angry", "sad", "surprised", "closed"}
                           : QStringList{"front", "side", "sideRight", "top"};
     const auto names = hair                 ? QStringList{"Frente", "Perfil izq.", "Espalda", "Arriba"}
+                       : kind == Garment    ? QStringList{"Conjunto", "Ropa", "Capa", "Cinturón", "Botas"}
                        : kind == Expression ? QStringList{"Neutral", "Alegre", "Enojo", "Triste", "Sorpresa", "Cerrados"}
                                             : QStringList{"Frente", "Perfil izq.", "Perfil der.", "Arriba"};
-    const int across = kind == Expression ? 3 : 2;
+    const int across = kind == Expression || kind == Garment ? 3 : 2;
     for (int i = 0; i < keys.size(); ++i) {
         const auto key = keys[i];
         auto *button = new QPushButton(names[i]);
-        button->setObjectName(name(key));
+        button->setObjectName(kind == Garment ? "wear_" + key : name(key));
         button->setCheckable(true);
         button->setIconSize({32, 36});
         button->setMinimumHeight(48);
         buttons.insert(key, button);
         views->addWidget(button, i / across, i % across);
         connect(button, &QPushButton::clicked, this, [this, dispatch, key, hair] {
+            if (kind == Garment) {
+                // Another garment, seen from the same side when it has a drawing there.
+                const auto side = view.scene.cam.side;
+                view.garmentShown = key;
+                if (dispatch({{"command", "atelier.frame"}, {"region", key == "belt" ? "waist" : key == "boots" ? "boots" : "full"}}) &&
+                    side != "front" && view.scene.refs.contains(View::garmentKey(key, side)))
+                    dispatch({{"command", "camera.set"}, {"view", side}});
+                return sync();
+            }
             if (kind == Expression)
                 view.expressionShown = key;
             dispatch({{"command", hair ? "strands.frame" : "identity.frame"}, {"view", kind == Expression ? QString("front") : key}});
@@ -43,7 +55,7 @@ PortraitReferences::PortraitReferences(View &v, std::function<bool(J)> dispatch,
     layout->addWidget(plate, 1);
     auto *row = new QHBoxLayout;
     overlay = new QCheckBox("Superponer");
-    overlay->setObjectName(hair ? "hairOverlay" : "faceOverlay");
+    overlay->setObjectName(kind == Garment ? "garmentOverlay" : hair ? "hairOverlay" : "faceOverlay");
     row->addWidget(overlay);
     row->addWidget(new QLabel("Opacidad"));
     opacity = new QSlider(Qt::Horizontal);
@@ -95,11 +107,19 @@ PortraitReferences::PortraitReferences(View &v, std::function<bool(J)> dispatch,
 }
 
 QString PortraitReferences::name(const QString &key) const {
+    if (kind == Garment) {
+        // From a side without a drawing, the front stays at hand.
+        const auto &s = view.scene;
+        const auto seen = View::garmentKey(key, s.cam.side);
+        return s.refs.contains(seen) ? seen : View::garmentKey(key, "front");
+    }
     return kind == Expression ? View::expressionKey(key) : (kind == Hair ? "hair_" : "face_") + key;
 }
 void PortraitReferences::sync() {
     const auto &s = view.scene;
-    if (kind == Expression)
+    if (kind == Garment)
+        selected = view.garmentShown;
+    else if (kind == Expression)
         selected = view.expressionShown;
     else if (buttons.contains(s.cam.side))
         selected = s.cam.side;
@@ -108,11 +128,11 @@ void PortraitReferences::sync() {
         it.value()->setEnabled(!image.isNull());
         it.value()->setChecked(selected == it.key());
         if (icons.value(it.key()) != image.cacheKey()) {
-            it.value()->setIcon(QPixmap::fromImage(image));
+            it.value()->setIcon(QPixmap::fromImage(figureOnly(image)));
             icons[it.key()] = image.cacheKey();
         }
         if (it.key() == selected) {
-            plate->image = image;
+            plate->image = figureOnly(image);
             plate->update();
         }
     }

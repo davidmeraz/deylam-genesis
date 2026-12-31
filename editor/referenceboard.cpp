@@ -1,4 +1,5 @@
 #include "referenceboard.h"
+#include "cutout.h"
 #include "theme.h"
 #include <QtWidgets>
 namespace deylam {
@@ -17,6 +18,9 @@ QString viewLabel(const QString &view) {
     return labels.value(view, view);
 }
 QString stripLabel(const QString &row) {
+    static const QMap<QString, QString> garments{{"clothes", "Ropa"}, {"cape", "Capa"}, {"belt", "Cinturón"}, {"boots", "Botas"}};
+    if (garments.contains(row))
+        return garments[row];
     return row == "head" ? "Cabello" : row == "body" ? "Cuerpo" : row == "face" ? "Rostro sin cabello" : "Expresión";
 }
 ReferenceBoard::ReferenceBoard(const Scene &s) : scene(s) {
@@ -38,10 +42,12 @@ void ReferenceBoard::setDrawing(int cell, const QImage &image) {
     update();
 }
 int ReferenceBoard::pageOf(const QString &row) {
-    return turnaroundRows.indexOf(row) / 2;
+    return std::min(2, int(turnaroundRows.indexOf(row)) / 2);
 }
-QStringList ReferenceBoard::rows(int page) const {
-    return turnaroundRows.mid(page * 2, 2);
+QList<QStringList> ReferenceBoard::strips(int page) {
+    if (page == 2)
+        return {{"clothes", "cape"}, {"belt", "boots"}};
+    return {{turnaroundRows[page * 2]}, {turnaroundRows[page * 2 + 1]}};
 }
 int ReferenceBoard::cellOf(const QString &row, const QString &view) const {
     for (int i = 0; i < cells.size(); ++i)
@@ -50,11 +56,18 @@ int ReferenceBoard::cellOf(const QString &row, const QString &view) const {
     return -1;
 }
 QRect ReferenceBoard::cellRect(int cell) const {
-    const auto strips = rows(pageOf(cells[cell].row));
-    const int rows = strips.size(), strip = strips.indexOf(cells[cell].row), column = cell - cellOf(cells[cell].row);
-    int columns = 0;
-    for (const auto &row : strips)
-        columns = std::max(columns, int(turnaroundViews(row).size()));
+    const auto all = strips(pageOf(cells[cell].row));
+    const int rows = all.size();
+    int strip = 0, column = 0, columns = 0;
+    for (int i = 0; i < rows; ++i) {
+        int count = 0;
+        for (const auto &row : all[i]) {
+            if (row == cells[cell].row)
+                strip = i, column = count + cell - cellOf(row);
+            count += turnaroundViews(row).size();
+        }
+        columns = std::max(columns, count);
+    }
     const int wide = (width() - gutter - (columns - 1) * gap) / columns;
     const int tall = (height() - rows * caption - (rows - 1) * stripGap) / rows;
     const int side = std::max(40, std::min(wide, tall));
@@ -108,7 +121,7 @@ void ReferenceBoard::paintEvent(QPaintEvent *) {
             const float scale = rect.height() / frame.height;
             const float h = c.place.height * scale, w = h * c.drawing.width() / c.drawing.height();
             const float y = rect.center().y() - (c.place.anchor.y() - frame.anchor.y()) * scale;
-            p.drawImage(QRectF(rect.center().x() - w / 2, y - h / 2, w, h), c.drawing);
+            p.drawImage(QRectF(rect.center().x() - w / 2, y - h / 2, w, h), withoutPaper(c.drawing));
         }
         // Without a drawing the model shows what will be asked.
         const float strength = drawn ? mix : .34f;
@@ -130,12 +143,13 @@ void ReferenceBoard::paintEvent(QPaintEvent *) {
         p.drawRect(rect);
         const QRectF below(rect.left() + 2, rect.bottom() + 2, rect.width() - 4, caption - 2);
         p.setPen(active ? gold() : palette().color(QPalette::Text));
-        p.drawText(below, Qt::AlignLeft | Qt::AlignVCenter, viewLabel(c.view));
+        p.drawText(below, Qt::AlignLeft | Qt::AlignVCenter,
+                   isGarment(c.row) ? stripLabel(c.row) + " · " + (c.view == "side" ? "Perfil" : viewLabel(c.view)) : viewLabel(c.view));
         p.setPen(c.note.isEmpty() ? palette().color(QPalette::PlaceholderText) : gold());
         p.drawText(below, Qt::AlignRight | Qt::AlignVCenter, !c.note.isEmpty() ? c.note : drawn ? QString() : QString("falta"));
     }
     // Heights over the whole strip, so a view that does not match stands out.
-    for (const auto &key : rows(page)) {
+    for (const auto &key : strips(page)[0] + strips(page)[1]) {
         const auto views = turnaroundViews(key);
         // From above there are no heights to match.
         const int from = cellOf(key), count = views.size() - views.contains("top");
@@ -147,6 +161,8 @@ void ReferenceBoard::paintEvent(QPaintEvent *) {
                 continue;
             p.setPen(QPen(gold(120), 1, Qt::DotLine));
             p.drawLine(QPointF(first.left() - 6, y), QPointF(last.right(), y));
+            if (key == "cape" || key == "boots") // Not the first of its strip
+                continue;
             p.setPen(gold(210));
             p.drawText(QRectF(first.left() - gutter, y - 9, gutter - 10, 18), Qt::AlignRight | Qt::AlignVCenter, line.label);
         }
@@ -168,12 +184,24 @@ void ReferenceBoard::mouseDoubleClickEvent(QMouseEvent *event) {
 void ReferenceBoard::keyPressEvent(QKeyEvent *event) {
     const int across = event->key() == Qt::Key_Left ? -1 : event->key() == Qt::Key_Right ? 1 : 0;
     const int down = event->key() == Qt::Key_Up ? -1 : event->key() == Qt::Key_Down ? 1 : 0;
-    const auto strips = rows(page);
-    const auto row = cells[selected].row;
-    const int strip = strips.indexOf(row) + down, column = selected - cellOf(row) + across;
-    if ((!across && !down) || strip < 0 || strip >= strips.size() || column < 0 || column >= turnaroundViews(strips[strip]).size() + (down ? 1 : 0))
+    if (!across && !down)
         return QWidget::keyPressEvent(event);
-    selected = cellOf(strips[strip]) + std::min(column, int(turnaroundViews(strips[strip]).size()) - 1);
+    // The closest view that way.
+    const auto from = cellRect(selected).center();
+    int found = -1, best = 0;
+    for (int i = 0; i < cells.size(); ++i) {
+        if (i == selected || pageOf(cells[i].row) != page)
+            continue;
+        const auto way = cellRect(i).center() - from;
+        const int ahead = across ? way.x() * across : way.y() * down, aside = std::abs(across ? way.y() : way.x());
+        if (ahead <= 0 || (across && aside > 4))
+            continue;
+        if (const int far = ahead + aside * 2; found < 0 || far < best)
+            found = i, best = far;
+    }
+    if (found < 0)
+        return QWidget::keyPressEvent(event);
+    selected = found;
     update();
     if (chosen)
         chosen(selected);
@@ -228,7 +256,7 @@ void MarkPlate::paintEvent(QPaintEvent *) {
         p.drawText(rect().adjusted(60, 0, -60, 0), Qt::AlignCenter | Qt::TextWordWrap, notice);
         return;
     }
-    p.drawImage(target(), image);
+    p.drawImage(target(), withoutPaper(image));
     auto shown = marks;
     if (start)
         shown << QRectF(*start, last).normalized();

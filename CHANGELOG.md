@@ -1,5 +1,12 @@
 # Historial
 
+## 0.82.0 · Prendas por separado
+
+- La mesa de referencias añade **Prendas**: ropa, capa, cinturón con accesorios y botas, diez vistas que se piden solo para las prendas marcadas. El botón principal empieza por la página abierta.
+- **Vestimenta** tiene su panel de referencias, con el conjunto y cada prenda. El dibujo ya no se mezcla siempre con el modelo: **Superponer** lo activa y regula su opacidad.
+- Las referencias se muestran sin fondo en la mesa, los paneles y el visor, también las que ya estaban en un proyecto. Los archivos originales no cambian.
+- **Rostro**, **Expresión**, **Cabello** y **Vestimenta** muestran la figura a todo el tamaño del panel.
+
 ## 0.81.0 · Rostro propio
 
 - Las bases se muestran y se usan sin rostro. Cada personaje nuevo empieza con la cabeza lisa y crea el suyo, y el archivo de la base no cambia. El armado añade **Sin rostro** y **Rostro inicial**.

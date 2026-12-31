@@ -1,4 +1,5 @@
 #include "comparisonpanel.h"
+#include "cutout.h"
 #include "identity.h"
 #include "motion.h"
 #include <QtWidgets>
@@ -89,10 +90,10 @@ class ComparisonCanvas : public QWidget {
         if (pixels.width() < source.width()) {
             // Average the picture once per zoom. A thin outline would break otherwise.
             if (reduced.size() != pixels)
-                reduced = source.scaled(pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                reduced = withoutPaper(source).scaled(pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
             p.drawImage(target, reduced);
         } else
-            p.drawImage(target, source);
+            p.drawImage(target, withoutPaper(source));
         if (!band)
             return;
         // Shade what the zone does not measure.

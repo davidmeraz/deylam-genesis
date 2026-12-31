@@ -1,6 +1,7 @@
 #include "turnaround.h"
 #include "cover.h"
 #include "anatomy.h"
+#include "cutout.h"
 #include "identity.h"
 #include "motion.h"
 #include "strands.h"
@@ -51,12 +52,23 @@ QStringList turnaroundViews(const QString &row) {
         return {"happy", "angry", "sad", "surprised", "closed"};
     if (row == "face")
         return {"front", "side", "sideRight", "top"};
+    if (row == "clothes" || row == "belt")
+        return {"front", "back"};
+    if (row == "cape" || row == "boots")
+        return {"front", "side", "back"};
     return row == "head" ? QStringList{"front", "side", "sideRight", "back", "top"}
                          : QStringList{"front", "side", "sideRight", "back"};
 }
 ViewFrame turnaroundFrame(const Scene &s, const QString &row) {
     check(s, row);
-    if (row != "body") {
+    if (row == "belt" || row == "boots") {
+        const auto rig = skeleton(s);
+        const float floor = modelHeights(s).first, hip = rig[ThighL].y(), knee = rig[KneeL].y();
+        // The belt with what hangs from it, or both feet up to the knees.
+        const float low = row == "belt" ? hip - (hip - knee) * .4f : floor, high = row == "belt" ? hip + (hip - knee) * .75f : knee;
+        return {{0, (low + high) / 2, 0}, (high - low) * 1.2f};
+    }
+    if (row != "body" && !isGarment(row)) {
         const float unit = headUnit(s.anatomy), height = s.anatomy.params["height"].toDouble() * .01f;
         return {{0, height - 110 * unit, 0}, 350 * unit};
     }
@@ -68,7 +80,7 @@ QImage turnaroundImage(const Scene &s, const QString &row, const QString &view, 
     const auto draw = [&](const Scene &shown, const QString &side) {
         return sideImage(side == "top" ? headOnly(shown) : shown, side, size, {frame.anchor, frame.height});
     };
-    if (row == "head" || row == "body")
+    if (row == "head" || row == "body" || isGarment(row))
         return draw(s, view);
     Scene bare = s;
     if (!bare.anatomy.hair.locks.empty())
@@ -82,21 +94,24 @@ QImage turnaroundImage(const Scene &s, const QString &row, const QString &view, 
 QList<HeightLine> turnaroundLines(const Scene &s, const QString &row) {
     check(s, row);
     const float height = s.anatomy.params["height"].toDouble() * .01f;
-    if (row != "body") {
+    if (row != "body" && !isGarment(row)) {
         const float head = height / s.anatomy.params["heads"].toDouble();
         return {{"Coronilla", height}, {"Ojos", height - head / 2}, {"Mentón", height - head}};
     }
     const auto rig = skeleton(s);
-    return {{"Coronilla", height},
-            {"Hombros", rig[ArmL].y()},
-            {"Cadera", rig[ThighL].y()},
-            {"Rodillas", rig[KneeL].y()},
-            {"Suelo", modelHeights(s).first}};
+    QList<HeightLine> lines{{"Coronilla", height},
+                            {"Hombros", rig[ArmL].y()},
+                            {"Cadera", rig[ThighL].y()},
+                            {"Rodillas", rig[KneeL].y()},
+                            {"Suelo", modelHeights(s).first}};
+    const auto frame = turnaroundFrame(s, row);
+    lines.removeIf([&](const HeightLine &line) { return std::abs(line.y - frame.anchor.y()) > frame.height / 2; });
+    return lines;
 }
 std::optional<QRectF> figureArea(const QImage &source) {
     if (source.isNull())
         return {};
-    const auto image = source.scaled(256, 256, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+    const auto image = onPaper(source).scaled(256, 256, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
     const int w = image.width(), h = image.height();
     const QRgb corners[] = {image.pixel(2, 2), image.pixel(w - 3, 2), image.pixel(2, h - 3), image.pixel(w - 3, h - 3)};
     for (auto corner : corners)
@@ -135,6 +150,8 @@ QStringList drawingKeys(const QString &row, const QString &view) {
     require(turnaroundRows.contains(row) && turnaroundViews(row).contains(view), "Vista de referencia desconocida");
     if (row == "body")
         return {view};
+    if (isGarment(row))
+        return {"wear_" + row + "_" + view};
     if (row != "head")
         return {row + "_" + view};
     return view == "back" ? QStringList{"hair_back"} : QStringList{"face_" + view, "hair_" + view};
@@ -154,7 +171,7 @@ void placeDrawing(Scene &s, const QString &row, const QString &view, const QImag
 QList<QColor> mainColors(const QImage &source, int count) {
     if (source.isNull())
         return {};
-    const auto image = source.scaled(96, 96, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+    const auto image = onPaper(source).scaled(96, 96, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
     const auto paper = image.pixel(1, 1);
     struct Bin {
         int r = 0, g = 0, b = 0, n = 0;

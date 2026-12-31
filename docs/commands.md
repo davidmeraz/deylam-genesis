@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.81.0
+# Comandos de Genesis 0.82.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -339,7 +339,7 @@ Con MCP, abre Cuerpo con `genesis_view` y `{"workspace":"body","region":"full","
 Abre **Herramientas → Mesa de referencias…** (Ctrl+Mayús+G) o el botón de **Estudio → Referencias**. Necesita un personaje nativo sin cambios manuales en la malla.
 
 1. **Ejemplo:** describe quién es, su **rostro**, su **cabello** y su **vestimenta**, y pulsa **Dibujar un ejemplo**. El cuerpo lo da el modelo, que acompaña el pedido como guía. **Corregir el ejemplo** cambia lo que escribas y **Otro ejemplo** empieza de nuevo. Todos quedan en la tira inferior y puedes volver a cualquiera. También puedes abrir una imagen o usar tu modelo. **Lo que no puede cambiar** acompaña todos los pedidos, igual que los colores del ejemplo. **Me gusta** pasa a las vistas y dibuja los dos frentes.
-2. **Vistas:** dos páginas. **Cabello y cuerpo** tiene la cabeza con su peinado, también desde arriba, y el cuerpo vestido. **Rostro y expresión** tiene la cabeza sin cabello, para diseñar bien el rostro, y cinco expresiones. Las líneas marcan las alturas de tu modelo, y las vistas que faltan lo muestran atenuado. El botón principal avanza por rondas y se detiene en cada una para que la revises. Indica siempre cuántas imágenes pide:
+2. **Vistas:** tres páginas. **Cabello y cuerpo** tiene la cabeza con su peinado, también desde arriba, y el cuerpo vestido. **Rostro y expresión** tiene la cabeza sin cabello, para diseñar bien el rostro, y cinco expresiones. **Prendas** separa el conjunto en ropa, capa, cinturón con sus accesorios y botas, para ver lo que unas tapan de otras. Las líneas marcan las alturas de tu modelo, y las vistas que faltan lo muestran atenuado. El botón principal empieza por la página abierta, avanza por rondas y se detiene en cada una para que la revises. Indica siempre cuántas imágenes pide:
 
    | Ronda | Imágenes | Parte de |
    | --- | --- | --- |
@@ -347,12 +347,20 @@ Abre **Herramientas → Mesa de referencias…** (Ctrl+Mayús+G) o el botón de 
    | Demás vistas de cabello y cuerpo, y frente del rostro sin cabello | 8 | Los frentes |
    | Demás vistas del rostro sin cabello | 3 | Su frente |
    | Expresiones: alegre, enojo, triste, sorpresa y ojos cerrados | 5 | El frente del rostro sin cabello |
+   | Frente de cada prenda | 4 | El frente del cuerpo |
+   | Espalda de cada prenda, y perfil de la capa y las botas | 6 | El frente de la prenda y el cuerpo visto desde ese lado |
+
+   En **Prendas** marca solo las que lleva el personaje: las demás no se piden. Lo que una prenda tapa de otra no está en el ejemplo, así que su dibujo es una propuesta: revisa el frente antes de completar.
 
    Puedes parar en cualquiera y seguir otro día. Una mesa anterior conserva sus dibujos y pide solo los nuevos.
    - **Ver de cerca y marcar** abre la vista elegida. Arrastra para señalar una zona con un recuadro numerado, escribe el cambio y pulsa **Corregir esta vista**. El clic derecho quita un recuadro.
    - **Versiones** conserva todos los intentos. Una vista marcada **otro frente** u **otro ejemplo** se dibujó a partir de una imagen distinta de la elegida. Las de otro ejemplo se vuelven a pedir al completar.
    - **Tu modelo encima del dibujo** compara ambos.
-3. **Al modelo:** elige las vistas y pulsa **Usar**. La cabeza con peinado va a **Cabello**, la cabeza sin cabello a **Rostro**, las expresiones a **Expresión** y el cuerpo a las referencias generales. Si falta el rostro sin cabello, **Rostro** usa la cabeza con peinado. Las láminas del cuerpo sin ropa no cambian. Se puede deshacer.
+3. **Al modelo:** elige las vistas y pulsa **Usar**. La cabeza con peinado va a **Cabello**, la cabeza sin cabello a **Rostro**, las expresiones a **Expresión**, las prendas a **Vestimenta** y el cuerpo a las referencias generales. Si falta el rostro sin cabello, **Rostro** usa la cabeza con peinado. Las láminas del cuerpo sin ropa no cambian. Se puede deshacer.
+
+Los dibujos se muestran sin su fondo en la mesa, los paneles y el visor. Genesis lo quita en tu equipo al mostrarlos, sin usar la API: los archivos y las láminas guardadas en el proyecto no cambian. Una imagen sin un fondo liso se muestra completa.
+
+En **Vestimenta**, el panel de referencias tiene un botón para el conjunto y otro para cada prenda. El dibujo sigue la vista de la cámara. **Superponer** lo coloca sobre el modelo con la opacidad elegida, y empieza apagado.
 
 Las vistas de un mismo pedido se dibujan a la vez. Cada una muestra un círculo con su tiempo, y la barra reúne el avance de todas. OpenAI no informa el avance: se estima con lo que tardó la última imagen de la misma calidad. Si la cuenta supera su límite de imágenes por minuto, las que faltan quedan **En espera** y se piden de nuevo, hasta tres veces.
 

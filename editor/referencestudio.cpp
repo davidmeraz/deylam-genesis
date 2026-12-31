@@ -1,4 +1,5 @@
 #include "referencestudio.h"
+#include "cutout.h"
 #include "apikeyfield.h"
 #include "intelligence.h"
 #include "referenceboard.h"
@@ -75,7 +76,7 @@ QString images(int n) {
 }
 // Folder names of the files that a view saves.
 QString target(const ReferenceBoard::Cell &cell) {
-    return cell.row == "head" ? "hair" : cell.row == "body" ? "body" : "face";
+    return cell.row == "head" ? "hair" : cell.row == "body" || isGarment(cell.row) ? "body" : "face";
 }
 QString colorNames(const QImage &image) {
     QStringList names;
@@ -163,13 +164,13 @@ ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where,
     pages->setObjectName("boardPages");
     pages->setExpanding(false);
     pages->setDrawBase(false);
-    pages->addTab({});
-    pages->addTab({});
+    for (int i = 0; i < 3; ++i)
+        pages->addTab({});
     sheets->addWidget(pages);
     sheets->addWidget(board, 1);
     connect(pages, &QTabBar::currentChanged, this, [this](int page) {
         if (page != board->page)
-            select(board->cellOf(page ? "face" : "head"));
+            select(board->cellOf(page == 2 ? "clothes" : page ? "face" : "head"));
     });
     stage->addWidget(views);
     stage->addWidget(plate);
@@ -251,6 +252,8 @@ ReferenceStudio::ReferenceStudio(QWidget *parent, const Scene &s, QString where,
     };
     plate->changed = [this] { refresh(); };
     recall();
+    // Ready before the first look, instead of one after another while painting.
+    QtConcurrent::blockingMap(board->cells, [](ReferenceBoard::Cell &cell) { withoutPaper(cell.drawing); });
     setBusy(false);
     select(0);
     showStep(origin.isNull() ? 0 : 1);
@@ -357,6 +360,23 @@ QWidget *ReferenceStudio::viewsPage() {
     face.setBold(true);
     title->setFont(face);
     box->addWidget(title);
+    wardrobe = new QWidget;
+    auto *garments = new QGridLayout(wardrobe);
+    garments->setContentsMargins(0, 0, 0, 4);
+    garments->addWidget(text("Prendas que lleva. Solo se piden las marcadas."), 0, 0, 1, 2);
+    for (const QString row : {"clothes", "cape", "belt", "boots"}) {
+        auto *wears = new QCheckBox(stripLabel(row));
+        wears->setObjectName("wears_" + row);
+        wears->setChecked(true);
+        const int n = worn.size();
+        garments->addWidget(wears, 1 + n / 2, n % 2);
+        worn[row] = wears;
+        connect(wears, &QCheckBox::clicked, this, [this] {
+            remember();
+            refresh();
+        });
+    }
+    box->addWidget(wardrobe);
     look = button("Ver de cerca y marcar", "closeUpButton");
     box->addWidget(look);
     box->addWidget(text("Qué corregir"));
@@ -414,8 +434,13 @@ QWidget *ReferenceStudio::viewsPage() {
     return page;
 }
 QWidget *ReferenceStudio::modelPage() {
-    auto *page = new QWidget;
-    auto *box = new QVBoxLayout(page);
+    auto *page = new QScrollArea;
+    page->setWidgetResizable(true);
+    page->setFrameShape(QFrame::NoFrame);
+    page->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *list = new QWidget;
+    page->setWidget(list);
+    auto *box = new QVBoxLayout(list);
     box->setContentsMargins(0, 0, 0, 0);
     box->addWidget(text("Cada dibujo queda detrás del modelo, a su misma escala, para tallar y peinar sobre él."));
     for (int i = 0; i < board->cells.size(); ++i) {
@@ -453,8 +478,8 @@ void ReferenceStudio::select(int cell) {
     const QSignalBlocker block(versions);
     versions->clear();
     for (const auto &version : slots_[cell].versions) {
-        const QPixmap picture(QDir(folder).filePath(version.file));
-        versions->addItem(new QListWidgetItem(QIcon(picture), {}));
+        const QImage picture(QDir(folder).filePath(version.file));
+        versions->addItem(new QListWidgetItem(QIcon(QPixmap::fromImage(cutout(picture).scaled(144, 144, Qt::KeepAspectRatio, Qt::SmoothTransformation))), {}));
     }
     versions->setCurrentRow(slots_[cell].current);
     plate->image = board->cells[cell].drawing;
@@ -476,12 +501,16 @@ int ReferenceStudio::guideOf(int cell) const {
         return board->cellOf("face");
     if (c.view != "front")
         return board->cellOf(c.row);
+    if (isGarment(c.row))
+        return board->cellOf("body");
     return c.row == "face" ? board->cellOf("head") : -1;
 }
 ReferenceStudio::Round ReferenceStudio::roundOf(int cell) const {
     const auto &c = board->cells[cell];
     if (c.row == "expression")
         return Expressions;
+    if (isGarment(c.row))
+        return c.view == "front" ? Garments : GarmentViews;
     if (c.row == "face")
         return c.view == "front" ? Views : Faces;
     return c.view == "front" ? Fronts : Views;
@@ -505,6 +534,12 @@ QString ReferenceStudio::description() const {
     return parts.join(' ');
 }
 ReferenceStudio::Round ReferenceStudio::next() const {
+    if (missing(Fronts).isEmpty())
+        for (int wanted = Views; wanted < Rounds; ++wanted) {
+            const auto cells = missing(Round(wanted));
+            if (std::ranges::any_of(cells, [this](int i) { return ReferenceBoard::pageOf(board->cells[i].row) == board->page; }))
+                return Round(wanted);
+        }
     int wanted = Fronts;
     while (wanted < Rounds && missing(Round(wanted)).isEmpty())
         ++wanted;
@@ -513,7 +548,8 @@ ReferenceStudio::Round ReferenceStudio::next() const {
 QList<int> ReferenceStudio::missing(Round wanted) const {
     QList<int> cells;
     for (int i = 0; i < slots_.size(); ++i)
-        if (roundOf(i) == wanted && (slots_[i].current < 0 || stale(i)))
+        if (const auto *wears = worn.value(board->cells[i].row); roundOf(i) == wanted && (!wears || wears->isChecked()) &&
+                                                                 (slots_[i].current < 0 || stale(i)))
             cells << i;
     return cells;
 }
@@ -521,7 +557,7 @@ void ReferenceStudio::refresh() {
     const int cell = board->selected;
     const auto &current = board->cells[cell];
     const bool drawn = !current.drawing.isNull(), isFront = guideOf(cell) < 0;
-    int ready = 0, used = 0, replaced = 0, left[2]{};
+    int ready = 0, wanted = 0, used = 0, replaced = 0, left[3]{};
     for (int i = 0; i < slots_.size(); ++i) {
         auto &c = board->cells[i];
         const bool has = !c.drawing.isNull();
@@ -529,8 +565,13 @@ void ReferenceStudio::refresh() {
         const bool outdated = has && guideOf(i) >= 0 && !slot.versions[slot.current].front.isEmpty() &&
                               slot.versions[slot.current].front != frontOf(i);
         c.note = stale(i) ? "otro ejemplo" : outdated ? "otro frente" : QString();
-        ready += has && !stale(i);
-        left[ReferenceBoard::pageOf(c.row)] += !has || stale(i);
+        const auto *wears = worn.value(c.row);
+        const bool asked = !wears || wears->isChecked();
+        if (!asked && !has)
+            c.note = "no lleva";
+        wanted += asked;
+        ready += asked && has && !stale(i);
+        left[ReferenceBoard::pageOf(c.row)] += asked && (!has || stale(i));
         uses[i]->setEnabled(has);
         const auto keys = drawingKeys(c.row, c.view);
         const bool replaces = has && std::ranges::any_of(keys, [&](const auto &k) { return scene.refs.contains(k); });
@@ -541,7 +582,7 @@ void ReferenceStudio::refresh() {
     summary->setText(QString("Las láminas del cuerpo sin ropa no se tocan.%1 Puedes deshacer el cambio.")
                          .arg(replaced ? QString(" Se reemplazan %1.").arg(replaced) : QString()));
     static_cast<StepStar *>(steps[0])->complete = !origin.isNull();
-    static_cast<StepStar *>(steps[1])->complete = ready == slots_.size();
+    static_cast<StepStar *>(steps[1])->complete = ready == wanted;
     for (int i = 0; i < steps.size(); ++i) {
         steps[i]->setChecked(i == step);
         steps[i]->setEnabled(!waiting && (i == 0 || !origin.isNull()));
@@ -553,8 +594,9 @@ void ReferenceStudio::refresh() {
     settings->setVisible(step < 2);
     stage->setCurrentIndex(step == 0 ? 0 : step == 1 && closeUp && drawn ? 2 : 1);
     title->setText(stripLabel(current.row) + " · " + viewLabel(current.view));
-    for (int i = 0; i < 2; ++i) {
-        const auto name = QString(i ? "Rostro y expresión" : "Cabello y cuerpo");
+    wardrobe->setVisible(board->page == 2);
+    for (int i = 0; i < 3; ++i) {
+        const auto name = QString(i == 2 ? "Prendas" : i ? "Rostro y expresión" : "Cabello y cuerpo");
         pages->setTabText(i, left[i] ? QString(left[i] == 1 ? "%1 · falta %2" : "%1 · faltan %2").arg(name).arg(left[i]) : name);
     }
     look->setEnabled(drawn);
@@ -565,10 +607,11 @@ void ReferenceStudio::refresh() {
     redo->setText(drawn ? "Otra versión · 1 imagen" : "Dibujar · 1 imagen");
     redo->setEnabled(isFront || !frontOf(cell).isEmpty());
     redo->setToolTip(redo->isEnabled() ? QString() : current.row == "face" && current.view == "front" ? "Dibuja primero el frente con cabello: el rostro sale de él"
+                                           : isGarment(current.row) && current.view == "front" ? "Dibuja primero el frente del cuerpo: las prendas salen de él"
                                                              : "Dibuja primero el frente: las demás vistas salen de él");
     const auto fronts = missing(Fronts);
     const auto following = next();
-    static const QStringList asks{"Dibujar los frentes", "Completar las vistas", "Completar el rostro", "Dibujar las expresiones"};
+    static const QStringList asks{"Dibujar los frentes", "Completar las vistas", "Completar el rostro", "Dibujar las expresiones", "Dibujar las prendas", "Completar las prendas"};
     const bool described = !description().isEmpty(), sampled = !origin.isNull();
     drawOrigin->setText(sampled ? "Otro ejemplo · 1 imagen" : "Dibujar un ejemplo · 1 imagen");
     drawOrigin->setEnabled(described);
@@ -602,7 +645,7 @@ void ReferenceStudio::openOrigin(const QString &path) {
         const QSignalBlocker block(gallery);
         if (!examples.contains(originFile)) {
             examples << originFile;
-            gallery->addItem(new QListWidgetItem(QIcon(QPixmap::fromImage(image.scaled(192, 144, Qt::KeepAspectRatio, Qt::SmoothTransformation))), {}));
+            gallery->addItem(new QListWidgetItem(QIcon(QPixmap::fromImage(withoutPaper(image).scaled(192, 144, Qt::KeepAspectRatio, Qt::SmoothTransformation))), {}));
         }
         gallery->setCurrentRow(examples.indexOf(originFile));
         gallery->setVisible(examples.size() > 1);
@@ -697,14 +740,32 @@ ImageRequest ReferenceStudio::request(const Job &job) const {
         r.prompt = "Estudio del rostro para modelar en 3D al personaje de la primera guía, sin nada de cabello en la cabeza: cráneo liso y "
                    "despejado, sin gorro, capucha ni accesorios. Conserva su identidad: forma del rostro, ojos, cejas, nariz, boca, orejas, "
                    "color de piel, vello facial y marcas. ";
+    static const QMap<QString, QString> pieces{
+        {"clothes", "la ropa que va bajo la capa: camisa o túnica, mangas y pantalón, completos y a la vista. Sin capa, cinturón, accesorios ni calzado"},
+        {"cape", "la capa o el manto, con su capucha, sus bordes y sus adornos. Sin ninguna otra prenda"},
+        {"belt", "el cinturón de cerca, con su hebilla y todo lo que cuelga de él: bolsas, frascos, libros o herramientas. Sin ninguna otra prenda"},
+        {"boots", "el calzado de cerca, con su suela, sus costuras y sus cierres. Los dos pies y ninguna otra prenda"}};
+    const bool garment = isGarment(cell.row);
+    if (garment)
+        r.prompt = "Estudio de una sola prenda para modelarla en 3D: " + pieces.value(cell.row) +
+                   ". Es la que lleva el personaje de la primera guía: conserva su diseño, sus materiales, sus colores y sus asimetrías. "
+                   "Se ve puesta sobre un cuerpo invisible: sin piel, cabeza, manos ni maniquí. Lo que en las guías queda tapado, "
+                   "complétalo de forma coherente. ";
     int n = 1;
     if (!frontOf(job.cell).isEmpty()) {
         const auto &guide = board->cells[guideOf(job.cell)];
         r.guides << guide.drawing;
         r.prompt += (bald && guide.row == "head" ? QString("La guía %1 es su frente ya aprobado, con cabello: es el mismo rostro, con los rasgos en el "
                                                            "mismo lugar y a la misma escala. ")
+                     : garment && guide.row == "body" ? QString("La guía %1 es el personaje vestido, de frente: la prenda queda en el mismo lugar del cuerpo. ")
                                                  : QString("La guía %1 es el frente ya aprobado: mismo diseño, mismas alturas y misma escala. ")).arg(++n);
     }
+    // The dressed body from the same side shows what the front of the garment does not.
+    if (garment && cell.view != "front")
+        if (const auto &dressed = board->cells[board->cellOf("body", cell.view)].drawing; !dressed.isNull()) {
+            r.guides << dressed;
+            r.prompt += QString("La guía %1 es el personaje vestido en esta misma vista. ").arg(++n);
+        }
     if (!cell.model.isNull()) {
         r.guides << cell.model;
         r.prompt += QString("La guía %1 es el modelo 3D en esta vista: copia exactamente su encuadre, su escala, su pose y sus "
@@ -718,16 +779,18 @@ ImageRequest ReferenceStudio::request(const Job &job) const {
         {"closed", "sereno, con los ojos cerrados y la boca relajada"}};
     r.prompt += cell.row == "expression" ? QString("Solo la cabeza y el cuello. Cambia únicamente la expresión, sin mover el cráneo, las orejas ni el cuello: gesto %1. ")
                                                .arg(feelings.value(cell.view))
+                : garment                ? "La prenda completa, con su volumen y su caída. "
                 : bald                   ? "Solo la cabeza y el cuello, con las orejas a la vista y expresión neutra. "
                 : cell.row == "head"     ? "Solo la cabeza y el cuello, con el peinado completo dentro de la imagen y expresión neutra. "
                                          : "Cuerpo entero y vestido, de la cabeza a los pies, con las manos y el calzado completos. ";
     r.prompt += "Proyección ortográfica, " + view +
-                (cell.view == "side"        ? ", con la nariz hacia la izquierda de la imagen"
+                (garment ? (cell.view == "side" ? ", con el frente hacia la izquierda de la imagen" : "")
+                 : cell.view == "side"        ? ", con la nariz hacia la izquierda de la imagen"
                  : cell.view == "sideRight" ? ", con la nariz hacia la derecha de la imagen"
                  : cell.view == "back"      ? ", sin que se vea el rostro"
                  : cell.view == "top"       ? ", con la cámara justo encima de la coronilla y la nariz hacia abajo en la imagen. Solo se ve la parte superior de la cabeza, sin hombros"
                                             : "") +
-                ". Una sola figura centrada, fondo gris claro liso, luz pareja, sin sombras en el suelo ni texto. ";
+                ". " + (garment ? "Una sola prenda" : "Una sola figura centrada") + ", fondo gris claro liso, luz pareja, sin sombras en el suelo ni texto. ";
     if (const auto colors = colorNames(origin); !colors.isEmpty())
         r.prompt += "Paleta: " + colors + ". ";
     r.prompt += facts;
@@ -840,6 +903,8 @@ void ReferenceStudio::receive(QNetworkReply *reply, const QString &token) {
             message->setText("Compara los frentes con tu modelo antes de completar las vistas.");
         else if (next() == Faces && roundOf(job.cell) == Views)
             message->setText("Mira el rostro sin cabello en Rostro y expresión: las demás vistas del rostro salen de él.");
+        else if (roundOf(job.cell) == Garments)
+            message->setText("Mira el frente de cada prenda antes de completar las demás vistas. Lo que tapa la capa es una propuesta.");
         else
             message->setText(QString("Listo. Las imágenes están en %1").arg(folder));
     } catch (const std::exception &e) {
@@ -889,11 +954,15 @@ void ReferenceStudio::remember() const {
         if (!list.isEmpty())
             cells[board->cells[i].row + "_" + board->cells[i].view] = J{{"versions", list}, {"current", slots_[i].current}};
     }
+    QStringList left;
+    for (auto it = worn.cbegin(); it != worn.cend(); ++it)
+        if (!it.value()->isChecked())
+            left << it.key();
     QSaveFile file(QDir(folder).filePath(memoryFile));
     if (QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
         file.write(QJsonDocument(J{{"origin", originFile}, {"examples", A::fromStringList(examples)}, {"idea", idea->toPlainText()},
                                    {"face", face->toPlainText()}, {"hair", hair->toPlainText()}, {"clothes", clothes->toPlainText()},
-                                   {"keep", keep->toPlainText()}, {"views", cells}}).toJson());
+                                   {"keep", keep->toPlainText()}, {"withoutGarments", A::fromStringList(left)}, {"views", cells}}).toJson());
         file.commit();
     }
 }
@@ -912,6 +981,9 @@ void ReferenceStudio::recall() {
     hair->setPlainText(j["hair"].toString());
     clothes->setPlainText(j["clothes"].toString());
     keep->setPlainText(j["keep"].toString());
+    for (const auto &row : j["withoutGarments"].toArray())
+        if (auto *wears = worn.value(row.toString()))
+            wears->setChecked(false);
     const auto views = j["views"].toObject();
     for (int i = 0; i < slots_.size(); ++i) {
         const auto cell = views[board->cells[i].row + "_" + board->cells[i].view].toObject();
@@ -929,7 +1001,7 @@ void ReferenceStudio::recall() {
         if (const auto file = item.toString(); known(file) && !examples.contains(file)) {
             const QSignalBlocker block(gallery);
             examples << file;
-            gallery->addItem(new QListWidgetItem(QIcon(QPixmap(QDir(folder).filePath(file)).scaled(192, 144, Qt::KeepAspectRatio, Qt::SmoothTransformation)), {}));
+            gallery->addItem(new QListWidgetItem(QIcon(QPixmap::fromImage(cutout(QImage(QDir(folder).filePath(file))).scaled(192, 144, Qt::KeepAspectRatio, Qt::SmoothTransformation))), {}));
         }
     if (known(name))
         openOrigin(QDir(folder).filePath(name));

@@ -542,10 +542,16 @@ void testTurnaround() {
             placeDrawing(s, row, view, figure());
     CHECK(s.refs["body_front"].image == sheet() && !s.refs.contains("mask_hair_front"));
     for (const QString key : {"front", "side", "sideRight", "back", "face_front", "face_side", "face_sideRight", "hair_front",
-                              "hair_side", "hair_sideRight", "hair_back", "face_top", "hair_top", "expression_happy", "expression_closed"})
+                              "hair_side", "hair_sideRight", "hair_back", "face_top", "hair_top", "expression_happy", "expression_closed",
+                              "wear_clothes_back", "wear_cape_side", "wear_belt_front", "wear_boots_back"})
         CHECK(s.refs[key].image == figure() && s.refs[key].height > 0);
-    CHECK(s.refs.size() == 19);
+    CHECK(s.refs.size() == 29);
     fails([&] { drawingKeys("face", "back"); });
+    fails([&] { drawingKeys("belt", "side"); });
+    // The close-ups of a garment look at its part of the body.
+    const auto whole = turnaroundFrame(s, "body"), belt = turnaroundFrame(s, "belt"), boots = turnaroundFrame(s, "boots");
+    CHECK(turnaroundFrame(s, "cape").height == whole.height && belt.height < whole.height / 2 && boots.height < whole.height / 2);
+    CHECK(boots.anchor.y() < belt.anchor.y() && boots.anchor.y() - boots.height / 2 < whole.anchor.y() - whole.height * .4f);
     // The face alone wins over the one with hair, which stays for the hair.
     placeDrawing(s, "head", "top", figure(Qt::darkBlue));
     placeDrawing(s, "face", "top", figure());
@@ -562,6 +568,42 @@ void testTurnaround() {
     execute(s, {{"command", "identity.create"}});
     const auto colors = mainColors(figure(QColor("#c02040")), 4);
     CHECK(!colors.isEmpty() && std::abs(colors.first().red() - 0xc0) < 12 && std::abs(colors.first().green() - 0x20) < 12);
+}
+void testCutout() {
+    // A ring on uneven paper, with a pale eye inside and a gap between locks next to the outline.
+    QImage image(400, 400, QImage::Format_RGB32);
+    for (int y = 0; y < 400; ++y)
+        for (int x = 0; x < 400; ++x)
+            image.setPixelColor(x, y, QColor(200 + x / 50, 200 + x / 50, 200 + x / 50));
+    {
+        QPainter p(&image);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#402030"));
+        p.drawEllipse(60, 60, 280, 280);
+        p.setBrush(QColor(204, 204, 204));
+        p.drawEllipse(195, 195, 8, 8); // Eye
+        p.drawEllipse(64, 196, 8, 8);  // Gap
+        p.drawRect(160, 250, 80, 40);  // Wide gap
+    }
+    const auto cut = cutout(image);
+    CHECK(cut.hasAlphaChannel() && cut.size() == image.size());
+    CHECK(!qAlpha(cut.pixel(2, 2)) && !qAlpha(cut.pixel(397, 397)) && !qAlpha(cut.pixel(68, 200)) && !qAlpha(cut.pixel(200, 270)));
+    CHECK(qAlpha(cut.pixel(199, 199)) == 255 && cut.pixelColor(150, 150) == QColor("#402030"));
+    // The edge keeps the color of the figure instead of a light rim.
+    for (int x = 50; x < 70; ++x)
+        if (const auto c = cut.pixelColor(x, 170); c.alpha() > 60)
+            CHECK(c.green() < 80);
+    CHECK(withoutPaper(image) == cut && withoutPaper(image).cacheKey() == withoutPaper(image).cacheKey());
+    CHECK(std::abs(figureOnly(image).width() - 280) < 5 && std::abs(figureOnly(image).height() - 280) < 5);
+    CHECK(cutout(cut) == cut && withoutPaper({}).isNull());
+    CHECK(!onPaper(cut).hasAlphaChannel() && onPaper(cut).pixelColor(2, 2) == QColor(204, 204, 204));
+    // Without plain paper there is nothing to take away.
+    QImage photo(200, 200, QImage::Format_RGB32);
+    for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 200; ++x)
+            photo.setPixelColor(x, y, QColor(x, y, (x * 7 + y * 13) % 256));
+    CHECK(cutout(photo) == photo);
 }
 // A description, an example that can be changed, and the views that follow the approved one.
 void testExample(const QDir &root) {
@@ -609,14 +651,15 @@ void testExample(const QDir &root) {
         CHECK(network.calls == 4 && advance->text().contains("8 imágenes") && table.isVisible());
         // Three rounds, because the face without hair follows its front, and the expressions follow the face.
         int from = 4;
-        for (int count : {8, 3, 5}) {
+        for (int count : {8, 3, 5, 4, 6}) {
             advance->click();
-            CHECK(network.calls == from + count && network.sent.contains("sin nada de cabello"));
+            CHECK(network.calls == from + count && network.sent.contains(count == 4 || count == 6 ? "Estudio de una sola prenda" : "sin nada de cabello"));
             for (int i = from + count - 1; i >= from; --i) // In any order
                 network.all[i]->complete(200, response(figure()));
             from += count;
         }
-        CHECK(network.sent.contains("ojos cerrados"));
+        // The last one is a side of the boots: example, their front, the dressed body from there and the model.
+        CHECK(network.sent.contains("el calzado de cerca") && network.sent.count("name=\"image[]\"") == 4);
         CHECK(!bar->isVisible() && advance->text() == "Crear el personaje");
         // Another example asks for its own views, and going back keeps the ones that were drawn.
         gallery->setCurrentRow(1);
@@ -627,7 +670,7 @@ void testExample(const QDir &root) {
         table.close();
     }
     ReferenceStudio table(nullptr, scene, folder, network);
-    CHECK(table.findChild<QListWidget *>("examples")->count() == 2 && table.drawings().size() == 18);
+    CHECK(table.findChild<QListWidget *>("examples")->count() == 2 && table.drawings().size() == 28);
     CHECK(table.findChild<QPlainTextEdit *>("ideaHair")->toPlainText() == "Trenza larga");
 }
 void testStudio(const QDir &root) {
@@ -706,6 +749,20 @@ void testStudio(const QDir &root) {
         CHECK(board->selected == board->cellOf("face"));
         pages->setCurrentIndex(0);
         CHECK(board->selected == 0 && board->page == 0);
+        // The page at sight goes first, and a garment that the character does not wear is not asked.
+        CHECK(advance->text().contains("Dibujar las prendas") && advance->text().contains("4 imágenes"));
+        pages->setCurrentIndex(2);
+        CHECK(board->cells[board->selected].row == "clothes" && pages->tabText(2).contains("faltan 10"));
+        auto *cape = table.findChild<QCheckBox *>("wears_cape");
+        CHECK(cape && cape->isVisible());
+        cape->click();
+        CHECK(advance->text().contains("3 imágenes") && pages->tabText(2).contains("faltan 7") && board->cells[board->cellOf("cape")].note == "no lleva");
+        for (int i = 0; i < board->cells.size(); ++i)
+            if (isGarment(board->cells[i].row) && board->cells[i].row != "cape")
+                table.openDrawing(i, root.filePath("origen.png"));
+        CHECK(pages->tabText(2) == "Prendas");
+        pages->setCurrentIndex(0);
+        CHECK(!cape->isVisible() && board->selected == 0);
         CHECK(advance->text() == "Llevar al modelo");
         // Marks on the drawing travel as a second image.
         QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(0).center());
@@ -754,16 +811,16 @@ void testStudio(const QDir &root) {
         CHECK(skip->isVisible() && skip->text().contains("estos dibujos"));
         CHECK(guided.findChild<QPushButton *>("advance")->text() == "Crear el personaje");
         skip->click();
-        CHECK(guided.result() == QDialog::Accepted && guided.drawings().size() == 18);
+        CHECK(guided.result() == QDialog::Accepted && guided.drawings().size() == 25);
         CHECK(tableOrigin(folder) == figure() && tableOrigin(root.filePath("falta")).isNull());
     }
     // The table comes back as it was, and gives only what is ticked.
     ReferenceStudio table(nullptr, scene, folder, network);
     auto *board = dynamic_cast<ReferenceBoard *>(table.findChild<QWidget *>("referenceBoard"));
-    CHECK(table.drawings().size() == 18 && board->cells[0].drawing == figure(Qt::darkBlue));
+    CHECK(table.drawings().size() == 25 && board->cells[0].drawing == figure(Qt::darkBlue));
     table.showStep(2);
     table.findChild<QCheckBox *>("use_head_back")->setChecked(false);
-    CHECK(table.drawings().size() == 17);
+    CHECK(table.drawings().size() == 24 && !table.findChild<QCheckBox *>("wears_cape")->isChecked());
     table.findChild<QPlainTextEdit *>("keep")->setPlainText("broche hexagonal");
     table.findChild<QPushButton *>("advance")->click();
     CHECK(table.result() == QDialog::Accepted && scene.refs.isEmpty() && network.calls == 21);
@@ -878,6 +935,7 @@ int main(int argc, char **argv) {
         testCharacter(QDir(temp.filePath("Personajes")));
         testHub(QDir(QDir(temp.path()).canonicalPath() + "/Inicio"));
         testTurnaround();
+        testCutout();
         testStudio(QDir(temp.path()));
         testExample(QDir(temp.path()));
         std::cout << "OK references (offline)\n";

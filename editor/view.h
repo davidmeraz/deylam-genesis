@@ -158,7 +158,7 @@ class View : public QVulkanWindow {
         return identityMode && expressionMode &&
                std::ranges::any_of(scene.refs.keys(), [](const auto &k) { return k == "face_front" || k.startsWith("expression_"); });
     }
-    bool portraitReferences() const { return faceReferences() || hairReferences() || expressionReferences(); }
+    bool portraitReferences() const { return faceReferences() || hairReferences() || expressionReferences() || garmentReferences(); }
     bool motionMode = false, showBones = false, showStrain = false, showContacts = false;
     bool anatomyRig = false, rigAxes = true, weightMap = false;
     int skinOpacity = 32;
@@ -204,6 +204,13 @@ class View : public QVulkanWindow {
     }
     bool hairOverlay = false;
     int hairOpacity = 38;
+    bool garmentOverlay = false;
+    int garmentOpacity = 38;
+    QString garmentShown = "full"; // Drawing next to the model in Vestimenta: the whole outfit or one garment
+    static QString garmentKey(const QString &garment, const QString &side) { return garment == "full" ? side : "wear_" + garment + "_" + side; }
+    bool garmentReferences() const {
+        return atelierMode && std::ranges::any_of(scene.refs.keys(), [](const auto &k) { return k == "front" || k.startsWith("wear_"); });
+    }
     QMap<int, QColor> rootColors;
     bool strandsMode = false, showGuide = true, hairOnly = false;
     QString hairXray = "off";

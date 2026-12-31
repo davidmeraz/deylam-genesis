@@ -1,4 +1,5 @@
 #include "sunburst.h"
+#include "cutout.h"
 #include <QCache>
 #include <QSet>
 #include <QtConcurrent>
@@ -28,7 +29,7 @@ QByteArray encodeGuide(const QImage &image) {
     QPainter painter(&pixels);
     painter.setCompositionMode(QPainter::CompositionMode_Source);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    painter.drawImage(pixels.rect(), image);
+    painter.drawImage(pixels.rect(), onPaper(image));
     painter.end();
     QBuffer buffer;
     buffer.open(QIODevice::WriteOnly);

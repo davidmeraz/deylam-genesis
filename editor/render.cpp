@@ -1,5 +1,6 @@
 #include <optional>
 #include "volume.h"
+#include "cutout.h"
 #include "motion.h"
 #include "wardrobe.h"
 #include "drapery.h"
@@ -1144,6 +1145,10 @@ struct Renderer : QVulkanWindowRenderer {
                 r = w->faceOverlay && (s.cam.ortho || s.quad) && pane.side == "front" ? s.refs.value(View::expressionKey(w->expressionShown))
                                                                                      : Reference{};
                 r.opacity = w->faceOpacity * .01f;
+            } else if (w->garmentReferences() && (w->garmentOverlay || !w->comparePlates)) {
+                r = w->garmentOverlay && (s.cam.ortho || s.quad) ? s.refs.value(View::garmentKey(w->garmentShown, pane.side))
+                                                                 : Reference{};
+                r.opacity = w->garmentOpacity * .01f;
             } else if (w->hairReferences() && (w->hairOverlay || !w->comparePlates)) {
                 r = w->hairOverlay && (s.cam.ortho || s.quad) ? s.refs.value("hair_" + pane.side)
                                                              : Reference{};
@@ -1175,7 +1180,7 @@ struct Renderer : QVulkanWindowRenderer {
                 float cx = rect.center().x() + origin.x() * rect.width() / 2 + r.x * h;
                 cy = rect.center().y() - origin.y() * rect.height() / 2 + r.y * h;
                 p.setOpacity(r.opacity);
-                p.drawImage(QRectF(cx - b / 2, cy - h / 2, b, h), r.image);
+                p.drawImage(QRectF(cx - b / 2, cy - h / 2, b, h), withoutPaper(r.image));
                 p.setOpacity(1);
             }
             if (w->limb().active) {

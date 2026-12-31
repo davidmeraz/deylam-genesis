@@ -4,7 +4,7 @@
 #include <QWidget>
 #include <functional>
 namespace deylam {
-// Two pages of two strips: hair and body, face and expressions. The heights of the model cross the views of each strip.
+// Three pages of two strips: hair and body, face and expressions, garments. The heights of the model cross the views of each strip.
 class ReferenceBoard final : public QWidget {
   public:
     struct Cell {
@@ -33,7 +33,7 @@ class ReferenceBoard final : public QWidget {
     QMap<QString, ViewFrame> frames;
     QMap<QString, QList<HeightLine>> lines;
     QElapsedTimer spin;
-    QStringList rows(int page) const;
+    static QList<QStringList> strips(int page); // The garments go two to a strip
     int cellAt(QPoint) const;
     void paintCircle(QPainter &, const QRectF &, const Cell &) const;
     void paintEvent(QPaintEvent *) override;

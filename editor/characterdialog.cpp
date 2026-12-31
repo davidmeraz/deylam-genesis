@@ -1,4 +1,5 @@
 #include "characterdialog.h"
+#include "cutout.h"
 #include "atelier.h"
 #include "pieces.h"
 #include "referenceplate.h"
@@ -127,7 +128,7 @@ CharacterDialog::CharacterDialog(QWidget *parent, const Scene &scene, QString pi
     });
     for (const auto &picture : pictures) {
         auto *item = new QListWidgetItem(
-            QIcon(QPixmap::fromImage(picture.image.scaled(128, 128, Qt::KeepAspectRatio, Qt::SmoothTransformation))), {});
+            QIcon(QPixmap::fromImage(withoutPaper(picture.image).scaled(128, 128, Qt::KeepAspectRatio, Qt::SmoothTransformation))), {});
         item->setData(Qt::UserRole, picture.image);
         item->setToolTip(picture.label);
         drawings->addItem(item);

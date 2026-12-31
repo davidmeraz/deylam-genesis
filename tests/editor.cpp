@@ -1,5 +1,6 @@
 // The main window with its real panels. Its entry point is renamed to build it here.
 #define main editorMain
+#include "cutout.h"
 #include "character.h"
 #include "referenceboard.h"
 #include "referenceplate.h"
@@ -41,6 +42,13 @@ static QStringList zones(Studio &w) {
                 action && button->property("zone").toBool() && button->isVisibleTo(bar))
                 names << action->objectName().mid(10);
     return names;
+}
+// The desktop can take a moment to put the viewport on screen after the panels change.
+static bool shown(Studio &w) {
+    QApplication::processEvents();
+    for (QDeadlineTimer limit(10000); !w.v->isExposed() && !limit.hasExpired();)
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+    return w.v->isExposed();
 }
 static void press(Studio &w, const QString &name) {
     auto *action = w.findChild<QAction *>(name);
@@ -396,8 +404,11 @@ static int environments(Studio &w) {
     press(w, "new");
     press(w, "creationMode");
     if (!check(w.creationAction) || w.v->workspace() != "hands" || w.s.meshes.size() != count ||
-        w.s.meshes.first().points != first || w.history.cursor != edits || w.path != characterFile)
+        w.s.meshes.first().points != first || w.history.cursor != edits || w.path != characterFile) {
+        std::cerr << "Back to " << w.v->workspace().toStdString() << ", " << w.s.meshes.size() << " of " << count << " pieces, step "
+                  << w.history.cursor << " of " << edits << ", " << w.path.toStdString() << '\n';
         return failed();
+    }
     return 0;
 }
 // The corner of the viewport turns the camera with the mouse.
@@ -483,7 +494,8 @@ static int compass(Studio &w) {
     // Saved pictures leave the controls out.
     press(w, "workspace_body");
     mouse(QEvent::MouseMove, v.compassCenter(), Qt::NoButton);
-    QApplication::processEvents();
+    if (!shown(w)) // A picture of a window that is not on screen comes back empty
+        return failed();
     const auto screen = v.grab(), picture = w.snap();
     const QRect corner(QPoint(int((v.compassCenter().x() - 50) * v.devicePixelRatio()), 0),
                        QSize(int(100 * v.devicePixelRatio()), int(120 * v.devicePixelRatio())));
@@ -1161,8 +1173,18 @@ static int limbs(Studio &w) {
         // With the drawing opaque only its figure is left, right where the model was.
         auto frame = [&](bool overlay) {
             zone.overlay = overlay;
-            for (auto &r : zone.refs)
+            for (auto &r : zone.refs) {
                 r.opacity = 1;
+                if (r.image.isNull())
+                    continue;
+                // The paper is not shown, so the figure takes a color that the viewport does not have.
+                auto figure = withoutPaper(r.image);
+                QPainter p(&figure);
+                p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+                p.fillRect(figure.rect(), Qt::red);
+                p.end();
+                r.image = figure;
+            }
             w.v->refresh(false);
             QApplication::processEvents();
             return w.v->grab().convertToFormat(QImage::Format_RGB32);
@@ -1177,7 +1199,8 @@ static int limbs(Studio &w) {
                 for (int x = model.width() / 5; x < model.width() * 4 / 5; ++x) {
                     const auto c = model.pixelColor(x, y);
                     const bool solid = qGray(c.rgb()) > 40;
-                    const bool ink = qGray(drawn.pixel(x, y)) < 90;
+                    const auto seen = drawn.pixelColor(x, y);
+                    const bool ink = seen.red() > 150 && seen.green() < 80 && seen.blue() < 80;
                     both += solid && ink;
                     any += solid || ink;
                 }

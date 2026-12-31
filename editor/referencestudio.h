@@ -89,6 +89,8 @@ class ReferenceStudio final : public QDialog {
     QComboBox *quality;
     QPushButton *drawOrigin, *fixOrigin, *fromModel, *advance, *redo, *fix, *look, *cancel, *skip;
     QList<QCheckBox *> uses;
+    QWidget *wardrobe;
+    QMap<QString, QCheckBox *> worn; // The garments that the character has
     void buildSteps(QVBoxLayout *);
     QWidget *originPage();
     QWidget *viewsPage();
@@ -102,10 +104,10 @@ class ReferenceStudio final : public QDialog {
     int guideOf(int cell) const;
     QString frontOf(int cell) const; // Its file
     // Views are asked in rounds, because each one needs the previous drawings.
-    enum Round { Fronts, Views, Faces, Expressions, Rounds };
+    enum Round { Fronts, Views, Faces, Expressions, Garments, GarmentViews, Rounds };
     Round roundOf(int cell) const;
     QList<int> missing(Round) const;
-    Round next() const; // Rounds when nothing is left
+    Round next() const; // The page at sight goes first. Rounds when nothing is left
     void addVersion(int cell, const QString &file, bool fixed = false);
     void start(QList<Job>);
     void send(Job, const QString &token);

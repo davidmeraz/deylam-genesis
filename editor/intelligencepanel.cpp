@@ -1,4 +1,5 @@
 #include "intelligencepanel.h"
+#include "cutout.h"
 #include "intelligence.h"
 #include "identity.h"
 #include <QtWidgets>
@@ -122,7 +123,7 @@ void IntelligencePanel::sync() {
         images[name] = image.cacheKey();
         buttons[name]->setIcon(image.isNull()
                                    ? QIcon()
-                                   : QIcon(QPixmap::fromImage(image.scaled(56, 64, Qt::KeepAspectRatio,
+                                   : QIcon(QPixmap::fromImage(withoutPaper(image).scaled(56, 64, Qt::KeepAspectRatio,
                                                                            Qt::SmoothTransformation))));
         status->setToolTip({});
         status->setText("Analiza las tres siluetas para obtener una propuesta.");

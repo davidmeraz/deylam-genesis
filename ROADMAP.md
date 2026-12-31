@@ -71,6 +71,7 @@
 | 0.79.0 Inicio ordenado y vistas a la vez | Personajes con su mejor atuendo, una sola escena por tarjeta y proyectos que se envían a la papelera. Vistas dibujadas en paralelo. |
 | 0.80.0 Editor despejado | Sin barra lateral ni botones duplicados. Propiedades por secciones en rostro, expresión y cabello. Orientador en el visor y una sola barra superior. |
 | 0.81.0 Rostro propio | Bases sin rostro. Referencias desde arriba, del rostro sin cabello y de las expresiones. |
+| 0.82.0 Prendas por separado | Referencias de cada prenda, panel propio en Vestimenta y dibujos sin fondo. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
 Las versiones posteriores a 0.52.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

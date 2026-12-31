@@ -392,7 +392,7 @@ void Studio::resetView() {
     v->sculptRegion = "all";
     v->curvatureMap = v->reliefMap = false;
     v->armTest = v->legTest = 0;
-    v->hideHair = v->bodyPose = v->bodyOverlay = v->faceOverlay = v->hairOverlay = false;
+    v->hideHair = v->bodyPose = v->bodyOverlay = v->faceOverlay = v->hairOverlay = v->garmentOverlay = false;
     v->hairOnly = false;
     v->hairXray = "off";
     v->xrayOpacity = 45;

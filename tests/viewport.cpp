@@ -410,6 +410,28 @@ int main(int argc, char **argv) {
             return failed();
         v.expressionShown = "neutral";
         v.expressionMode = false;
+        // The garments have their own panel, with the overlay off until it is asked.
+        const auto camera = s.cam;
+        s.refs["wear_cape_front"].image = s.refs["wear_cape_back"].image = QImage(12, 16, QImage::Format_ARGB32);
+        v.identityMode = false;
+        v.atelierMode = true;
+        PortraitReferences wardrobe(v, [&](J j) { execute(s, j); return true; }, PortraitReferences::Garment);
+        wardrobe.sync();
+        auto *cape = wardrobe.findChild<QPushButton *>("wear_cape"), *boots = wardrobe.findChild<QPushButton *>("wear_boots");
+        auto *layer = wardrobe.findChild<QCheckBox *>("garmentOverlay");
+        if (!v.garmentReferences() || !cape || !cape->isEnabled() || !boots || boots->isEnabled() || !layer || layer->isChecked())
+            return failed();
+        execute(s, {{"command", "camera.set"}, {"view", "back"}});
+        cape->click(); // Keeps looking from behind
+        if (v.garmentShown != "cape" || !cape->isChecked() || s.cam.side != "back")
+            return failed();
+        layer->click();
+        if (!v.garmentOverlay || v.faceOverlay)
+            return failed();
+        v.garmentOverlay = v.atelierMode = false;
+        v.garmentShown = "full";
+        v.identityMode = true;
+        s.cam = camera;
         s.refs = refs;
     }
     auto *link = face.findChild<QCheckBox *>("useSculptedHead");

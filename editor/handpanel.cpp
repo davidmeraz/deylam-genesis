@@ -1,4 +1,5 @@
 #include "handpanel.h"
+#include "cutout.h"
 #include "theme.h"
 #include <QtWidgets>
 
@@ -40,7 +41,7 @@ class HandPlate : public QWidget {
         QRect target({}, size);
         target.moveCenter(rect().center());
         p.setRenderHint(QPainter::SmoothPixmapTransform);
-        p.drawImage(target, image);
+        p.drawImage(target, withoutPaper(image));
     }
 
   private:

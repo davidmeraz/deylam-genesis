@@ -11,7 +11,7 @@ class ReferencePlate;
 class Section;
 class PortraitReferences : public QWidget {
   public:
-    enum Kind { Face, Hair, Expression };
+    enum Kind { Face, Hair, Expression, Garment };
 
   private:
     View &view;

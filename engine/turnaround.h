@@ -2,8 +2,9 @@
 #include "scene.h"
 #include <optional>
 namespace deylam {
-// Drawings of a character: its head with hair, its dressed body, the head without hair and its expressions.
-inline const QStringList turnaroundRows{"head", "body", "face", "expression"};
+// Drawings of a character: its head with hair, its dressed body, the head without hair, its expressions and each garment alone.
+inline const QStringList turnaroundRows{"head", "body", "face", "expression", "clothes", "belt", "cape", "boots"};
+inline bool isGarment(const QString &row) { return turnaroundRows.indexOf(row) >= 4; }
 QStringList turnaroundViews(const QString &row); // The front, or the first expression, comes first
 // Square window over the model. A drawing made on a capture of it lands in the same place.
 struct ViewFrame {
