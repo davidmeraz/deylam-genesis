@@ -1,4 +1,4 @@
-#include "animation/sequence.h"
+#include "animation/motiongraph.h"
 #include <QTemporaryDir>
 #include <iostream>
 using namespace deylam;
@@ -191,6 +191,43 @@ int main() try {
     before.close();
     const auto older = Sequence::read(before.fileName()).tracks.first();
     CHECK(older.clips.size() == 1 && older.clips[0].id == "Run" && older.clips[0].start == 7 && !older.clips[0].loop);
+    // The graph places each animation in a family and turns the joins of the timeline into links.
+    const auto chain = [](const QStringList &ids) {
+        QList<StageClip> list;
+        for (const auto &id : ids)
+            list << StageClip{id};
+        return list;
+    };
+    auto tree = motionGraph({"Idle", "Walk", "Run"}, chain({"Idle", "Walk", "Run", "Walk", "Run", "Idle"}));
+    CHECK(tree.nodes.size() == 5 && tree.links.size() == 4 && tree.where.size() == 3);
+    CHECK(tree.links[1].from == "Walk" && tree.links[1].to == "Run" && tree.links[1].clips == QList<int>({2, 4}));
+    const auto &walkNode = tree.nodes.at(tree.where["Walk"]);
+    CHECK(walkNode.family == "Movement" && tree.nodes.at(walkNode.parent).leaves == 2);
+    CHECK(walkNode.place.x() * tree.nodes.at(tree.where["Idle"]).place.x() < 0);
+    tree = motionGraph({"Idle", "Walk", "Run"}, chain({"Walk", "Run"}), {"Movement"});
+    CHECK(tree.where["Walk"] == tree.where["Run"] && tree.nodes.at(tree.where["Run"]).folded);
+    // Hundreds of names group by their common start and never share a place.
+    QStringList many;
+    for (const auto *kind : {"Walk", "Run", "Jump", "Swim", "Attack_Sword", "Attack_Bow"})
+        for (const auto *way : {"Start", "Loop", "Stop"})
+            for (int k = 0; k < 20; ++k)
+                many << QString("%1_%2_%3").arg(kind, way).arg(k);
+    many << "Walk" << "Walk_Start";
+    tree = motionGraph(many, {});
+    CHECK(tree.where.size() == many.size());
+    QSet<std::pair<int, int>> places;
+    int ends = 0;
+    for (int i = 0; i < tree.nodes.size(); ++i) {
+        const auto &n = tree.nodes.at(i);
+        CHECK(n.parent < i);
+        ends += !n.id.isEmpty();
+        if (!n.id.isEmpty()) {
+            CHECK(tree.where.value(n.id) == i && !n.label.isEmpty());
+            places << std::pair{qRound(n.place.x()), qRound(n.place.y())};
+        }
+    }
+    CHECK(ends == many.size() && places.size() == ends);
+    CHECK(motionGraph({}, {}).nodes.empty());
     Sequence path;
     path.tracks << runner;
     path.tracks.first().advance = false;

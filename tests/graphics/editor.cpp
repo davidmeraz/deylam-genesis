@@ -1,4 +1,5 @@
 #include "studio/animationstudio.h"
+#include "studio/motionmap.h"
 #include "animation/sequence.h"
 // The main window with its real panels. Its entry point is renamed to build it here.
 #define main editorMain
@@ -1414,6 +1415,25 @@ int main(int argc, char **argv) {
                 split->setSizes({split->height() - 420, 420});
                 QApplication::processEvents();
                 require(lanes->height() > before, "The timeline must grow");
+                // The graph shows the same clips. A click goes to an animation and a double click adds one.
+                window->findChild<QPushButton *>("stageGraphPage")->click();
+                QApplication::processEvents();
+                auto *map = dynamic_cast<MotionMap *>(window->findChild<QWidget *>("stageGraph"));
+                require(map && map->isVisible() && !lanes->isVisible(), "The graph must replace the timeline");
+                const auto press = [&](const QString &id, bool twice) {
+                    const auto point = map->spot(id);
+                    for (auto type : {twice ? QEvent::MouseButtonDblClick : QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+                        QMouseEvent event(type, point, map->mapToGlobal(point), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                        QApplication::sendEvent(map, &event);
+                    }
+                };
+                press("Run", false);
+                require(frame->value() == 110 && motion->currentText() == "Run", "The graph must go to the run");
+                const auto lit = map->grab().toImage();
+                press("Walk", false);
+                require(frame->value() == 0 && map->grab().toImage() != lit, "The graph must light the walk");
+                window->findChild<QPushButton *>("stageTimelinePage")->click();
+                require(lanes->isVisible(), "The timeline must return");
                 // Without repeat, playback stops on the last frame.
                 window->findChild<QPushButton *>("stageLast")->click();
                 require(frame->value() == sequence.frames - 1, "The end button must reach the last frame");

@@ -60,6 +60,7 @@ target_link_libraries(genesis-viewport PUBLIC
 
 add_library(genesis-studio STATIC
     ../editor/studio/animationstudio.cpp
+    ../editor/studio/motionmap.cpp
     ../editor/panels/brushpanel.cpp
     ../editor/panels/objectpanel.cpp
     ../editor/panels/topologypanel.cpp

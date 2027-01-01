@@ -1,5 +1,6 @@
 #include "studio/animationstudio.h"
 #include "animation/sequence.h"
+#include "studio/motionmap.h"
 #include "ui/iconstyle.h"
 #include "viewport/view.h"
 #include <QChronoTimer>
@@ -40,24 +41,8 @@ class Lanes final : public QWidget {
     float unit() const { return float(width() - left - 20) / std::max(seq.frames - 1, 1); }
     float x(float f) const { return left + unit() * f; }
     int frameAt(float pixel) const { return qRound((pixel - left) / unit()); }
-    static QColor color(const QString &id) {
-        if (id == "Static")
-            return QColor("#7d8694");
-        if (id == "Idle")
-            return QColor("#5b93e6");
-        if (id == "Walk")
-            return QColor("#4fc08d");
-        if (id == "Run")
-            return QColor("#f0a63c");
-        int hue = 0;
-        for (const QChar c : id)
-            hue = (hue * 31 + c.unicode()) % 360;
-        return QColor::fromHsv(hue, 150, 225);
-    }
-    static QColor mix(QColor a, QColor b, float t) {
-        return QColor::fromRgbF(std::lerp(a.redF(), b.redF(), t), std::lerp(a.greenF(), b.greenF(), t),
-                                std::lerp(a.blueF(), b.blueF(), t));
-    }
+    static QColor color(const QString &id) { return motionColor(id); }
+    static QColor mix(QColor a, QColor b, float t) { return mixColor(a, b, t); }
     int laneHeight(int lane) const {
         return lane == selected ? std::max(tall, height() - ruler - int(seq.tracks.size() - 1) * compact) : compact;
     }
@@ -389,6 +374,9 @@ class AnimationStudio final : public QWidget {
     StageView *view = new StageView;
     Lanes *lanes = new Lanes(seq);
     QScrollArea *scroll = new QScrollArea;
+    MotionMap *graph = new MotionMap(seq);
+    QStackedWidget *pages = new QStackedWidget;
+    QPushButton *timelinePage = nullptr, *graphPage = nullptr;
     QWidget *panel = new QWidget;
     QLabel *name = new QLabel;
     QComboBox *clip = new QComboBox;
@@ -423,6 +411,7 @@ class AnimationStudio final : public QWidget {
         advance->setEnabled(track().travels());
         removeClip->setEnabled(track().clips.size() > 1);
         lanes->update();
+        graph->sync(lanes->selected);
     }
     void placeClip(int from, int frames) {
         if (lanes->selected < 0)
@@ -433,7 +422,7 @@ class AnimationStudio final : public QWidget {
         showClip();
         redraw();
     }
-    void addClip() {
+    void addClip(const QString &id = {}) {
         pause();
         auto &t = track();
         const auto options = t.motions();
@@ -441,7 +430,7 @@ class AnimationStudio final : public QWidget {
         // Offer the next motion in the list, so a walk is followed by a run.
         const int next = std::min<int>(options.indexOf(t.clips.at(index).id) + 1, options.size() - 1);
         try {
-            lanes->selectedClip = t.insert(options.at(next), lanes->frame, 12);
+            lanes->selectedClip = t.insert(id.isEmpty() ? options.at(next) : id, lanes->frame, 12);
             changed();
             showClip();
             redraw();
@@ -459,7 +448,7 @@ class AnimationStudio final : public QWidget {
         if (!timer.isActive())
             return;
         timer.stop();
-        lanes->live = false;
+        lanes->live = graph->live = false;
         showPlaying(false);
         redraw(); // Settle on the whole frame that edits and keys refer to.
     }
@@ -500,6 +489,7 @@ class AnimationStudio final : public QWidget {
         else
             view->refresh();
         lanes->moveTo(moment);
+        graph->moveTo(moment);
         // The fields only show whole frames.
         if (timer.isActive() && shown == lanes->frame)
             return;
@@ -527,6 +517,7 @@ class AnimationStudio final : public QWidget {
         lanes->selected = index;
         lanes->selectedClip = index < 0 ? 0 : seq.tracks.at(index).clipAt(lanes->frame);
         lanes->fit();
+        graph->sync(index);
         panel->setEnabled(index >= 0);
         insertClip->setEnabled(index >= 0);
         clip->clear();
@@ -584,13 +575,23 @@ class AnimationStudio final : public QWidget {
     }
     void resizeEvent(QResizeEvent *event) override {
         QWidget::resizeEvent(event);
+        arrange();
+    }
+    void showPage(bool tree) {
+        pages->setCurrentIndex(tree);
+        graphPage->setChecked(tree);
+        timelinePage->setChecked(!tree);
+        arrange();
+    }
+    void arrange() {
         const bool narrow = width() < 1100;
         brand->setVisible(width() >= 900);
         options->setVisible(narrow);
         for (auto *toggle : std::as_const(toggles))
             toggle->setVisible(!narrow);
         if (!ownHeight) {
-            const int timeline = std::clamp(height() * 32 / 100, 260, 420);
+            // The graph is as tall as it is wide, so it gets more of the window.
+            const int timeline = pages->currentIndex() ? std::clamp(height() * 48 / 100, 260, 620) : std::clamp(height() * 32 / 100, 260, 420);
             split->setSizes({height() - timeline, timeline});
         }
         if (!ownWidth) {
@@ -939,7 +940,7 @@ class AnimationStudio final : public QWidget {
                 return pause();
             first = !repeat->isChecked() && lanes->frame == seq.frames - 1 ? 0 : lanes->frame;
             clock.start();
-            lanes->live = true;
+            lanes->live = graph->live = true;
             timer.start();
             showPlaying(true);
         });
@@ -972,6 +973,16 @@ class AnimationStudio final : public QWidget {
         where->addWidget(frame);
         time->setObjectName("stageTime");
         where->addWidget(time);
+        where->addSpacing(8);
+        timelinePage = quiet(button(where, "", [this] { showPage(false); }), "M3 17H8Q11 17 12 12Q13 7 16 7H21M8 17V17.1M16 7V7.1", "Timeline");
+        timelinePage->setObjectName("stageTimelinePage");
+        graphPage = quiet(button(where, "", [this] { showPage(true); }),
+                          "M9 12A3 3 0 1 1 3 12A3 3 0 1 1 9 12M21 5A2 2 0 1 1 17 5A2 2 0 1 1 21 5M21 19A2 2 0 1 1 17 19A2 2 0 1 1 21 19M9 11L17 6M9 13L17 18",
+                          "Animation graph");
+        graphPage->setObjectName("stageGraphPage");
+        for (auto *page : {timelinePage, graphPage})
+            page->setCheckable(true);
+        timelinePage->setChecked(true);
         where->addStretch();
         editing->addStretch();
         insertClip = quiet(button(editing, "Clip", [this] { addClip(); }), "M12 5V19M5 12H19", "Add a clip at the current frame");
@@ -1000,7 +1011,17 @@ class AnimationStudio final : public QWidget {
         scroll->setWidget(lanes);
         scroll->setFrameShape(QFrame::NoFrame);
         scroll->setMinimumHeight(120);
-        bottom->addWidget(scroll, 1);
+        pages->setObjectName("stagePages");
+        pages->addWidget(scroll);
+        pages->addWidget(graph);
+        bottom->addWidget(pages, 1);
+        graph->go = [this](int index, int f) {
+            pause();
+            lanes->selectedClip = index;
+            showClip();
+            seek(f);
+        };
+        graph->add = [this](const QString &id) { addClip(id); };
         lanes->seek = [this](int f) { seek(f); };
         lanes->pick = [this](int track, int index) {
             if (track != lanes->selected)

@@ -1,4 +1,5 @@
 add_library(genesis
+    ../engine/animation/motiongraph.cpp
     ../engine/animation/sequence.cpp
     ../engine/anatomy/anatomy.cpp
     ../engine/anatomy/feet.cpp
