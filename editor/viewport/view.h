@@ -37,7 +37,9 @@ class View : public QVulkanWindow {
     Scene scene, base;
     bool studioLighting = false;
     QList<QList<V>> stageRigs;
-    int revision = 1, geom = 1, frames = 0;
+    bool stageMarks = false;      // Metre lines that make travel visible.
+    std::optional<V> stageCenter; // The floor accompanies a followed character.
+    int revision = 1, geom = 1, posed = 0, frames = 0;
     bool anatomyMode = false, measurements = true;
     bool bodyMode = false, expressionMode = false, bodyPose = false, bodyOverlay = false;
     struct LimbStudy {
@@ -267,6 +269,12 @@ class View : public QVulkanWindow {
         geom += mesh;
         if (moved)
             moved();
+        requestUpdate();
+    }
+    // The same meshes moved. Colors, faces and, without visible rigs, the overlay stay as they are.
+    void refreshPose() {
+        posed++;
+        revision += !stageRigs.empty();
         requestUpdate();
     }
     A inkPath;

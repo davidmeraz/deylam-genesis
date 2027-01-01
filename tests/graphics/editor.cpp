@@ -1313,7 +1313,12 @@ int main(int argc, char **argv) {
         execute(prop, {{"command", "mesh.create"}, {"type", "cube"}});
         save(prop, cube, {});
         Sequence sequence;
-        sequence.tracks << StageTrack::fromFile(cube);
+        Scene body;
+        execute(body, {{"command", "anatomy.create"}, {"profile", "male"}});
+        const auto runner = folder.filePath("Runner.dgp");
+        save(body, runner, {});
+        sequence.tracks << StageTrack::fromFile(cube) << StageTrack::fromFile(runner);
+        sequence.tracks.last().select("Run");
         const auto shot = folder.filePath("Test.dgseq");
         sequence.write(shot);
         bool playing = false;
@@ -1330,15 +1335,39 @@ int main(int argc, char **argv) {
             auto *rig = window->findChild<QCheckBox *>("stageRig");
             auto *floor = window->findChild<QCheckBox *>("stageFloor");
             require(rig && !rig->isChecked() && floor && floor->isChecked(), "Missing stage view options");
+            auto *logo = window->findChild<QLabel *>("stageLogo");
+            auto *brand = window->findChild<QLabel *>("hubBrand");
+            require(logo && !logo->pixmap().isNull() && brand && brand->text() == "Deylam Genesis", "Missing Genesis brand");
             rig->click();
             floor->click();
             floor->click();
             auto *play = window->findChild<QPushButton *>("stagePlay");
             if (play)
                 play->click();
-            QTimer::singleShot(400, window, [&, window] {
+            QTimer::singleShot(400, window, [&, window, play] {
                 auto *frame = window->findChild<QSpinBox *>("stageFrame");
                 playing = frame && frame->value() > 0;
+                play->click();
+                View *stage = nullptr;
+                for (auto *candidate : QGuiApplication::allWindows())
+                    if (auto *view = dynamic_cast<View *>(candidate); view && view->studioLighting)
+                        stage = view;
+                require(stage && stage->supportsGrab(), "Missing stage viewport");
+                // Playback only moves the vertices. It must draw the same image as a full rebuild.
+                auto *follow = window->findChild<QCheckBox *>("stageFollow");
+                require(follow && follow->isChecked() && stage->stageCenter && stage->stageCenter->z() > .1f,
+                        "The camera must follow the runner");
+                const V chased = stage->scene.cam.target;
+                follow->click();
+                require(!stage->stageCenter && chased.z() - stage->scene.cam.target.z() > .1f, "The camera must return");
+                follow->click();
+                require((stage->scene.cam.target - chased).length() < .001f, "The camera lost the runner");
+                const auto still = stage->grab();
+                stage->scene.meshes.first().transform.position += V(.3f, .2f, 0);
+                stage->refreshPose();
+                const auto moved = stage->grab();
+                stage->refresh();
+                require(!moved.isNull() && moved != still && moved == stage->grab(), "Playback and rebuild differ");
                 window->close();
             });
         });

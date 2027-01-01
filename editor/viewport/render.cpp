@@ -1,4 +1,5 @@
 #include <QPainterPath>
+#include <QtConcurrentMap>
 #include <optional>
 #include "anatomy/volume.h"
 #include "references/cutout.h"
@@ -170,6 +171,12 @@ struct Renderer : QVulkanWindowRenderer {
     VkPipeline pipes[9]{};
     int elixirCount = 0, glassCount = 0, essenceCount = 0, auraCount = 0;
     int hairStart = 0;
+    struct StagePart {
+        QString name;
+        int base, count;
+    };
+    QList<StagePart> stageParts;
+    int floorStart = -1, posed = 0, content = 0;
     Frame frames[3];
     QList<Vertex> vertices;
     QList<uint32_t> indices;
@@ -725,45 +732,89 @@ struct Renderer : QVulkanWindowRenderer {
 
     // The receiver belongs only to the viewport. Project posed vertices onto
     // a small density map, soften it, then shade a matte floor at world Y=0.
+    static constexpr int floorSide = 193;
     void studioFloor() {
-        constexpr int n = 193, mid = n / 2;
-        float radius = 4.f;
-        for (const auto &v : std::as_const(vertices))
-            radius = std::max(radius, 1.6f * std::max(qAbs(v.p.x()), qAbs(v.p.z())));
+        constexpr int n = floorSide;
+        floorStart = vertices.size();
+        vertices.resize(floorStart + n * n);
+        shadeFloor();
+        for (int z = 1; z < n; ++z)
+            for (int x = 1; x < n; ++x) {
+                const uint32_t k = floorStart + z * n + x;
+                indices << k - n - 1 << k - 1 << k << k - n - 1 << k << k - n;
+            }
+    }
+    void shadeFloor() {
+        constexpr int n = floorSide, mid = n / 2;
+        const auto *posed = vertices.constData();
+        // Assets left behind must not stretch a floor that follows a character.
+        const V center = w->stageCenter.value_or(V{});
+        float radius = w->stageCenter ? 7.f : 4.f;
+        if (!w->stageCenter)
+            for (int i = 0; i < floorStart; ++i)
+                radius = std::max(radius, 1.6f * std::max(qAbs(posed[i].p.x()), qAbs(posed[i].p.z())));
         const float step = radius / mid;
         QVector<float> density(n * n), temp(n * n);
-        for (const auto &v : std::as_const(vertices)) {
-            const float h = std::max(0.f, v.p.y());
-            const int x = mid + qRound((v.p.x() + .36f * h) / step);
-            const int z = mid + qRound((v.p.z() - .23f * h) / step);
+        auto *cells = density.data();
+        for (int i = 0; i < floorStart; ++i) {
+            const V p = posed[i].p - center;
+            const float h = std::max(0.f, p.y());
+            const int x = mid + qRound((p.x() + .36f * h) / step);
+            const int z = mid + qRound((p.z() - .23f * h) / step);
             if (x >= 0 && x < n && z >= 0 && z < n) {
-                auto &d = density[z * n + x];
+                auto &d = cells[z * n + x];
                 d = std::max(d, .32f / (1 + h) + .68f / (1 + 12 * h));
             }
         }
         for (int stride : {1, n, 1, n}) {
+            const float *from = density.constData();
+            float *to = temp.data();
             for (int z = 2; z < n - 2; ++z)
                 for (int x = 2; x < n - 2; ++x) {
                     const int i = z * n + x;
-                    temp[i] = (density[i - 2 * stride] + density[i + 2 * stride] +
-                               4 * (density[i - stride] + density[i + stride]) + 6 * density[i]) / 16;
+                    to[i] = (from[i - 2 * stride] + from[i + 2 * stride] +
+                             4 * (from[i - stride] + from[i + stride]) + 6 * from[i]) / 16;
                 }
             density.swap(temp);
         }
-        const uint32_t base = vertices.size();
+        auto *floor = vertices.data() + floorStart;
+        const float *shade = density.constData();
         for (int z = 0; z < n; ++z)
             for (int x = 0; x < n; ++x) {
                 const int i = z * n + x;
                 const V pos((x - mid) * step, -.003f, (z - mid) * step);
                 const float pool = std::max(0.f, 1.f - pos.lengthSquared() / (radius * radius));
                 V color = V(.145f, .17f, .22f) + pool * pool * V(.29f, .31f, .34f);
-                color *= 1.f - std::min(.62f, 1.26f * density[i]);
-                vertices.append(Vertex{pos, {0, 1, 0}, color, -1.f - pool});
-                if (x && z) {
-                    const uint32_t k = base + i;
-                    indices << k - n - 1 << k - 1 << k << k - n - 1 << k << k - n;
-                }
+                color *= 1.f - std::min(.62f, 1.26f * shade[i]);
+                const V place(center.x() + pos.x(), pos.y(), center.z() + pos.z());
+                floor[i] = Vertex{place, {0, 1, 0}, color, -1.f - pool};
+                floor[i].anatomy = QVector4D(place.x(), place.z(), 0, w->stageMarks);
             }
+    }
+    // Move the vertices of an unchanged set of meshes without rebuilding colors or faces.
+    bool repose() {
+        const Scene &s = w->display();
+        if (!w->studioLighting || celestial() || stageParts.size() != s.meshes.size())
+            return false;
+        for (int i = 0; i < stageParts.size(); ++i)
+            if (stageParts[i].name != s.meshes[i].name || stageParts[i].count != s.meshes[i].points.size())
+                return false;
+        auto *target = vertices.data();
+        QtConcurrent::blockingMap(std::as_const(stageParts), [&](const StagePart &part) {
+            const Mesh &m = s.meshes.at(&part - stageParts.constData());
+            const auto mat = m.transform.matrix();
+            const auto nm = mat.inverted().transposed();
+            for (int j = 0; j < part.count; ++j) {
+                auto &v = target[part.base + j];
+                v.p = mat.map(m.points[j]);
+                v.n = nm.mapVector(m.normals[j]).normalized();
+            }
+        });
+        if (floorStart >= 0)
+            shadeFloor();
+        posed = w->posed;
+        ++content;
+        return true;
     }
     void build() {
         const Scene &s = w->display();
@@ -776,6 +827,8 @@ struct Renderer : QVulkanWindowRenderer {
         strain = {};
         footProbe = {};
         footprints = {};
+        stageParts.clear();
+        floorStart = -1;
         const bool fitting = w->atelierMode && !s.anatomy.outfit.empty() && motionReady(s);
         if (fitting && (w->fittingArm || w->fittingLeg || duration(w->fittingMotion))) {
             Scene trial = s;
@@ -974,6 +1027,8 @@ struct Renderer : QVulkanWindowRenderer {
                 if (active && s.edit)
                     points.append({v.p, {}, V(.89, .76, 1)});
             }
+            if (w->studioLighting)
+                stageParts << StagePart{m.name, int(base), int(m.points.size())};
             const Vertex *temp = vertices.constData() + base;
             // Short corner marks leave glass and other material previews unobscured.
             if (w->objectMode && (active || w->selectedPieces.contains(m.name)) && !s.edit && !w->sculptMode && !w->topologyMode && !m.points.empty()) {
@@ -1102,6 +1157,8 @@ struct Renderer : QVulkanWindowRenderer {
         vertices += points;
         vertices.resize(std::max<qsizetype>(3, vertices.size()));
         built = w->geom;
+        posed = w->posed;
+        ++content;
     }
     bool celestial() const {
         auto mode = lineMode();
@@ -1368,19 +1425,25 @@ struct Renderer : QVulkanWindowRenderer {
         check(vkQueueWaitIdle(w->graphicsQueue()));
         auto sz = w->swapChainImageSize();
         auto &f = frames[w->currentFrame()];
-        if (built != w->geom)
+        if (built != w->geom || (posed != w->posed && !repose()))
             build();
         uploadPose(f);
         uploadInk(f);
         auto cb = w->currentCommandBuffer();
         const VkDeviceSize indexOffset = vertices.size() * sizeof(Vertex);
-        if (f.geom != built) {
+        if (f.geom != content) {
             // Keep repeated vertex fetches on the GPU, including the outline pass.
             const auto indexBytes = indices.size() * sizeof(uint32_t);
             const auto bytes = indexOffset + indexBytes;
             f.staging.allocate(w, bytes, false);
             f.geometry.allocate(w, bytes, true);
-            memcpy(f.staging.ptr, vertices.constData(), indexOffset);
+            constexpr VkDeviceSize block = 1 << 20;
+            QList<VkDeviceSize> blocks;
+            for (VkDeviceSize at = 0; at < indexOffset; at += block)
+                blocks << at;
+            QtConcurrent::blockingMap(blocks, [&, source = reinterpret_cast<const char *>(vertices.constData())](VkDeviceSize at) {
+                memcpy(static_cast<char *>(f.staging.ptr) + at, source + at, std::min(block, indexOffset - at));
+            });
             if (indexBytes)
                 memcpy(static_cast<char *>(f.staging.ptr) + indexOffset, indices.constData(),
                        indexBytes);
@@ -1391,7 +1454,7 @@ struct Renderer : QVulkanWindowRenderer {
             barrier.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_INDEX_READ_BIT;
             vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,
                                  0, 1, &barrier, 0, nullptr, 0, nullptr);
-            f.geom = built;
+            f.geom = content;
         }
         const bool hud = w->compass || !w->selectionBox.isEmpty() || !clean() || (!clip.empty() && w->showBones) || measuring();
         if (hud && painted != w->revision)

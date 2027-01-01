@@ -325,7 +325,15 @@ void main() {
     } else if (pc.mode == 0 && (pc.background >> 24) == 3u && strand < 0.) {
         // Dissolve the edge of the floor into the same light as the cyclorama.
         vec3 bg = studioBackdrop(viewNormal.xy / viewNormal.z);
-        outColor = vec4(mix(bg, tint, smoothstep(.0, .44, -strand - 1.)), 1.);
+        vec3 ground = tint;
+        if (body.w > .5) {
+            // One line per metre, faded where they would become denser than the pixels.
+            vec2 width = max(fwidth(body.xy), vec2(1e-5));
+            vec2 line = 1. - smoothstep(vec2(.006), vec2(.006) + 1.5 * width, abs(fract(body.xy + .5) - .5));
+            line *= 1. - smoothstep(.08, .35, width);
+            ground += .085 * max(line.x, line.y);
+        }
+        outColor = vec4(mix(bg, ground, smoothstep(.0, .44, -strand - 1.)), 1.);
     } else
         outColor=vec4(tint,1);
 }

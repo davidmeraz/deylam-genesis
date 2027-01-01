@@ -1,60 +1,72 @@
 #include "animation/sequence.h"
+#include "animation/locomotion.h"
 #include "appearance/celestial.h"
 #include "project/formats.h"
 #include "wardrobe/wardrobe.h"
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <QtConcurrentMap>
 
 namespace deylam {
-Transform StageTrack::at(int frame) const {
-    auto right = keys.lowerBound(frame);
+Transform StageTrack::at(float frame) const {
+    auto right = keys.lowerBound(int(std::ceil(frame)));
     if (right == keys.end())
         return keys.last();
     if (right == keys.begin() || right.key() == frame)
         return right.value();
     auto left = std::prev(right);
-    const float t = float(frame - left.key()) / (right.key() - left.key());
+    const float t = (frame - left.key()) / (right.key() - left.key());
     auto mix = [t](V a, V b) { return a + (b - a) * t; };
     const auto &a = left.value(), &b = right.value();
     return {mix(a.position, b.position), mix(a.rotation, b.rotation), mix(a.scale, b.scale)};
 }
+// The saved run of a character, under the name its author gave it.
+static QString savedRun(const Scene &s) {
+    for (const auto name : {"Correr", "Run"})
+        if (s.clips.contains(name) && duration(s.clips[name]))
+            return name;
+    return {};
+}
 QStringList StageTrack::clips() const {
-    QStringList result{"Static"};
     if (!motionReady(source))
-        return result;
-    if (duration(source.motion))
-        result << "Current";
-    for (const auto &name : source.clips.keys())
-        result << "Clip · " + name;
-    return result << "Walk" << "Run" << "Wave";
+        return {"Static"};
+    return {duration(source.motion) ? "Idle" : "Static", "Run"};
 }
 void StageTrack::select(const QString &id) {
     require(clips().contains(id), "Missing clip: " + id);
     Scene trial = source;
-    if (id.startsWith("Clip · "))
-        trial.motion = source.clips.value(id.mid(7));
-    else if (id != "Current" && id != "Static")
-        execute(trial, {{"command", "motion.create"}, {"clip", id.toLower()}});
+    if (id == "Run") {
+        if (const auto name = savedRun(source); !name.isEmpty())
+            trial.motion = source.clips[name];
+        else
+            execute(trial, {{"command", "motion.create"}, {"clip", "run"}});
+    }
 
     // Clip settings determine the palette layout, including hair chains,
     // cloth and corrective joints. Replace poses and bindings together.
     QList<Pose> samples;
     QList<QList<Skin>> bindings;
     QList<V> pivots;
+    Rig bones;
     if (motionReady(trial)) {
-        const Rig rig = skeleton(trial);
+        // The engine measures the stride from the planted feet, so the soles do not
+        // slide, and the hair and cape react to the real speed. It needs ground contact,
+        // which also prepares the soles of the skeleton.
+        if (id != "Static" && isGait(trial.motion))
+            trial.motion.rootMotion = trial.motion.rig.ground = true;
+        bones = skeleton(trial);
         for (int i = 0; i < JointCount; ++i)
-            pivots << rig[i];
+            pivots << bones[i];
         if (id != "Static") {
             require(duration(trial.motion) > 0, "Empty animation");
-            samples = sampleClip(rig, trial.motion);
+            samples = sampleClip(bones, trial.motion);
             std::optional<WardrobeBinding> clothes;
             if (!trial.anatomy.outfit.isEmpty())
-                clothes.emplace(trial, trial.meshes.constFirst(), &rig);
+                clothes.emplace(trial, trial.meshes.constFirst(), &bones);
             for (const auto &m : std::as_const(trial.meshes)) {
                 if (!m.visible || m.points.isEmpty())
                     continue;
-                bindings << (clothes ? clothes->skin(rig, m) : bindSkin(rig, m));
+                bindings << (clothes ? clothes->skin(bones, m) : bindSkin(bones, m));
                 require(bindings.last().size() == m.points.size(), "Incomplete skin binding");
             }
             require(bindings.size() == geometry.size(), "Mismatched animation geometry");
@@ -63,6 +75,8 @@ void StageTrack::select(const QString &id) {
     poses = std::move(samples);
     skins = std::move(bindings);
     rest = std::move(pivots);
+    rig = std::move(bones);
+    stride = poses.empty() ? 0 : poses.last().distance + poses.last().travel;
     clip = id;
 }
 StageTrack StageTrack::fromFile(const QString &path) {
@@ -100,64 +114,115 @@ StageTrack StageTrack::fromFile(const QString &path) {
         for (auto &n : mesh.normals)
             n = normal.mapVector(n).normalized();
         t.geometry << mesh;
+        t.looks << surface(s, mesh).settings();
     }
     require(!t.geometry.empty(), "No visible meshes in " + path);
-    t.select(motionReady(s) && duration(s.motion) ? "Current" : "Static");
+    t.select(t.clips().first());
     return t;
 }
-const Pose *StageTrack::poseAt(int frame) const {
-    const int local = frame - start;
-    if (local < 0 || poses.empty())
-        return nullptr;
-    return &poses.at(loop ? local % poses.size() : std::min<int>(local, poses.size() - 1));
+float StageTrack::distanceAt(float local) const {
+    const int count = poses.size(), last = count - 1;
+    if (local <= 0 || !count)
+        return 0;
+    const int whole = int(local);
+    if (!loop && whole >= last)
+        return poses.at(last).distance;
+    const auto &pose = poses.at(whole % count);
+    return whole / count * stride + pose.distance + pose.travel * (local - whole);
 }
-QList<V> StageTrack::jointsAt(int frame) const {
+V StageTrack::advanceAt(float frame) const {
+    if (!advance || !travels() || frame <= start)
+        return {};
+    const auto step = [this](float from, float to) {
+        return at(from).matrix().mapVector(V(0, 0, distanceAt(to - start) - distanceAt(from - start)));
+    };
+    if (keys.size() == 1)
+        return step(start, frame);
+    // Turning changes the heading from here on. It must not swing the path already covered.
+    V sum;
+    int f = start;
+    for (; f + 1 <= frame; ++f)
+        sum += step(f, f + 1);
+    return sum + step(f, frame);
+}
+Transform StageTrack::placeAt(float frame) const {
+    auto place = at(frame);
+    place.position += advanceAt(frame);
+    return place;
+}
+std::optional<Pose> StageTrack::poseAt(float frame) const {
+    const float local = frame - start;
+    if (local < 0 || poses.empty())
+        return {};
+    const int whole = int(local), last = poses.size() - 1;
+    if (!loop && whole >= last)
+        return poses.at(last);
+    return playbackPose(rig, poses, whole % poses.size(), local - whole);
+}
+QList<V> StageTrack::jointsAt(float frame) const {
     if (!visible || frame < start || rest.empty())
         return {};
-    const auto world = at(frame).matrix();
-    const auto *pose = poseAt(frame);
+    const auto world = placeAt(frame).matrix();
+    const auto pose = poseAt(frame);
     QList<V> result;
     for (int j = 0; j < rest.size(); ++j)
         result << world.map(pose ? pose->skin[j].map(rest[j]) : rest[j]);
     return result;
 }
-void StageTrack::draw(Scene &out, int frame, int index) const {
+void StageTrack::draw(Scene &out, float frame, int index) const {
     if (!visible || frame < start)
         return;
-    const Pose *pose = poseAt(frame);
-    const auto transform = at(frame);
+    const auto pose = poseAt(frame);
+    const auto transform = placeAt(frame);
+    struct Job {
+        int mesh, from, to;
+        V *points, *normals;
+    };
+    QList<Job> jobs;
+    out.meshes.reserve(out.meshes.size() + geometry.size());
     for (int i = 0; i < geometry.size(); ++i) {
         const auto &base = geometry.at(i);
         Mesh m = base;
         m.name = QString("%1/%2/").arg(index).arg(i) + base.name;
-        out.materials[m.name] = surface(source, base).settings();
+        out.materials[m.name] = looks.at(i);
         m.transform = transform;
         if (pose) {
-            const auto &binding = skins.at(i);
+            const int count = base.points.size();
+            m.points = QList<V>(count, Qt::Uninitialized);
+            if (base.normals.size() == count)
+                m.normals = QList<V>(count, Qt::Uninitialized);
             auto *points = m.points.data();
-            auto *normals = m.normals.size() == m.points.size() ? m.normals.data() : nullptr;
-            for (int j = 0; j < m.points.size(); ++j) {
-                const auto &skin = binding.at(j);
-                points[j] = SkinPoint{base.points.at(j), skin}.position(*pose);
-                if (normals) {
-                    const V normal = base.normals.at(j) + skin.normalDelta * pose->shapeWeights[int(skin.shape.w())];
-                    V n;
-                    if (skin.weights[0] == 255)
-                        n = pose->skin[skin.joints[0]].mapVector(normal);
-                    else if (pose->dualMix)
-                        n = pose->transform(skin).mapVector(normal);
-                    else
-                        for (int k = 0; k < 4; ++k)
-                            if (skin.weights[k])
-                                n += pose->skin[skin.joints[k]].mapVector(normal) * skin.weights[k];
-                    normals[j] = n.normalized();
-                }
-            }
+            auto *normals = base.normals.size() == count ? m.normals.data() : nullptr;
+            constexpr int chunk = 4096;
+            for (int from = 0; from < count; from += chunk)
+                jobs << Job{i, from, std::min(count, from + chunk), points, normals};
         }
         out.meshes << std::move(m);
     }
+    // Every vertex is independent, so a dense character is posed on all cores.
+    QtConcurrent::blockingMap(jobs, [&](const Job &job) {
+        const auto &base = geometry.at(job.mesh);
+        const auto &binding = skins.at(job.mesh);
+        for (int j = job.from; j < job.to; ++j) {
+            const auto &skin = binding.at(j);
+            job.points[j] = SkinPoint{base.points.at(j), skin}.position(*pose);
+            if (!job.normals)
+                continue;
+            const V normal = base.normals.at(j) + skin.normalDelta * pose->shapeWeights[int(skin.shape.w())];
+            V n;
+            if (skin.weights[0] == 255)
+                n = pose->skin[skin.joints[0]].mapVector(normal);
+            else if (pose->dualMix)
+                n = pose->transform(skin).mapVector(normal);
+            else
+                for (int k = 0; k < 4; ++k)
+                    if (skin.weights[k])
+                        n += pose->skin[skin.joints[k]].mapVector(normal) * skin.weights[k];
+            job.normals[j] = n.normalized();
+        }
+    });
 }
-void Sequence::draw(Scene &out, int frame) const {
+void Sequence::draw(Scene &out, float frame) const {
     out.meshes.clear();
     out.materials = {};
     out.selection = {};
@@ -179,6 +244,7 @@ void Sequence::write(const QString &path) const {
                   {"start", t.start},
                   {"visible", t.visible},
                   {"loop", t.loop},
+                  {"advance", t.advance},
                   {"keys", keys}};
     }
     auto bytes = QJsonDocument(J{{"genesisSequence", 1}, {"frames", frames}, {"tracks", list}}).toJson();
@@ -200,6 +266,7 @@ Sequence Sequence::read(const QString &path) {
         require(track.start >= 0 && track.start < limit, "Invalid start frame");
         track.loop = obj["loop"].toBool();
         track.visible = obj["visible"].toBool();
+        track.advance = obj["advance"].toBool(true);
         track.keys.clear();
         for (auto value : obj["keys"].toArray()) {
             auto key = value.toObject();
@@ -208,8 +275,12 @@ Sequence Sequence::read(const QString &path) {
             track.keys[f] = {vec(key["position"]), vec(key["rotation"]), vec(key["scale"])};
         }
         require(!track.keys.empty(), "Missing transform");
-        if (track.clip != obj["clip"].toString())
-            track.select(obj["clip"].toString());
+        // Scenes from before the list was reduced to Idle and Run keep opening.
+        auto id = obj["clip"].toString();
+        if (id == "Clip · Correr")
+            id = "Run";
+        if (track.clip != id && track.clips().contains(id))
+            track.select(id);
         result.tracks << std::move(track);
     }
     return result;

@@ -71,5 +71,5 @@ add_library(genesis
     ../engine/wardrobe/hood.cpp
     ../engine/wardrobe/train.cpp
 )
-target_link_libraries(genesis PUBLIC Qt6::Gui PRIVATE assimp::assimp LibArchive::LibArchive)
+target_link_libraries(genesis PUBLIC Qt6::Gui PRIVATE Qt6::Concurrent assimp::assimp LibArchive::LibArchive)
 target_include_directories(genesis PUBLIC ../engine)

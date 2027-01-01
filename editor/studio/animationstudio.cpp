@@ -1,6 +1,7 @@
 #include "studio/animationstudio.h"
 #include "animation/sequence.h"
 #include "viewport/view.h"
+#include <QChronoTimer>
 #include <QtWidgets>
 
 namespace deylam {
@@ -86,6 +87,8 @@ class Lanes final : public QWidget {
         update();
     }
 };
+// Clips and keys stay on the motionFps timeline. Playback samples the moments between frames.
+constexpr int playbackFps = 120;
 class AnimationStudio final : public QWidget {
     QEventLoop session;
     Sequence seq;
@@ -98,33 +101,62 @@ class AnimationStudio final : public QWidget {
     QComboBox *clip = new QComboBox;
     QSpinBox *start = new QSpinBox, *frame = new QSpinBox, *length = new QSpinBox;
     QCheckBox *loop = new QCheckBox("Loop clip"), *visible = new QCheckBox("Visible");
+    QCheckBox *advance = new QCheckBox("Move forward"), *follow = new QCheckBox("Follow character");
     QDoubleSpinBox *values[3][3];
     QPushButton *play = nullptr, *removeKey = nullptr;
     QLabel *time = new QLabel, *hint = new QLabel;
-    QTimer timer;
+    QChronoTimer timer;
     QElapsedTimer clock;
-    int first = 0;
+    int first = 0, shown = -1;
+    V followed; // Part of the camera target that comes from the followed character.
     StageTrack &track() { return seq.tracks[lanes->selected]; }
     void pause() {
+        if (!timer.isActive())
+            return;
         timer.stop();
         play->setText("Play");
+        redraw(); // Settle on the whole frame that edits and keys refer to.
     }
     void changed() {
         dirty = true;
         setWindowModified(true);
     }
-    void redraw(bool fit = false) {
-        seq.draw(view->scene, lanes->frame);
+    // The selected character if it travels, otherwise the first one that does.
+    const StageTrack *traveller() const {
+        const auto moves = [](const StageTrack &t) { return t.visible && t.advance && t.travels(); };
+        if (lanes->selected >= 0 && moves(seq.tracks.at(lanes->selected)))
+            return &seq.tracks.at(lanes->selected);
+        const auto found = std::ranges::find_if(seq.tracks, moves);
+        return found == seq.tracks.end() ? nullptr : &*found;
+    }
+    void redraw(bool fit = false) { drawAt(lanes->frame, fit); }
+    void drawAt(float moment, bool fit = false) {
+        seq.draw(view->scene, moment);
+        const auto *subject = traveller();
+        const V offset = subject && follow->isChecked() ? subject->advanceAt(moment) : V{};
+        view->scene.cam.target += offset - followed;
+        followed = offset;
+        view->stageMarks = subject;
+        view->stageCenter.reset();
+        if (subject && follow->isChecked())
+            view->stageCenter = subject->at(moment).position + offset;
         view->stageRigs.clear();
         if (view->showBones)
             for (const auto &actor : std::as_const(seq.tracks)) {
-                auto joints = actor.jointsAt(lanes->frame);
+                auto joints = actor.jointsAt(moment);
                 if (!joints.empty())
                     view->stageRigs << std::move(joints);
             }
         if (fit)
             view->scene.frame();
-        view->refresh();
+        if (timer.isActive() && !fit)
+            view->refreshPose();
+        else
+            view->refresh();
+        // The timeline and the fields only show whole frames.
+        if (timer.isActive() && shown == lanes->frame)
+            return;
+        shown = lanes->frame;
         lanes->update();
         QScopedValueRollback guard(syncing, true);
         frame->setValue(lanes->frame);
@@ -157,6 +189,8 @@ class AnimationStudio final : public QWidget {
             start->setValue(t.start);
             visible->setChecked(t.visible);
             loop->setChecked(t.loop);
+            advance->setChecked(t.advance);
+            advance->setEnabled(t.travels());
             scroll->ensureVisible(0, (index + 1) * 30 + 15, 0, 16);
         }
         redraw(fit);
@@ -268,8 +302,12 @@ class AnimationStudio final : public QWidget {
             row->addWidget(b);
             return b;
         };
-        auto *brand = new QLabel("Studio Animations");
-        brand->setObjectName("hubTitle");
+        auto *logo = new QLabel;
+        logo->setObjectName("stageLogo");
+        logo->setPixmap(QIcon(":/assets/genesis.svg").pixmap(QSize(30, 30), devicePixelRatioF()));
+        tools->addWidget(logo);
+        auto *brand = new QLabel("Deylam Genesis");
+        brand->setObjectName("hubBrand");
         tools->addWidget(brand);
         tools->addSpacing(18);
         button(tools, "New", [this] {
@@ -281,6 +319,7 @@ class AnimationStudio final : public QWidget {
             length->setValue(seq.frames);
             frame->setMaximum(seq.frames - 1);
             view->scene.cam = {};
+            followed = {};
             select(-1, 0);
             title();
         })->setShortcut(QKeySequence::New);
@@ -297,6 +336,11 @@ class AnimationStudio final : public QWidget {
             view->showBones = enabled;
             redraw();
         });
+        follow->setObjectName("stageFollow");
+        follow->setChecked(true);
+        follow->setToolTip("Move the camera with the character that walks or runs");
+        tools->addWidget(follow);
+        connect(follow, &QCheckBox::toggled, this, [this] { redraw(); });
         auto *floor = new QCheckBox("Studio floor");
         floor->setChecked(true);
         floor->setObjectName("stageFloor");
@@ -343,6 +387,9 @@ class AnimationStudio final : public QWidget {
         flags->addWidget(visible);
         flags->addWidget(loop);
         props->addLayout(flags);
+        advance->setObjectName("stageAdvance");
+        advance->setToolTip("Walks and runs cover ground. Turn it off to stay in place.");
+        props->addWidget(advance);
         auto *grid = new QGridLayout;
         props->addLayout(grid);
         const QStringList labels{"Move", "Rotate", "Scale"};
@@ -401,6 +448,7 @@ class AnimationStudio final : public QWidget {
             pause();
             try {
                 track().select(clip->currentText());
+                advance->setEnabled(track().travels());
                 changed();
                 redraw();
             } catch (const std::exception &e) {
@@ -416,12 +464,14 @@ class AnimationStudio final : public QWidget {
             t.start = start->value();
             t.loop = loop->isChecked();
             t.visible = visible->isChecked();
+            t.advance = advance->isChecked();
             changed();
             redraw();
         };
         connect(start, &QSpinBox::valueChanged, this, update);
         connect(loop, &QCheckBox::clicked, this, update);
         connect(visible, &QCheckBox::clicked, this, update);
+        connect(advance, &QCheckBox::clicked, this, update);
         auto *row = new QHBoxLayout;
         main->addLayout(row);
         button(row, "First", [this] { seek(0); });
@@ -437,10 +487,11 @@ class AnimationStudio final : public QWidget {
         play->setProperty("primary", true);
         play->setShortcut(Qt::Key_Space);
         timer.setTimerType(Qt::PreciseTimer);
-        timer.setInterval(1000 / motionFps);
-        connect(&timer, &QTimer::timeout, this, [this] {
-            lanes->frame = (first + clock.elapsed() * motionFps / 1000) % seq.frames;
-            redraw();
+        timer.setInterval(std::chrono::nanoseconds(std::chrono::seconds(1)) / playbackFps);
+        connect(&timer, &QChronoTimer::timeout, this, [this] {
+            const double moment = std::fmod(first + clock.nsecsElapsed() * 1e-9 * motionFps, seq.frames);
+            lanes->frame = int(moment);
+            drawAt(float(moment));
         });
         frame->setObjectName("stageFrame");
         frame->setRange(0, seq.frames - 1);
@@ -448,7 +499,7 @@ class AnimationStudio final : public QWidget {
         row->addWidget(frame);
         row->addWidget(time);
         row->addStretch();
-        row->addWidget(new QLabel("30 fps    ·    Length"));
+        row->addWidget(new QLabel(QString("%1 fps playback    ·    %2 fps keys    ·    Length").arg(playbackFps).arg(motionFps)));
         length->setRange(1, Sequence::limit);
         length->setValue(seq.frames);
         row->addWidget(length);
