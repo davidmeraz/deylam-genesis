@@ -1318,7 +1318,7 @@ int main(int argc, char **argv) {
         const auto runner = folder.filePath("Runner.dgp");
         save(body, runner, {});
         sequence.tracks << StageTrack::fromFile(cube) << StageTrack::fromFile(runner);
-        sequence.tracks.last().select("Run");
+        sequence.tracks.last().select(0, "Walk");
         const auto shot = folder.filePath("Test.dgseq");
         sequence.write(shot);
         bool playing = false;
@@ -1368,12 +1368,43 @@ int main(int argc, char **argv) {
                 const auto moved = stage->grab();
                 stage->refresh();
                 require(!moved.isNull() && moved != still && moved == stage->grab(), "Playback and rebuild differ");
+                // A second clip goes in at the playhead and can be dragged along the timeline.
+                auto *lanes = window->findChild<QWidget *>("stageLanes");
+                auto *motion = window->findChild<QComboBox *>("stageMotion");
+                auto *blend = window->findChild<QSpinBox *>("stageBlend");
+                auto *add = window->findChild<QPushButton *>("stageAddClip");
+                auto *removal = window->findChild<QPushButton *>("stageRemoveClip");
+                require(lanes && motion && blend && add && removal, "Missing clip controls");
+                const float unit = float(lanes->width() - 178) / (sequence.frames - 1);
+                const auto mouse = [&](QEvent::Type type, float at, int y, Qt::MouseButtons held) {
+                    const QPointF point(158 + unit * at, y);
+                    QMouseEvent event(type, point, lanes->mapToGlobal(point), Qt::LeftButton, held, Qt::NoModifier);
+                    QApplication::sendEvent(lanes, &event);
+                };
+                const auto drag = [&](float from, float to, int y) {
+                    mouse(QEvent::MouseButtonPress, from, y, Qt::LeftButton);
+                    mouse(QEvent::MouseMove, to, y, Qt::LeftButton);
+                    mouse(QEvent::MouseButtonRelease, to, y, Qt::NoButton);
+                };
+                constexpr int runnerLane = 30 + 38 + 12;
+                drag(60, 60, runnerLane);
+                require(frame->value() == 60 && motion->currentText() == "Walk" && !removal->isEnabled() && !blend->isEnabled(),
+                        "A click on a clip must select it and move the playhead");
+                add->click();
+                require(motion->currentText() == "Run" && blend->value() == 12 && removal->isEnabled(), "The run was not added");
+                drag(100, 120, runnerLane);
+                drag(92, 110, runnerLane);
+                require(blend->value() == 30, "The blend was not dragged");
+                window->findChild<QPushButton *>("stageSave")->click();
                 window->close();
             });
         });
         showAnimationStudio(&launcherWindow, &instance, folder.path(), shot);
         if (!playing || !launcherWindow.isVisible())
             return failed();
+        const auto edited = Sequence::read(shot).tracks.last().clips;
+        require(edited.size() == 2 && edited[1].id == "Run" && edited[1].start == 80 && edited[1].blend == 30,
+                "The edited clips were not saved");
         launcherWindow.hide();
         if (!checkFilePreview(instance, cube))
             return failed();
