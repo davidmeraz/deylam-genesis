@@ -13,15 +13,15 @@ QColor gold(int alpha = 255) {
 } // namespace
 QString viewLabel(const QString &view) {
     static const QMap<QString, QString> labels{
-        {"front", "Frente"}, {"side", "Perfil izquierdo"}, {"sideRight", "Perfil derecho"}, {"back", "Espalda"},
-        {"top", "Desde arriba"}, {"happy", "Alegre"}, {"angry", "Enojo"}, {"sad", "Triste"}, {"surprised", "Sorpresa"}, {"closed", "Ojos cerrados"}};
+        {"front", "Front"}, {"side", "Left profile"}, {"sideRight", "Right profile"}, {"back", "Back"},
+        {"top", "Top"}, {"happy", "Happy"}, {"angry", "Angry"}, {"sad", "Sad"}, {"surprised", "Surprised"}, {"closed", "Eyes closed"}};
     return labels.value(view, view);
 }
 QString stripLabel(const QString &row) {
-    static const QMap<QString, QString> garments{{"clothes", "Ropa"}, {"cape", "Capa"}, {"belt", "Cinturón"}, {"boots", "Botas"}};
+    static const QMap<QString, QString> garments{{"clothes", "Clothing"}, {"cape", "Cape"}, {"belt", "Belt"}, {"boots", "Boots"}};
     if (garments.contains(row))
         return garments[row];
-    return row == "head" ? "Cabello" : row == "body" ? "Cuerpo" : row == "face" ? "Rostro sin cabello" : "Expresión";
+    return row == "head" ? "Hair" : row == "body" ? "Body" : row == "face" ? "Face without hair" : "Expression";
 }
 ReferenceBoard::ReferenceBoard(const Scene &s) : scene(s) {
     spin.start();
@@ -102,7 +102,7 @@ void ReferenceBoard::paintCircle(QPainter &p, const QRectF &rect, const Cell &c)
     }
     p.setPen(gold());
     p.drawText(ring, Qt::AlignCenter, c.seconds >= 0 ? QString("%1 s").arg(c.seconds) : QString("…"));
-    p.drawText(QRectF(rect.left(), ring.bottom() + 8, rect.width(), 20), Qt::AlignCenter, c.seconds >= 0 ? "Dibujando" : "En espera");
+    p.drawText(QRectF(rect.left(), ring.bottom() + 8, rect.width(), 20), Qt::AlignCenter, c.seconds >= 0 ? "Drawing" : "Queued");
 }
 void ReferenceBoard::paintEvent(QPaintEvent *) {
     QPainter p(this);
@@ -144,9 +144,9 @@ void ReferenceBoard::paintEvent(QPaintEvent *) {
         const QRectF below(rect.left() + 2, rect.bottom() + 2, rect.width() - 4, caption - 2);
         p.setPen(active ? gold() : palette().color(QPalette::Text));
         p.drawText(below, Qt::AlignLeft | Qt::AlignVCenter,
-                   isGarment(c.row) ? stripLabel(c.row) + " · " + (c.view == "side" ? "Perfil" : viewLabel(c.view)) : viewLabel(c.view));
+                   isGarment(c.row) ? stripLabel(c.row) + " · " + (c.view == "side" ? "Profile" : viewLabel(c.view)) : viewLabel(c.view));
         p.setPen(c.note.isEmpty() ? palette().color(QPalette::PlaceholderText) : gold());
-        p.drawText(below, Qt::AlignRight | Qt::AlignVCenter, !c.note.isEmpty() ? c.note : drawn ? QString() : QString("falta"));
+        p.drawText(below, Qt::AlignRight | Qt::AlignVCenter, !c.note.isEmpty() ? c.note : drawn ? QString() : QString("missing"));
     }
     // Heights over the whole strip, so a view that does not match stands out.
     for (const auto &key : strips(page)[0] + strips(page)[1]) {

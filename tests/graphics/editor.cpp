@@ -1052,7 +1052,7 @@ static int newCharacter(Studio &w) {
     seen.clear();
     press(w, "openHub");
     auto *enter = w.hub->findChild<QPushButton *>("hubEnter");
-    if (enter->text() != "Seguir")
+    if (enter->text() != "Continue")
         return failed();
     enter->click();
     hand.stop();

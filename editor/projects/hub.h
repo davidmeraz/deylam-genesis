@@ -1,7 +1,6 @@
 #pragma once
 #include "projects/projectcards.h"
 #include <QDialog>
-#include <optional>
 class QButtonGroup;
 class QGridLayout;
 class QLineEdit;
@@ -25,8 +24,8 @@ class Hub final : public QDialog {
     // Shows a dialog as a page of this window and waits for its result.
     int run(QDialog &);
     QDialog *page() const { return current; }
-    void showTab(std::optional<ProjectKind>);
-    std::optional<ProjectKind> tab() const;
+    void showTab(ProjectKind);
+    ProjectKind tab() const;
     const QList<ProjectCard *> &cards(ProjectKind kind) const { return pages[int(kind)].cards; }
     // The new name comes from outside in the tests.
     void rename(const ProjectEntry &, const QString &name);
@@ -52,6 +51,7 @@ class Hub final : public QDialog {
     QLabel *message, *pageTitle, *count;
     QLineEdit *search;
     QComboBox *sort;
+    void center(QSize);
     void arrange();
     bool eventFilter(QObject *, QEvent *) override;
     QVBoxLayout *pageBody;

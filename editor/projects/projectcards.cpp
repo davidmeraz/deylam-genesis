@@ -70,7 +70,6 @@ class SceneBox final : public QComboBox {
 class CardCover final : public QWidget {
   public:
     QPixmap image;
-    bool portrait = false; // Characters are shown from the hips up
     bool drawn = false; // The drawing of the character stays in place of the model
     int step = ModelingStep;
 
@@ -85,9 +84,10 @@ class CardCover final : public QWidget {
             p.fillRect(rect(), palette().base());
             drawStar(p, QPointF(width(), height()) / 2, 22, false);
         } else {
-            const double wide = portrait ? image.width() * .6 : image.width(), high = wide * height() / width();
-            const double top = portrait ? image.height() * .015 : std::max(0., (image.height() - high) / 2);
-            p.drawPixmap(QRectF(rect()), image, QRectF((image.width() - wide) / 2, top, wide, high));
+            p.fillRect(rect(), QColor(24, 26, 32));
+            const QSize fitted = image.size().scaled(size(), Qt::KeepAspectRatio);
+            const QRect target(QPoint((width() - fitted.width()) / 2, (height() - fitted.height()) / 2), fitted);
+            p.drawPixmap(target, image);
         }
         if (step < ModelingStep) {
             p.setPen(Qt::NoPen);
@@ -105,17 +105,16 @@ ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
     layout->setContentsMargins(1, 1, 1, 1);
     layout->setSpacing(0);
     cover = new CardCover;
-    cover->portrait = project.kind == ProjectKind::Character;
     cover->drawn = !project.drawing.isEmpty() && cover->image.load(project.drawing);
     layout->addWidget(cover, 1);
     auto *over = new QVBoxLayout(cover);
-    over->setContentsMargins(14, 12, 14, 4);
+    over->setContentsMargins(10, 9, 10, 4);
     auto *top = new QHBoxLayout;
     over->addLayout(top);
-    auto *tag = plainLabel(project.kind == ProjectKind::Base     ? QString("BASE")
-                           : project.kind == ProjectKind::Object ? (project.scenes.size() == 1 ? QString("OBJETO") : QString("COLECCIÓN · %1").arg(project.scenes.size()))
-                           : project.step < ModelingStep         ? QString("%1 · %2 DE 4").arg(journeyLabels[project.step].toUpper()).arg(project.step + 1)
-                                                                 : QString("PERSONAJE"),
+    auto *tag = plainLabel(project.kind == ProjectKind::Base     ? QString("Base")
+                           : project.kind == ProjectKind::Object ? (project.scenes.size() == 1 ? QString("Object") : QString("Collection · %1").arg(project.scenes.size()))
+                           : project.step < ModelingStep         ? QString("%1 · %2 OF 4").arg(journeyLabels[project.step].toUpper()).arg(project.step + 1)
+                                                                 : QString("Character"),
                            false);
     tag->setObjectName("hubTag");
     tag->setWordWrap(false);
@@ -124,8 +123,8 @@ ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
     auto *more = new QToolButton;
     more->setObjectName("hubMore");
     more->setText("•••");
-    more->setAccessibleName("Más acciones");
-    more->setToolTip("Más acciones");
+    more->setAccessibleName("More actions");
+    more->setToolTip("More actions");
     more->setPopupMode(QToolButton::InstantPopup);
     more->setCursor(Qt::PointingHandCursor);
     menu = new QMenu(more);
@@ -139,7 +138,7 @@ ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
     name->setToolTip(project.folder);
 
     auto *body = new QVBoxLayout;
-    body->setContentsMargins(14, 8, 14, 12);
+    body->setContentsMargins(11, 7, 11, 10);
     body->setSpacing(7);
     layout->addLayout(body);
     auto *caption = plainLabel(dateText(project.modified), false);
@@ -155,7 +154,7 @@ ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
     scenes->setObjectName("hubScenes");
     scenes->setFocusPolicy(Qt::StrongFocus);
     scenes->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    scenes->setMinimumHeight(34);
+    scenes->setMinimumHeight(30);
     auto order = project.scenes;
     order.removeOne(project.scene);
     order.prepend(project.scene);
@@ -167,9 +166,17 @@ ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
     scenes->setEnabled(order.size() > 1);
     row->addWidget(scenes, 5);
     // Characters and bases give one scene. The others stay in their folder.
-    scenes->setHidden(project.kind != ProjectKind::Object);
+    scenes->setHidden(order.size() < 2);
+    if (project.kind == ProjectKind::Object && order.size() == 1) {
+        auto *sceneName = plainLabel(scenes->currentText(), false);
+        sceneName->setObjectName("hubCaption");
+        sceneName->setWordWrap(false);
+        sceneName->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        sceneName->setToolTip(scenes->currentText());
+        row->addWidget(sceneName, 5);
+    }
     go = plainButton({}, "hubEnter");
-    go->setMinimumHeight(34);
+    go->setMinimumHeight(30);
     go->setCursor(Qt::PointingHandCursor);
     row->addWidget(go, project.kind == ProjectKind::Base ? 5 : 3);
     connect(go, &QPushButton::clicked, this, [this] { enter(); });
@@ -197,7 +204,7 @@ void ProjectCard::picture(const QString &path, const QImage &image) {
 void ProjectCard::refresh() {
     cover->step = step();
     cover->update();
-    go->setText(project.kind == ProjectKind::Base ? "Crear personaje" : step() < ModelingStep ? "Seguir" : "Abrir");
+    go->setText(project.kind == ProjectKind::Base ? "Create character" : step() < ModelingStep ? "Continue" : "Open");
     scenes->setToolTip(scenes->currentText());
 }
 void ProjectCard::mouseDoubleClickEvent(QMouseEvent *) {
@@ -236,7 +243,7 @@ QString Shelf::scene(int row) const {
 }
 QString dateText(const QDateTime &date) {
     const auto days = date.date().daysTo(QDate::currentDate());
-    return days == 0 ? "Hoy, " + date.toString("H:mm") : days == 1 ? QString("Ayer") : QLocale(QLocale::Spanish).toString(date, "d MMM yyyy");
+    return days == 0 ? "Today, " + date.toString("H:mm") : days == 1 ? QString("Yesterday") : QLocale(QLocale::English).toString(date, "MMM d, yyyy");
 }
 QLabel *plainLabel(const QString &words, bool quiet) {
     auto *l = new QLabel(words);

@@ -19,7 +19,7 @@ void writeMark(const QString &folder, const QString &key, const QString &value) 
     mark[key] = value;
     QSaveFile file(QDir(folder).filePath(markFile));
     require(file.open(QIODevice::WriteOnly) && file.write(QJsonDocument(mark).toJson()) > 0 && file.commit(),
-            "No se pudo guardar el estado del proyecto");
+            "Could not save project status");
 }
 QString tableOf(const QString &folder, const QString &scene) {
     return folder + "/referencia/Mesa " + scene;
@@ -67,7 +67,7 @@ QImage drawCover(const QString &scene, bool base, const QString &file) {
 }
 } // namespace
 QString journeyText(int step) {
-    return QString("Nuevo personaje · paso %1 de %2 · %3").arg(step + 1).arg(journeyLabels.size()).arg(journeyLabels[step]);
+    return QString("New character · step %1 of %2 · %3").arg(step + 1).arg(journeyLabels.size()).arg(journeyLabels[step]);
 }
 int journeyStep(const QString &folder) {
     const int step = stepKeys.indexOf(readMark(folder)["step"].toString());
@@ -191,9 +191,9 @@ QList<ProjectEntry> collections(const ProjectEntry &project) {
 }
 QString freeFolder(const QString &root, const QString &name) {
     const auto label = projectName(name);
-    require(!label.isEmpty(), "Escribe un nombre");
+    require(!label.isEmpty(), "Enter a name");
     const auto folder = root + "/" + label;
-    require(!QFileInfo::exists(folder), "Ya existe un proyecto con ese nombre. Elige otro.");
+    require(!QFileInfo::exists(folder), "A project with this name already exists. Choose another name.");
     return folder;
 }
 QString renameProject(const ProjectEntry &project, const QString &name) {
@@ -211,25 +211,25 @@ QString renameProject(const ProjectEntry &project, const QString &name) {
         if (!QDir().rename(moves[i].first, moves[i].second)) {
             while (i-- > 0)
                 QDir().rename(moves[i].second, moves[i].first);
-            require(false, "No se pudo cambiar el nombre. El proyecto quedó como estaba.");
+            require(false, "Could not rename the project. No changes were made.");
         }
     return target;
 }
 QString removeProject(const ProjectEntry &project) {
     QString place;
-    require(QFile::moveToTrash(project.folder, &place), "No se pudo mover a la papelera. El proyecto quedó como estaba.");
+    require(QFile::moveToTrash(project.folder, &place), "Could not move the project to the trash. No changes were made.");
     return place;
 }
 QString duplicateProject(const ProjectEntry &project, const QString &name) {
     const auto target = freeFolder(QFileInfo(project.folder).absolutePath(), name);
     const auto label = QFileInfo(target).fileName();
-    require(QDir().mkpath(target), "No se pudo crear la carpeta");
+    require(QDir().mkpath(target), "Could not create the folder");
     auto undo = qScopeGuard([&] { QDir(target).removeRecursively(); });
-    const auto copy = [](const QString &from, const QString &to) { require(QFile::copy(from, to), "No se pudo copiar el proyecto"); };
+    const auto copy = [](const QString &from, const QString &to) { require(QFile::copy(from, to), "Could not copy the project"); };
     copy(project.best, target + "/" + label + "." + QFileInfo(project.best).suffix());
     if (const QDir table(tableOf(project.folder, QFileInfo(project.best).completeBaseName())); table.exists()) {
         const auto place = tableOf(target, label);
-        require(QDir().mkpath(place), "No se pudo crear la carpeta");
+        require(QDir().mkpath(place), "Could not create the folder");
         for (const auto &file : table.entryInfoList(QDir::Files))
             copy(file.filePath(), place + "/" + file.fileName());
     }

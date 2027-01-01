@@ -13,12 +13,12 @@ ApiKeyField::ApiKeyField(std::function<void(QString)> say, std::function<void(bo
     key->setObjectName("apiKey");
     key->setInputMethodHints(Qt::ImhHiddenText | Qt::ImhSensitiveData | Qt::ImhNoPredictiveText);
     row->addWidget(key, 1);
-    store = new QPushButton("Guardar en llavero");
+    store = new QPushButton("Save to keyring");
     store->setObjectName("saveKey");
-    store->setToolTip("Guarda la clave en el llavero de tu usuario para todos los proyectos de Genesis.");
-    forget = new QPushButton("Olvidar");
+    store->setToolTip("Save the key to your system keyring for all Genesis projects.");
+    forget = new QPushButton("Forget");
     forget->setObjectName("forgetKey");
-    forget->setToolTip("Elimina la clave local del llavero. La clave sigue activa en OpenAI.");
+    forget->setToolTip("Remove the local key from the keyring. It will remain active at OpenAI.");
     row->addWidget(store);
     row->addWidget(forget);
     for (auto *button : {store, forget})
@@ -32,25 +32,25 @@ ApiKeyField::ApiKeyField(std::function<void(QString)> say, std::function<void(bo
 void ApiKeyField::updateControls() {
     store->setVisible(keyringSupported());
     store->setEnabled(validApiKey(key->text()));
-    store->setText(saved ? "Reemplazar" : "Guardar en llavero");
+    store->setText(saved ? "Replace" : "Save to keyring");
     forget->setVisible(saved);
-    key->setPlaceholderText(saved ? "Clave guardada en el llavero"
+    key->setPlaceholderText(saved ? "Key saved to keyring"
                             : qEnvironmentVariable("OPENAI_API_KEY").trimmed().isEmpty()
-                                ? "Clave de API de OpenAI"
-                                : "Se usará OPENAI_API_KEY");
+                                ? "OpenAI API key"
+                                : "Using OPENAI_API_KEY");
 }
 void ApiKeyField::change(bool save) {
     if (save && !validApiKey(key->text()))
         return;
     if ((saved || !save) &&
-        QMessageBox::question(this, "Llavero de Genesis",
-                              save ? "¿Reemplazar la clave local para todos los proyectos de Genesis?"
-                                   : "¿Quitar la clave del llavero para todos los proyectos de Genesis? "
-                                     "Seguirá activa en OpenAI.",
+        QMessageBox::question(this, "Genesis keyring",
+                              save ? "Replace the local key for all Genesis projects?"
+                                   : "Remove the key from the keyring for all Genesis projects? "
+                                     "It will remain active at OpenAI.",
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
     busy(true);
-    tell("Accediendo al llavero del sistema…");
+    tell("Accessing system keyring…");
     accessKeyring(this, save ? KeyAction::Save : KeyAction::Forget, save ? key->text().trimmed() : QString{},
                   [this, save](KeyResult result) {
                       busy(false);
@@ -61,9 +61,9 @@ void ApiKeyField::change(bool save) {
                       QSettings().setValue(keyringSetting, save);
                       key->setText({});
                       updateControls();
-                      tell(save ? "Clave guardada en el llavero. Se usará al generar en "
-                                  "cualquier proyecto de Genesis."
-                                : "Clave eliminada del llavero de Genesis.");
+                      tell(save ? "Key saved to the keyring for use in "
+                                  "all Genesis projects."
+                                : "Key removed from the Genesis keyring.");
                   });
 }
 void ApiKeyField::use(std::function<void(QString)> then) {
@@ -72,7 +72,7 @@ void ApiKeyField::use(std::function<void(QString)> then) {
     if (!saved)
         return then(qEnvironmentVariable("OPENAI_API_KEY"));
     busy(true);
-    tell("Leyendo la clave del llavero…");
+    tell("Reading key from keyring…");
     accessKeyring(this, KeyAction::Load, {}, [this, then](KeyResult result) {
         if (!result.error.isEmpty()) {
             busy(false);

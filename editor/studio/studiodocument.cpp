@@ -320,7 +320,7 @@ void Studio::openHub(const QString &select) {
                                  hub->hide();
                          },
                          [this] {
-                             const auto file = QFileDialog::getOpenFileName(hub.get(), "Importar modelo", {}, "Modelos (*.obj *.fbx *.glb *.gltf)");
+                             const auto file = QFileDialog::getOpenFileName(hub.get(), "Import model", {}, "Models (*.obj *.fbx *.glb *.gltf)");
                              if (file.isEmpty())
                                  return;
                              reveal();
@@ -330,7 +330,7 @@ void Studio::openHub(const QString &select) {
                                  hub->hide();
                          },
                          [this, open] {
-                             const auto file = QFileDialog::getOpenFileName(hub.get(), "Abrir", projectsDirectory(), documentFilter());
+                             const auto file = QFileDialog::getOpenFileName(hub.get(), "Open", projectsDirectory(), documentFilter());
                              if (!file.isEmpty())
                                  open(file);
                          },

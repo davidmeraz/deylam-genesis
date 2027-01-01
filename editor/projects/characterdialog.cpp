@@ -10,9 +10,9 @@ namespace {
 struct Dye {
     const char *key, *label;
 };
-constexpr Dye dyeList[] = {{"skinColor", "Piel"}, {"hair", "Cabello"}, {"irisColor", "Iris"},
-                           {"fabric", "Tela"},    {"lining", "Forro"}, {"leather", "Cuero"},
-                           {"metal", "Metal"},    {"stone", "Gema"}};
+constexpr Dye dyeList[] = {{"skinColor", "Skin"}, {"hair", "Hair"}, {"irisColor", "Iris"},
+                           {"fabric", "Fabric"},    {"lining", "Lining"}, {"leather", "Leather"},
+                           {"metal", "Metal"},    {"stone", "Gem"}};
 bool worn(const QString &key) {
     return std::ranges::any_of(deylam::dyes, [&](auto dye) { return key == dye; });
 }
@@ -28,7 +28,7 @@ QComboBox *combo(const char *id) {
 CharacterDialog::CharacterDialog(QWidget *parent, const Scene &scene, QString pieces, const QList<Drawing> &pictures, Render draw)
     : QDialog(parent), base(scene), library(std::move(pieces)), render(std::move(draw)) {
     setObjectName("characterDialog");
-    setWindowTitle("Armar personaje");
+    setWindowTitle("Assemble character");
     resize(1120, 760);
     auto *outer = new QVBoxLayout(this);
     way = new QLabel;
@@ -42,7 +42,7 @@ CharacterDialog::CharacterDialog(QWidget *parent, const Scene &scene, QString pi
     columns->addLayout(left, 1);
     drawing = new ReferencePlate;
     drawing->setMinimumSize(320, 240);
-    drawing->notice = "Este personaje no tiene dibujos. Puedes hacerlos en la mesa de referencias o elegir solo las piezas.";
+    drawing->notice = "No drawings yet. Create drawings in the reference studio or choose parts below.";
     drawing->picked = [this](QColor color) { pick(color); };
     left->addWidget(drawing, 1);
     drawings = new QListWidget;
@@ -69,7 +69,7 @@ CharacterDialog::CharacterDialog(QWidget *parent, const Scene &scene, QString pi
     colors = combo("colors");
     clip = combo("clip");
     int cell = 0;
-    for (auto [label, box] : {std::pair{"Rostro", face}, {"Cabello", hair}, {"Ropa", outfit}, {"Colores", colors}, {"Animación", clip}}) {
+    for (auto [label, box] : {std::pair{"Face", face}, {"Hair", hair}, {"Outfit", outfit}, {"Colors", colors}, {"Animation", clip}}) {
         auto *field = new QVBoxLayout;
         field->setSpacing(2);
         auto *title = new QLabel(label);
@@ -79,7 +79,7 @@ CharacterDialog::CharacterDialog(QWidget *parent, const Scene &scene, QString pi
         form->addLayout(field, cell / 2, cell % 2);
         ++cell;
     }
-    auto *hint = new QLabel("Toma los colores del dibujo: elige uno y haz clic en la imagen.");
+    auto *hint = new QLabel("Select a color slot, then click the drawing to sample a color.");
     hint->setObjectName("sub");
     right->addWidget(hint);
     auto *swatches = new QGridLayout;
@@ -102,7 +102,7 @@ CharacterDialog::CharacterDialog(QWidget *parent, const Scene &scene, QString pi
             showPalette();
         });
     }
-    auto *reset = new QPushButton("Quitar los colores tomados");
+    auto *reset = new QPushButton("Reset sampled colors");
     reset->setObjectName("clearPalette");
     right->addWidget(reset);
     // Actions
@@ -113,8 +113,8 @@ CharacterDialog::CharacterDialog(QWidget *parent, const Scene &scene, QString pi
     auto *actions = new QHBoxLayout;
     outer->addLayout(actions);
     actions->addStretch();
-    auto *close = new QPushButton("Cerrar");
-    apply = new QPushButton("Usar en el personaje");
+    auto *close = new QPushButton("Close");
+    apply = new QPushButton("Apply to character");
     apply->setObjectName("applyCharacter");
     apply->setProperty("primary", true);
     apply->setMinimumHeight(38);
@@ -159,20 +159,20 @@ CharacterDialog::CharacterDialog(QWidget *parent, const Scene &scene, QString pi
 void CharacterDialog::guide(const QString &journey) {
     way->setText(journey);
     way->show();
-    apply->setText("Guardar y modelar");
+    apply->setText("Save and model");
 }
 void CharacterDialog::fillParts() {
     for (auto *box : {face, hair, outfit, colors})
-        box->addItem("Como está", QString());
-    clip->addItem("Solo las que tiene", QString());
-    face->addItem("Sin rostro", "none");
-    face->addItem("Rostro inicial", "style:base");
-    hair->addItem("Sin cabello", "none");
-    outfit->addItem("Sin ropa", "none");
-    for (auto [id, label] : {std::pair{"vivo", "Melena viva"}, {"short", "Corto"}, {"bob", "Bob"}, {"long", "Largo"}})
+        box->addItem("Keep current", QString());
+    clip->addItem("Keep existing animations", QString());
+    face->addItem("No face", "none");
+    face->addItem("Default face", "style:base");
+    hair->addItem("No hair", "none");
+    outfit->addItem("No outfit", "none");
+    for (auto [id, label] : {std::pair{"vivo", "Flowing hair"}, {"short", "Short"}, {"bob", "Bob"}, {"long", "Long"}})
         hair->addItem(label, QString("style:") + id);
-    for (auto [id, label] : {std::pair{"aurora", "Manto de Aurora"}, {"hooded", "Manto encapuchado"}, {"astral", "Astral"},
-                             {"ranger", "Explorador"}, {"academy", "Academia"}})
+    for (auto [id, label] : {std::pair{"aurora", "Aurora cloak"}, {"hooded", "Hooded cloak"}, {"astral", "Astral"},
+                             {"ranger", "Ranger"}, {"academy", "Academy"}})
         outfit->addItem(label, QString("style:") + id);
     const QMap<QString, QComboBox *> boxes{{"face", face}, {"hair", hair}, {"outfit", outfit}, {"colors", colors}, {"clip", clip}};
     for (const auto &file : QDir(library).entryInfoList(patterns(pieceSuffixes), QDir::Files, QDir::Name)) {
@@ -182,7 +182,7 @@ void CharacterDialog::fillParts() {
                 continue;
             QPixmap picture;
             picture.loadFromData(piece.preview, "PNG");
-            boxes[piece.kind]->addItem(QIcon(picture), "Biblioteca · " + piece.name, file.filePath());
+            boxes[piece.kind]->addItem(QIcon(picture), "Library · " + piece.name, file.filePath());
         } catch (const std::exception &) {
             // The library panel counts the damaged ones.
         }
@@ -209,14 +209,14 @@ void CharacterDialog::rebuild() {
         auto restore = qScopeGuard([] { QGuiApplication::restoreOverrideCursor(); });
         built = buildCharacter(p, base);
         ready = true;
-        model->notice = "Vista previa no disponible";
+        model->notice = "Preview unavailable";
         if (render)
             model->image = render(built);
         message->clear();
     } catch (const std::exception &e) {
         // A character without its picture can still be used.
         if (!ready)
-            model->notice = "No se pudo armar el personaje";
+            model->notice = "Could not assemble character";
         message->setText(QString::fromUtf8(e.what()));
     }
     model->update();
@@ -224,7 +224,7 @@ void CharacterDialog::rebuild() {
 }
 void CharacterDialog::pick(QColor color) {
     if (dye.isEmpty()) {
-        message->setText("Elige primero qué color quieres tomar.");
+        message->setText("Select a color slot first.");
         return;
     }
     if (worn(dye)) {

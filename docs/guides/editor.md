@@ -4,9 +4,11 @@
 
 ## Inicio
 
-**Todos** reúne personajes, bases y objetos por fecha de modificación. Pulsa **Ctrl+F** para buscar por nombre en la pestaña activa. La búsqueda se conserva al cambiar de pestaña. Usa la cruz del buscador para volver a ver todos los proyectos. La lista empieza por los más recientes y se puede ordenar por **Nombre A–Z**. Al cambiar el ancho de la ventana, las tarjetas se distribuyen en columnas. El menú **•••** de cada tarjeta conserva las acciones del proyecto.
+Al abrir Genesis sin un proyecto aparece el **Hub** en una ventana flotante centrada. Desde el editor puedes abrirlo con **Ctrl+Mayús+H**. Usa **Characters**, **Bases** y **Objects** para elegir una categoría. El botón de creación cambia según la pestaña. **Open editor** abre el editor directamente.
 
-Al abrir Genesis sin un proyecto aparece solo **Inicio** (**Ctrl+Mayús+H** desde el editor) con tus personajes, bases y objetos en pestañas por categoría, y el paso en que quedó cada personaje. El editor se abre al elegir un proyecto o al terminar de armar un personaje. **Nueva base** crea un cuerpo a partir de medidas. **Nuevo personaje** te lleva por cuatro pasos: base, referencias, armado y modelado. Consulta [Inicio y nuevo personaje](../commands.md#nuevo-personaje).
+Pulsa **Ctrl+F** para buscar por nombre. La búsqueda se conserva al cambiar de pestaña. Usa la cruz del buscador o **Clear search** para quitar el filtro. La lista empieza por **Most recent** y se puede ordenar por **Name A–Z**. El menú **•••** de cada tarjeta contiene las acciones del proyecto.
+
+**New base** crea un cuerpo a partir de medidas. **New character** te guía por la selección de base, las referencias, el armado y el modelado. Pulsa **Continue** para retomar un personaje en el paso donde lo dejaste. Consulta [Inicio y nuevo personaje](../commands.md#nuevo-personaje).
 
 ## Primera edición
 

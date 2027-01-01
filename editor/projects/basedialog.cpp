@@ -18,10 +18,10 @@ struct BodyType {
 const QList<BodyType> &bodyTypes() {
     static const QList<BodyType> list{
         {"original", "Original", {}},
-        {"slim", "Esbelto", {{"shoulders", -6}, {"chest", -8}, {"waist", -8}, {"hips", -4}, {"depth", -6}}},
-        {"athletic", "Atlético", {{"shoulders", 8}, {"chest", 8}, {"waist", -4}, {"depth", 2}}},
-        {"sturdy", "Robusto", {{"heads", -.4}, {"shoulders", 10}, {"chest", 14}, {"waist", 16}, {"hips", 10}, {"depth", 14}}},
-        {"stylized", "Estilizado", {{"heads", .6}, {"legs", 2}, {"shoulders", 2}, {"waist", -8}, {"arms", 3}}}};
+        {"slim", "Slim", {{"shoulders", -6}, {"chest", -8}, {"waist", -8}, {"hips", -4}, {"depth", -6}}},
+        {"athletic", "Athletic", {{"shoulders", 8}, {"chest", 8}, {"waist", -4}, {"depth", 2}}},
+        {"sturdy", "Sturdy", {{"heads", -.4}, {"shoulders", 10}, {"chest", 14}, {"waist", 16}, {"hips", 10}, {"depth", 14}}},
+        {"stylized", "Stylized", {{"heads", .6}, {"legs", 2}, {"shoulders", 2}, {"waist", -8}, {"arms", 3}}}};
     return list;
 }
 Scene loadBase(const QString &base) {
@@ -63,15 +63,15 @@ class BodyPlate final : public QWidget {
         line.setAlpha(200);
         p.setPen(line);
         p.drawLine(QPointF(area.left() + 12, at(0)), QPointF(area.right() - 12, at(0)));
-        const QLocale spanish(QLocale::Spanish);
+        const QLocale english(QLocale::English);
         p.drawText(QRectF(area.left() + 14, at(height) - 24, 260, 20), Qt::AlignVCenter,
-                   QString("%1 cm · %2 cabezas").arg(spanish.toString(height * 100, 'f', 0), spanish.toString(heads, 'f', 1)));
+                   QString("%1 cm · %2 heads").arg(english.toString(height * 100, 'f', 0), english.toString(heads, 'f', 1)));
     }
 };
 BaseDialog::BaseDialog(QWidget *parent, QString where, const QString &chosen, CreateProject make)
     : QDialog(parent), root(std::move(where)), create(std::move(make)) {
     setObjectName("baseDialog");
-    setWindowTitle("Nuevo personaje · Base");
+    setWindowTitle("New character · Base");
     resize(1160, 760);
     auto *outer = new QVBoxLayout(this);
     outer->addWidget(plainLabel(journeyText(BaseStep)));
@@ -87,12 +87,12 @@ BaseDialog::BaseDialog(QWidget *parent, QString where, const QString &chosen, Cr
     plate = new ReferencePlate;
     plate->setMinimumHeight(300);
     right->addWidget(plate, 1);
-    right->addWidget(plainLabel("Se copian su cuerpo, su esqueleto y sus animaciones. El proyecto original no cambia."));
-    name = nameField("Nombre del personaje");
+    right->addWidget(plainLabel("Genesis copies the body, skeleton and animations. The original project stays unchanged."));
+    name = nameField("Character name");
     right->addWidget(name);
-    next = plainButton("Crear y describirlo", "createBase", true);
+    next = plainButton("Create and describe", "createBase", true);
     right->addWidget(next);
-    auto *other = plainButton("Partir de otro archivo…", "otherBase");
+    auto *other = plainButton("Start from a file…", "otherBase");
     right->addWidget(other);
     message = plainLabel({}, false);
     outer->addWidget(message);
@@ -104,22 +104,22 @@ BaseDialog::BaseDialog(QWidget *parent, QString where, const QString &chosen, Cr
     const auto projects = listProjects(root);
     for (const auto &p : projects)
         if (p.kind == ProjectKind::Base)
-            add(p.name, p.scene, "Tu base");
-    add("Hombre", "male", "De fábrica");
-    add("Mujer", "female", "De fábrica");
+            add(p.name, p.scene, "Your base");
+    add("Male", "male", "Default");
+    add("Female", "female", "Default");
     // Only the working scene of a character is offered.
     for (const auto &p : projects)
         if (p.kind == ProjectKind::Character && QFileInfo(p.scene).completeBaseName() == p.name)
-            add(p.name, p.scene, "Personaje");
+            add(p.name, p.scene, "Character");
     connect(bases, &QListWidget::currentRowChanged, this, [this](int row) { choose(row); });
     connect(name, &QLineEdit::textChanged, this, [this] { refresh(); });
     connect(name, &QLineEdit::returnPressed, next, &QPushButton::click);
     connect(next, &QPushButton::clicked, this, [this] { createCharacter(); });
     connect(other, &QPushButton::clicked, this, [this, add] {
-        const auto path = QFileDialog::getOpenFileName(this, "Elegir cuerpo base", root, documentFilter());
+        const auto path = QFileDialog::getOpenFileName(this, "Choose base body", root, documentFilter());
         if (path.isEmpty())
             return;
-        add(QFileInfo(path).completeBaseName(), path, "Otro archivo");
+        add(QFileInfo(path).completeBaseName(), path, "Other file");
         bases->setCurrentRow(bases->count() - 1);
     });
     int first = 0;
@@ -148,7 +148,7 @@ void BaseDialog::choose(int row) {
         loaded = base;
         message->clear();
     } catch (const std::exception &e) {
-        plate->notice = "Este proyecto no puede ser base";
+        plate->notice = "This project cannot be used as a base";
         message->setText(QString::fromUtf8(e.what()));
     }
     plate->update();
@@ -168,7 +168,7 @@ void BaseDialog::createCharacter() {
 BodyDialog::BodyDialog(QWidget *parent, QString where, CreateProject make)
     : QDialog(parent), root(std::move(where)), create(std::move(make)) {
     setObjectName("bodyDialog");
-    setWindowTitle("Nueva base");
+    setWindowTitle("New base");
     resize(1160, 780);
     auto *outer = new QVBoxLayout(this);
     auto *columns = new QHBoxLayout;
@@ -180,19 +180,19 @@ BodyDialog::BodyDialog(QWidget *parent, QString where, CreateProject make)
     columns->addWidget(side);
     auto *right = new QVBoxLayout(side);
     right->setContentsMargins(0, 0, 0, 0);
-    auto *head = plainLabel("Nueva base", false);
+    auto *head = plainLabel("New base", false);
     head->setObjectName("hubTitle");
     right->addWidget(head);
-    right->addWidget(plainLabel("Partir de"));
+    right->addWidget(plainLabel("Start from"));
     source = new QComboBox;
     source->setObjectName("bodySource");
-    source->addItem("Hombre de fábrica", "male");
-    source->addItem("Mujer de fábrica", "female");
+    source->addItem("Default male", "male");
+    source->addItem("Default female", "female");
     const auto projects = listProjects(root);
     for (auto which : {ProjectKind::Base, ProjectKind::Character})
         for (const auto &p : projects)
             if (p.kind == which)
-                source->addItem(p.name + (which == ProjectKind::Base ? " · base" : " · personaje"), p.scene);
+                source->addItem(p.name + (which == ProjectKind::Base ? " · base" : " · character"), p.scene);
     right->addWidget(source);
     measures = new QWidget;
     right->addWidget(measures);
@@ -217,7 +217,9 @@ BodyDialog::BodyDialog(QWidget *parent, QString where, CreateProject make)
         auto *number = new QLabel;
         number->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         number->setMinimumWidth(56);
-        grid->addWidget(new QLabel(control.label), row, 0);
+        auto label = QString::fromLatin1(control.key);
+        label[0] = label[0].toUpper();
+        grid->addWidget(new QLabel(label), row, 0);
         grid->addWidget(slider, row, 1);
         grid->addWidget(number, row++, 2);
         sliders[control.key] = slider;
@@ -230,10 +232,10 @@ BodyDialog::BodyDialog(QWidget *parent, QString where, CreateProject make)
         connect(slider, &QSlider::sliderReleased, this, [this] { delay.start(); });
     }
     right->addStretch();
-    right->addWidget(plainLabel("Una base de fábrica es lisa. Si partes de una tuya, conserva su escultura, su esqueleto y sus animaciones."));
-    name = nameField("Nombre de la base");
+    right->addWidget(plainLabel("Default bases have a smooth surface. Your own bases retain their sculpt, skeleton and animations."));
+    name = nameField("Base name");
     right->addWidget(name);
-    keep = plainButton("Guardar base", "saveBase", true);
+    keep = plainButton("Save base", "saveBase", true);
     right->addWidget(keep);
     message = plainLabel({}, false);
     outer->addWidget(message);
@@ -281,12 +283,12 @@ void BodyDialog::shape(const J &offsets) {
     rebuild(true);
 }
 void BodyDialog::showValues() {
-    const QLocale spanish(QLocale::Spanish);
+    const QLocale english(QLocale::English);
     for (const auto &control : controls) {
         const double value = values[control.key].toDouble();
         const QSignalBlocker block(sliders[control.key]);
         sliders[control.key]->setValue(int(std::lround((value - control.min) / control.step)));
-        numbers[control.key]->setText(spanish.toString(value, 'f', control.step < 1 ? 1 : 0) + control.unit);
+        numbers[control.key]->setText(english.toString(value, 'f', control.step < 1 ? 1 : 0) + control.unit);
     }
 }
 void BodyDialog::rebuild(bool fine) {

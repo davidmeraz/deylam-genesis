@@ -6,7 +6,7 @@
 namespace deylam {
 // Way of a new character. A project without a mark is already in the last step.
 enum JourneyStep { BaseStep, ReferenceStep, AssemblyStep, ModelingStep };
-inline const QStringList journeyLabels{"Base", "Referencias", "Armado", "Modelado"};
+inline const QStringList journeyLabels{"Base", "References", "Assembly", "Modeling"};
 QString journeyText(int step);
 int journeyStep(const QString &folder);
 void setJourneyStep(const QString &folder, int step);

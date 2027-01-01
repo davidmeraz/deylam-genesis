@@ -377,8 +377,8 @@ void testHub(const QDir &root) {
                           [&] { ++bodies; }, [] {}, [&] { ++imported; }, [] {}, [] {}, [&](const QString &folder) { return folder == used; }});
     hub.reload();
     hub.show();
-    CHECK(!hub.isModal() && !hub.tab());
-    CHECK(hub.findChild<QLabel *>("hubCount")->text() == "3");
+    CHECK(!hub.isModal() && hub.tab() == ProjectKind::Character && !hub.findChild<QPushButton *>("hubAllTab"));
+    CHECK(hub.findChild<QLabel *>("hubCount")->text() == "1");
     hub.findChild<QPushButton *>("hubCharactersTab")->click();
     CHECK(hub.tab() == ProjectKind::Character);
     const auto cards = [&](ProjectKind kind) { return hub.cards(kind); };
@@ -393,7 +393,7 @@ void testHub(const QDir &root) {
     auto *make = hub.findChild<QPushButton *>("hubNewCharacter"), *import = hub.findChild<QPushButton *>("hubImport");
     CHECK(make->isVisible() && !import->isVisible());
     auto *elf = cards(ProjectKind::Character).first();
-    CHECK(elf->go->text() == "Seguir" && elf->isVisible() && !cards(ProjectKind::Object).first()->isVisible());
+    CHECK(elf->go->text() == "Continue" && elf->isVisible() && !cards(ProjectKind::Object).first()->isVisible());
     CHECK(QTest::qWaitFor([&] { return elf->pictured(); }, 20000) && !cards(ProjectKind::Object).first()->pictured());
     elf->go->click();
     CHECK(opened.endsWith("/Elfo/Elfo.dgen") && step == AssemblyStep);
@@ -403,8 +403,8 @@ void testHub(const QDir &root) {
     auto *house = cards(ProjectKind::Object).first();
     CHECK(house->project.name == "Casa" && house->scenes->count() == 2 && QTest::qWaitFor([&] { return house->pictured(); }, 20000));
     house->scenes->setCurrentIndex(1);
-    hub.findChild<QPushButton *>("hubAllTab")->click();
-    CHECK(!hub.tab() && house->isVisible() && elf->isVisible());
+    hub.showTab(ProjectKind::Character);
+    CHECK(!house->isVisible() && elf->isVisible());
     hub.showTab(ProjectKind::Object);
     CHECK(!elf->isVisible() && house->scenes->currentIndex() == 1);
     house->go->click();
@@ -414,8 +414,12 @@ void testHub(const QDir &root) {
     make->click();
     hub.findChild<QPushButton *>("hubNewBase")->click();
     import->click();
-    hub.findChild<QScrollArea *>("hubCharacters")->findChild<QPushButton *>("hubEmpty")->click();
-    CHECK(created == 2 && base.isEmpty() && bodies == 1 && imported == 1);
+    hub.showTab(ProjectKind::Base);
+    auto *createBase = hub.findChild<QScrollArea *>("hubBases")->findChild<QPushButton *>("hubEmpty");
+    CHECK(createBase->isVisible());
+    createBase->click();
+    hub.showTab(ProjectKind::Object);
+    CHECK(created == 1 && base.isEmpty() && bodies == 2 && imported == 1);
     // A dialog as a page: closing the window goes back to the projects.
     for (bool agree : {true, false}) {
         QDialog page;
@@ -451,25 +455,33 @@ void testHub(const QDir &root) {
     auto *total = hub.findChild<QLabel *>("hubCount");
     CHECK(search && order && total && total->text() == "2");
     search->setText("  eLf  ");
-    CHECK(total->text() == "1 de 2");
+    CHECK(total->text() == "1 of 2");
     for (auto *card : cards(ProjectKind::Character))
         CHECK(card->isVisible() == (card->project.name == "Elfo"));
     search->setText("sin coincidencias");
-    CHECK(total->text() == "0 de 2");
+    CHECK(total->text() == "0 of 2");
+    CHECK(hub.findChild<QScrollArea *>("hubCharacters")->findChild<QPushButton *>("hubEmpty")->isVisible());
     hub.showTab(ProjectKind::Base);
-    CHECK(total->text() == "0 de 0");
-    search->clear();
+    CHECK(total->text() == "0 of 0");
+    hub.findChild<QScrollArea *>("hubBases")->findChild<QPushButton *>("hubEmpty")->click();
+    CHECK(search->text().isEmpty() && bodies == 2);
     hub.showTab(ProjectKind::Character);
     order->setCurrentIndex(1);
     auto *scroll = hub.findChild<QScrollArea *>("hubCharacters");
     auto *grid = qobject_cast<QGridLayout *>(scroll->widget()->layout()->itemAt(0)->layout());
     CHECK(grid && grid->itemAtPosition(0, 0)->widget()->findChild<QLabel *>("hubName")->text() == "Elfo");
-    hub.resize(780, 610);
-    QApplication::processEvents();
-    CHECK(grid->itemAtPosition(1, 0) && grid->itemAtPosition(1, 0)->widget()->objectName() == "hubEmpty");
-    hub.resize(1280, 860);
-    QApplication::processEvents();
-    CHECK(grid->itemAtPosition(0, 2) && grid->itemAtPosition(0, 2)->widget()->objectName() == "hubEmpty");
+    CHECK(hub.size() == hub.minimumSize() && hub.size() == hub.maximumSize());
+    CHECK(hub.width() <= 1080 && hub.height() <= 712);
+    CHECK(!scroll->findChild<QPushButton *>("hubEmpty")->isVisible());
+    // Exercise the grid on both small and large screens.
+    for (int width : {780, 1080}) {
+        hub.setFixedSize(width, 610);
+        QApplication::processEvents();
+        auto *first = grid->itemAtPosition(0, 0)->widget();
+        auto *second = grid->itemAtPosition(0, 1);
+        CHECK(second && first->width() >= 280 && first->width() < 400);
+        CHECK(first->height() == ProjectCard::cardHeight && second->widget()->geometry().right() < width);
+    }
     order->setCurrentIndex(0);
     CHECK(grid->itemAtPosition(0, 0)->widget() == cards(ProjectKind::Character).first());
     CHECK(entry("Maga").step == AssemblyStep && entry("Maga").scenes.size() == 1);
@@ -490,7 +502,7 @@ void testHub(const QDir &root) {
         }
     CHECK(hub.tab() == ProjectKind::Base && cards(ProjectKind::Base).size() == 1 && cards(ProjectKind::Character).size() == 1);
     cards(ProjectKind::Base).first()->go->click();
-    CHECK(created == 3 && base.endsWith("/Bruja.dgen"));
+    CHECK(created == 2 && base.endsWith("/Bruja.dgen"));
     // Base of a new character
     Scene given;
     QString path;
@@ -703,7 +715,7 @@ void testWriter(const QDir &root) {
         network.last->complete(200, answer("uno"));
         CHECK(words("ideaFace")->toPlainText() == "Rostro uno" && words("keep")->toPlainText() == "Marca uno");
         CHECK(words("ideaHair")->toPlainText() == "Trenza blanca" && words("idea")->toPlainText().startsWith("Un mago"));
-        CHECK(write->text().contains("Otra propuesta") && table.findChild<QPushButton *>("drawOrigin")->isEnabled());
+        CHECK(write->text().contains("New AI suggestion") && table.findChild<QPushButton *>("drawOrigin")->isEnabled());
         // Another one replaces only what nobody touched, and it can be undone.
         words("ideaClothes")->setPlainText("Capa verde");
         write->click();
@@ -732,7 +744,7 @@ void testWriter(const QDir &root) {
     // Another day, the table still knows whose words they are.
     ReferenceStudio table(nullptr, scene, folder, network);
     auto *write = table.findChild<QPushButton *>("writeIdea");
-    CHECK(write->isEnabled() && write->text().contains("Otra propuesta"));
+    CHECK(write->isEnabled() && write->text().contains("New AI suggestion"));
     for (const char *id : {"ideaFace", "keep"})
         table.findChild<QPlainTextEdit *>(id)->setPlainText("Mío");
     CHECK(!write->isEnabled());
@@ -763,7 +775,7 @@ void testExample(const QDir &root) {
         CHECK(bar->isVisible() && bar->maximum() == 0); // Nothing to compare the first one with
         network.last->complete(200, response(figure()));
         CHECK(!bar->isVisible());
-        CHECK(network.calls == 1 && advance->isEnabled() && draw->text().contains("Otro ejemplo") && !fix->isEnabled());
+        CHECK(network.calls == 1 && advance->isEnabled() && draw->text().contains("New example") && !fix->isEnabled());
         words("exampleFixes")->setPlainText("sin capa");
         fix->click();
         CHECK(network.calls == 2 && network.sent.contains("sin capa"));
@@ -780,7 +792,7 @@ void testExample(const QDir &root) {
         network.all[2]->complete(200, response(figure()));
         CHECK(bar->value() >= 500 && bar->value() < 1000); // One of two
         network.all[3]->complete(200, response(figure()));
-        CHECK(network.calls == 4 && advance->text().contains("8 imágenes") && table.isVisible());
+        CHECK(network.calls == 4 && advance->text().contains("8 images") && table.isVisible());
         // Three rounds, because the face without hair follows its front, and the expressions follow the face.
         int from = 4;
         for (int count : {8, 3, 5, 4, 6}) {
@@ -792,13 +804,13 @@ void testExample(const QDir &root) {
         }
         // The last one is a side of the boots: example, their front, the dressed body from there and the model.
         CHECK(network.sent.contains("el calzado de cerca") && network.sent.count("name=\"image[]\"") == 4);
-        CHECK(!bar->isVisible() && advance->text() == "Crear el personaje");
+        CHECK(!bar->isVisible() && advance->text() == "Create character");
         // Another example asks for its own views, and going back keeps the ones that were drawn.
         gallery->setCurrentRow(1);
         auto *board = dynamic_cast<ReferenceBoard *>(table.findChild<QWidget *>("referenceBoard"));
-        CHECK(advance->text().contains("2 imágenes") && board->cells[0].note == "otro ejemplo");
+        CHECK(advance->text().contains("2 images") && board->cells[0].note == "new example");
         gallery->setCurrentRow(0);
-        CHECK(advance->text() == "Crear el personaje");
+        CHECK(advance->text() == "Create character");
         table.close();
     }
     ReferenceStudio table(nullptr, scene, folder, network);
@@ -825,10 +837,10 @@ void testStudio(const QDir &root) {
         CHECK(!advance->isEnabled());
         table.openOrigin(root.filePath("origen.png"));
         CHECK(advance->isEnabled() && network.calls == 0);
-        CHECK(advance->text().contains("Me gusta") && advance->text().contains("2 imágenes"));
+        CHECK(advance->text().contains("Approve") && advance->text().contains("2 images"));
         advance->click(); // without a key nothing goes out
         QApplication::processEvents();
-        CHECK(board->isVisible() && advance->text().contains("2 imágenes") && network.calls == 0);
+        CHECK(board->isVisible() && advance->text().contains("2 images") && network.calls == 0);
         CHECK(!board->cells[0].model.isNull() && board->cells[5].model != board->cells[6].model);
         // The other views wait for their front.
         QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(1).center());
@@ -843,7 +855,7 @@ void testStudio(const QDir &root) {
         network.all[1]->complete(200, response(figure()));
         CHECK(board->cells[0].busy && !board->cells[5].busy && !advance->isEnabled());
         network.all[0]->complete(200, response(figure()));
-        CHECK(network.calls == 2 && advance->text().contains("8 imágenes") && redo->isEnabled());
+        CHECK(network.calls == 2 && advance->text().contains("8 images") && redo->isEnabled());
         advance->click();
         CHECK(network.calls == 10 && network.sent.count("name=\"image[]\"") == 3); // and the front
         // Too many at once: that one is asked again. Any other error only leaves its view missing.
@@ -856,7 +868,7 @@ void testStudio(const QDir &root) {
             network.all[i]->complete(200, response(figure()));
         CHECK(!advance->isEnabled() && QTest::qWaitFor([&] { return network.calls == 11; }));
         network.last->complete(200, response(figure()));
-        CHECK(advance->text().contains("3 imágenes") && !board->cells[1].drawing.isNull() && !board->cells[7].drawing.isNull());
+        CHECK(advance->text().contains("3 images") && !board->cells[1].drawing.isNull() && !board->cells[7].drawing.isNull());
         // Stopping also forgets the ones that were waiting.
         advance->click();
         CHECK(network.calls == 14);
@@ -867,12 +879,12 @@ void testStudio(const QDir &root) {
         CHECK(network.calls == 14);
         for (int i : {2, 3, 4})
             table.openDrawing(i, root.filePath("origen.png"));
-        CHECK(advance->text().contains("Completar el rostro") && advance->text().contains("3 imágenes") && board->page == 0);
+        CHECK(advance->text().contains("Complete face") && advance->text().contains("3 images") && board->page == 0);
         for (int i : {10, 11, 12})
             table.openDrawing(i, root.filePath("origen.png"));
         // The expressions are in the other page, which opens by itself.
         auto *pages = table.findChild<QTabBar *>("boardPages");
-        CHECK(pages->tabText(0) == "Cabello y cuerpo" && pages->tabText(1).contains("faltan 5"));
+        CHECK(pages->tabText(0) == "Hair and body" && pages->tabText(1).contains("5 missing"));
         advance->click();
         CHECK(network.calls == 19 && board->page == 1 && pages->currentIndex() == 1 && board->cells[board->selected].view == "happy");
         for (int i = 14; i < 19; ++i)
@@ -882,20 +894,20 @@ void testStudio(const QDir &root) {
         pages->setCurrentIndex(0);
         CHECK(board->selected == 0 && board->page == 0);
         // The page at sight goes first, and a garment that the character does not wear is not asked.
-        CHECK(advance->text().contains("Dibujar las prendas") && advance->text().contains("4 imágenes"));
+        CHECK(advance->text().contains("Draw garments") && advance->text().contains("4 images"));
         pages->setCurrentIndex(2);
-        CHECK(board->cells[board->selected].row == "clothes" && pages->tabText(2).contains("faltan 10"));
+        CHECK(board->cells[board->selected].row == "clothes" && pages->tabText(2).contains("10 missing"));
         auto *cape = table.findChild<QCheckBox *>("wears_cape");
         CHECK(cape && cape->isVisible());
         cape->click();
-        CHECK(advance->text().contains("3 imágenes") && pages->tabText(2).contains("faltan 7") && board->cells[board->cellOf("cape")].note == "no lleva");
+        CHECK(advance->text().contains("3 images") && pages->tabText(2).contains("7 missing") && board->cells[board->cellOf("cape")].note == "not worn");
         for (int i = 0; i < board->cells.size(); ++i)
             if (isGarment(board->cells[i].row) && board->cells[i].row != "cape")
                 table.openDrawing(i, root.filePath("origen.png"));
-        CHECK(pages->tabText(2) == "Prendas");
+        CHECK(pages->tabText(2) == "Garments");
         pages->setCurrentIndex(0);
         CHECK(!cape->isVisible() && board->selected == 0);
-        CHECK(advance->text() == "Llevar al modelo");
+        CHECK(advance->text() == "Apply to model");
         // Marks on the drawing travel as a second image.
         QTest::mouseClick(board, Qt::LeftButton, {}, board->cellRect(0).center());
         CHECK(!fix->isEnabled());
@@ -940,8 +952,8 @@ void testStudio(const QDir &root) {
         guided.show();
         CHECK(!skip->isVisible());
         guided.guide("Paso");
-        CHECK(skip->isVisible() && skip->text().contains("estos dibujos"));
-        CHECK(guided.findChild<QPushButton *>("advance")->text() == "Crear el personaje");
+        CHECK(skip->isVisible() && skip->text().contains("these drawings"));
+        CHECK(guided.findChild<QPushButton *>("advance")->text() == "Create character");
         skip->click();
         CHECK(guided.result() == QDialog::Accepted && guided.drawings().size() == 25);
         CHECK(tableOrigin(folder) == figure() && tableOrigin(root.filePath("falta")).isNull());
