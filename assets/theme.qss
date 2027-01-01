@@ -180,38 +180,43 @@ QToolBar#main #outfitFocus QToolButton {padding:7px 10px;}
 QListWidget[shelf="true"] {background:transparent;border:none;padding:0;}
 QListWidget[shelf="true"]::item {height:244px;}
 QScrollArea[hubPage="true"],QScrollArea[hubPage="true"] > QWidget > QWidget {background:transparent;}
-QWidget#hubHome * {font-style:normal;}
-QFrame#hubSurface {background:@panel@;border:1px solid @line@;border-radius:12px;}
-QLabel#hubBrand {color:@bright@;font-size:18px;font-weight:bold;}
-QLabel#hubCaption {color:@muted@;font-size:11px;}
-QLabel#hubCount {background:@button@;color:@muted@;font-weight:bold;border-radius:9px;padding:3px 8px;}
+QWidget#hubHome {background:@hubWindow@;}
+#hubHome * {font-style:normal;color:@hubText@;}
+QFrame#hubSurface {background:@hubSurface@;border:1px solid @hubEdge@;border-radius:12px;}
+QLabel#hubBrand {font-size:18px;font-weight:bold;}
+QLabel#hubCaption {color:@hubMuted@;font-size:11px;}
+QLabel#hubCount {background:transparent;color:@hubMuted@;padding:3px 5px;}
 QLabel#hubMessage {color:@warning@;}
-QPushButton[hubTab="true"] {background:transparent;border:1px solid transparent;border-radius:6px;padding:8px 11px;font-size:14px;font-weight:bold;color:@muted@;}
-QPushButton[hubTab="true"]:hover,QPushButton[hubTab="true"]:focus {background:@hover@;color:@text@;}
-QPushButton[hubTab="true"]:checked {background:@goldFill@;color:@goldText@;border-color:@goldLine@;}
-QLineEdit#hubSearch,QComboBox#hubSort {background:@base@;border:1px solid @line@;border-radius:6px;padding:8px 12px;}
+#hubHome QPushButton,#hubHome QComboBox,#hubHome QLineEdit {background:@hubButton@;border:1px solid @hubBorder@;border-radius:8px;selection-background-color:@hubBlue@;selection-color:white;}
+#hubHome QPushButton:hover,#hubHome QComboBox:hover,#hubHome QLineEdit:hover {background:@hubHover@;border-color:@hubOutline@;}
+#hubHome QPushButton:focus,#hubHome QComboBox:focus,#hubHome QLineEdit:focus {border-color:@hubBlue@;}
+#hubHome QPushButton[hubTab="true"] {background:transparent;border-color:transparent;padding:8px 11px;font-size:14px;font-weight:bold;color:@hubMuted@;}
+#hubHome QPushButton[hubTab="true"]:hover {background:@hubHover@;color:@hubText@;}
+#hubHome QPushButton[hubTab="true"]:checked,#hubHome QPushButton[hubTab="true"]:focus {background:@hubButton@;color:@hubTitle@;border-color:@hubBlue@;}
+QLineEdit#hubSearch,QComboBox#hubSort {padding:8px 12px;}
 QComboBox#hubSort::drop-down {border:none;background:transparent;width:22px;}
 QComboBox#hubSort::down-arrow {image:url(:/assets/hub-chevron.svg);width:16px;height:16px;}
-QLineEdit#hubSearch:focus,QComboBox#hubSort:focus {border-color:@goldLine@;}
-QPushButton#hubFolder,QPushButton#hubClose {background:transparent;border:1px solid transparent;padding:7px 10px;}
-QPushButton#hubClose {color:@gold@;}
-QPushButton#hubFolder:hover,QPushButton#hubClose:hover {background:@hover@;}
-QPushButton#hubBrowse,QPushButton#hubImport,QPushButton[hubMake="true"] {padding:9px 15px;border:1px solid @line@;border-radius:7px;}
-QPushButton[hubMake="true"] {background:#efcb7e;color:#1c1606;border-color:@gold@;font-weight:bold;}
-QPushButton[hubMake="true"]:hover {background:#f7dd9d;}
-QFrame#hubCard {background:@base@;border:1px solid @line@;border-radius:10px;}
-QFrame#hubCard:hover {border-color:@goldLine@;}
-QFrame#hubCard[current="true"] {border-color:@track@;}
-QPushButton#hubEmpty {background:@inactive@;border:1px dashed @outline@;border-radius:10px;color:@muted@;font-size:15px;}
-QPushButton#hubEmpty:hover,QPushButton#hubEmpty:focus {background:@goldFill@;border-color:@goldLine@;color:@goldText@;}
-QLabel#hubName {font-size:17px;font-weight:bold;color:@bright@;}
-QPushButton#hubEnter {background:@goldFill@;border:1px solid @goldLine@;color:@goldText@;border-radius:6px;padding:7px 15px;}
-QPushButton#hubEnter:hover {background:#efcb7e;color:#1c1606;}
-QComboBox#hubScenes {border:1px solid @line@;border-radius:7px;padding-left:10px;}
+#hubHome QComboBox QAbstractItemView,#hubHome QMenu {background:@hubCard@;border:1px solid @hubBorder@;selection-background-color:@hubBlue@;selection-color:white;}
+#hubHome QMenu::item:selected {background:@hubBlue@;color:white;}
+#hubHome QPushButton#hubFolder,#hubHome QPushButton#hubClose {background:transparent;border-color:transparent;padding:7px 10px;}
+#hubHome QPushButton#hubFolder:hover,#hubHome QPushButton#hubClose:hover {background:@hubHover@;}
+#hubHome QPushButton#hubFolder:focus,#hubHome QPushButton#hubClose:focus {border-color:@hubBlue@;}
+QPushButton#hubBrowse,QPushButton#hubImport,QPushButton[hubMake="true"] {padding:9px 15px;}
+QFrame#hubCard {background:@hubCard@;border:1px solid @hubBorder@;border-radius:10px;}
+QFrame#hubCard:hover {border-color:@hubOutline@;}
+QFrame#hubCard[current="true"] {border-color:@hubBlue@;}
+#hubHome QPushButton#hubEmpty {background:transparent;border:1px dashed @hubBorder@;border-radius:10px;color:@hubMuted@;font-size:15px;}
+#hubHome QPushButton#hubEmpty:hover,#hubHome QPushButton#hubEmpty:focus {background:@hubCard@;border-color:@hubBlue@;color:@hubText@;}
+QLabel#hubName {font-size:17px;font-weight:bold;color:@hubTitle@;}
+#hubHome QPushButton#hubEnter {background:@hubBlue@;border-color:@hubBlue@;color:@hubAction@;padding:7px 15px;}
+#hubHome QPushButton#hubEnter:hover {background:#5aa5f5;border-color:#5aa5f5;color:#0b0b0b;}
+#hubHome QPushButton#hubEnter:focus {border-color:@hubTitle@;}
+#hubHome QPushButton:disabled,#hubHome QPushButton#hubEnter:disabled,#hubHome QComboBox:disabled {background:@hubCard@;border-color:@hubEdge@;color:@hubMuted@;}
+QComboBox#hubScenes {padding-left:10px;}
 QComboBox#hubScenes::drop-down {border:none;background:transparent;width:24px;}
-QLabel#hubTag {background:@base@;color:@gold@;font-size:11px;font-weight:bold;padding:6px 11px;border-radius:7px;}
-QToolButton#hubMore {background:@base@;color:@gold@;border:1px solid @line@;border-radius:9px;padding:6px 10px;}
-QToolButton#hubMore:hover {background:@goldFill@;}
+QLabel#hubTag {background:@hubWindow@;color:@hubText@;font-size:11px;font-weight:bold;padding:6px 11px;border-radius:7px;}
+QToolButton#hubMore {background:@hubWindow@;color:@hubText@;border:1px solid @hubBorder@;border-radius:9px;padding:6px 10px;}
+QToolButton#hubMore:hover {background:@hubHover@;}
 QToolButton#hubMore::menu-indicator {image:none;}
 QLabel#hubTitle {font-size:18px;font-weight:bold;}
 QListWidget#examples::item {height:80px;padding:3px;}

@@ -5,7 +5,7 @@ namespace deylam {
 namespace {
 constexpr int BelowRole = Qt::UserRole + 1;
 constexpr QSize cell{192, 244};
-void drawStar(QPainter &p, QPointF center, double size, bool full) {
+void drawStar(QPainter &p, QPointF center, double size, bool full, QColor accent = QColor(themeGold)) {
     QPainterPath star;
     for (int i = 0; i < 8; ++i) {
         const double angle = i * M_PI / 4, r = i % 2 ? size * .3 : size;
@@ -13,8 +13,8 @@ void drawStar(QPainter &p, QPointF center, double size, bool full) {
         i ? star.lineTo(at) : star.moveTo(at);
     }
     star.closeSubpath();
-    p.setPen(QPen(QColor(full ? themeGold : themeSilver), 1));
-    p.setBrush(full ? QBrush(QColor(themeGold)) : Qt::NoBrush);
+    p.setPen(QPen(full ? accent : QColor(themeSilver), 1));
+    p.setBrush(full ? QBrush(accent) : Qt::NoBrush);
     p.drawPath(star);
 }
 class CardPainter final : public QStyledItemDelegate {
@@ -94,7 +94,7 @@ class CardCover final : public QWidget {
             p.setBrush(QColor(12, 13, 15, 190));
             p.drawRoundedRect(QRectF(width() - 85, height() - 32, 77, 24), 8, 8);
             for (int i = 0; i < journeyLabels.size(); ++i)
-                drawStar(p, {width() - 72. + i * 17, height() - 20.}, 6.5, i < step);
+                drawStar(p, {width() - 72. + i * 17, height() - 20.}, 6.5, i < step, QColor("#338ced"));
         }
     }
 };

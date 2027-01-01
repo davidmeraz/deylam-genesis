@@ -40,7 +40,7 @@ Hub::Hub(QString where, Actions given) : root(std::move(where)), actions(std::mo
     header->setContentsMargins(4, 0, 4, 0);
     header->setSpacing(10);
     auto *logo = new QLabel;
-    logo->setPixmap(QIcon(":/assets/genesis.svg").pixmap(QSize(30, 30), devicePixelRatioF()));
+    logo->setPixmap(QIcon(":/assets/hub-genesis.svg").pixmap(QSize(30, 30), devicePixelRatioF()));
     header->addWidget(logo);
     auto *brand = plainLabel("Deylam Genesis", false);
     brand->setObjectName("hubBrand");

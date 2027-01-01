@@ -13,6 +13,20 @@ inline bool applyTheme(bool light) {
     QString css = QString::fromUtf8(file.readAll());
     struct Tone { const char *name, *night, *dawn; };
     static constexpr Tone tones[] = {
+        // Deylam Engine Hub surfaces. Keep the editor palette independent.
+        {"@hubWindow@", "#111113", "#ecedef"},
+        {"@hubSurface@", "#191919", "#f7f7f8"},
+        {"@hubEdge@", "#2a2a2d", "#d4d5d8"},
+        {"@hubCard@", "#202022", "#ffffff"},
+        {"@hubButton@", "#242427", "#f0f0f2"},
+        {"@hubBorder@", "#3a3a3e", "#c6c7cd"},
+        {"@hubHover@", "#323237", "#e2e5ea"},
+        {"@hubOutline@", "#5a5a62", "#8c9099"},
+        {"@hubText@", "#e6e6e6", "#202022"},
+        {"@hubTitle@", "#f0f0f0", "#111113"},
+        {"@hubMuted@", "#9a9a9a", "#595961"},
+        {"@hubBlue@", "#338ced", "#176ac6"},
+        {"@hubAction@", "#0b0b0b", "#ffffff"},
         {"@text@", "#e0e1e4", "#292b30"},
         {"@muted@", "#b0b3ba", "#50545d"},
         {"@disabled@", "#90939a", "#676b73"},
