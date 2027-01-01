@@ -12,6 +12,7 @@
 #include "plates.h"
 #include "motion.h"
 #include "motionpanel.h"
+#include "clipshelf.h"
 #include "celestialpanel.h"
 #include <QToolButton>
 #include <QMenu>
@@ -923,25 +924,26 @@ int main(int argc, char **argv) {
     if (!addLayer || !clearLayer || !layerWeight)
         return failed();
     // Built-in movement clips are not offered by the panels.
-    for (auto name : {"motionClips", "layerClip"}) {
+    for (auto name : {"layerClip"}) {
         auto *box = playback.findChild<QComboBox *>(name);
         if (!box || box->count() != 1 || box->itemData(0) != "rest")
             return failed();
     }
-    // Saved clips: the list switches between them and removing a name keeps the clip on screen.
-    auto *library = playback.findChild<QComboBox *>("savedClips");
+    // Saved clips: the cards switch between them and removing a name keeps the clip on screen.
+    auto *library = playback.findChild<QListWidget *>("savedClips");
     auto *forget = playback.findChild<QPushButton *>("forgetClip");
     auto *store = playback.findChild<QPushButton *>("storeClip");
-    if (!library || !forget || !store || library->isEnabled() || forget->isEnabled() || !store->isEnabled())
+    if (!library || !forget || !store || library->count() != 1 || forget->isEnabled() || !store->isEnabled())
         return failed();
     const auto saved = motionData(s.motion);
     execute(s, {{"command", "motion.store"}, {"name", "First"}});
     execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
     playback.sync();
-    if (library->count() != 2 || !library->currentData().toString().isEmpty() || forget->isEnabled())
+    auto card = [&](int i) { return library->item(i)->data(Qt::UserRole).toString(); };
+    if (library->count() != 2 || !card(0).isEmpty() || card(1) != "First" || forget->isEnabled())
         return failed();
-    library->setCurrentIndex(library->findData("First"));
-    library->activated(library->currentIndex());
+    library->itemClicked(library->item(1));
+    QApplication::processEvents();
     if (s.clipName != "First" || motionData(s.motion) != saved || library->count() != 1 || !forget->isEnabled())
         return failed();
     auto *search = playback.findChild<QLineEdit *>("clipSearch");
@@ -949,13 +951,51 @@ int main(int argc, char **argv) {
     if (!search || !category)
         return failed();
     search->setText("FÍRST");
-    if (!library->isEnabled() || library->currentData() != "First")
+    if (library->count() != 1 || card(0) != "First")
         return failed();
     category->setCurrentText("Tela");
-    if (library->isEnabled() || forget->isEnabled() || s.clipName != "First")
+    if (library->count() || forget->isEnabled() || s.clipName != "First")
         return failed();
     category->setCurrentIndex(0);
     search->clear();
+    {
+        // Pictures arrive in the background, follow the clip and are kept while nothing changes.
+        ClipPictures pictures;
+        int drawn = 0;
+        pictures.ready = [&](const QString &name) { drawn += name == "First"; };
+        pictures.request(s);
+        if (!QTest::qWaitFor([&] { return drawn == 1; }, 20000) || pictures.frames("First").size() != ClipPictures::count)
+            return failed();
+        auto other = s;
+        other.motion.frame = 7;
+        pictures.request(other);
+        QTest::qWait(500);
+        if (drawn != 1)
+            return failed();
+        other.motion.keys[ArmL][3] = V(0, 0, 40);
+        pictures.request(other);
+        if (!QTest::qWaitFor([&] { return drawn == 2; }, 20000))
+            return failed();
+        // Work without a name is not lost when another card is chosen.
+        const auto kept = s;
+        execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
+        execute(s, {{"command", "motion.key"}, {"bone", "Head"}, {"frame", 4}, {"rotation", A{0, 9, 0}}});
+        playback.sync();
+        bool asked = false;
+        QTimer::singleShot(0, &playback, [&] {
+            QTimer::singleShot(0, &playback, [&] {
+                if (auto *box = playback.findChild<QDialog *>("keepClip")) {
+                    asked = true;
+                    box->reject();
+                }
+            });
+        });
+        library->itemClicked(library->item(1));
+        if (!QTest::qWaitFor([&] { return asked; }, 3000) || !s.clipName.isEmpty() || s.motion.keys.empty())
+            return failed();
+        s = kept;
+        playback.sync();
+    }
     forget->click();
     if (!s.clips.empty() || !s.clipName.isEmpty() || motionData(s.motion) != saved)
         return failed();
@@ -1212,6 +1252,26 @@ int main(int argc, char **argv) {
     drag(32, 42, Qt::ControlModifier);
     if (s.motion.frame != 42 || !s.motion.keys[HeelR].contains(32) || !s.motion.keys[HeelR].contains(42))
         return failed();
+    {
+        // Closer, the same place is another frame. The whole clip comes back with one click.
+        auto press = [&](int x) { QTest::mouseClick(track, Qt::LeftButton, {}, QPoint(x, 5)); };
+        press(120 + 350);
+        const int middle = s.motion.frame;
+        playback.findChild<QPushButton *>("zoomIn")->click();
+        press(120 + 700);
+        const int close = s.motion.frame;
+        playback.findChild<QPushButton *>("zoomFit")->click();
+        press(120 + 700);
+        if (middle != 35 || close <= middle || close >= 70 || s.motion.frame != 70)
+            return failed();
+        playback.findChild<QPushButton *>("firstFrame")->click();
+        if (s.motion.frame)
+            return failed();
+        playback.findChild<QPushButton *>("lastFrame")->click();
+        if (s.motion.frame != track->maximum())
+            return failed();
+        track->setValue(42);
+    }
     {
         const auto previousMotion = s.motion;
         execute(s, {{"command", "motion.create"}, {"clip", "run"}});

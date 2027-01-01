@@ -1,4 +1,4 @@
-# Deylam Genesis 0.83.0
+# Deylam Genesis 0.84.0
 
 Editor de geometría 3D para personajes anime. Permite estimar proporciones a partir de tres vistas, crear cuerpos maestros, ajustar sus proporciones y expresiones faciales, peinar mechones mediante curvas, diseñar conjuntos de ropa y accesorios, iluminar retratos con sombreado anime, animar el esqueleto y exportar clips GLB, trazar cuadriláteros sobre una superficie, subdividir, esculpir, comparar una malla con dibujos ortográficos, modificar vértices con simetría y guardar la escena en un proyecto portátil. Funciona en Linux con Qt y Vulkan.
 
@@ -26,7 +26,7 @@ En **Revisar animación**, ordena por **Rodilla %** o **Codo %** para localizar 
 
 ## Clips incluidos
 
-Un proyecto puede tener varias animaciones. En **Animación**, **Guardar…** le pone nombre a la actual y la lista de al lado cambia de una a otra sin perder los cambios. **Quitar** la retira de la lista.
+Un proyecto puede tener varias animaciones. En **Animación**, **Guardar…** le pone nombre a la actual. Cada una aparece como una tarjeta con tu personaje, que se mueve al pasar el puntero. Un clic la abre y conserva los cambios de la anterior. **Quitar** la retira de la lista.
 
 El panel **Animación** solo ofrece **Pose base**. Las capturas BVH y las claves manuales siguen disponibles. Los proyectos anteriores conservan sus clips al abrirlos. Respiración, Saludo, Caminata y Carrera se mantienen en la consola y MCP mediante `motion.create`, y la validación del atlas usa marcha y carrera como prueba de deformación.
 
@@ -42,7 +42,7 @@ Mientras haya cambios sin guardar, el editor escribe cada dos minutos una copia 
 
 En la consola, ejecuta `{"command":"motion.create","clip":"run","stable":true}`. Genera 60 cuadros a 30 fps con corrección de piel, inercia y fijación de los pies. El panel lo muestra como **Clip guardado: run** y se puede editar. Usa **Revisar animación** para comprobar apoyos y deformación en tu personaje.
 
-**Reemplazar** genera claves nuevas. Si quieres conservar las claves de una carrera ya editada, usa el ajuste de carrera en **Revisar animación**.
+Ese comando genera claves nuevas. Si quieres conservar las claves de una carrera ya editada, usa el ajuste de carrera en **Revisar animación**.
 
 ## Despegue y ajuste de falanges
 
@@ -118,7 +118,7 @@ En **Animación → Apoyos y avance**, usa **Fijar pies con IK** y **Huellas y d
 
 ## Animación y edición de poses
 
-En **Animación → Estudio → Línea de tiempo**, arrastra el cursor sobre la regla para revisar un gesto. La pista superior reúne las claves de cada fotograma y la inferior muestra las del hueso elegido. Arrastra un rombo para moverlo o mantén **Ctrl** al soltar para copiarlo. **Esc** cancela el arrastre. Genesis protege las claves que ya existen en el destino.
+En **Animación → Estudio → Línea de tiempo**, arrastra el cursor sobre la regla para revisar un gesto. La tira **Vista previa** muestra las poses del clip. **Todas las claves** reúne las de cada fotograma y la pista siguiente muestra las del hueso elegido. Debajo hay una pista por zona del cuerpo: haz clic en su nombre para elegir su hueso principal. **Ctrl** y la rueda acercan, **Mayús** y la rueda desplazan, y el botón central arrastra la vista. Arrastra un rombo para moverlo o mantén **Ctrl** al soltar para copiarlo. **Esc** cancela el arrastre. Genesis protege las claves que ya existen en el destino.
 
 En **Claves**, mueve los controles X, Y y Z para probar un giro. Pulsa **Guardar clave** para conservarlo o **Descartar vista previa** para recuperar la pose. Al cambiar de fotograma o reproducir se descarta el giro provisional. Para trabajar con números, elige **Destino** y pulsa **Mover** o **Copiar**. Desmarca **Todos los huesos** para limitar esas operaciones y la navegación al hueso seleccionado.
 
@@ -328,7 +328,7 @@ Busca por pieza o grupo en **Piezas**. Por ejemplo, escribe «zafiro» para ver 
 
 Guarda el proyecto como `.dgen` para conservar las piezas y los materiales editables. El GLB incluye la geometría, los colores, la emisión y las transparencias. El degradado del líquido, los destellos y los reflejos dependen del visor de Genesis. Consulta los [comandos de objetos](docs/commands.md#objetos-y-poción-mágica) para elegir el color y el nivel de llenado al crear la poción.
 
-En **Animación**, elige un clip guardado, crea una pose base o importa una captura BVH a la izquierda. Selecciona una articulación en **Esqueleto** para mostrar los huesos y editar la pose FK. Arriba puedes ir directamente a Pose FK, Pose IK, Manos, Pies y Física. A la derecha se editan las propiedades. La línea de tiempo inferior permite reproducir, mover claves y abrir **Curvas FK**. Si la escena está vacía, pulsa **Ir a Cuerpo** para crear el personaje.
+En **Animación**, elige la tarjeta de un clip, pulsa **Nueva** o importa una captura BVH a la izquierda. Selecciona una articulación en **Esqueleto** para mostrar los huesos y editar la pose FK. Arriba puedes ir directamente a Pose FK, Pose IK, Manos, Pies y Física. A la derecha se editan las propiedades. La línea de tiempo inferior permite reproducir, mover claves y abrir **Curvas FK**. Si la escena está vacía, pulsa **Ir a Cuerpo** para crear el personaje.
 
 En **Personajes**, la barra superior ofrece **Cabeza** y, si trabajas en una base o en una escena nueva, también **Cuerpo**. El cuerpo de un personaje viene de su base; para un ajuste puntual, ábrelo desde **Genesis → Espacios**. A continuación aparecen los espacios de la etapa elegida. Al volver a una etapa se abre el último espacio que usaste. El menú **Espacios** reúne los quince. Todos comparten el documento y el historial.
 
@@ -426,7 +426,7 @@ Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y u
 
 ## Movimiento
 
-1. Abre un personaje nativo o créalo en **Vestimenta**. Pulsa **M** en el visor y elige Pose base. Pulsa **Crear clip**.
+1. Abre un personaje nativo o créalo en **Vestimenta**. Pulsa **M** en el visor y pulsa **Nueva**.
 2. Pulsa **Espacio** en el visor para reproducir o pausar. Arrastra la línea de tiempo para revisar un fotograma.
 3. Activa **Mostrar esqueleto** y haz clic en una articulación. También puedes seleccionarla en la lista de **Claves**. Introduce los giros locales X, Y y Z en grados y pulsa **Guardar clave**. Añade otra en un fotograma distinto para ver la interpolación en bucle.
 4. Ajusta el viento y la amortiguación del cabello y del faldón en **Física**. **Esc** vuelve a la geometría de trabajo y conserva el clip. Pulsa **M** para recuperarlo.
@@ -434,7 +434,7 @@ Para trabajar con Codex en una sola ventana, abre `./scripts/deylam-genesis` y u
 
 **Carrera** genera seis pasos en dos segundos con claves para el torso, las piernas, los brazos y los dedos. El personaje corre en el sitio para que el juego controle la velocidad de avance. Revisa el apoyo y el impulso de los pies de perfil a 0,25×.
 
-Hay un clip editable por proyecto. **Reemplazar** inicia otro clip y admite deshacer. Guarda copias independientes para conservar variantes. El esqueleto se adapta a las proporciones de los cuerpos nativos. Las mallas importadas siguen siendo estáticas. La marcha es en el sitio y los resortes de cabello y ropa no resuelven colisiones. Revisa cruces en poses extremas. El GLB utiliza materiales PBR aproximados y conserva el movimiento de los resortes en las pistas de animación.
+**Nueva** inicia otro clip desde la pose base y admite deshacer. Si el actual tiene cambios sin guardar, Genesis pregunta antes. Guárdalo con otro nombre para conservar variantes. El esqueleto se adapta a las proporciones de los cuerpos nativos. Las mallas importadas siguen siendo estáticas. La marcha es en el sitio y los resortes de cabello y ropa no resuelven colisiones. Revisa cruces en poses extremas. El GLB utiliza materiales PBR aproximados y conserva el movimiento de los resortes en las pistas de animación.
 
 ## Luz y material
 

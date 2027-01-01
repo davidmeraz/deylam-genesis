@@ -1,4 +1,4 @@
-# Comandos de Genesis 0.83.0
+# Comandos de Genesis 0.84.0
 
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
@@ -822,7 +822,7 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 ]
 ```
 
-En **Animación → Animaciones**, el buscador filtra los clips guardados por nombre, categoría o tipo de movimiento. Ignora las mayúsculas, los acentos y los separadores. Por ejemplo, busca `run relaxed` para encontrar `Run_Relaxed`. Las categorías se deducen del nombre y del movimiento de base. El selector muestra la duración en segundos. Filtrar mantiene la animación actual hasta que elijas otra.
+En **Animación → Animaciones**, el buscador filtra los clips guardados por nombre, categoría o tipo de movimiento. Ignora las mayúsculas, los acentos y los separadores. Por ejemplo, busca `run relaxed` para encontrar `Run_Relaxed`. Las categorías se deducen del nombre y del movimiento de base. Cada tarjeta muestra el personaje en ese clip y su duración en segundos. Pasa el puntero para verla en movimiento y haz clic para abrirla. Las vistas previas se dibujan en segundo plano, sin el detalle fino del cuerpo, y se actualizan al cambiar el clip o el personaje. Filtrar mantiene la animación actual hasta que elijas otra.
 
 | Operación | Efecto |
 |---|---|

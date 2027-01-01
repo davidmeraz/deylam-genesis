@@ -14,6 +14,8 @@ class QFormLayout;
 class QVBoxLayout;
 namespace deylam {
 class MotionTrack;
+class ClipPictures;
+class ClipShelf;
 class CurveEditor;
 class LayerPanel;
 class RigPanel;
@@ -29,10 +31,15 @@ class MotionPanel : public QWidget {
     QCheckBox *inPlace;
     bool lastOpen = false;
     QPushButton *create, *store, *forget, *playback, *remove, *savePose, *saveFoot;
-    QComboBox *bone, *clips, *library, *speed, *curve;
+    QComboBox *bone, *speed, *curve;
+    ClipPictures *pictures;
+    ClipShelf *shelf;
     QLineEdit *search;
     QComboBox *category;
     void filterLibrary();
+    void recall(const QString &name);
+    bool keepWork(); // Asks before a clip without a name leaves the screen. False cancels
+    bool storeClip();
     MotionTrack *track;
     CurveEditor *graph;
     LayerPanel *layers;
@@ -47,7 +54,8 @@ class MotionPanel : public QWidget {
     QSpinBox *frame, *length, *target, *wind, *damping, *angle[3];
     QSlider *rotation[3];
     QPushButton *cancelPreview;
-    QLabel *status, *keys;
+    QLabel *status, *keys, *clock;
+    QPushButton *zoomOut, *zoomFit, *zoomIn;
     QComboBox *limb;
     QSpinBox *weight;
     QLabel *ikState;

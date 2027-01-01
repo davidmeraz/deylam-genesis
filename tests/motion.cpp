@@ -2,6 +2,7 @@
 #include "anatomy.h"
 #include "master.h"
 #include "identity.h"
+#include "cover.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <QTemporaryDir>
@@ -19,6 +20,24 @@ static void reject(Scene &s, J j) {
         failed = true;
     }
     CHECK(failed && before == motionData(s.motion));
+}
+// Pictures of a clip that is not the active one, in one window and without touching the scene.
+static void checkPictures(Scene s) {
+    execute(s, {{"command", "motion.create"}, {"clip", "run"}});
+    const auto run = s.motion;
+    execute(s, {{"command", "motion.create"}, {"clip", "rest"}});
+    const auto before = motionData(s.motion);
+    const auto images = clipImages(s, run, 4, {60, 70});
+    CHECK(images.size() == 4 && images[0].size() == QSize(60, 70) && images[0] != images[1] && images[1] != images[2]);
+    CHECK(motionData(s.motion) == before && clipImages(s, run, 4, {60, 70}) == images);
+    CHECK(clipImages(s, run, 4, {60, 70}, [] { return true; }).empty());
+    bool refused = false;
+    try {
+        clipImages(s, Motion{}, 4, {60, 70});
+    } catch (const std::runtime_error &) {
+        refused = true;
+    }
+    CHECK(refused);
 }
 // A scene keeps several named clips. Choosing one never loses the edits of another.
 static void checkLibrary(Scene s, const QString &path) {
@@ -646,6 +665,7 @@ int main() {
             auto rig = skeleton(s);
             checkControls(s, dir.filePath("control"));
             checkClips(s, dir.filePath("clips.glb"));
+            checkPictures(s);
             checkRun(s, rig, dir.filePath("run.glb"));
             checkSupports(s);
             checkShoulders(rig);

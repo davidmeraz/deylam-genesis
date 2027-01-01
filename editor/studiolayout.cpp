@@ -60,8 +60,8 @@ void Studio::animationLayout() {
         addDockWidget(Qt::BottomDockWidgetArea, studyDock);
     for (auto *dock : {studyDock, properties, clipDock})
         dock->show();
-    resizeDocks({clipDock, properties}, {265, 338}, Qt::Horizontal);
-    resizeDocks({studyDock}, {height() / 4}, Qt::Vertical);
+    resizeDocks({clipDock, properties}, {292, 338}, Qt::Horizontal);
+    resizeDocks({studyDock}, {height() * 3 / 10}, Qt::Vertical);
 }
 void Studio::syncEnvironment() {
     if (animating != v->motionMode) {
@@ -154,9 +154,10 @@ void Studio::syncEnvironment() {
     animationTools->setEnabled(active);
     skeletonTree->setEnabled(active);
     skeletonTree->setVisible(ready);
+    skeletonTree->parentWidget()->setVisible(ready);
     clipDock->findChild<QLabel *>("skeletonTitle")->setVisible(ready);
     motionHint->setVisible(!active);
-    motionHint->setText(ready ? "Elige Crear clip a la izquierda para empezar desde la pose base, o importa una captura BVH."
+    motionHint->setText(ready ? "Elige Nueva a la izquierda para empezar desde la pose base, o importa una captura BVH."
                               : "Para animar, crea un cuerpo en Personajes o abre un proyecto con un personaje editable.");
     startBody->setVisible(s.meshes.empty());
 }

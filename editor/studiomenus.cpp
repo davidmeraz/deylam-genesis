@@ -44,10 +44,21 @@ void Studio::buildAnimationTools() {
     auto *panel = new QWidget;
     panel->setObjectName("clipPanel");
     auto *column = new QVBoxLayout(panel);
-    column->addWidget(motion->findChild<QWidget *>("clipBrowser"));
+    auto *split = new QSplitter(Qt::Vertical);
+    split->setObjectName("clipSplit");
+    split->setChildrenCollapsible(false);
+    split->setHandleWidth(7);
+    column->addWidget(split, 1);
+    split->addWidget(motion->findChild<QWidget *>("clipBrowser"));
+    auto *lower = new QWidget;
+    split->addWidget(lower);
+    split->setStretchFactor(0, 3);
+    split->setStretchFactor(1, 2);
+    auto *bones = new QVBoxLayout(lower);
+    bones->setContentsMargins(0, 0, 0, 0);
     auto *heading = new QLabel("Esqueleto");
     heading->setObjectName("skeletonTitle");
-    column->addWidget(heading);
+    bones->addWidget(heading);
     skeletonTree = new QTreeWidget;
     skeletonTree->setObjectName("skeletonTree");
     skeletonTree->setHeaderHidden(true);
@@ -92,8 +103,7 @@ void Studio::buildAnimationTools() {
         if (!v->showBones || poseTabs->currentIndex() != 0)
             selectBone(item);
     });
-    column->addWidget(skeletonTree, 1);
-    column->setAlignment(Qt::AlignTop);
+    bones->addWidget(skeletonTree, 1);
     clipDock->setWidget(panel);
     addDockWidget(Qt::LeftDockWidgetArea, clipDock);
     clipDock->hide();

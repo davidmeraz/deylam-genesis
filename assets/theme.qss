@@ -122,6 +122,11 @@ QDockWidget#animationLibrary::title {color:@ice@;}
 #motion QPushButton#startBody {background:#86d4fa;border:1px solid #bbeaff;color:#102037;}
 #animationLibrary QPushButton#createClip:hover:enabled, #motionSheet QPushButton#play:hover:enabled,
 #motion QPushButton#startBody:hover {background:#b2e7ff;}
+#motionSheet QPushButton[transport="true"] {padding:5px 6px;min-width:18px;}
+#motionSheet QPushButton#play {min-width:34px;}
+QLabel#clipClock {color:@muted@;padding:0 6px;}
+#clipPanel QListWidget#savedClips {background:transparent;border:0;outline:0;}
+QSplitter#clipSplit::handle {background:transparent;}
 #motion QLabel#motionHint {color:@muted@;padding:10px;background:@panel@;border-radius:5px;}
 #clipPanel QPushButton:disabled, #clipPanel QComboBox:disabled, #motionSheet QComboBox:disabled,
 #motionSheet QCheckBox:disabled, #motionSheet QSpinBox:disabled {color:@disabled@;}

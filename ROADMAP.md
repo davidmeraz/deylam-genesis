@@ -73,6 +73,7 @@
 | 0.81.0 Rostro propio | Bases sin rostro. Referencias desde arriba, del rostro sin cabello y de las expresiones. |
 | 0.82.0 Prendas por separado | Referencias de cada prenda, panel propio en Vestimenta y dibujos sin fondo. |
 | 0.83.0 Descripción automática | Una frase se convierte en rostro, cabello, vestimenta y rasgos fijos, listos para revisar. |
+| 0.84.0 Animaciones a la vista | Tarjetas con vista previa y línea de tiempo con poses, zonas del cuerpo y acercamiento. |
 | 1.0 Genesis | Flujo de producción para videojuegos y validación en Unity |
 
 Las versiones posteriores a 0.52.0 son objetivos revisables. Los módulos especializados se incorporarán al disponer de operaciones comprobables en el editor y mediante comandos.

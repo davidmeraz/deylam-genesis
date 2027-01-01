@@ -100,6 +100,7 @@ struct RigOptions {
     int balance = 0;
     V pelvis; // Manual root adjustment in mm
     QMap<int,V> pivots; // Absolute rest offsets in millimetres
+    bool operator==(const RigOptions &) const = default;
 };
 struct Tangent {
     QString mode = "auto";
@@ -113,6 +114,7 @@ struct Capture {
     bool inPlace = true;
     QList<V> root;
     QMap<int, QList<QQuaternion>> rotations;
+    bool operator==(const Capture &) const = default;
 };
 struct Motion;
 struct MotionLayer {
@@ -120,6 +122,7 @@ struct MotionLayer {
     QString mode = "mix", scope = "upper";
     int start = 0, end = 0, offset = 0, amount = 100;
     bool sync = true;
+    bool operator==(const MotionLayer &) const = default; // The same source, not an equal one
 };
 inline constexpr std::array correctiveRegions{"shoulderShape", "elbowShape", "kneeShape", "hipShape",
                                                "toeShape"};
@@ -143,6 +146,7 @@ struct Motion {
     CorrectiveAmounts correctives{};
     bool footLock = false, rootMotion = false;
     QMap<int, QMap<int, IKKey>> ik; // End joint -> frame -> scene-space goal
+    bool operator==(const Motion &) const = default;
 };
 struct Scene {
     Anatomy anatomy;

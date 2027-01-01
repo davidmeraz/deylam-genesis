@@ -1,5 +1,12 @@
 # Historial
 
+## 0.84.0 · Animaciones a la vista
+
+- Las animaciones del proyecto se muestran como tarjetas con el personaje, que se mueven al pasar el puntero. Sustituyen a la lista desplegable.
+- La línea de tiempo añade una tira con las poses del clip, una pista por zona del cuerpo, segundos, acercamiento y desplazamiento. Las claves seguidas se unen con una línea.
+- Los botones de reproducción usan iconos e incluyen ir al principio y al final.
+- **Nueva** empieza desde la pose base. Al cambiar de animación con cambios sin guardar, Genesis pregunta antes.
+
 ## 0.83.0 · Descripción automática
 
 - **Completar con IA** convierte una frase en la descripción del personaje: rostro, cabello, vestimenta y lo que no puede cambiar. **Otra propuesta con IA** la cambia.
