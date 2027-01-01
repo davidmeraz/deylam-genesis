@@ -6,7 +6,7 @@ namespace deylam {
 namespace {
 constexpr int gutter = 74, gap = 6, caption = 24, stripGap = 14;
 QColor gold(int alpha = 255) {
-    QColor c(themeGold);
+    QColor c(themeAccent);
     c.setAlpha(alpha);
     return c;
 }

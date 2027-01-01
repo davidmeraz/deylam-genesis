@@ -76,7 +76,7 @@ target_link_libraries(genesis-studio PUBLIC genesis-viewport genesis-link genesi
 add_executable(deylam-genesis ../editor/main.cpp)
 target_link_libraries(deylam-genesis PRIVATE genesis-studio)
 
-set(theme_files ${GENESIS_ROOT}/assets/hub-genesis.svg ${GENESIS_ROOT}/assets/hub-folder.svg ${GENESIS_ROOT}/assets/hub-chevron.svg ${GENESIS_ROOT}/assets/theme.qss ${GENESIS_ROOT}/assets/check.svg ${GENESIS_ROOT}/assets/genesis.svg ${GENESIS_ROOT}/assets/eye-open.svg ${GENESIS_ROOT}/assets/eye-closed.svg)
+set(theme_files ${GENESIS_ROOT}/assets/hub-folder.svg ${GENESIS_ROOT}/assets/hub-chevron.svg ${GENESIS_ROOT}/assets/theme.qss ${GENESIS_ROOT}/assets/check.svg ${GENESIS_ROOT}/assets/genesis.svg ${GENESIS_ROOT}/assets/eye-open.svg ${GENESIS_ROOT}/assets/eye-closed.svg)
 foreach(stage vert frag)
     set(src ${GENESIS_ROOT}/assets/shaders/scene.${stage})
     set(out ${CMAKE_CURRENT_BINARY_DIR}/scene.${stage}.spv)

@@ -134,22 +134,25 @@ int MotionTrack::adjacent(bool all, bool forward) const {
 void MotionTrack::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    auto caption = font();
+    caption.setPixelSize(13);
+    p.setFont(caption);
     const int row = rowHeight(), strip = filmHeight(), count = 2 + int(parts.size()), end = width() - right;
     const double pixels = scale();
-    const QColor ink(tone("#b9c1d6", "#484661")), faint(tone("#7f8698", "#74737f")), gold(tone("#ffc474", "#b77720")),
+    const QColor ink(tone("#b9c1d6", "#484661")), faint(tone("#7f8698", "#74737f")), accent(tone("#5aa5f5", "#176ac6")),
         teal(tone("#58dace", "#248979")), grid(tone("#2b2d34", "#cdd0d5"));
-    p.fillRect(rect(), QColor(tone("#101113", "#e7e8ea")));
+    p.fillRect(rect(), QColor(tone("#111113", "#e7e8ea")));
 
     // Rows, from the last one so that the fixed ones cover those that scroll.
     const auto keyRow = [&](int index, const QString &name, const auto &keys, const QColor &color, const QColor &words, bool strong) {
         const int top = rowTop(index), middle = top + row / 2;
         if (top >= height())
             return;
-        p.fillRect(0, top, width(), row, QColor(index % 2 ? tone("#16171b", "#ebedee") : tone("#1b1c20", "#dedfe2")));
+        p.fillRect(0, top, width(), row, QColor(index % 2 ? tone("#191919", "#ebedee") : tone("#202022", "#dedfe2")));
         if (strong)
             p.fillRect(0, top, 3, row, words);
         p.setPen(words);
-        p.drawText(11, top, margin - 24, row, Qt::AlignVCenter, fontMetrics().elidedText(name, Qt::ElideRight, margin - 24));
+        p.drawText(9, top, margin - 18, row, Qt::AlignVCenter, p.fontMetrics().elidedText(name, Qt::ElideRight, margin - 18));
         if (keys.empty())
             return;
         p.save();
@@ -173,7 +176,7 @@ void MotionTrack::paintEvent(QPaintEvent *) {
             const bool now = it.key() == value();
             const double r = now ? std::max(size, 4.5) : size;
             p.setPen(r > 3 ? QPen(QColor("#10141f"), 1) : QPen(Qt::NoPen));
-            p.setBrush(now ? gold : color);
+            p.setBrush(now ? accent : color);
             p.drawPolygon(QPolygonF{{x - r, double(middle)}, {double(x), middle - r}, {x + r, double(middle)}, {double(x), middle + r}});
         }
         p.restore();
@@ -203,7 +206,7 @@ void MotionTrack::paintEvent(QPaintEvent *) {
     // Pictures of the clip. Each one shows the pose at its center.
     if (strip) {
         const QRect area(margin, ruler + 3, end - margin, strip - 6);
-        p.fillRect(0, ruler, width(), strip, QColor(tone("#131418", "#e2e3e6")));
+        p.fillRect(0, ruler, width(), strip, QColor(tone("#191919", "#e2e3e6")));
         p.setPen(faint);
         p.drawText(11, ruler, margin - 24, strip, Qt::AlignVCenter, "Vista previa");
         p.save();
@@ -225,7 +228,7 @@ void MotionTrack::paintEvent(QPaintEvent *) {
     }
 
     // Ruler
-    p.fillRect(0, 0, width(), ruler, QColor(tone("#191a1f", "#d8dade")));
+    p.fillRect(0, 0, width(), ruler, QColor(tone("#242427", "#d8dade")));
     if (!weights.empty()) {
         p.setPen(QColor(tone("#81baec", "#245774")));
         p.drawText(11, 0, margin - 20, ruler, Qt::AlignVCenter, QString("Mezcla %1 %").arg(qRound(100 * weights.value(value()))));
@@ -265,16 +268,16 @@ void MotionTrack::paintEvent(QPaintEvent *) {
     if (source >= 0 && source != destination) {
         const int x = xAt(destination), y = rowTop(whole ? 0 : 1) + row / 2;
         p.setPen(QPen(QColor("#10141f"), 1));
-        p.setBrush(gold);
+        p.setBrush(accent);
         p.drawPolygon(QPolygon{{x, y - 6}, {x + 6, y}, {x, y + 6}, {x - 6, y}});
     }
     const int x = xAt(value());
     if (x < margin - 1 || x > end + 1)
         return;
-    p.setPen(QPen(gold, 1.5));
+    p.setPen(QPen(accent, 1.5));
     p.drawLine(x, ruler - 5, x, height());
     p.setPen(Qt::NoPen);
-    p.setBrush(gold);
+    p.setBrush(accent);
     p.drawRoundedRect(x - 16, 1, 32, ruler - 9, 4, 4);
     p.drawPolygon(QPolygon{{x - 5, ruler - 9}, {x + 5, ruler - 9}, {x, ruler - 3}});
     p.setPen(QColor(tone("#10141f", "#fffdfa")));

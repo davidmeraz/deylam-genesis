@@ -53,7 +53,7 @@ class BodyPlate final : public QWidget {
         const QRectF area((width() - side) / 2., (QWidget::height() - side) / 2., side, side);
         p.drawImage(area, image);
         const auto at = [&](float y) { return area.center().y() - (y - measureFrame.center.y()) * side / measureFrame.height; };
-        QColor line(themeGold);
+        QColor line(themeAccent);
         for (int k = 0; k < int(std::ceil(heads)); ++k) {
             line.setAlpha(k ? 60 : 200);
             p.setPen(QPen(line, 1, k ? Qt::DotLine : Qt::SolidLine));

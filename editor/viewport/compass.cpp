@@ -43,7 +43,7 @@ QList<View::CompassBall> View::compassBalls() const {
         const auto labels = viewLabels();
         for (int i = 0; i < labels.size(); ++i)
             add(limb().frame(i).orientation * V(0, 0, 1), labels[i].isEmpty() ? QString() : QString::number(i + 1),
-                labels[i], tone("#edc978", "#714b1f"), viewIndex() == i);
+                labels[i], tone("#338ced", "#176ac6"), viewIndex() == i);
         return balls;
     }
     for (const auto &d : directions())

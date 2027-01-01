@@ -90,7 +90,7 @@ class RadialMenu final : public QWidget {
         const auto c = center();
         const auto circle = [c](int r) { return QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r); };
         const double span = 360. / sectors.size();
-        p.setBrush(QColor(tone("#0b0c0e", "#d1d4d8")));
+        p.setBrush(QColor(tone("#111113", "#d1d4d8")));
         p.setPen(QPen(QColor(tone("#45484f", "#93989f")), 1));
         p.drawEllipse(circle(radius + 2));
         for (int i = 0; i < sectors.size(); ++i) {
@@ -101,7 +101,7 @@ class RadialMenu final : public QWidget {
             wedge.arcTo(circle(hub), angle + span / 2 - .4, .8 - span);
             wedge.closeSubpath();
             const bool hot = current == i;
-            p.fillPath(wedge, hot ? (lightTheme ? QColor("#e5d4b7") : accent.darker(320)) : QColor(tone("#1b1c20", "#edeeef")));
+            p.fillPath(wedge, hot ? (lightTheme ? QColor("#dcecff") : accent.darker(320)) : QColor(tone("#202022", "#edeeef")));
             if (hot || sectors[i]->isChecked())
                 p.strokePath(wedge, QPen(accent, 1.5));
             const auto at = point(i, 139);
@@ -144,7 +144,7 @@ class RadialMenu final : public QWidget {
         if (sectors.isEmpty())
             return;
         current = -1;
-        accent = animation ? tone("#86d4fa", "#225776") : tone("#edc978", "#70491d");
+        accent = animation ? tone("#86d4fa", "#225776") : tone("#338ced", "#176ac6");
         auto *screen = QGuiApplication::screenAt(cursor);
         const auto area = (screen ? screen : parentWidget()->screen())->availableGeometry();
         const auto origin = cursor - center().toPoint();

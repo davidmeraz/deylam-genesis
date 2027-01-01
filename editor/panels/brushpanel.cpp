@@ -23,7 +23,7 @@ BrushPanel::BrushPanel(View &v) : view(v) {
     for (int i = 0; i < names.size(); i++) {
         auto *b = new QToolButton;
         b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        b->setIcon(toolIcon(shapes[i], themeGold, "#774f19", 32));
+        b->setIcon(toolIcon(shapes[i], themeAccent, "#176ac6", 32));
         b->setIconSize({28, 28});
         b->setText(names[i]);
         b->setCheckable(true);

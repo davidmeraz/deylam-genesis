@@ -1087,8 +1087,8 @@ static int theme(Studio &w) {
     for (QWidget *widget : QList<QWidget *>{w.primaryBar, w.radial, w.stats, w.log, w.motion->sheet,
                                               w.anatomy, w.skeletonTree}) {
         const auto font = widget->font();
-        if (!font.italic() || font.pixelSize() != 12 || font.weight() != QFont::DemiBold ||
-            font.families().first() != "Rubik")
+        if (font.italic() || font.pixelSize() != 14 || font.weight() != QFont::Normal ||
+            font.families().first() != "Noto Sans")
             return failed();
     }
     if (!checkSavePrompt(w, false))
@@ -1115,17 +1115,17 @@ static int theme(Studio &w) {
     if (lightTheme || w.settings.value("lightTheme").toBool() || w.dirty != dirty ||
         w.history.cursor != cursor || w.palette().color(QPalette::Window).lightness() > 90)
         return failed();
-    int gold = 0, violet = 0;
+    int blue = 0, violet = 0;
     for (int y = 0; y < image.height(); ++y)
         for (int x = 0; x < image.width(); ++x) {
             const QColor c(image.pixel(x, y));
             const int chroma = std::max({c.red(), c.green(), c.blue()}) - std::min({c.red(), c.green(), c.blue()});
             violet += chroma > 21 && c.hue() > 246 && c.hue() < 326;
-            gold += chroma > 90 && c.hue() > 34 && c.hue() < 50;
+            blue += chroma > 90 && c.hue() >= 204 && c.hue() <= 218;
         }
     // Font smoothing can tint a few edges.
-    if (violet > 60 || gold < 3000) {
-        std::cerr << violet << " violet pixels, " << gold << " gold\n";
+    if (violet > 60 || blue < 3000) {
+        std::cerr << violet << " violet pixels, " << blue << " blue\n";
         return failed();
     }
     return 0;

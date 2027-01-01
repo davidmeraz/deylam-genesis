@@ -5,7 +5,7 @@ namespace deylam {
 namespace {
 constexpr int BelowRole = Qt::UserRole + 1;
 constexpr QSize cell{192, 244};
-void drawStar(QPainter &p, QPointF center, double size, bool full, QColor accent = QColor(themeGold)) {
+void drawStar(QPainter &p, QPointF center, double size, bool full) {
     QPainterPath star;
     for (int i = 0; i < 8; ++i) {
         const double angle = i * M_PI / 4, r = i % 2 ? size * .3 : size;
@@ -13,8 +13,8 @@ void drawStar(QPainter &p, QPointF center, double size, bool full, QColor accent
         i ? star.lineTo(at) : star.moveTo(at);
     }
     star.closeSubpath();
-    p.setPen(QPen(full ? accent : QColor(themeSilver), 1));
-    p.setBrush(full ? QBrush(accent) : Qt::NoBrush);
+    p.setPen(QPen(full ? QColor(themeAccent) : QColor(themeSilver), 1));
+    p.setBrush(full ? QBrush(QColor(themeAccent)) : Qt::NoBrush);
     p.drawPath(star);
 }
 class CardPainter final : public QStyledItemDelegate {
@@ -38,7 +38,7 @@ class CardPainter final : public QStyledItemDelegate {
         auto face = option.font;
         face.setBold(true);
         p->setFont(face);
-        p->setPen(selected ? QColor(themeGold) : option.palette.color(QPalette::Text));
+        p->setPen(selected ? QColor(themeAccent) : option.palette.color(QPalette::Text));
         p->drawText(text, Qt::AlignVCenter, QFontMetrics(face).elidedText(index.data().toString(), Qt::ElideRight, int(text.width())));
         p->setFont(option.font);
         const auto below = text.translated(0, 21);
@@ -46,7 +46,7 @@ class CardPainter final : public QStyledItemDelegate {
         p->drawText(below, Qt::AlignVCenter, index.data(BelowRole).toString());
         p->setClipping(false);
         p->setBrush(Qt::NoBrush);
-        p->setPen(QPen(selected ? QColor(themeGold) : hovered ? QColor(themeSilver) : option.palette.color(QPalette::Mid).darker(150),
+        p->setPen(QPen(selected ? QColor(themeAccent) : hovered ? QColor(themeSilver) : option.palette.color(QPalette::Mid).darker(150),
                        selected ? 2 : 1));
         p->drawPath(shape);
         p->restore();
@@ -94,7 +94,7 @@ class CardCover final : public QWidget {
             p.setBrush(QColor(12, 13, 15, 190));
             p.drawRoundedRect(QRectF(width() - 85, height() - 32, 77, 24), 8, 8);
             for (int i = 0; i < journeyLabels.size(); ++i)
-                drawStar(p, {width() - 72. + i * 17, height() - 20.}, 6.5, i < step, QColor("#338ced"));
+                drawStar(p, {width() - 72. + i * 17, height() - 20.}, 6.5, i < step);
         }
     }
 };

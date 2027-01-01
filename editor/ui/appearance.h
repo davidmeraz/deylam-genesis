@@ -13,7 +13,7 @@ inline bool applyTheme(bool light) {
     QString css = QString::fromUtf8(file.readAll());
     struct Tone { const char *name, *night, *dawn; };
     static constexpr Tone tones[] = {
-        // Deylam Engine Hub surfaces. Keep the editor palette independent.
+        // Shared Deylam surfaces and interaction colours.
         {"@hubWindow@", "#111113", "#ecedef"},
         {"@hubSurface@", "#191919", "#f7f7f8"},
         {"@hubEdge@", "#2a2a2d", "#d4d5d8"},
@@ -25,33 +25,33 @@ inline bool applyTheme(bool light) {
         {"@hubText@", "#e6e6e6", "#202022"},
         {"@hubTitle@", "#f0f0f0", "#111113"},
         {"@hubMuted@", "#9a9a9a", "#595961"},
-        {"@hubBlue@", "#338ced", "#176ac6"},
-        {"@hubAction@", "#0b0b0b", "#ffffff"},
-        {"@text@", "#e0e1e4", "#292b30"},
-        {"@muted@", "#b0b3ba", "#50545d"},
+        {"@primary@", "#338ced", "#176ac6"},
+        {"@onPrimary@", "#0b0b0b", "#ffffff"},
+        {"@text@", "#e6e6e6", "#292b30"},
+        {"@muted@", "#b6b6bb", "#50545d"},
         {"@disabled@", "#90939a", "#676b73"},
-        {"@window@", "#101113", "#e7e8ea"},
-        {"@base@", "#0b0c0e", "#f1f2f3"},
+        {"@window@", "#111113", "#e7e8ea"},
+        {"@base@", "#191919", "#f1f2f3"},
         {"@edge@", "#060709", "#bbc0c6"},
-        {"@panel@", "#1b1c20", "#dedfe2"},
-        {"@button@", "#27292e", "#d4d7db"},
-        {"@inactive@", "#18191c", "#e1e3e5"},
-        {"@hover@", "#35383f", "#c8cdd3"},
-        {"@line@", "#3b3e45", "#b8bdc4"},
+        {"@panel@", "#202022", "#dedfe2"},
+        {"@button@", "#242427", "#d4d7db"},
+        {"@inactive@", "#202022", "#e1e3e5"},
+        {"@hover@", "#323237", "#c8cdd3"},
+        {"@line@", "#3a3a3e", "#b8bdc4"},
         {"@outline@", "#737781", "#747982"},
-        {"@barStart@", "#202024", "#e0e1e4"},
-        {"@barMid@", "#151619", "#ebedee"},
-        {"@barEnd@", "#151b1e", "#dce1e4"},
-        {"@menu@", "#191a1e", "#edeeef"},
-        {"@gold@", "#f2d597", "#714b1f"},
-        {"@goldText@", "#ffebba", "#5c3b14"},
-        {"@goldFill@", "#403624", "#efdfbf"},
-        {"@goldLine@", "#c6a464", "#a27737"},
-        {"@track@", "#dfb96f", "#966223"},
-        {"@knob@", "#ffe7b4", "#694221"},
-        {"@ice@", "#a1def8", "#255777"},
-        {"@iceFill@", "#193d56", "#d3e9f1"},
-        {"@iceLine@", "#589ecc", "#4381a1"},
+        {"@barStart@", "#191919", "#e6e6e6"},
+        {"@barMid@", "#191919", "#ebedee"},
+        {"@barEnd@", "#191919", "#dce1e4"},
+        {"@menu@", "#202022", "#edeeef"},
+        {"@accent@", "#89bfff", "#175ba8"},
+        {"@accentText@", "#e6f2ff", "#134b92"},
+        {"@accentFill@", "#1b3858", "#dcecff"},
+        {"@accentLine@", "#338ced", "#176ac6"},
+        {"@track@", "#338ced", "#176ac6"},
+        {"@knob@", "#91c5ff", "#155eaf"},
+        {"@ice@", "#89bfff", "#255777"},
+        {"@iceFill@", "#1b3858", "#d3e9f1"},
+        {"@iceLine@", "#338ced", "#4381a1"},
         {"@jade@", "#a5eddb", "#16584c"},
         {"@jadeFill@", "#1c413e", "#d0e8df"},
         {"@jadeLine@", "#4bab98", "#3e8c7d"},
@@ -68,8 +68,8 @@ inline bool applyTheme(bool light) {
         if (token == "@base@") palette.setColor(QPalette::Base, color);
         if (token == "@panel@") palette.setColor(QPalette::AlternateBase, color);
         if (token == "@button@") palette.setColor(QPalette::Button, color);
-        if (token == "@goldFill@") palette.setColor(QPalette::Highlight, color);
-        if (token == "@goldText@") palette.setColor(QPalette::HighlightedText, color);
+        if (token == "@accentFill@") palette.setColor(QPalette::Highlight, color);
+        if (token == "@accentText@") palette.setColor(QPalette::HighlightedText, color);
         if (token == "@ice@") palette.setColor(QPalette::Link, color);
         if (token == "@text@")
             for (auto role : {QPalette::Text, QPalette::WindowText, QPalette::ButtonText})

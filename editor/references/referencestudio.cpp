@@ -26,7 +26,7 @@ class StepStar final : public QAbstractButton {
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        const QColor color = isEnabled() ? QColor(isChecked() || complete ? themeGold : themeSilver) : palette().color(QPalette::Disabled, QPalette::Text);
+        const QColor color = isEnabled() ? QColor(isChecked() || complete ? themeAccent : themeSilver) : palette().color(QPalette::Disabled, QPalette::Text);
         const QPointF center(54, height() / 2.);
         if (!first) {
             p.setPen(QPen(color, 1, complete || isChecked() ? Qt::SolidLine : Qt::DotLine));

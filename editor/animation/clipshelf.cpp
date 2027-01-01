@@ -32,7 +32,7 @@ class ClipPainter final : public QStyledItemDelegate {
         const QRectF picture = card.adjusted(0, 0, 0, -caption);
         QPainterPath shape;
         shape.addRoundedRect(card, 6, 6);
-        p->fillPath(shape, QColor(tone("#1d1f25", "#f7f7f8")));
+        p->fillPath(shape, QColor(tone("#202022", "#f7f7f8")));
         p->setClipPath(shape);
         p->fillRect(picture, QColor("#22252d"));
         const auto frames = pictures.frames(index.data(Qt::UserRole).toString());
@@ -47,7 +47,7 @@ class ClipPainter final : public QStyledItemDelegate {
             p->drawText(picture, Qt::AlignCenter, "…");
         }
         auto small = option.font;
-        small.setPointSizeF(small.pointSizeF() * .82);
+        small.setPixelSize(12);
         const auto time = index.data(TimeRole).toString();
         const double width = QFontMetricsF(small).horizontalAdvance(time) + 10;
         const QRectF badge(picture.right() - width - 5, picture.bottom() - 21, width, 16);
@@ -59,18 +59,18 @@ class ClipPainter final : public QStyledItemDelegate {
         p->drawText(badge, Qt::AlignCenter, time);
         if (step >= 0 && !frames.empty())
             p->fillRect(QRectF(picture.left(), picture.bottom() - 2, picture.width() * (step % frames.size() + 1) / frames.size(), 2),
-                        QColor(themeGold));
+                        QColor(themeAccent));
         const QRectF text(card.left() + 7, picture.bottom(), card.width() - 14, caption);
         auto face = option.font;
         face.setBold(active);
         p->setFont(face);
-        p->setPen(active ? QColor(tone("#edc978", "#774f19")) : option.palette.color(QPalette::Text));
+        p->setPen(active ? QColor(tone("#89bfff", "#176ac6")) : option.palette.color(QPalette::Text));
         p->drawText(text, Qt::AlignVCenter, QFontMetrics(face).elidedText(index.data().toString(), Qt::ElideRight, int(text.width())));
         p->setClipping(false);
         p->setBrush(Qt::NoBrush);
-        p->setPen(QPen(active                ? QColor(themeGold)
+        p->setPen(QPen(active                ? QColor(themeAccent)
                        : hovered || selected ? QColor(themeSilver)
-                                             : QColor(tone("#34373f", "#c6c9d0")),
+                                             : QColor(tone("#3a3a3e", "#c6c9d0")),
                        active ? 2 : 1));
         p->drawPath(shape);
         p->restore();

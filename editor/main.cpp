@@ -33,6 +33,7 @@ static QString pieceProject(const QString &piece, bool batch) {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setFont(interfaceFont());
+    app.setWindowIcon(QIcon(":/assets/genesis.svg"));
     app.setApplicationName("Deylam Genesis");
     app.setOrganizationName("Deylam");
     app.setApplicationVersion(GENESIS_VERSION);

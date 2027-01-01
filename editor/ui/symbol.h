@@ -40,8 +40,8 @@ class Symbol final : public QIconEngine {
     }
 };
 
-inline QIcon toolIcon(const QString &path, const QString &night = themeGold,
-                      const QString &dawn = "#774f19", int box = 24) {
+inline QIcon toolIcon(const QString &path, const QString &night = themeAccent,
+                      const QString &dawn = "#176ac6", int box = 24) {
     return QIcon(new Symbol(path, night, dawn, box));
 }
 } // namespace deylam
