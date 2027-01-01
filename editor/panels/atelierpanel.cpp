@@ -6,6 +6,46 @@
 #include "ui/section.h"
 #include <QtWidgets>
 namespace deylam {
+namespace {
+// Keep the same pages and keyboard navigation when a narrow dock needs two rows.
+class OutfitTabs final : public QTabWidget {
+    QWidget *compact = new QWidget;
+    QButtonGroup *group = new QButtonGroup(this);
+  public:
+    explicit OutfitTabs(QVBoxLayout *layout) {
+        setObjectName("outfitTabs");
+        compact->setObjectName("outfitChoices");
+        compact->hide();
+        layout->addWidget(compact);
+        layout->addWidget(this);
+    }
+    void setupChoices() {
+        auto *grid = new QGridLayout(compact);
+        grid->setContentsMargins(0, 0, 0, 0);
+        grid->setSpacing(3);
+        for (int i = 0; i < count(); ++i) {
+            auto *choice = new QPushButton(tabText(i));
+            choice->setAutoDefault(false);
+            choice->setCheckable(true);
+            choice->setChecked(i == currentIndex());
+            group->addButton(choice, i);
+            grid->addWidget(choice, i / 3, i % 3);
+        }
+        connect(group, &QButtonGroup::idClicked, this, &QTabWidget::setCurrentIndex);
+        connect(this, &QTabWidget::currentChanged, this, [this](int i) {
+            if (auto *choice = group->button(i))
+                choice->setChecked(true);
+        });
+    }
+  protected:
+    void resizeEvent(QResizeEvent *event) override {
+        const bool wrap = width() < tabBar()->sizeHint().width() + 4;
+        tabBar()->setVisible(!wrap);
+        compact->setVisible(wrap);
+        QTabWidget::resizeEvent(event);
+    }
+};
+} // namespace
 AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispatch(std::move(fn)) {
     setObjectName("atelier");
     auto *layout = new QVBoxLayout(this);
@@ -43,8 +83,8 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     layout->addWidget(tools);
     auto *box = new QVBoxLayout(tools);
     box->setContentsMargins(0, 0, 0, 0);
-    tabs = new QTabWidget;
-    box->addWidget(tabs);
+    auto *outfitTabs = new OutfitTabs(box);
+    tabs = outfitTabs;
     auto tab = [&](QString name) {
         auto *page = new QWidget;
         page->setObjectName("clothTab");
@@ -57,6 +97,7 @@ AtelierPanel::AtelierPanel(View &v, std::function<bool(J)> fn) : view(v), dispat
     };
     auto *cut = tab("Corte"), *piecesTab = tab("Piezas"), *palette = tab("Color");
     auto *train = tab("Faldón"), *cape = tab("Capa"), *cloth = tab("Tela");
+    outfitTabs->setupChoices();
     int row = 0;
     auto control = [&](QGridLayout *grid, Adjustment c) {
         const bool material = grid == cloth;

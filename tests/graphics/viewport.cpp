@@ -3,6 +3,8 @@
 #include <QDialog>
 #include <QTimer>
 #include <QTabWidget>
+#include <QTabBar>
+#include <QButtonGroup>
 #include <QTableWidget>
 #include "studio/live.h"
 #include "appearance/identity.h"
@@ -764,6 +766,32 @@ int main(int argc, char **argv) {
         v.commit(old, "atelier");
         return true;
     });
+    wardrobe.setAttribute(Qt::WA_DontShowOnScreen);
+    wardrobe.resize(280, 850);
+    wardrobe.show();
+    QApplication::processEvents();
+    auto *outfitTabs = wardrobe.findChild<QTabWidget *>("outfitTabs");
+    auto *choices = wardrobe.findChild<QWidget *>("outfitChoices");
+    auto *buttons = outfitTabs ? outfitTabs->findChild<QButtonGroup *>() : nullptr;
+    if (!outfitTabs || !choices || !buttons || !choices->isVisible() || outfitTabs->tabBar()->isVisible() ||
+        buttons->buttons().size() != 6)
+        return failed();
+    for (int i = 0; i < 6; ++i) {
+        auto *button = buttons->button(i);
+        if (!button || !button->isVisible() || !choices->rect().contains(button->geometry()))
+            return failed();
+        button->click();
+        if (outfitTabs->currentIndex() != i)
+            return failed();
+    }
+    wardrobe.resize(580, 850);
+    QApplication::processEvents();
+    if (choices->isVisible() || !outfitTabs->tabBar()->isVisible() || outfitTabs->currentIndex() != 5)
+        return failed();
+    outfitTabs->setCurrentIndex(0);
+    if (!buttons->button(0)->isChecked())
+        return failed();
+    wardrobe.hide();
     int step = changes.cursor;
     auto *length = wardrobe.findChild<QSlider *>("length");
     auto *coat = wardrobe.findChild<QCheckBox *>("coat");

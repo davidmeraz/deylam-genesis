@@ -550,7 +550,11 @@ static int organization(Studio &w) {
             return failed();
     for (const auto &id : {"outfit", "preview", "material"}) {
         press(w, "workspace_" + QString(id));
-        if (w.v->workspace() != id || !zones(w).empty())
+        const QStringList expected = QString(id) == "outfit" ? QStringList{} : QStringList{"preview", "material"};
+        auto *camera = w.findChild<QToolButton *>("previewCamera");
+        if (w.v->workspace() != id || zones(w) != expected || !camera ||
+            camera->isVisibleTo(w.primaryBar) != !expected.isEmpty() || !camera->menu()->actions().contains(w.views.first()) ||
+            span(w) > 1440)
             return failed();
     }
     // Extremities name their own cameras. The rest of the character shares five.

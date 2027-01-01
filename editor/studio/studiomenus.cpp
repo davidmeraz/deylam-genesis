@@ -1,16 +1,29 @@
 #include "project/formats.h"
 #include "studio/studio.h"
 namespace deylam {
+namespace {
+void toolDivider(QBoxLayout *layout) {
+    auto *line = new QFrame;
+    line->setObjectName("toolDivider");
+    line->setFixedSize(1, 22);
+    layout->addSpacing(5);
+    layout->addWidget(line);
+    layout->addSpacing(5);
+}
+} // namespace
 void Studio::buildAnimationTools() {
     poseTabs = motion->findChild<QTabWidget *>("motionTabs");
     auto *row = new QWidget;
     row->setObjectName("animationTools");
     auto *layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
+    layout->setSpacing(2);
+    toolDivider(layout);
     auto *group = new QButtonGroup(row);
     const QStringList names{"Pose FK", "Pose IK", "Manos", "Pies", "Física"};
     for (int i = 0; i < poseTabs->count(); ++i) {
+        if (i == 2 || i == 4)
+            toolDivider(layout);
         auto *button = new QPushButton(names.value(i, poseTabs->tabText(i)));
         button->setCheckable(true);
         button->setChecked(i == poseTabs->currentIndex());
@@ -29,9 +42,14 @@ void Studio::buildAnimationTools() {
             button->setChecked(true);
         syncStages();
     });
+    toolDivider(layout);
     for (auto name : {"reviewMotion", "exportMotion"}) {
         auto *source = motion->findChild<QPushButton *>(name);
-        auto *button = new QPushButton(source->text());
+        const bool review = source->objectName() == "reviewMotion";
+        auto *button = new QPushButton(review ? "Revisar…" : "Exportar GLB…");
+        button->setToolTip(source->text());
+        button->setAccessibleName(source->text());
+        button->setIcon(toolIcon(review ? "M4 12L9 17L20 6" : "M12 16V3M7 8L12 3L17 8M4 14V21H20V14"));
         source->hide();
         layout->addWidget(button);
         connect(button, &QPushButton::clicked, source, &QPushButton::click);
@@ -152,6 +170,7 @@ void Studio::buildMenus() {
     bar->addWidget(brand);
     bar->addSeparator();
     zoneMark = bar->addSeparator();
+    QHBoxLayout *previewTools = nullptr;
     for (int i = 0; i < stages.size(); ++i) {
         const auto &stage = stages[i];
         auto *row = new QWidget;
@@ -178,6 +197,10 @@ void Studio::buildMenus() {
             box->addWidget(button);
         }
         const auto first = stage.spaces.first().first;
+        if (first == "preview") {
+            previewTools = box;
+            row->setObjectName("previewTools");
+        }
         recent << first;
         zoneRows << bar->addWidget(row);
         if (stage.menuOnly) {
@@ -475,8 +498,10 @@ void Studio::buildMenus() {
     quad->setIcon(toolIcon("M4 4H20V20H4ZM12 4V20M4 12H20"));
     grid = view->addAction("Cuadrícula", toggle(&s.grid));
     grid->setCheckable(true);
+    grid->setIcon(toolIcon("M3 3H21V21H3ZM9 3V21M15 3V21M3 9H21M3 15H21"));
     axes = view->addAction("Ejes", toggle(&s.axes));
     axes->setCheckable(true);
+    axes->setIcon(toolIcon("M12 3V14L3 19M12 14L21 19M9 6L12 3L15 6M3 15V19H7M17 19H21V15"));
     auto *fit = view->addAction("Encuadrar", QKeySequence("F"), [this] {
         if (v->limb().active) {
             v->focusLimb(v->limb().angle);
@@ -493,6 +518,26 @@ void Studio::buildMenus() {
         camera.ortho = !camera.ortho;
         v->refresh(false);
     });
+    // Share the viewport actions so menu, toolbar and keyboard stay in sync.
+    toolDivider(previewTools);
+    auto *camera = new QToolButton;
+    camera->setObjectName("previewCamera");
+    camera->setText("Cámara");
+    camera->setPopupMode(QToolButton::InstantPopup);
+    auto *angles = new QMenu(camera);
+    angles->addActions(views);
+    angles->addSeparator();
+    angles->addAction(lens);
+    camera->setMenu(angles);
+    previewTools->addWidget(camera);
+    for (auto *action : {fit, quad, grid, axes}) {
+        auto *button = new QToolButton;
+        button->setDefaultAction(action);
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        button->setAccessibleName(action->text());
+        button->setFocusPolicy(Qt::NoFocus);
+        previewTools->addWidget(button);
+    }
     lens->setObjectName("lens");
     lens->setToolTip("Perspectiva u ortográfica");
     lens->setIcon(toolIcon("M3 7L9 4V20L3 17ZM9 4L21 8V16L9 20M9 12H21"));

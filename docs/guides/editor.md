@@ -39,7 +39,11 @@ Guarda el proyecto como `.dgp` para conservar las piezas y los materiales editab
 
 En **Animación**, elige la tarjeta de un clip, pulsa **Nueva** o importa una captura BVH a la izquierda. Selecciona una articulación en **Esqueleto** para mostrar los huesos y editar la pose FK. Arriba puedes ir directamente a Pose FK, Pose IK, Manos, Pies y Física. A la derecha se editan las propiedades. La línea de tiempo inferior permite reproducir, mover claves y abrir **Curvas FK**. Si la escena está vacía, pulsa **Ir a Cuerpo** para crear el personaje.
 
-En **Personajes**, la barra superior ofrece **Cabeza** y, si trabajas en una base o en una escena nueva, también **Cuerpo**. El cuerpo de un personaje viene de su base; para un ajuste puntual, ábrelo desde **Genesis → Espacios**. A continuación aparecen los espacios de la etapa elegida. Al volver a una etapa se abre el último espacio que usaste. El menú **Espacios** reúne los quince. Todos comparten el documento y el historial.
+En **Personajes**, la barra superior ofrece **Cabeza** y, si trabajas en una base o en una escena nueva, también **Cuerpo**. Para ajustar el cuerpo de un personaje, abre **Cuerpo** desde **Genesis → Espacios**. A continuación aparecen los espacios de la etapa elegida. Al volver a una etapa se abre el último espacio que usaste. El menú **Espacios** reúne los quince. Todos comparten el documento y el historial.
+
+En la vista final puedes alternar entre **Personaje** y **Luz y material**. Usa **Cámara** para cambiar el ángulo o la proyección. A su lado tienes **Encuadrar**, **4 vistas**, **Cuadrícula** y **Ejes**.
+
+En **Vestimenta**, las seis pestañas de Propiedades se distribuyen en dos filas cuando falta espacio. La sección elegida se mantiene al cambiar el ancho del panel.
 
 | Etapa | Espacios |
 |---|---|

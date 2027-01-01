@@ -11,21 +11,21 @@ namespace {
 // Small, scalable previews. The same lighting on each solid makes its faces easy to read.
 QIcon thumbnail(const QString &shape) {
     static const QHash<QString, QString> solids{
-        {"cube", R"svg(<path fill="#b5ece4" d="M7 16L32 5 57 16 32 28Z"/>
+        {"cube", R"svg(<path fill="#add5ff" d="M7 16L32 5 57 16 32 28Z"/>
             <path fill="url(#light)" d="M7 16L32 28V58L7 46Z"/>
             <path fill="url(#shade)" d="M32 28L57 16V46L32 58Z"/>
-            <path stroke="#d8fff4" fill="none" d="M7 16L32 28 57 16M32 28V58"/>)svg"},
+            <path stroke="#e0f1ff" fill="none" d="M7 16L32 28 57 16M32 28V58"/>)svg"},
         {"sphere", R"svg(<circle cx="32" cy="31" r="26" fill="url(#orb)"/>)svg"},
         {"cylinder", R"svg(<path fill="url(#tube)" d="M10 15H54V48C54 61 10 61 10 48Z"/>
-            <ellipse cx="32" cy="15" rx="22" ry="9" fill="#a6e8d7" stroke="#d9fff5"/>)svg"},
-        {"plane", R"svg(<path d="M2 30L30 15 62 29 35 47Z" fill="url(#light)" stroke="#c8f5ea"/>
-            <path d="M12 25L44 41M21 20L53 35M13 36L41 20M24 41L51 24" stroke="#356975" fill="none"/>)svg"}};
+            <ellipse cx="32" cy="15" rx="22" ry="9" fill="#8bc4ff" stroke="#d9edff"/>)svg"},
+        {"plane", R"svg(<path d="M2 30L30 15 62 29 35 47Z" fill="url(#light)" stroke="#c8e4ff"/>
+            <path d="M12 25L44 41M21 20L53 35M13 36L41 20M24 41L51 24" stroke="#285e99" fill="none"/>)svg"}};
     const auto svg = QString(R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
       <defs>
-        <linearGradient id="light" x2="0.5" y2="1"><stop stop-color="#9be6d5"/><stop offset="1" stop-color="#459a9c"/></linearGradient>
-        <linearGradient id="shade" x2="0.5" y2="1"><stop stop-color="#468a92"/><stop offset="1" stop-color="#234651"/></linearGradient>
-        <radialGradient id="orb" cx="0.3" cy="0.22" r="0.8"><stop stop-color="#e1fff5"/><stop offset="0.48" stop-color="#75cabe"/><stop offset="0.92" stop-color="#265465"/><stop offset="1" stop-color="#36757e"/></radialGradient>
-        <linearGradient id="tube"><stop stop-color="#63b5ab"/><stop offset="0.24" stop-color="#97e1ce"/><stop offset="0.83" stop-color="#285164"/><stop offset="1" stop-color="#377981"/></linearGradient>
+        <linearGradient id="light" x2="0.5" y2="1"><stop stop-color="#97cbff"/><stop offset="1" stop-color="#338ced"/></linearGradient>
+        <linearGradient id="shade" x2="0.5" y2="1"><stop stop-color="#377abb"/><stop offset="1" stop-color="#16395f"/></linearGradient>
+        <radialGradient id="orb" cx="0.3" cy="0.22" r="0.8"><stop stop-color="#e1f2ff"/><stop offset="0.48" stop-color="#5aa5f5"/><stop offset="0.92" stop-color="#194b83"/><stop offset="1" stop-color="#2965a7"/></radialGradient>
+        <linearGradient id="tube"><stop stop-color="#448ddd"/><stop offset="0.24" stop-color="#97caff"/><stop offset="0.83" stop-color="#184577"/><stop offset="1" stop-color="#3374be"/></linearGradient>
       </defs>%1</svg>)svg")
                          .arg(solids.value(shape));
     QPixmap pix(120, 120);

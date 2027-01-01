@@ -190,7 +190,8 @@ void Studio::syncStages() {
         const bool active = space != "tools" && i == stage;
         if (stageActions[i])
             stageActions[i]->setChecked(active);
-        zoneRows[i]->setVisible(active && !stages[i].menuOnly && stages[i].spaces.size() > 1);
+        const bool preview = stages[i].spaces.first().first == "preview";
+        zoneRows[i]->setVisible(active && !objects && (!stages[i].menuOnly || preview) && stages[i].spaces.size() > 1);
     }
     // The menu still opens the body of a character. Its stage shows up while it is there.
     if (!objects)
