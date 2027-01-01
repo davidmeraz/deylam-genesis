@@ -1414,6 +1414,19 @@ int main(int argc, char **argv) {
                 split->setSizes({split->height() - 420, 420});
                 QApplication::processEvents();
                 require(lanes->height() > before, "The timeline must grow");
+                // Without repeat, playback stops on the last frame.
+                window->findChild<QPushButton *>("stageLast")->click();
+                require(frame->value() == sequence.frames - 1, "The end button must reach the last frame");
+                window->findChild<QPushButton *>("stageBack")->click();
+                window->findChild<QPushButton *>("stageRepeat")->click();
+                play->click();
+                QElapsedTimer wait;
+                wait.start();
+                while (wait.elapsed() < 2000 && play->accessibleName() != "Play")
+                    QApplication::processEvents(QEventLoop::AllEvents, 20);
+                require(play->accessibleName() == "Play" && frame->value() == sequence.frames - 1, "Playback must stop at the end");
+                window->findChild<QPushButton *>("stageFirst")->click();
+                require(frame->value() == 0, "The start button must return to the first frame");
                 // A narrow window moves the options to a menu instead of cutting them off.
                 auto *options = window->findChild<QToolButton *>("stageOptions");
                 const auto fit = [&](int width) {

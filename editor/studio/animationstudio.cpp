@@ -1,5 +1,6 @@
 #include "studio/animationstudio.h"
 #include "animation/sequence.h"
+#include "ui/iconstyle.h"
 #include "viewport/view.h"
 #include <QChronoTimer>
 #include <QtWidgets>
@@ -176,9 +177,9 @@ class Lanes final : public QWidget {
         const auto &t = seq.tracks.at(lane);
         const bool open = lane == selected;
         const int y = laneTop(lane), high = laneHeight(lane), playing = t.clipAt(moment);
-        p.fillRect(0, y, left - 9, high - 1, open ? QColor("#1d2b3d") : QColor("#1b1d21"));
+        p.fillRect(0, y, left - 9, high - 1, open ? QColor("#212328") : QColor("#18191c"));
         if (open)
-            p.fillRect(0, y, 3, high - 1, QColor("#3b94ff"));
+            p.fillRect(0, y, 2, high - 1, QColor("#c9ced6"));
         const auto write = [&](float middle, const QString &text, QColor tone, bool strong) {
             p.setPen(Qt::NoPen);
             p.setBrush(tone);
@@ -397,12 +398,13 @@ class AnimationStudio final : public QWidget {
     QCheckBox *advance = new QCheckBox("Move forward"), *follow = new QCheckBox("Follow character");
     QDoubleSpinBox *values[3][3];
     QPushButton *play = nullptr, *removeKey = nullptr, *removeClip = nullptr;
+    QPushButton *insertClip = nullptr, *repeat = nullptr;
     QLabel *time = new QLabel, *hint = new QLabel;
     QChronoTimer timer;
     QElapsedTimer clock;
     int first = 0, shown = -1;
     QSplitter *split = new QSplitter(Qt::Vertical), *center = new QSplitter(Qt::Horizontal);
-    QLabel *brand = new QLabel("Deylam Genesis"), *rate = new QLabel;
+    QLabel *brand = new QLabel("Deylam Genesis");
     QToolButton *options = new QToolButton;
     QList<QCheckBox *> toggles; // They move into the View menu when the window is narrow.
     bool ownHeight = false, ownWidth = false; // The user dragged that edge, so it stays put.
@@ -447,12 +449,18 @@ class AnimationStudio final : public QWidget {
             error(e);
         }
     }
+    static QIcon quietIcon(const QString &path) { return toolIcon(path, "#ccd0d8", "#444952"); }
+    void showPlaying(bool playing) {
+        play->setIcon(toolIcon(playing ? "M7 5H10V19H7ZM14 5H17V19H14Z" : "M8 5L19 12L8 19Z", "#0b0b0b", "#0b0b0b"));
+        play->setToolTip(QString("%1 (Space)\n%2 fps playback, %3 fps keys").arg(playing ? "Pause" : "Play").arg(playbackFps).arg(motionFps));
+        play->setAccessibleName(playing ? "Pause" : "Play");
+    }
     void pause() {
         if (!timer.isActive())
             return;
         timer.stop();
         lanes->live = false;
-        play->setText("Play");
+        showPlaying(false);
         redraw(); // Settle on the whole frame that edits and keys refer to.
     }
     void changed() {
@@ -500,7 +508,7 @@ class AnimationStudio final : public QWidget {
             lanes->update();
         QScopedValueRollback guard(syncing, true);
         frame->setValue(lanes->frame);
-        time->setText(QString("%1 s   /   %2 s").arg(lanes->frame / 30., 0, 'f', 2).arg(seq.frames / 30., 0, 'f', 2));
+        time->setText(QString("%1  /  %2 s").arg(lanes->frame / 30., 0, 'f', 2).arg(seq.frames / 30., 0, 'f', 2));
         if (lanes->selected < 0)
             return;
         auto &t = track();
@@ -520,6 +528,7 @@ class AnimationStudio final : public QWidget {
         lanes->selectedClip = index < 0 ? 0 : seq.tracks.at(index).clipAt(lanes->frame);
         lanes->fit();
         panel->setEnabled(index >= 0);
+        insertClip->setEnabled(index >= 0);
         clip->clear();
         name->setText("No track selected");
         if (index >= 0) {
@@ -577,12 +586,11 @@ class AnimationStudio final : public QWidget {
         QWidget::resizeEvent(event);
         const bool narrow = width() < 1100;
         brand->setVisible(width() >= 900);
-        rate->setVisible(!narrow);
         options->setVisible(narrow);
         for (auto *toggle : std::as_const(toggles))
             toggle->setVisible(!narrow);
         if (!ownHeight) {
-            const int timeline = std::clamp(height() * 32 / 100, 235, 420);
+            const int timeline = std::clamp(height() * 32 / 100, 260, 420);
             split->setSizes({height() - timeline, timeline});
         }
         if (!ownWidth) {
@@ -665,7 +673,18 @@ class AnimationStudio final : public QWidget {
         brand->setObjectName("hubBrand");
         tools->addWidget(brand);
         tools->addSpacing(18);
-        button(tools, "New", [this] {
+        // Quiet buttons have no frame until the cursor is over them. Only the main actions are blue.
+        const auto quiet = [](QPushButton *b, const QString &path, const QString &tip, const QKeySequence &keys = {}) {
+            b->setProperty("quiet", true);
+            b->setIcon(quietIcon(path));
+            b->setIconSize({18, 18});
+            if (!keys.isEmpty())
+                b->setShortcut(keys);
+            b->setToolTip(keys.isEmpty() ? tip : QString("%1 (%2)").arg(tip, keys.toString(QKeySequence::NativeText)));
+            b->setAccessibleName(tip);
+            return b;
+        };
+        quiet(button(tools, "New", [this] {
             if (!discard())
                 return;
             seq = {};
@@ -677,12 +696,11 @@ class AnimationStudio final : public QWidget {
             followed = {};
             select(-1, 0);
             title();
-        })->setShortcut(QKeySequence::New);
-        button(tools, "Open…", [this] { open(); })->setShortcut(QKeySequence::Open);
-        auto *save = button(tools, "Save", [this] { saveAs(false); });
-        save->setObjectName("stageSave");
-        save->setShortcut(QKeySequence::Save);
-        button(tools, "Save as…", [this] { saveAs(true); });
+        }), "M5 3H14L19 8V21H5ZM14 3V8H19M12 11V17M9 14H15", "New sequence", QKeySequence::New);
+        quiet(button(tools, "Open", [this] { open(); }), folderPath, "Open a sequence", QKeySequence::Open);
+        quiet(button(tools, "Save", [this] { saveAs(false); }), savePath, "Save", QKeySequence::Save)->setObjectName("stageSave");
+        quiet(button(tools, "Save as", [this] { saveAs(true); }), "M5 3H14L19 8V11M5 3V21H11M14 3V8H19M14 21L15 17L20 12L22 14L17 19Z",
+              "Save with another name");
         tools->addStretch();
         view->studioLighting = true;
         view->scene.grid = view->scene.axes = false;
@@ -720,8 +738,11 @@ class AnimationStudio final : public QWidget {
         options->setMenu(menu);
         options->setPopupMode(QToolButton::InstantPopup);
         tools->addWidget(options);
-        button(tools, "Frame all", [this] { redraw(true); })->setShortcut(QKeySequence("F"));
-        button(tools, "+  Add assets…", [this] { add(); })->setProperty("primary", true);
+        quiet(button(tools, "Frame all", [this] { redraw(true); }), "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15", "Frame all", QKeySequence("F"));
+        auto *assets = button(tools, "Add assets", [this] { add(); });
+        assets->setProperty("primary", true);
+        assets->setIcon(toolIcon("M12 5V19M5 12H19", "#0b0b0b", "#0b0b0b"));
+        assets->setToolTip("Add characters or objects");
         auto *lower = new QWidget;
         split->setObjectName("stageSplit");
         split->setChildrenCollapsible(false);
@@ -773,6 +794,8 @@ class AnimationStudio final : public QWidget {
         form->addRow("Motion", clip);
         start->setRange(0, Sequence::limit - 1);
         form->addRow("Start frame", start);
+        for (QAbstractSpinBox *field : std::initializer_list<QAbstractSpinBox *>{start, blend, speed, frame, length})
+            field->setButtonSymbols(QAbstractSpinBox::NoButtons);
         blend->setObjectName("stageBlend");
         blend->setRange(0, Sequence::limit);
         blend->setSuffix(" frames");
@@ -787,7 +810,6 @@ class AnimationStudio final : public QWidget {
         auto *edit = new QHBoxLayout;
         clipBox->addWidget(loop);
         clipBox->addLayout(edit);
-        button(edit, "Add clip", [this] { addClip(); })->setObjectName("stageAddClip");
         removeClip = button(edit, "Remove clip", [this] {
             pause();
             track().remove(lanes->selectedClip);
@@ -894,42 +916,76 @@ class AnimationStudio final : public QWidget {
         connect(loop, &QCheckBox::clicked, this, update);
         connect(visible, &QCheckBox::clicked, this, update);
         connect(advance, &QCheckBox::clicked, this, update);
-        auto *row = new QHBoxLayout;
+        // Where I am on the left, playback in the middle, and editing on the right.
+        auto *bar = new QWidget;
+        bar->setObjectName("stageBar");
         auto *bottom = new QVBoxLayout(lower);
         bottom->setContentsMargins(0, 0, 0, 0);
-        bottom->addLayout(row);
-        button(row, "First", [this] { seek(0); });
-        play = button(row, "Play", [this] {
+        bottom->setSpacing(0);
+        bottom->addWidget(bar);
+        auto *thirds = new QGridLayout(bar);
+        thirds->setContentsMargins(6, 7, 6, 7);
+        thirds->setColumnStretch(0, 1);
+        thirds->setColumnStretch(2, 1);
+        auto *where = new QHBoxLayout, *row = new QHBoxLayout, *editing = new QHBoxLayout;
+        thirds->addLayout(where, 0, 0);
+        thirds->addLayout(row, 0, 1);
+        thirds->addLayout(editing, 0, 2);
+        row->setSpacing(4);
+        quiet(button(row, "", [this] { seek(0); }), "M6 5V19M19 5L9 12L19 19Z", "Go to the start", Qt::Key_Home)->setObjectName("stageFirst");
+        quiet(button(row, "", [this] { seek(lanes->frame - 1); }), "M15 5L8 12L15 19", "Previous frame", Qt::Key_Left)->setObjectName("stageBack");
+        play = button(row, "", [this] {
             if (timer.isActive())
                 return pause();
-            first = lanes->frame;
+            first = !repeat->isChecked() && lanes->frame == seq.frames - 1 ? 0 : lanes->frame;
             clock.start();
             lanes->live = true;
             timer.start();
-            play->setText("Pause");
+            showPlaying(true);
         });
+        quiet(button(row, "", [this] { seek(lanes->frame + 1); }), "M9 5L16 12L9 19", "Next frame", Qt::Key_Right)->setObjectName("stageNext");
+        quiet(button(row, "", [this] { seek(seq.frames - 1); }), "M18 5V19M5 5L15 12L5 19Z", "Go to the end", Qt::Key_End)->setObjectName("stageLast");
+        repeat = quiet(button(row, "", [] {}), "M17 2L21 6L17 10M21 6H7Q3 6 3 10V12M7 22L3 18L7 14M3 18H17Q21 18 21 14V12", "Repeat");
+        repeat->setObjectName("stageRepeat");
+        repeat->setCheckable(true);
+        repeat->setChecked(true);
+        showPlaying(false);
+        play->setIconSize({20, 20});
+        play->setFixedSize(40, 40);
         play->setObjectName("stagePlay");
         play->setProperty("primary", true);
         play->setShortcut(Qt::Key_Space);
         timer.setTimerType(Qt::PreciseTimer);
         timer.setInterval(std::chrono::nanoseconds(std::chrono::seconds(1)) / playbackFps);
         connect(&timer, &QChronoTimer::timeout, this, [this] {
-            const double moment = std::fmod(first + clock.nsecsElapsed() * 1e-9 * motionFps, seq.frames);
+            const double played = first + clock.nsecsElapsed() * 1e-9 * motionFps;
+            if (!repeat->isChecked() && played >= seq.frames - 1)
+                return seek(seq.frames - 1);
+            const double moment = std::fmod(played, seq.frames);
             lanes->frame = int(moment);
             drawAt(float(moment));
         });
         frame->setObjectName("stageFrame");
         frame->setRange(0, seq.frames - 1);
-        row->addWidget(new QLabel("Frame"));
-        row->addWidget(frame);
-        row->addWidget(time);
-        row->addStretch();
-        rate->setText(QString("%1 fps playback    ·    %2 fps keys    ·   ").arg(playbackFps).arg(motionFps));
-        row->addWidget(rate);
-        row->addWidget(new QLabel("Length"));
+        frame->setToolTip("Current frame. Click to type another one.");
+        frame->setMinimumWidth(64);
+        where->addWidget(frame);
+        time->setObjectName("stageTime");
+        where->addWidget(time);
+        where->addStretch();
+        editing->addStretch();
+        insertClip = quiet(button(editing, "Clip", [this] { addClip(); }), "M12 5V19M5 12H19", "Add a clip at the current frame");
+        insertClip->setObjectName("stageAddClip");
+        editing->addSpacing(10);
+        auto *caption = new QLabel("Length");
+        caption->setObjectName("stageTime");
+        editing->addWidget(caption);
+        length->setObjectName("stageLength");
+        length->setSuffix(" f");
+        length->setToolTip("Length of the scene in frames, at 30 per second");
         length->setRange(1, Sequence::limit);
         length->setValue(seq.frames);
-        row->addWidget(length);
+        editing->addWidget(length);
         connect(length, &QSpinBox::valueChanged, this, [this](int n) {
             seq.frames = n;
             frame->setMaximum(n - 1);

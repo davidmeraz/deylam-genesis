@@ -8,11 +8,13 @@ Nothing here may contain BFRES code or game data; that work stays in `local/bfre
 
 - S3: "hacermos la linea de aniimacion con un efecto igual a mi herramienta analyzer". Accepted: a line of light whose height is the pace of each clip, slopes as blends, a point and a name per clip, compact tracks when not selected, the panel split in Clip, Movement and Transform, and a timeline that can be resized.
 - S4: "hacer la interfaz mas adaptativa y en el track poner nombre de las animaciones mejor sin el xdav3e y quita esto texto drago o name etc para hacer mas espacio".
+- S5: "mejorar el diseno a uno mas profesional el estilo de los botones la poiscion". Accepted: time on the left, playback centred, editing on the right, icons, a round Play, quiet buttons and blue only for main actions.
 
 ## Tasks
 - T1 (S1, inline): several clips per track in the engine, file format and timeline. Done, 32 of 32 tests pass.
 - T3 (S3, inline): line of light timeline and grouped panel. Done, 32 of 32 tests pass.
 - T4 (S4, inline): adaptive window, animation names in the column, no help line. Done, 32 of 32 tests pass.
+- T5 (S5, inline): transport bar, toolbar and panel style. Done, 32 of 32 tests pass.
 - T2 (S2, inline): graph view over the same clips and transitions. Pending.
 
 ## Log

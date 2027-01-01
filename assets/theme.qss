@@ -236,3 +236,21 @@ QListWidget#drawings::item {height:74px;padding:3px;}
 QListWidget#versions::item {height:80px;padding:3px;}
 QProgressBar#drawingProgress {background:@base@;border:1px solid @line@;border-radius:4px;}
 QProgressBar#drawingProgress::chunk {background:@accent@;border-radius:3px;}
+
+/* Studio Animations */
+#animationStudio QPushButton[quiet="true"] {background:transparent;border:1px solid transparent;padding:6px 9px;}
+#animationStudio QPushButton[quiet="true"]:hover:enabled {background:@hover@;border-color:@line@;}
+#animationStudio QPushButton[quiet="true"]:pressed {background:@button@;}
+#animationStudio QPushButton[quiet="true"]:checked {background:@button@;border-color:@line@;}
+#animationStudio QPushButton[quiet="true"]:focus {border-color:@accentLine@;}
+#animationStudio QPushButton#stagePlay {border-radius:20px;padding:0;margin:0;}
+#animationStudio QWidget#stageBar {border-bottom:1px solid @line@;}
+#animationStudio QSpinBox#stageFrame {background:transparent;border:1px solid transparent;font-size:20px;font-weight:600;padding:3px 6px;}
+#animationStudio QSpinBox#stageLength {background:transparent;border:1px solid transparent;padding:5px 7px;}
+#animationStudio QSpinBox#stageFrame:hover, #animationStudio QSpinBox#stageLength:hover {border-color:@outline@;}
+#animationStudio QSpinBox#stageFrame:focus, #animationStudio QSpinBox#stageLength:focus {background:@base@;border-color:@accentLine@;}
+#animationStudio QLabel#stageTime {color:@muted@;}
+#animationStudio QGroupBox {border:0;border-top:1px solid @line@;margin-top:24px;padding-top:6px;}
+#animationStudio QGroupBox::title {subcontrol-origin:margin;left:0;top:4px;color:@muted@;font-weight:600;}
+#animationStudio QSplitter::handle {background:transparent;}
+#animationStudio QSplitter::handle:hover {background:@accentLine@;}
