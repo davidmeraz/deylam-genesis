@@ -1,6 +1,6 @@
 * {color:@text@;}
 QMainWindow,QDialog,QMenuBar,QStatusBar,QWidget#panel,QTabWidget::pane {background:@window@;}
-QWidget#panel, QWidget#clipPanel, QDialog {background:qlineargradient(x1:0,y1:0,x2:0.35,y2:1,stop:0 @window@,stop:1 @barMid@);}
+QWidget#panel, QWidget#clipPanel, QWidget#animationStudio, QDialog {background:qlineargradient(x1:0,y1:0,x2:0.35,y2:1,stop:0 @window@,stop:1 @barMid@);}
 QToolTip {background:@menu@;color:@text@;border:1px solid @accentLine@;padding:5px;}
 QLabel[axis="0"] {color:@warning@;}
 QLabel[axis="1"] {color:@jade@;}

@@ -86,7 +86,8 @@ class Lanes final : public QWidget {
         update();
     }
 };
-class AnimationStudio final : public QDialog {
+class AnimationStudio final : public QWidget {
+    QEventLoop session;
     Sequence seq;
     QString folder, path;
     bool dirty = false, syncing = false;
@@ -193,9 +194,13 @@ class AnimationStudio final : public QDialog {
                                             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
         return choice == QMessageBox::Discard || (choice == QMessageBox::Save && saveAs(false));
     }
-    void reject() override {
-        if (discard())
-            QDialog::reject();
+    void closeEvent(QCloseEvent *event) override {
+        if (!discard()) {
+            event->ignore();
+            return;
+        }
+        event->accept();
+        session.quit();
     }
     void open() {
         pause();
@@ -235,14 +240,17 @@ class AnimationStudio final : public QDialog {
     }
 
   public:
-    AnimationStudio(QWidget *parent, QVulkanInstance *instance, QString dir, const QString &file)
-        : QDialog(parent), folder(std::move(dir)) {
+    void run() {
+        show();
+        session.exec();
+    }
+    AnimationStudio(QVulkanInstance *instance, QString dir, const QString &file)
+        : folder(std::move(dir)) {
         setObjectName("animationStudio");
+        setAttribute(Qt::WA_StyledBackground);
+        setAttribute(Qt::WA_QuitOnClose, false);
         title();
-        auto *monitor = parent ? parent->screen() : QGuiApplication::screenAt(QCursor::pos());
-        const auto space = (monitor ? monitor : screen())->availableGeometry();
-        resize(QSize(1420, 860).boundedTo(space.size() - QSize(40, 60)));
-        move(space.center() - rect().center());
+        resize(1420, 860);
         auto *main = new QVBoxLayout(this);
         auto *tools = new QHBoxLayout;
         main->addLayout(tools);
@@ -452,7 +460,13 @@ class AnimationStudio final : public QDialog {
 };
 } // namespace
 void showAnimationStudio(QWidget *parent, QVulkanInstance *instance, const QString &folder, const QString &file) {
-    AnimationStudio dialog(parent, instance, folder, file);
-    dialog.exec();
+    // A transient parent would make compositors treat the studio as a floating dialog.
+    AnimationStudio window(instance, folder, file);
+    QPointer<QWidget> launcher = parent && parent->isVisible() ? parent : nullptr;
+    if (launcher)
+        launcher->hide();
+    window.run();
+    if (launcher)
+        launcher->show();
 }
 } // namespace deylam

@@ -1317,10 +1317,16 @@ int main(int argc, char **argv) {
         const auto shot = folder.filePath("Test.dgseq");
         sequence.write(shot);
         bool playing = false;
+        QDialog launcherWindow;
+        launcherWindow.show();
         QTimer::singleShot(250, &app, [&] {
-            auto *window = QApplication::activeModalWidget();
-            if (!window)
-                return;
+            QWidget *window = nullptr;
+            for (auto *candidate : QApplication::topLevelWidgets())
+                if (candidate->objectName() == "animationStudio")
+                    window = candidate;
+            require(window && window->isVisible() && !launcherWindow.isVisible(), "Studio window was not shown");
+            require(window->windowType() == Qt::Window && !window->isModal() && !window->windowHandle()->transientParent(),
+                    "Studio must be an independent window");
             auto *play = window->findChild<QPushButton *>("stagePlay");
             if (play)
                 play->click();
@@ -1330,9 +1336,10 @@ int main(int argc, char **argv) {
                 window->close();
             });
         });
-        showAnimationStudio(nullptr, &instance, folder.path(), shot);
-        if (!playing)
+        showAnimationStudio(&launcherWindow, &instance, folder.path(), shot);
+        if (!playing || !launcherWindow.isVisible())
             return failed();
+        launcherWindow.hide();
         if (!checkFilePreview(instance, cube))
             return failed();
         {
