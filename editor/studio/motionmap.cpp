@@ -81,11 +81,15 @@ QPainterPath MotionMap::arc(const MotionLink &l) const {
         path.cubicTo(map(a + QPointF(-34, -48)), map(a + QPointF(34, -48)), map(a));
     } else if (a.x() * b.x() > 0) {
         // Bow towards the character. The way back bows further, so the two stay apart.
-        const double bow = (b.y() > a.y() ? .45 : .95) * std::min(std::hypot(a.x() - b.x(), a.y() - b.y()), 120.) * (a.x() > 0 ? -1 : 1);
+        // With both ways in use there is also room for a duration between them.
+        const bool both = std::ranges::any_of(graph.links, [&](const MotionLink &o) { return o.from == l.to && o.to == l.from; });
+        const double apart = std::min(std::hypot(a.x() - b.x(), a.y() - b.y()), 120.);
+        const double out = b.y() > a.y() ? .45 * apart : both ? std::max(1.9 * apart, 135. / zoom) : .95 * apart;
+        const double bow = out * (a.x() > 0 ? -1 : 1);
         path.cubicTo(map(a + QPointF(bow, 0)), map(b + QPointF(bow, 0)), map(b));
     } else {
         // Over the character towards its left side, which is on the right, and below on the way back.
-        const double y = b.x() > a.x() ? std::min({a.y(), b.y(), -40.}) - 60 : std::max({a.y(), b.y(), 40.}) + 60;
+        const double y = b.x() > a.x() ? std::min({a.y(), b.y(), -40.}) - 60 - 14 / zoom : std::max({a.y(), b.y(), 40.}) + 60 + 14 / zoom;
         path.cubicTo(map({a.x() * .7, y}), map({b.x() * .7, y}), map(b));
     }
     return path;
@@ -95,6 +99,66 @@ bool MotionMap::shown(int i) const {
         return true;
     const auto &l = graph.links.at(i);
     return hover >= 0 && (graph.where.value(l.from) == hover || graph.where.value(l.to) == hover);
+}
+QList<MotionMap::Tag> MotionMap::tags() const {
+    QList<Tag> result;
+    const auto *t = track();
+    if (!t || zoom < .45)
+        return result;
+    const double body = figureRadius() + 2;
+    QList<QRectF> taken{QRectF(map({0, 0}) - QPointF(body, body), QSizeF(body, body) * 2)};
+    for (const auto &n : graph.nodes) {
+        const auto at = map(n.place);
+        taken << QRectF(at - QPointF(13, 13), QSizeF(26, 26));
+        const double wide = fontMetrics().horizontalAdvance(n.label) + 4;
+        if (n.id.isEmpty())
+            taken << QRectF(at.x() - wide / 2, at.y() - 30, wide, 20);
+        else
+            taken << QRectF(n.place.x() > 0 ? at.x() + 13 : at.x() - 13 - wide, at.y() - 10, wide, 20);
+    }
+    QList<QPointF> lines; // Points of every visible transition.
+    for (int i = 0; i < graph.links.size(); ++i)
+        if (shown(i))
+            for (int k = 0; k <= 60; ++k)
+                lines << arc(graph.links.at(i)).pointAtPercent(k / 60.);
+    for (int i = 0; i < graph.links.size(); ++i) {
+        if (!shown(i))
+            continue;
+        const auto &l = graph.links.at(i);
+        int low = Sequence::limit, high = 0;
+        for (int c : l.clips) {
+            low = std::min(low, t->clips.at(c).blend);
+            high = std::max(high, t->clips.at(c).blend);
+        }
+        const auto text = low == high ? QString("%1 f").arg(low) : QString("%1–%2 f").arg(low).arg(high);
+        const QSizeF size(fontMetrics().horizontalAdvance(text) + 12, 20);
+        const auto path = arc(l);
+        QRectF best;
+        int fewest = INT_MAX;
+        for (double along : {.5, .38, .62, .26, .74})
+            for (double away : {1., -1., 1.5, -1.5}) {
+                const QPointF at = path.pointAtPercent(along);
+                const QPointF way = path.pointAtPercent(along + .02) - path.pointAtPercent(along - .02);
+                const double length = std::max(std::hypot(way.x(), way.y()), .001);
+                const QPointF side(-way.y() / length, way.x() / length);
+                // Far enough for the whole label to clear the line.
+                const double gap = (std::abs(side.x()) * size.width() + std::abs(side.y()) * size.height()) / 2 + 7;
+                QRectF box({}, size);
+                box.moveCenter(at + side * gap * away);
+                int hits = rect().toRectF().contains(box) ? 0 : 50;
+                for (const auto &r : std::as_const(taken))
+                    hits += r.intersects(box) ? 20 : 0;
+                for (const auto &p : std::as_const(lines))
+                    hits += box.contains(p);
+                if (hits < fewest) {
+                    fewest = hits;
+                    best = box;
+                }
+            }
+        taken << best;
+        result << Tag{i, best, text};
+    }
+    return result;
 }
 int MotionMap::nodeAt(QPointF at) const {
     int best = -1;
@@ -127,6 +191,7 @@ void MotionMap::paintStill() {
     still = QPixmap(size() * devicePixelRatioF());
     still.setDevicePixelRatio(devicePixelRatioF());
     still.fill(ground);
+    stillLive = live;
     QPainter p(&still);
     p.setFont(font());
     p.setRenderHint(QPainter::Antialiasing);
@@ -138,7 +203,7 @@ void MotionMap::paintStill() {
     for (int i = 0; i < graph.nodes.size(); ++i) {
         const auto &n = graph.nodes.at(i);
         const float wide = std::min(1.4f + 1.5f * std::sqrt(float(n.leaves)), 11.f) * std::clamp(zoom, .35f, 1.2f);
-        p.setPen(QPen(mixColor(ground, tone(n), wanted.isEmpty() ? .5f : .22f), wide, Qt::SolidLine, Qt::RoundCap));
+        p.setPen(QPen(mixColor(ground, tone(n), !wanted.isEmpty() ? .22f : live ? .5f : .28f), wide, Qt::SolidLine, Qt::RoundCap));
         p.setBrush(Qt::NoBrush);
         p.drawPath(branch(i));
     }
@@ -147,17 +212,22 @@ void MotionMap::paintStill() {
             continue;
         const auto path = arc(graph.links.at(i));
         const bool strong = i == hoverLink;
-        const QColor ink = strong ? QColor("#ffffff") : QColor("#a3abb8");
-        p.setPen(QPen(ink, strong ? 2 : 1.3, Qt::DashLine, Qt::RoundCap));
+        // At rest the transitions stand out over the branches. Playback leaves that to the light.
+        const QColor ink = strong ? QColor("#ffffff") : live ? QColor("#a3abb8") : QColor("#dfe3ea");
+        p.setPen(QPen(ink, live ? (strong ? 2 : 1.3) : (strong ? 3 : 2.4), live ? Qt::DashLine : Qt::SolidLine, Qt::RoundCap));
         p.setBrush(Qt::NoBrush);
         p.drawPath(path);
         // The arrow sits in the middle, where it does not hide the points.
         const QPointF middle = path.pointAtPercent(.5), way = path.pointAtPercent(.53) - path.pointAtPercent(.47);
         const double length = std::max(std::hypot(way.x(), way.y()), .001);
-        const QPointF f = way / length * 6, s(-f.y() * .7, f.x() * .7);
+        const QPointF f = way / length * (live ? 6 : 8), s(-f.y() * .7, f.x() * .7);
         p.setPen(Qt::NoPen);
         p.setBrush(ink);
         p.drawPolygon(QPolygonF{middle + f, middle - f * .6 + s, middle - f * .6 - s});
+    }
+    for (const auto &[link, box, text] : tags()) {
+        p.setPen(link == hoverLink ? QColor("#ffffff") : live ? QColor("#858d99") : QColor("#dfe3ea"));
+        p.drawText(box, Qt::AlignCenter, text);
     }
     for (int i = 0; i < graph.nodes.size(); ++i) {
         const auto &n = graph.nodes.at(i);
@@ -190,7 +260,7 @@ void MotionMap::paintStill() {
 // The character itself: its skeleton in the pose of this moment.
 void MotionMap::paintFigure(QPainter &p) const {
     const QPointF center = map({0, 0});
-    const float radius = 58 * std::clamp(zoom, .5f, 1.2f);
+    const float radius = figureRadius();
     p.setPen(QPen(QColor("#3a3e46"), 1.5));
     p.setBrush(QColor("#1a1c20"));
     p.drawEllipse(center, radius, radius);
@@ -235,7 +305,7 @@ void MotionMap::paintLive(QPainter &p) const {
         p.setBrush(Qt::NoBrush);
         for (int i = leaf; i >= 0; i = graph.nodes.at(i).parent)
             for (auto [wide, opacity] : {std::pair{12.f, .1f}, {6.f, .25f}, {2.5f, 1.f}}) {
-                p.setOpacity(opacity * amount);
+                p.setOpacity(opacity * amount * (live ? 1.f : .4f));
                 p.setPen(QPen(color, wide, Qt::SolidLine, Qt::RoundCap));
                 p.drawPath(branch(i));
             }
@@ -263,7 +333,7 @@ void MotionMap::paintLive(QPainter &p) const {
         light(t->clips.at(now).id, 1);
 }
 void MotionMap::paintEvent(QPaintEvent *) {
-    if (still.size() != size() * devicePixelRatioF())
+    if (still.size() != size() * devicePixelRatioF() || stillLive != live)
         paintStill();
     QPainter p(this);
     p.drawPixmap(0, 0, still);

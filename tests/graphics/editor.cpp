@@ -1427,11 +1427,54 @@ int main(int argc, char **argv) {
                         QApplication::sendEvent(map, &event);
                     }
                 };
+                const auto labels = map->tags();
+                require(labels.size() == 1 && labels.first().text == "30 f", "A transition must show its blend");
                 press("Run", false);
                 require(frame->value() == 110 && motion->currentText() == "Run", "The graph must go to the run");
                 const auto lit = map->grab().toImage();
                 press("Walk", false);
                 require(frame->value() == 0 && map->grab().toImage() != lit, "The graph must light the walk");
+                // Both ways between two neighbours, and across the character, without covering anything.
+                {
+                    Sequence busy = sequence;
+                    auto &t = busy.tracks.last();
+                    for (auto [id, start, length] : {std::tuple{"Run", 20, 8}, {"Walk", 40, 16}, {"Run", 70, 10}, {"Static", 100, 12}, {"Walk", 130, 5}})
+                        t.insert(id, start, length);
+                    for (QSize size : {QSize(1400, 420), QSize(740, 260)}) {
+                        MotionMap crowded(busy);
+                        crowded.resize(size);
+                        crowded.sync(busy.tracks.size() - 1);
+                        crowded.grab();
+                        const auto all = crowded.tags();
+                        QStringList texts;
+                        for (int i = 0; i < all.size(); ++i) {
+                            texts << all[i].text;
+                            for (int j = 0; j < i; ++j)
+                                require(!all[i].box.intersects(all[j].box), "Two durations overlap");
+                            for (const auto *id : {"Walk", "Run", "Static"})
+                                require(!all[i].box.contains(crowded.spot(id)), "A duration covers an animation");
+                        }
+                        const auto bare = [&](const QRectF &box) { // The drawn text must be there, not hidden.
+                            const auto image = crowded.grab(box.toAlignedRect()).toImage();
+                            int ink = 0;
+                            for (int y = 0; y < image.height(); ++y)
+                                for (int x = 0; x < image.width(); ++x)
+                                    ink += qGray(image.pixel(x, y)) > 150;
+                            return ink;
+                        };
+                        for (const auto &tag : all) {
+                            const QPointF middle(size.width() / 2., size.height() / 2.);
+                            const QPointF near(std::clamp(middle.x(), tag.box.left(), tag.box.right()),
+                                               std::clamp(middle.y(), tag.box.top(), tag.box.bottom()));
+                            require(QLineF(middle, near).length() > crowded.figureRadius() && bare(tag.box) > 12, "The figure hides a duration");
+                        }
+                        // The way back bows outside, and its duration is beyond the one of the way out.
+                        require(all[1].box.right() <= all[0].box.left(), "A duration is on the wrong side");
+                        require(texts == QStringList({"8–10 f", "16 f", "12 f", "5 f"}), "Wrong durations: " + texts.join(", "));
+                        if (qEnvironmentVariableIsSet("DG_OUT"))
+                            crowded.grab().save(qEnvironmentVariable("DG_OUT") + QString("/busy%1.png").arg(size.width()));
+                    }
+                }
                 window->findChild<QPushButton *>("stageTimelinePage")->click();
                 require(lanes->isVisible(), "The timeline must return");
                 // Without repeat, playback stops on the last frame.

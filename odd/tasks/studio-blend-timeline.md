@@ -21,3 +21,4 @@ Nothing here may contain BFRES code or game data; that work stays in `local/bfre
 - L1 (2027-01-01): "Mi idea como en la guia combinar las animaciones quiero crear un mejor linea del tiempo con animaciones comibinas y crear un grafo para ver visual como estan conectdas como este [Image #7]". Accepted order: timeline first, then the graph.
 - 2027-01-01: T1 done. A clip lasts until the next one has blended in, so transitions are plain data for the graph. New scenes store `clips` per track; older builds cannot read them, old scenes still open.
 - 2027-01-01: T2 done. `motionGraph` is independent from the view and was checked with 362 names. Families come from words in the name.
+- 2027-01-01: graph at rest, requested through another session of the user: stronger transitions with their blend in frames ("16 f"), dimmer branches. Playback keeps its look. 32 of 32 tests pass.

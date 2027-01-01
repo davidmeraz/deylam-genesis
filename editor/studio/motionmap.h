@@ -22,6 +22,7 @@ class MotionMap final : public QWidget {
     bool own = false, dragged = false; // The user moved the view, so it stays put.
     int hover = -1, hoverLink = -1;
     QPixmap still;
+    bool stillLive = false; // The tree was drawn for playback.
     const StageTrack *track() const;
     QPointF map(QPointF p) const { return QPointF(width() / 2., height() / 2.) + pan + p * zoom; }
     QPainterPath branch(int node) const;
@@ -53,5 +54,12 @@ class MotionMap final : public QWidget {
     void sync(int track); // After any change to the clips.
     void moveTo(float at);
     QPointF spot(const QString &id) const; // Where an animation is drawn.
+    struct Tag {
+        int link;
+        QRectF box;
+        QString text;
+    };
+    float figureRadius() const { return 58 * std::clamp(zoom, .35f, 1.2f); }
+    QList<Tag> tags() const; // How long each transition takes, placed where nothing is covered.
 };
 } // namespace deylam
