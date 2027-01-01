@@ -180,21 +180,33 @@ QToolBar#main #outfitFocus QToolButton {padding:7px 10px;}
 QListWidget[shelf="true"] {background:transparent;border:none;padding:0;}
 QListWidget[shelf="true"]::item {height:244px;}
 QScrollArea[hubPage="true"],QScrollArea[hubPage="true"] > QWidget > QWidget {background:transparent;}
-QLabel#hubBrand {color:@gold@;font-size:21px;font-weight:bold;}
-QLabel#hubCaption {color:@muted@;font-size:11px;font-weight:bold;}
+QWidget#hubHome * {font-style:normal;}
+QFrame#hubSurface {background:@panel@;border:1px solid @line@;border-radius:12px;}
+QLabel#hubBrand {color:@bright@;font-size:18px;font-weight:bold;}
+QLabel#hubCaption {color:@muted@;font-size:11px;}
+QLabel#hubCount {background:@button@;color:@muted@;font-weight:bold;border-radius:9px;padding:3px 8px;}
 QLabel#hubMessage {color:@warning@;}
-QPushButton[hubTab="true"] {background:transparent;border:none;border-bottom:3px solid transparent;border-radius:0;padding:4px 2px 7px 2px;font-size:27px;font-weight:bold;color:@disabled@;}
-QPushButton[hubTab="true"]:hover,QPushButton[hubTab="true"]:focus {color:@text@;}
-QPushButton[hubTab="true"]:checked {background:transparent;color:@goldText@;border-bottom-color:@goldLine@;}
-QPushButton#hubFolder,QPushButton#hubClose,QPushButton#hubBrowse,QPushButton#hubImport,QPushButton[hubMake="true"] {padding:9px 16px;border:1px solid @line@;border-radius:8px;}
-QPushButton[hubMake="true"] {background:@goldFill@;color:@goldText@;border-color:@goldLine@;}
-QPushButton[hubMake="true"]:hover {background:@hover@;}
-QFrame#hubCard {background:@panel@;border:1px solid @line@;border-radius:14px;}
+QPushButton[hubTab="true"] {background:transparent;border:1px solid transparent;border-radius:6px;padding:8px 11px;font-size:14px;font-weight:bold;color:@muted@;}
+QPushButton[hubTab="true"]:hover,QPushButton[hubTab="true"]:focus {background:@hover@;color:@text@;}
+QPushButton[hubTab="true"]:checked {background:@goldFill@;color:@goldText@;border-color:@goldLine@;}
+QLineEdit#hubSearch,QComboBox#hubSort {background:@base@;border:1px solid @line@;border-radius:6px;padding:8px 12px;}
+QComboBox#hubSort::drop-down {border:none;background:transparent;width:22px;}
+QComboBox#hubSort::down-arrow {image:url(:/assets/hub-chevron.svg);width:16px;height:16px;}
+QLineEdit#hubSearch:focus,QComboBox#hubSort:focus {border-color:@goldLine@;}
+QPushButton#hubFolder,QPushButton#hubClose {background:transparent;border:1px solid transparent;padding:7px 10px;}
+QPushButton#hubClose {color:@gold@;}
+QPushButton#hubFolder:hover,QPushButton#hubClose:hover {background:@hover@;}
+QPushButton#hubBrowse,QPushButton#hubImport,QPushButton[hubMake="true"] {padding:9px 15px;border:1px solid @line@;border-radius:7px;}
+QPushButton[hubMake="true"] {background:#efcb7e;color:#1c1606;border-color:@gold@;font-weight:bold;}
+QPushButton[hubMake="true"]:hover {background:#f7dd9d;}
+QFrame#hubCard {background:@base@;border:1px solid @line@;border-radius:10px;}
 QFrame#hubCard:hover {border-color:@goldLine@;}
 QFrame#hubCard[current="true"] {border-color:@track@;}
-QPushButton#hubEmpty {background:@inactive@;border:1px dashed @outline@;border-radius:14px;color:@gold@;font-size:22px;}
-QPushButton#hubEmpty:hover,QPushButton#hubEmpty:focus {background:@goldFill@;border-color:@goldLine@;}
-QLabel#hubName {font-size:23px;font-weight:bold;color:@bright@;}
+QPushButton#hubEmpty {background:@inactive@;border:1px dashed @outline@;border-radius:10px;color:@muted@;font-size:15px;}
+QPushButton#hubEmpty:hover,QPushButton#hubEmpty:focus {background:@goldFill@;border-color:@goldLine@;color:@goldText@;}
+QLabel#hubName {font-size:17px;font-weight:bold;color:@bright@;}
+QPushButton#hubEnter {background:@goldFill@;border:1px solid @goldLine@;color:@goldText@;border-radius:6px;padding:7px 15px;}
+QPushButton#hubEnter:hover {background:#efcb7e;color:#1c1606;}
 QComboBox#hubScenes {border:1px solid @line@;border-radius:7px;padding-left:10px;}
 QComboBox#hubScenes::drop-down {border:none;background:transparent;width:24px;}
 QLabel#hubTag {background:@base@;color:@gold@;font-size:11px;font-weight:bold;padding:6px 11px;border-radius:7px;}

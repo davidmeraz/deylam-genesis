@@ -2,18 +2,21 @@
 #include <QtWidgets>
 namespace deylam {
 namespace {
-constexpr int columns = 3, places = 6;
-constexpr QSize wanted{1500, 1000};
+constexpr QSize wanted{1280, 860};
+constexpr int allProjects = 3;
+int columns(int width) { return std::clamp(width / 310, 1, 4); }
 } // namespace
 Hub::Hub(QString where, Actions given) : root(std::move(where)), actions(std::move(given)) {
     setObjectName("hub");
     setWindowTitle("Inicio · Deylam Genesis");
-    setFixedSize(wanted); // A fixed size also makes tiling desktops float it
+    setMinimumSize(760, 520);
+    resize(wanted);
     auto *window = new QVBoxLayout(this);
     window->setContentsMargins(0, 0, 0, 0);
     screens = new QStackedWidget;
     window->addWidget(screens);
     auto *home = new QWidget;
+    home->setObjectName("hubHome");
     screens->addWidget(home);
     auto *inside = new QWidget;
     screens->addWidget(inside);
@@ -30,50 +33,85 @@ Hub::Hub(QString where, Actions given) : root(std::move(where)), actions(std::mo
     bar->addWidget(pageTitle, 1);
     connect(back, &QPushButton::clicked, this, [this] { reject(); });
     auto *page = new QVBoxLayout(home);
-    page->setContentsMargins(0, 34, 0, 26);
-    page->setSpacing(18);
-    const auto row = [&] {
-        auto *line = new QHBoxLayout;
-        line->setContentsMargins(135, 0, 135, 0);
-        page->addLayout(line);
-        return line;
-    };
-    auto *header = row();
+    page->setContentsMargins(14, 10, 14, 14);
+    page->setSpacing(10);
+    auto *header = new QHBoxLayout;
+    page->addLayout(header);
+    header->setContentsMargins(4, 0, 4, 0);
+    header->setSpacing(10);
     auto *logo = new QLabel;
-    logo->setPixmap(QIcon(":/assets/genesis.svg").pixmap(38, 38));
+    logo->setPixmap(QIcon(":/assets/genesis.svg").pixmap(QSize(30, 30), devicePixelRatioF()));
     header->addWidget(logo);
-    header->addSpacing(6);
     auto *brand = plainLabel("Deylam Genesis", false);
     brand->setObjectName("hubBrand");
-    brand->setWordWrap(false);
     header->addWidget(brand);
-    header->addStretch();
-    auto *version = plainLabel("VERSIÓN " GENESIS_VERSION, false);
+    auto *version = plainLabel("v" GENESIS_VERSION, false);
     version->setObjectName("hubCaption");
-    version->setWordWrap(false);
     header->addWidget(version);
-    header->addSpacing(16);
-    auto *folder = plainButton("Genesis Projects   ↗", "hubFolder");
+    header->addStretch();
+    auto *folder = plainButton("Carpeta de proyectos", "hubFolder");
+    folder->setIcon(QIcon(":/assets/hub-folder.svg"));
     folder->setToolTip(root);
-    auto *close = plainButton("Ir al editor", "hubClose");
+    auto *close = plainButton("Ir al editor  →", "hubClose");
     header->addWidget(folder);
     header->addWidget(close);
-    auto *heading = row();
+
+    auto *surface = new QFrame;
+    surface->setObjectName("hubSurface");
+    page->addWidget(surface, 1);
+    auto *content = new QVBoxLayout(surface);
+    content->setContentsMargins(18, 14, 18, 16);
+    content->setSpacing(12);
+    auto *heading = new QHBoxLayout;
+    content->addLayout(heading);
+    auto *title = plainLabel("Proyectos", false);
+    title->setObjectName("hubTitle");
+    heading->addWidget(title);
+    count = plainLabel({}, false);
+    count->setObjectName("hubCount");
+    heading->addWidget(count);
+    heading->addStretch();
     tabs = new QButtonGroup(this);
     auto *names = new QHBoxLayout;
-    names->setSpacing(26);
-    heading->addLayout(names);
-    heading->addStretch();
+    names->setSpacing(4);
+    auto *all = plainButton("Todos", "hubAllTab");
+    all->setProperty("hubTab", true);
+    all->setCheckable(true);
+    all->setCursor(Qt::PointingHandCursor);
+    tabs->addButton(all, allProjects);
+    names->addWidget(all);
     tools = new QStackedWidget;
     tools->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     heading->addWidget(tools);
-    auto *notice = row();
+    auto *filters = new QHBoxLayout;
+    content->addLayout(filters);
+    filters->addLayout(names);
+    filters->addStretch();
+    search = new QLineEdit;
+    search->setObjectName("hubSearch");
+    search->setPlaceholderText("Buscar proyectos…");
+    search->setAccessibleName("Buscar proyectos");
+    search->setClearButtonEnabled(true);
+    search->setMinimumWidth(134);
+    search->setMaximumWidth(300);
+    filters->addWidget(search, 2);
+    sort = new QComboBox;
+    sort->setObjectName("hubSort");
+    sort->setAccessibleName("Ordenar proyectos");
+    sort->addItems({"Más recientes", "Nombre A–Z"});
+    filters->addWidget(sort);
+    auto *shortcut = new QShortcut(QKeySequence::Find, home);
+    shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(shortcut, &QShortcut::activated, this, [this] {
+        search->setFocus();
+        search->selectAll();
+    });
     message = plainLabel({}, false);
     message->setObjectName("hubMessage");
     message->hide();
-    notice->addWidget(message);
+    content->addWidget(message);
     stack = new QStackedWidget;
-    page->addWidget(stack, 1);
+    content->addWidget(stack, 1);
     auto *browse = plainButton("Abrir archivo…", "hubBrowse");
     auto *newCharacter = plainButton("+   Nuevo personaje", "hubNewCharacter");
     auto *newBase = plainButton("+   Nueva base", "hubNewBase");
@@ -87,7 +125,9 @@ Hub::Hub(QString where, Actions given) : root(std::move(where)), actions(std::mo
     addPage(ProjectKind::Object, "Objetos", "hubObjects", {import, newObject});
     for (int i = 0; i < 3; ++i)
         names->addWidget(tabs->button(i));
-    connect(tabs, &QButtonGroup::idClicked, this, [this](int id) { showTab(ProjectKind(id)); });
+    connect(tabs, &QButtonGroup::idClicked, this, [this](int id) {
+        showTab(id == allProjects ? std::nullopt : std::optional(ProjectKind(id)));
+    });
     connect(browse, &QPushButton::clicked, this, [this] { actions.browse(); });
     connect(import, &QPushButton::clicked, this, [this] { actions.importObject(); });
     connect(close, &QPushButton::clicked, this, [this] { actions.leave(); });
@@ -97,7 +137,9 @@ Hub::Hub(QString where, Actions given) : root(std::move(where)), actions(std::mo
             for (auto *card : p.cards)
                 card->picture(scene, image);
     };
-    showTab(ProjectKind::Character);
+    connect(search, &QLineEdit::textChanged, this, &Hub::arrange);
+    connect(sort, &QComboBox::currentIndexChanged, this, &Hub::arrange);
+    showTab(std::nullopt);
 }
 void Hub::addPage(ProjectKind kind, const QString &name, const char *id, const QList<QPushButton *> &buttons) {
     auto &p = pages[int(kind)];
@@ -125,14 +167,19 @@ void Hub::addPage(ProjectKind kind, const QString &name, const char *id, const Q
     auto *content = new QWidget;
     p.scroll->setWidget(content);
     auto *outer = new QVBoxLayout(content);
-    outer->setContentsMargins(135, 4, 135, 10);
+    outer->setContentsMargins(0, 1, 2, 4);
     p.grid = new QGridLayout;
-    p.grid->setSpacing(28);
-    for (int i = 0; i < columns; ++i)
-        p.grid->setColumnStretch(i, 1);
+    p.grid->setSpacing(16);
     outer->addLayout(p.grid);
     outer->addStretch();
+    p.empty = plainButton("+\n" + p.makeText, "hubEmpty");
+    p.empty->setAccessibleName(p.makeText);
+    p.empty->setCursor(Qt::PointingHandCursor);
+    p.empty->setFixedHeight(ProjectCard::cardHeight);
+    p.empty->setParent(content);
+    connect(p.empty, &QPushButton::clicked, this, [make = p.make] { make(); });
     stack->addWidget(p.scroll);
+    p.scroll->installEventFilter(this);
 }
 int Hub::run(QDialog &page) {
     require(!current, "Termina primero la página abierta");
@@ -156,17 +203,30 @@ int Hub::run(QDialog &page) {
 void Hub::reject() {
     current ? current->reject() : QDialog::reject();
 }
-ProjectKind Hub::tab() const {
-    return ProjectKind(stack->currentIndex());
+std::optional<ProjectKind> Hub::tab() const {
+    return tabs->checkedId() == allProjects ? std::nullopt : std::optional(ProjectKind(stack->currentIndex()));
 }
-void Hub::showTab(ProjectKind kind) {
+void Hub::showTab(std::optional<ProjectKind> kind) {
     say({});
-    tabs->button(int(kind))->setChecked(true);
-    stack->setCurrentIndex(int(kind));
-    tools->setCurrentIndex(int(kind));
-    // Only what is on the screen is drawn.
-    for (auto *card : pages[int(kind)].cards)
-        card->picture(card->scene(), covers.get(card->scene(), kind == ProjectKind::Base));
+    // The combined view shares the character toolbar and grid. Move the existing cards
+    // between pages so each collection keeps its selected scene and cover.
+    const int index = int(kind.value_or(ProjectKind::Character));
+    tabs->button(kind ? index : allProjects)->setChecked(true);
+    for (int i = 1; i < int(pages.size()); ++i) {
+        auto &page = pages[i];
+        auto *destination = pages[kind ? i : 0].scroll->widget();
+        for (auto *card : page.cards) {
+            if (card->parentWidget() != destination)
+                card->setParent(destination);
+        }
+    }
+    stack->setCurrentIndex(index);
+    tools->setCurrentIndex(index);
+    arrange();
+    for (const auto &page : pages)
+        for (auto *card : page.cards)
+            if (!kind || card->project.kind == *kind)
+                card->picture(card->scene(), covers.get(card->scene(), card->project.kind == ProjectKind::Base));
 }
 void Hub::say(const QString &words) {
     message->setText(words);
@@ -182,20 +242,18 @@ void Hub::reload(const QString &select) {
         if (std::ranges::any_of(found[kind], [&](const auto &p) { return p.folder == select; }))
             shown = ProjectKind(kind);
     }
+    if (!select.isEmpty())
+        search->clear();
     showTab(shown);
 }
 void Hub::fill(ProjectKind kind, const QList<ProjectEntry> &projects, const QString &select) {
     auto &p = pages[int(kind)];
-    for (auto *widget : std::exchange(p.widgets, {})) {
-        p.grid->removeWidget(widget);
-        widget->hide();
-        widget->deleteLater(); // The change can come from the menu of the card
+    for (auto *card : std::exchange(p.cards, {})) {
+        auto &owner = card->parentWidget() == p.scroll->widget() ? p : pages[0];
+        owner.grid->removeWidget(card);
+        card->hide();
+        card->deleteLater(); // The change can come from the menu of the card
     }
-    p.cards.clear();
-    const auto place = [&](QWidget *widget) {
-        p.grid->addWidget(widget, int(p.widgets.size()) / columns, int(p.widgets.size()) % columns);
-        p.widgets << widget;
-    };
     for (const auto &project : projects) {
         auto *card = new ProjectCard(project);
         card->setProperty("current", project.folder == select);
@@ -203,17 +261,54 @@ void Hub::fill(ProjectKind kind, const QList<ProjectEntry> &projects, const QStr
         card->changed = [this, card, kind] { card->picture(card->scene(), covers.get(card->scene(), kind == ProjectKind::Base)); };
         connect(card->menu, &QMenu::aboutToShow, this, [this, card] { fillMenu(card->menu, card); });
         p.cards << card;
-        place(card);
+        card->setParent(p.scroll->widget());
     }
-    do {
-        auto *empty = plainButton(p.widgets.size() == projects.size() ? "+\n" + p.makeText : QString("+"), "hubEmpty");
-        empty->setAccessibleName(p.makeText);
-        empty->setToolTip(p.makeText);
-        empty->setFixedHeight(ProjectCard::cardHeight);
-        empty->setCursor(Qt::PointingHandCursor);
-        connect(empty, &QPushButton::clicked, this, [make = p.make] { make(); });
-        place(empty);
-    } while (p.widgets.size() < places || p.widgets.size() % columns);
+}
+bool Hub::eventFilter(QObject *obj, QEvent *event) {
+    if (event->type() == QEvent::Resize && obj == stack->currentWidget()) {
+        const auto &p = pages[stack->currentIndex()];
+        if (p.columns != columns(p.scroll->width()))
+            arrange();
+    }
+    return QDialog::eventFilter(obj, event);
+}
+void Hub::arrange() {
+    auto &p = pages[stack->currentIndex()];
+    const auto query = search->text().trimmed();
+    auto ordered = p.cards;
+    if (!tab()) {
+        for (int i = 1; i < int(pages.size()); ++i)
+            ordered.append(pages[i].cards);
+    }
+    if (sort->currentIndex() == 0)
+        std::stable_sort(ordered.begin(), ordered.end(), [](const auto *a, const auto *b) {
+            return a->project.modified > b->project.modified;
+        });
+    else
+        std::stable_sort(ordered.begin(), ordered.end(), [](const auto *a, const auto *b) {
+            return QString::localeAwareCompare(a->project.name.toCaseFolded(), b->project.name.toCaseFolded()) < 0;
+        });
+    while (p.grid->count())
+        delete p.grid->takeAt(0);
+    p.columns = columns(p.scroll->width());
+    for (int i = 0; i < 4; ++i)
+        p.grid->setColumnStretch(i, i < p.columns ? 1 : 0);
+    int n = 0;
+    for (auto *card : ordered) {
+        const bool visible = card->project.name.contains(query, Qt::CaseInsensitive);
+        card->setVisible(visible);
+        if (visible) {
+            p.grid->addWidget(card, n / p.columns, n % p.columns);
+            ++n;
+        }
+    }
+    count->setText(query.isEmpty() ? QString::number(n) : QString("%1 de %2").arg(n).arg(ordered.size()));
+    p.empty->setVisible(query.isEmpty() || n == 0);
+    if (query.isEmpty() || n == 0) {
+        p.empty->setText(query.isEmpty() ? "+\n" + p.makeText : "Sin resultados\n+ " + p.makeText);
+        p.grid->addWidget(p.empty, n / p.columns, n % p.columns);
+    }
+    p.scroll->verticalScrollBar()->setValue(0);
 }
 void Hub::fillMenu(QMenu *menu, const ProjectCard *card) {
     menu->clear();
@@ -299,7 +394,7 @@ void Hub::remove(ProjectEntry project) {
 }
 void Hub::showEvent(QShowEvent *event) {
     QDialog::showEvent(event);
-    // Wayland tells the real screen only once the window is there.
-    QTimer::singleShot(250, this, [this] { setFixedSize(wanted.boundedTo(screen()->availableSize() - QSize(48, 64))); });
+    if (!isMaximized())
+        resize(size().boundedTo(screen()->availableSize() - QSize(48, 64)));
 }
 } // namespace deylam

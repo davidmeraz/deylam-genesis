@@ -17,7 +17,7 @@ class Shelf final : public QListWidget {
 // Project in the first screen: its picture, the scene that opens and the button that enters.
 class ProjectCard final : public QFrame {
   public:
-    static constexpr int cardHeight = 372;
+    static constexpr int cardHeight = 312;
     const ProjectEntry project;
     std::function<void()> enter, changed; // Changed: another scene is chosen
     QMenu *menu;

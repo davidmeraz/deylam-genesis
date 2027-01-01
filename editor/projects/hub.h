@@ -1,8 +1,10 @@
 #pragma once
 #include "projects/projectcards.h"
 #include <QDialog>
+#include <optional>
 class QButtonGroup;
 class QGridLayout;
+class QLineEdit;
 class QScrollArea;
 class QStackedWidget;
 class QVBoxLayout;
@@ -23,8 +25,8 @@ class Hub final : public QDialog {
     // Shows a dialog as a page of this window and waits for its result.
     int run(QDialog &);
     QDialog *page() const { return current; }
-    void showTab(ProjectKind);
-    ProjectKind tab() const;
+    void showTab(std::optional<ProjectKind>);
+    std::optional<ProjectKind> tab() const;
     const QList<ProjectCard *> &cards(ProjectKind kind) const { return pages[int(kind)].cards; }
     // The new name comes from outside in the tests.
     void rename(const ProjectEntry &, const QString &name);
@@ -36,7 +38,8 @@ class Hub final : public QDialog {
         QScrollArea *scroll;
         QGridLayout *grid;
         QList<ProjectCard *> cards;
-        QList<QWidget *> widgets; // Cards and empty places
+        QPushButton *empty = nullptr;
+        int columns = 0;
         QString makeText;
         std::function<void()> make;
     };
@@ -46,7 +49,11 @@ class Hub final : public QDialog {
     std::array<Page, 3> pages;
     QButtonGroup *tabs;
     QStackedWidget *screens, *stack, *tools;
-    QLabel *message, *pageTitle;
+    QLabel *message, *pageTitle, *count;
+    QLineEdit *search;
+    QComboBox *sort;
+    void arrange();
+    bool eventFilter(QObject *, QEvent *) override;
     QVBoxLayout *pageBody;
     QDialog *current = nullptr;
     void addPage(ProjectKind, const QString &name, const char *id, const QList<QPushButton *> &buttons);

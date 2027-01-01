@@ -79,9 +79,8 @@ class CardCover final : public QWidget {
         QPainter p(this);
         p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
         QPainterPath clip;
-        clip.addRoundedRect(QRectF(0, 0, width(), height() + 14), 13, 13);
+        clip.addRoundedRect(QRectF(0, 0, width(), height() + 10), 9, 9);
         p.setClipPath(clip);
-        const QColor below = palette().color(QPalette::AlternateBase);
         if (image.isNull()) {
             p.fillRect(rect(), palette().base());
             drawStar(p, QPointF(width(), height()) / 2, 22, false);
@@ -90,15 +89,13 @@ class CardCover final : public QWidget {
             const double top = portrait ? image.height() * .015 : std::max(0., (image.height() - high) / 2);
             p.drawPixmap(QRectF(rect()), image, QRectF((image.width() - wide) / 2, top, wide, high));
         }
-        QLinearGradient shade(0, 0, 0, height());
-        const auto tone = [&](int alpha) { return QColor(below.red(), below.green(), below.blue(), alpha); };
-        shade.setColorAt(.62, tone(0));
-        shade.setColorAt(.86, tone(170));
-        shade.setColorAt(1, tone(255));
-        p.fillRect(rect(), shade);
-        if (step < ModelingStep)
+        if (step < ModelingStep) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(12, 13, 15, 190));
+            p.drawRoundedRect(QRectF(width() - 85, height() - 32, 77, 24), 8, 8);
             for (int i = 0; i < journeyLabels.size(); ++i)
                 drawStar(p, {width() - 72. + i * 17, height() - 20.}, 6.5, i < step);
+        }
     }
 };
 ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
@@ -140,14 +137,17 @@ ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
     name->setWordWrap(false);
     name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     name->setToolTip(project.folder);
-    over->addWidget(name);
+
     auto *body = new QVBoxLayout;
-    body->setContentsMargins(14, 4, 14, 14);
+    body->setContentsMargins(14, 8, 14, 12);
     body->setSpacing(7);
     layout->addLayout(body);
-    auto *caption = plainLabel((project.kind == ProjectKind::Object ? "OBJETO · " : "ESCENA · ") + dateText(project.modified).toUpper(), false);
+    auto *caption = plainLabel(dateText(project.modified), false);
     caption->setObjectName("hubCaption");
-    body->addWidget(caption);
+    auto *details = new QHBoxLayout;
+    body->addLayout(details);
+    details->addWidget(name, 1);
+    details->addWidget(caption);
     auto *row = new QHBoxLayout;
     row->setSpacing(10);
     body->addLayout(row);
@@ -155,7 +155,7 @@ ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
     scenes->setObjectName("hubScenes");
     scenes->setFocusPolicy(Qt::StrongFocus);
     scenes->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    scenes->setMinimumHeight(38);
+    scenes->setMinimumHeight(34);
     auto order = project.scenes;
     order.removeOne(project.scene);
     order.prepend(project.scene);
@@ -168,8 +168,8 @@ ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
     row->addWidget(scenes, 5);
     // Characters and bases give one scene. The others stay in their folder.
     scenes->setHidden(project.kind != ProjectKind::Object);
-    go = plainButton({}, "hubEnter", true);
-    go->setMinimumHeight(40);
+    go = plainButton({}, "hubEnter");
+    go->setMinimumHeight(34);
     go->setCursor(Qt::PointingHandCursor);
     row->addWidget(go, project.kind == ProjectKind::Base ? 5 : 3);
     connect(go, &QPushButton::clicked, this, [this] { enter(); });

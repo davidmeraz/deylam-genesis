@@ -377,7 +377,10 @@ void testHub(const QDir &root) {
                           [&] { ++bodies; }, [] {}, [&] { ++imported; }, [] {}, [] {}, [&](const QString &folder) { return folder == used; }});
     hub.reload();
     hub.show();
-    CHECK(!hub.isModal() && hub.tab() == ProjectKind::Character);
+    CHECK(!hub.isModal() && !hub.tab());
+    CHECK(hub.findChild<QLabel *>("hubCount")->text() == "3");
+    hub.findChild<QPushButton *>("hubCharactersTab")->click();
+    CHECK(hub.tab() == ProjectKind::Character);
     const auto cards = [&](ProjectKind kind) { return hub.cards(kind); };
     const auto action = [](ProjectCard *card, const char *id) {
         emit card->menu->aboutToShow();
@@ -400,6 +403,10 @@ void testHub(const QDir &root) {
     auto *house = cards(ProjectKind::Object).first();
     CHECK(house->project.name == "Casa" && house->scenes->count() == 2 && QTest::qWaitFor([&] { return house->pictured(); }, 20000));
     house->scenes->setCurrentIndex(1);
+    hub.findChild<QPushButton *>("hubAllTab")->click();
+    CHECK(!hub.tab() && house->isVisible() && elf->isVisible());
+    hub.showTab(ProjectKind::Object);
+    CHECK(!elf->isVisible() && house->scenes->currentIndex() == 1);
     house->go->click();
     CHECK(opened == house->project.scenes[1] && !action(house, "hubDuplicate") && action(house, "hubRename"));
     // Its folder holds another collection.
@@ -439,6 +446,32 @@ void testHub(const QDir &root) {
     CHECK(listProjects(root.path()).size() == 2 && hub.findChild<QLabel *>("hubMessage")->isVisible());
     hub.duplicate(entry("Elfo"), "Maga");
     CHECK(hub.tab() == ProjectKind::Character && cards(ProjectKind::Character).size() == 2);
+    auto *search = hub.findChild<QLineEdit *>("hubSearch");
+    auto *order = hub.findChild<QComboBox *>("hubSort");
+    auto *total = hub.findChild<QLabel *>("hubCount");
+    CHECK(search && order && total && total->text() == "2");
+    search->setText("  eLf  ");
+    CHECK(total->text() == "1 de 2");
+    for (auto *card : cards(ProjectKind::Character))
+        CHECK(card->isVisible() == (card->project.name == "Elfo"));
+    search->setText("sin coincidencias");
+    CHECK(total->text() == "0 de 2");
+    hub.showTab(ProjectKind::Base);
+    CHECK(total->text() == "0 de 0");
+    search->clear();
+    hub.showTab(ProjectKind::Character);
+    order->setCurrentIndex(1);
+    auto *scroll = hub.findChild<QScrollArea *>("hubCharacters");
+    auto *grid = qobject_cast<QGridLayout *>(scroll->widget()->layout()->itemAt(0)->layout());
+    CHECK(grid && grid->itemAtPosition(0, 0)->widget()->findChild<QLabel *>("hubName")->text() == "Elfo");
+    hub.resize(780, 610);
+    QApplication::processEvents();
+    CHECK(grid->itemAtPosition(1, 0) && grid->itemAtPosition(1, 0)->widget()->objectName() == "hubEmpty");
+    hub.resize(1280, 860);
+    QApplication::processEvents();
+    CHECK(grid->itemAtPosition(0, 2) && grid->itemAtPosition(0, 2)->widget()->objectName() == "hubEmpty");
+    order->setCurrentIndex(0);
+    CHECK(grid->itemAtPosition(0, 0)->widget() == cards(ProjectKind::Character).first());
     CHECK(entry("Maga").step == AssemblyStep && entry("Maga").scenes.size() == 1);
     CHECK(QFile::exists(root.filePath("Maga/referencia/Mesa Maga/mesa.json")) && QFile::exists(root.filePath("Elfo/Elfo.dgen")));
     used = root.filePath("Maga");

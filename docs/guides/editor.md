@@ -4,7 +4,9 @@
 
 ## Inicio
 
-Al abrir Genesis sin un proyecto aparece solo **Inicio** (**Ctrl+Mayús+H** desde el editor) con tus personajes, bases y objetos en tres pestañas, y el paso en que quedó cada personaje. El editor se abre al elegir un proyecto o al terminar de armar un personaje. **Nueva base** crea un cuerpo a partir de medidas. **Nuevo personaje** te lleva por cuatro pasos: base, referencias, armado y modelado. Consulta [Inicio y nuevo personaje](../commands.md#nuevo-personaje).
+**Todos** reúne personajes, bases y objetos por fecha de modificación. Pulsa **Ctrl+F** para buscar por nombre en la pestaña activa. La búsqueda se conserva al cambiar de pestaña. Usa la cruz del buscador para volver a ver todos los proyectos. La lista empieza por los más recientes y se puede ordenar por **Nombre A–Z**. Al cambiar el ancho de la ventana, las tarjetas se distribuyen en columnas. El menú **•••** de cada tarjeta conserva las acciones del proyecto.
+
+Al abrir Genesis sin un proyecto aparece solo **Inicio** (**Ctrl+Mayús+H** desde el editor) con tus personajes, bases y objetos en pestañas por categoría, y el paso en que quedó cada personaje. El editor se abre al elegir un proyecto o al terminar de armar un personaje. **Nueva base** crea un cuerpo a partir de medidas. **Nuevo personaje** te lleva por cuatro pasos: base, referencias, armado y modelado. Consulta [Inicio y nuevo personaje](../commands.md#nuevo-personaje).
 
 ## Primera edición
 
