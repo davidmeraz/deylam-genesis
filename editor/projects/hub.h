@@ -8,7 +8,7 @@ class QScrollArea;
 class QStackedWidget;
 class QVBoxLayout;
 namespace deylam {
-// First screen: characters, bases and objects, each in its own tab with its own actions.
+// First screen: characters, bases, objects and animation projects, each in its own tab with its own actions.
 // It is not modal, so the editor keeps answering while it is open.
 class Hub final : public QDialog {
   public:
@@ -17,6 +17,7 @@ class Hub final : public QDialog {
         std::function<void(const QString &base)> createCharacter; // Empty to choose the base
         std::function<void()> createBase, createObject, importObject, browse, leave;
         std::function<bool(const QString &folder)> inUse;
+        std::function<void(const QString &file)> openAnimation;
     };
     Hub(QString root, Actions);
     void reload(const QString &select = {}); // Folder to show
@@ -45,13 +46,15 @@ class Hub final : public QDialog {
     QString root;
     Actions actions;
     CoverMaker covers;
-    std::array<Page, 3> pages;
+    std::array<Page, 4> pages;
     QButtonGroup *tabs;
     QStackedWidget *screens, *stack, *tools;
     QLabel *message, *pageTitle, *count;
     QLineEdit *search;
     QComboBox *sort;
     void center(QSize);
+    void newAnimation();
+    void openAnimation(const QString &file);
     void arrange();
     bool eventFilter(QObject *, QEvent *) override;
     QVBoxLayout *pageBody;

@@ -1,3 +1,4 @@
+#include "animation/sequence.h"
 #include "animation/motion.h"
 #include "project/cover.h"
 #include "projects/basedialog.h"
@@ -373,12 +374,43 @@ void testHub(const QDir &root) {
     save(chair, root.filePath("Varios/Casa/Cama.dgen"), {});
     QString opened, base, used;
     int step = -1, created = 0, bodies = 0, imported = 0;
+    QString animation;
     Hub hub(root.path(), {[&](const QString &file, int at) { opened = file, step = at; }, [&](const QString &from) { ++created, base = from; },
-                          [&] { ++bodies; }, [] {}, [&] { ++imported; }, [] {}, [] {}, [&](const QString &folder) { return folder == used; }});
+                          [&] { ++bodies; }, [] {}, [&] { ++imported; }, [] {}, [] {}, [&](const QString &folder) { return folder == used; },
+                          [&](const QString &file) { animation = file; }});
     hub.reload();
     hub.show();
     CHECK(!hub.isModal() && hub.tab() == ProjectKind::Character && !hub.findChild<QPushButton *>("hubAllTab"));
     CHECK(hub.findChild<QLabel *>("hubCount")->text() == "1");
+    auto *animations = hub.findChild<QPushButton *>("hubAnimationsTab");
+    auto *createAnimation = hub.findChild<QPushButton *>("hubNewAnimation");
+    CHECK(animations && createAnimation && !createAnimation->isVisible() && !hub.findChild<QPushButton *>("hubStudioAnimations"));
+    animations->click();
+    CHECK(hub.tab() == ProjectKind::Animation && createAnimation->isVisible() && hub.cards(ProjectKind::Animation).empty());
+    auto nameSequence = [&] {
+        QTimer::singleShot(0, &hub, [] {
+            auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+            CHECK(dialog);
+            dialog->setTextValue("First Scene");
+            dialog->accept();
+        });
+        createAnimation->click();
+    };
+    nameSequence();
+    const auto file = root.filePath("Studio Animations/First Scene.dgseq");
+    CHECK(animation == file && Sequence::read(file).tracks.isEmpty());
+    CHECK(hub.tab() == ProjectKind::Animation && hub.cards(ProjectKind::Animation).size() == 1);
+    Sequence saved;
+    saved.frames = 96;
+    saved.write(file);
+    animation.clear();
+    nameSequence();
+    CHECK(animation.isEmpty() && Sequence::read(file).frames == 96);
+    auto *sequenceCard = hub.cards(ProjectKind::Animation).first();
+    CHECK(sequenceCard->isVisible() && sequenceCard->scene() == file);
+    sequenceCard->go->click();
+    CHECK(animation == file && hub.tab() == ProjectKind::Animation);
+    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     hub.findChild<QPushButton *>("hubCharactersTab")->click();
     CHECK(hub.tab() == ProjectKind::Character);
     const auto cards = [&](ProjectKind kind) { return hub.cards(kind); };

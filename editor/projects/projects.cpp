@@ -77,6 +77,7 @@ void setJourneyStep(const QString &folder, int step) {
     writeMark(folder, "step", stepKeys.at(step));
 }
 void setProjectKind(const QString &folder, ProjectKind kind) {
+    require(kind != ProjectKind::Animation, "A sequence is a standalone file");
     writeMark(folder, "kind", kindKeys.at(int(kind)));
 }
 ProjectKind projectKind(const QString &folder, const QString &scene) {
@@ -135,6 +136,30 @@ static QString bestScene(const ProjectEntry &entry) {
             haired = scene;
     }
     return haired.isEmpty() ? entry.scene : haired;
+}
+QString animationFolder(const QString &root) {
+    const QDir documents(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
+    if (QDir(root) == QDir(documents.filePath("Genesis Projects")))
+        return documents.filePath("Studio Animations");
+    return QDir(root).filePath("Studio Animations");
+}
+QList<ProjectEntry> animationProjects(const QString &root) {
+    // Early versions saved directly in the Genesis project tree. Keep those files discoverable.
+    QStringList locations{root};
+    const auto animations = animationFolder(root);
+    if (QDir(root).relativeFilePath(animations).startsWith("../"))
+        locations << animations;
+    QList<ProjectEntry> projects;
+    for (const auto &path : locations) {
+        QDirIterator files(path, {"*.dgseq"}, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            const auto file = files.nextFileInfo();
+            projects << ProjectEntry{file.completeBaseName(), file.absolutePath(), file.absoluteFilePath(),
+                                     {file.absoluteFilePath()}, file.lastModified(), ModelingStep, ProjectKind::Animation,
+                                     file.absoluteFilePath(), {}};
+        }
+    }
+    return projects;
 }
 QList<ProjectEntry> listProjects(const QString &root) {
     QList<ProjectEntry> list;

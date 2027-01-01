@@ -344,10 +344,10 @@ void Studio::openHub(const QString &select) {
                          },
                          [this](const QString &folder) {
                              return path.startsWith(folder + "/") || parked.path.startsWith(folder + "/");
+                         },
+                         [this](const QString &file) {
+                             showAnimationStudio(hub.get(), v->vulkanInstance(), projectsDirectory(), file);
                          }});
-        connect(hub->findChild<QPushButton *>("hubStudioAnimations"), &QPushButton::clicked, this, [this] {
-            showAnimationStudio(hub.get(), v->vulkanInstance(), projectsDirectory());
-        });
         // Alone on the screen, closing it closes Genesis.
         connect(hub.get(), &QDialog::rejected, this, [this] {
             if (!isVisible())

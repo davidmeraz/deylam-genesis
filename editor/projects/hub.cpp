@@ -1,4 +1,5 @@
 #include "projects/hub.h"
+#include "animation/sequence.h"
 #include <QtWidgets>
 namespace deylam {
 namespace {
@@ -47,7 +48,6 @@ Hub::Hub(QString where, Actions given) : root(std::move(where)), actions(std::mo
     version->setObjectName("hubCaption");
     header->addWidget(version);
     header->addStretch();
-    header->addWidget(plainButton("Studio Animations", "hubStudioAnimations"));
     auto *folder = plainButton({}, "hubFolder");
     folder->setIcon(QIcon(":/assets/hub-folder.svg"));
     folder->setAccessibleName("Projects folder");
@@ -86,7 +86,7 @@ Hub::Hub(QString where, Actions given) : root(std::move(where)), actions(std::mo
     search->setPlaceholderText("Search projects…");
     search->setAccessibleName("Search projects");
     search->setClearButtonEnabled(true);
-    search->setMinimumWidth(134);
+    search->setMinimumWidth(110);
     search->setMaximumWidth(232);
     filters->addWidget(search, 2);
     sort = new QComboBox;
@@ -117,7 +117,17 @@ Hub::Hub(QString where, Actions given) : root(std::move(where)), actions(std::mo
     addPage(ProjectKind::Character, "Characters", "hubCharacters", {browse, newCharacter});
     addPage(ProjectKind::Base, "Bases", "hubBases", {newBase});
     addPage(ProjectKind::Object, "Objects", "hubObjects", {import, newObject});
-    for (int i = 0; i < 3; ++i)
+    auto *browseAnimation = plainButton("Open file…", "hubBrowseAnimation");
+    auto *createAnimation = plainButton("+   New project", "hubNewAnimation");
+    pages[int(ProjectKind::Animation)].make = [this] { newAnimation(); };
+    addPage(ProjectKind::Animation, "Studio Animations", "hubAnimations", {browseAnimation, createAnimation});
+    connect(browseAnimation, &QPushButton::clicked, this, [this] {
+        const auto file = QFileDialog::getOpenFileName(this, "Open animation project", animationFolder(root),
+                                                       "Genesis sequence (*.dgseq)");
+        if (!file.isEmpty())
+            openAnimation(file);
+    });
+    for (int i = 0; i < int(pages.size()); ++i)
         names->addWidget(tabs->button(i));
     connect(tabs, &QButtonGroup::idClicked, this, [this](int id) { showTab(ProjectKind(id)); });
     connect(browse, &QPushButton::clicked, this, [this] { actions.browse(); });
@@ -213,6 +223,8 @@ void Hub::showTab(ProjectKind kind) {
     stack->setCurrentIndex(index);
     tools->setCurrentIndex(index);
     arrange();
+    if (kind == ProjectKind::Animation)
+        return;
     for (auto *card : pages[index].cards)
         card->picture(card->scene(), covers.get(card->scene(), kind == ProjectKind::Base));
 }
@@ -221,13 +233,16 @@ void Hub::say(const QString &words) {
     message->setVisible(!words.isEmpty());
 }
 void Hub::reload(const QString &select) {
-    std::array<QList<ProjectEntry>, 3> found;
+    std::array<QList<ProjectEntry>, 4> found;
+    found[int(ProjectKind::Animation)] = animationProjects(root);
     auto shown = tab();
     for (const auto &project : listProjects(root))
         found[int(project.kind)] << (project.kind == ProjectKind::Object ? collections(project) : QList{project});
-    for (int kind = 0; kind < 3; ++kind) {
+    for (int kind = 0; kind < int(pages.size()); ++kind) {
         fill(ProjectKind(kind), found[kind], select);
-        if (std::ranges::any_of(found[kind], [&](const auto &p) { return p.folder == select; }))
+        if (std::ranges::any_of(found[kind], [&](const auto &p) {
+                return (p.kind == ProjectKind::Animation ? p.scene : p.folder) == select;
+            }))
             shown = ProjectKind(kind);
     }
     if (!select.isEmpty())
@@ -243,7 +258,7 @@ void Hub::fill(ProjectKind kind, const QList<ProjectEntry> &projects, const QStr
     }
     for (const auto &project : projects) {
         auto *card = new ProjectCard(project);
-        card->setProperty("current", project.folder == select);
+        card->setProperty("current", (kind == ProjectKind::Animation ? project.scene : project.folder) == select);
         card->enter = [this, card] { enter(card); };
         card->changed = [this, card, kind] { card->picture(card->scene(), covers.get(card->scene(), kind == ProjectKind::Base)); };
         connect(card->menu, &QMenu::aboutToShow, this, [this, card] { fillMenu(card->menu, card); });
@@ -297,6 +312,11 @@ void Hub::arrange() {
 void Hub::fillMenu(QMenu *menu, const ProjectCard *card) {
     menu->clear();
     const auto p = card->project;
+    if (p.kind == ProjectKind::Animation) {
+        menu->addAction("Open in Studio Animations", this, [this, p] { openAnimation(p.scene); });
+        menu->addAction("Open folder", this, [p] { QDesktopServices::openUrl(QUrl::fromLocalFile(p.folder)); });
+        return;
+    }
     if (p.kind == ProjectKind::Base)
         menu->addAction("Open in editor", this, [this, scene = card->scene()] { actions.open(scene, ModelingStep); })->setObjectName("hubEdit");
     // A folder with other collections inside keeps its name.
@@ -326,10 +346,36 @@ void Hub::fillMenu(QMenu *menu, const ProjectCard *card) {
         menu->addAction("Delete…", this, [this, p] { remove(p); })->setObjectName("hubRemove");
     }
 }
+void Hub::newAnimation() {
+    auto name = projectName(ask("New animation project", {}));
+    if (name.endsWith(".dgseq", Qt::CaseInsensitive))
+        name.chop(6);
+    if (name.isEmpty())
+        return;
+    const QDir dir(animationFolder(root));
+    const auto file = dir.filePath(name + ".dgseq");
+    try {
+        require(dir.mkpath("."), "Could not create the Studio Animations folder");
+        require(!QFileInfo::exists(file), "A project with this name already exists. Choose another name.");
+        Sequence{}.write(file);
+    } catch (const std::exception &e) {
+        say(QString::fromUtf8(e.what()));
+        return;
+    }
+    search->clear();
+    openAnimation(file);
+}
+void Hub::openAnimation(const QString &file) {
+    actions.openAnimation(file);
+    // New tracks, Save As and changes to the modification date appear on return.
+    reload();
+}
 void Hub::enter(const ProjectCard *card) {
     const auto scene = card->scene(); // Opening can reload the cards
     const int step = card->step();
-    if (card->project.kind == ProjectKind::Base)
+    if (card->project.kind == ProjectKind::Animation)
+        openAnimation(scene);
+    else if (card->project.kind == ProjectKind::Base)
         actions.createCharacter(scene);
     else
         actions.open(scene, step);

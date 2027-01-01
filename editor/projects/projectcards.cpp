@@ -5,6 +5,45 @@ namespace deylam {
 namespace {
 constexpr int BelowRole = Qt::UserRole + 1;
 constexpr QSize cell{192, 244};
+// Show timing without loading any linked asset or sampling rigs while browsing.
+QPixmap animationPreview(const QString &file) {
+    QFile input(file);
+    J data;
+    if (input.open(QIODevice::ReadOnly) && input.size() <= 16 * 1024 * 1024)
+        data = QJsonDocument::fromJson(input.readAll()).object();
+    const auto tracks = data["tracks"].toArray();
+    const int frames = data["frames"].toInt();
+    QPixmap preview(640, 340);
+    preview.fill(QColor("#181a20"));
+    QPainter p(&preview);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QColor("#323945"));
+    for (int x = 42; x <= 600; x += 56)
+        p.drawLine(x, 88, x, 258);
+    auto xAt = [frames](int frame) { return 42 + qRound(560. * std::clamp(frame / double(std::max(1, frames)), 0., 1.)); };
+    for (int i = 0; i < std::min<int>(tracks.size(), 4); ++i) {
+        const auto track = tracks.at(i).toObject();
+        const int x = xAt(track["start"].toInt()), y = 98 + 40 * i;
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(i % 2 ? "#275477" : "#326eb0"));
+        p.drawRoundedRect(QRect(x, y, 604 - x, 30), 6, 6);
+        p.setBrush(QColor("#ffcf80"));
+        for (const auto &key : track["keys"].toArray()) {
+            const int k = xAt(key.toObject()["frame"].toInt());
+            p.drawPolygon(QPolygon{{k, y+6}, {k+9, y+15}, {k, y+24}, {k-9, y+15}});
+        }
+    }
+    auto font = p.font();
+    font.setPixelSize(25);
+    p.setFont(font);
+    p.setPen(QColor("#c0d5eb"));
+    if (tracks.isEmpty())
+        p.drawText(preview.rect(), Qt::AlignCenter, frames > 0 ? "Empty timeline" : "Preview unavailable");
+    if (frames > 0)
+        p.drawText(40, 309, QString("%1 %2   ·   %3 s").arg(tracks.size()).arg(tracks.size() == 1 ? "track" : "tracks")
+                   .arg(frames / 30., 0, 'f', 2));
+    return preview;
+}
 void drawStar(QPainter &p, QPointF center, double size, bool full) {
     QPainterPath star;
     for (int i = 0; i < 8; ++i) {
@@ -70,11 +109,14 @@ class SceneBox final : public QComboBox {
 class CardCover final : public QWidget {
   public:
     QPixmap image;
+    QString sequence;
     bool drawn = false; // The drawing of the character stays in place of the model
     int step = ModelingStep;
 
   private:
     void paintEvent(QPaintEvent *) override {
+        if (!sequence.isEmpty() && image.isNull())
+            image = animationPreview(sequence);
         QPainter p(this);
         p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
         QPainterPath clip;
@@ -106,12 +148,15 @@ ProjectCard::ProjectCard(ProjectEntry entry) : project(std::move(entry)) {
     layout->setSpacing(0);
     cover = new CardCover;
     cover->drawn = !project.drawing.isEmpty() && cover->image.load(project.drawing);
+    if (project.kind == ProjectKind::Animation)
+        cover->sequence = project.scene;
     layout->addWidget(cover, 1);
     auto *over = new QVBoxLayout(cover);
     over->setContentsMargins(10, 9, 10, 4);
     auto *top = new QHBoxLayout;
     over->addLayout(top);
-    auto *tag = plainLabel(project.kind == ProjectKind::Base     ? QString("Base")
+    auto *tag = plainLabel(project.kind == ProjectKind::Animation ? QString("Animation")
+                           : project.kind == ProjectKind::Base     ? QString("Base")
                            : project.kind == ProjectKind::Object ? (project.scenes.size() == 1 ? QString("Object") : QString("Collection · %1").arg(project.scenes.size()))
                            : project.step < ModelingStep         ? QString("%1 · %2 OF 4").arg(journeyLabels[project.step].toUpper()).arg(project.step + 1)
                                                                  : QString("Character"),

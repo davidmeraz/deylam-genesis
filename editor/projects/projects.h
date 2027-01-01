@@ -10,7 +10,7 @@ inline const QStringList journeyLabels{"Base", "References", "Assembly", "Modeli
 QString journeyText(int step);
 int journeyStep(const QString &folder);
 void setJourneyStep(const QString &folder, int step);
-enum class ProjectKind { Character, Base, Object };
+enum class ProjectKind { Character, Base, Object, Animation };
 void setProjectKind(const QString &folder, ProjectKind);
 // Without a mark, the content of the scene and the name say what it is.
 ProjectKind projectKind(const QString &folder, const QString &scene);
@@ -25,6 +25,8 @@ struct ProjectEntry {
     QString best;    // The one that shows a character: dressed, if there is any
     QString drawing; // Its front in the table of references, while it has no clothes
 };
+QString animationFolder(const QString &root);
+QList<ProjectEntry> animationProjects(const QString &root);
 QList<ProjectEntry> listProjects(const QString &root); // Newest first
 // A project of objects by folders, newest first.
 QList<ProjectEntry> collections(const ProjectEntry &);

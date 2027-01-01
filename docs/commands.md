@@ -8,7 +8,7 @@ La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un 
 
 ## Studio Animations
 
-Desde el Hub pulsa **Studio Animations**. Desde el editor usa **Archivo → Studio Animations** o **Ctrl+Mayús+M**. También puedes abrir una secuencia directamente.
+En el Hub, selecciona **Studio Animations** junto a **Objects**. Pulsa **New project**, escribe el nombre y confirma. Genesis crea un archivo `.dgseq` en `~/Documents/Studio Animations` y lo abre. Si usas una carpeta de proyectos personalizada, los guarda en su subcarpeta `Studio Animations`. Puedes volver a abrir una tarjeta con **Open** o buscar un archivo externo con **Open file…**. Desde el editor usa **Archivo → Studio Animations** o **Ctrl+Mayús+M**. También puedes abrir una secuencia directamente.
 
 ```sh
 ./scripts/deylam-genesis --studio

@@ -4,7 +4,7 @@
 
 ## Inicio
 
-Al abrir Genesis sin un proyecto aparece el **Hub** en una ventana flotante centrada. Desde el editor puedes abrirlo con **Ctrl+Mayús+H**. Usa **Characters**, **Bases** y **Objects** para elegir una categoría. El botón de creación cambia según la pestaña. **Open editor** abre el editor directamente.
+Al abrir Genesis sin un proyecto aparece el **Hub** en una ventana flotante centrada. Desde el editor puedes abrirlo con **Ctrl+Mayús+H**. Usa **Characters**, **Bases**, **Objects** y **Studio Animations** para elegir una categoría. El botón de creación cambia según la pestaña. **Open editor** abre el editor directamente.
 
 Pulsa **Ctrl+F** para buscar por nombre. La búsqueda se conserva al cambiar de pestaña. Usa la cruz del buscador o **Clear search** para quitar el filtro. La lista empieza por **Most recent** y se puede ordenar por **Name A–Z**. El menú **•••** de cada tarjeta contiene las acciones del proyecto.
 
