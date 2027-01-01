@@ -6,6 +6,23 @@ La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un 
 ./scripts/deylam-genesis --script tests/support/expressions.json --quit
 ```
 
+## Studio Animations
+
+Desde el Hub pulsa **Studio Animations**. Desde el editor usa **Archivo → Studio Animations** o **Ctrl+Mayús+M**. También puedes abrir una secuencia directamente.
+
+```sh
+./scripts/deylam-genesis --studio
+./scripts/deylam-genesis "Mi escena.dgseq"
+```
+
+1. **Add assets** añade una pista por archivo. Puedes seleccionar varios proyectos de Genesis o modelos OBJ, FBX, GLB y glTF. Cada pista usa el contenido guardado en disco.
+2. Pulsa el nombre de una pista. **Motion** ofrece los clips guardados y Walk, Run y Wave en cuerpos nativos compatibles. Los demás modelos se animan con las transformaciones de la pista. **Start frame** marca la entrada. Desactiva **Loop clip** para mantener la última pose.
+3. Haz clic o arrastra sobre la línea de tiempo. **Add key** fija la transformación actual. Al editar posición, rotación en grados o escala se crea o sustituye una clave en ese fotograma. Los valores se interpolan linealmente. **Delete key** conserva al menos una clave por pista.
+4. Usa **Espacio** para reproducir o pausar y **F** para encuadrar. **Length** fija la duración en fotogramas a 30 fps. Reducir la duración conserva las claves posteriores.
+5. **Ctrl+S** guarda la secuencia en un archivo `.dgseq` con rutas relativas a los originales. Conserva los archivos y sus clips junto a la secuencia si la trasladas. Esta vista previa no exporta vídeo ni combina los esqueletos en un GLB.
+
+## Vista previa
+
 El doble clic desde Analyzer usa `--preview` para mostrar un documento o una pieza en el visor 3D de Genesis. Arrastra para girar, usa la rueda para acercarte y pulsa **Abrir como proyecto** para editar. Cerrar la vista previa descarta la vista sin guardar cambios. La terminal permite elegir entre la vista previa y la edición directa.
 
 ```sh

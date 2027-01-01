@@ -47,6 +47,7 @@ Hub::Hub(QString where, Actions given) : root(std::move(where)), actions(std::mo
     version->setObjectName("hubCaption");
     header->addWidget(version);
     header->addStretch();
+    header->addWidget(plainButton("Studio Animations", "hubStudioAnimations"));
     auto *folder = plainButton({}, "hubFolder");
     folder->setIcon(QIcon(":/assets/hub-folder.svg"));
     folder->setAccessibleName("Projects folder");

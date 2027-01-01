@@ -1,3 +1,4 @@
+#include "studio/animationstudio.h"
 #include "project/formats.h"
 #include "studio/studio.h"
 #include "studio/filepreview.h"
@@ -42,6 +43,7 @@ int main(int argc, char **argv) {
         return 1;
     QCommandLineParser parser;
     parser.addHelpOption();
+    parser.addOption({"studio", "Open Studio Animations with an optional .dgseq file"});
     parser.addVersionOption();
     parser.addOption({"live-mcp", "Vista en vivo para una sesión MCP", "carpeta"});
     parser.addOption({"replay", "Reproducir una secuencia de diseño", "archivo"});
@@ -66,6 +68,12 @@ int main(int argc, char **argv) {
         }
         bool batch = parser.isSet("quit") || parser.isSet("benchmark");
         const auto input = parser.positionalArguments().value(0);
+        if (parser.isSet("studio") || input.endsWith(".dgseq", Qt::CaseInsensitive)) {
+            require(!batch && !parser.isSet("script") && !parser.isSet("preview") &&
+                    (input.isEmpty() || input.endsWith(".dgseq", Qt::CaseInsensitive)), "Studio Animations expects a .dgseq file");
+            showAnimationStudio(nullptr, &instance, projectsDirectory(), input);
+            return 0;
+        }
         const bool piece = pieceSuffixes.contains(QFileInfo(input).suffix().toLower());
         const bool preview = parser.isSet("preview");
         if (preview)

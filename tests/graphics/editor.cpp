@@ -1,3 +1,5 @@
+#include "studio/animationstudio.h"
+#include "animation/sequence.h"
 // The main window with its real panels. Its entry point is renamed to build it here.
 #define main editorMain
 #include "references/cutout.h"
@@ -1310,6 +1312,27 @@ int main(int argc, char **argv) {
         Scene prop;
         execute(prop, {{"command", "mesh.create"}, {"type", "cube"}});
         save(prop, cube, {});
+        Sequence sequence;
+        sequence.tracks << StageTrack::fromFile(cube);
+        const auto shot = folder.filePath("Test.dgseq");
+        sequence.write(shot);
+        bool playing = false;
+        QTimer::singleShot(250, &app, [&] {
+            auto *window = QApplication::activeModalWidget();
+            if (!window)
+                return;
+            auto *play = window->findChild<QPushButton *>("stagePlay");
+            if (play)
+                play->click();
+            QTimer::singleShot(400, window, [&, window] {
+                auto *frame = window->findChild<QSpinBox *>("stageFrame");
+                playing = frame && frame->value() > 0;
+                window->close();
+            });
+        });
+        showAnimationStudio(nullptr, &instance, folder.path(), shot);
+        if (!playing)
+            return failed();
         if (!checkFilePreview(instance, cube))
             return failed();
         {

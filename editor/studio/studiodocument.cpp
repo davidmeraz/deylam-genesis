@@ -1,3 +1,4 @@
+#include "studio/animationstudio.h"
 #include "project/formats.h"
 #include "studio/studio.h"
 #include "appearance/identity.h"
@@ -344,6 +345,9 @@ void Studio::openHub(const QString &select) {
                          [this](const QString &folder) {
                              return path.startsWith(folder + "/") || parked.path.startsWith(folder + "/");
                          }});
+        connect(hub->findChild<QPushButton *>("hubStudioAnimations"), &QPushButton::clicked, this, [this] {
+            showAnimationStudio(hub.get(), v->vulkanInstance(), projectsDirectory());
+        });
         // Alone on the screen, closing it closes Genesis.
         connect(hub.get(), &QDialog::rejected, this, [this] {
             if (!isVisible())

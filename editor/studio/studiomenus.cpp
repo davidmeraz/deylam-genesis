@@ -1,3 +1,4 @@
+#include "studio/animationstudio.h"
 #include "project/formats.h"
 #include "studio/studio.h"
 namespace deylam {
@@ -280,6 +281,9 @@ void Studio::buildMenus() {
                     })
         ->setObjectName("new");
     file->addAction("Inicio…", QKeySequence("Ctrl+Shift+H"), [this] { openHub(); })->setObjectName("openHub");
+    file->addAction("Studio Animations…", QKeySequence("Ctrl+Shift+M"), [this] {
+        showAnimationStudio(this, v->vulkanInstance(), projectsDirectory());
+    })->setObjectName("openAnimationStudio");
     file->addAction("Nuevo personaje…", QKeySequence("Ctrl+Shift+N"), [this] { newCharacter(); })
         ->setObjectName("newCharacter");
     file->addAction("Nueva base…", [this] { newBase(); })->setObjectName("newBase");

@@ -1242,6 +1242,7 @@ struct Renderer : QVulkanWindowRenderer {
             p.drawRect(rect.adjusted(0, 0, -1, -1));
             p.setPen(QColor(lightTheme && !celestial() ? "#36324a" : "#dfe3f0"));
             p.drawText(rect.left() + 17, rect.top() + 26,
+                       w->property("cameraCaption").isValid() ? w->property("cameraCaption").toString() :
                        pane.label + (w->armTest   ? "   ·   Prueba de brazos"
                                      : w->legTest ? "   ·   Prueba de piernas"
                                                   : ""));

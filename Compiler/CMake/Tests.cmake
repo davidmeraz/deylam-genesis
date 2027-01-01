@@ -13,7 +13,7 @@ endfunction()
 
 genesis_engine_tests(core engine pieces)
 genesis_engine_tests(anatomy anatomy body feet hands polish reach volume)
-genesis_engine_tests(animation footrig motion performance quality rig takes)
+genesis_engine_tests(animation footrig motion performance quality rig takes sequence)
 genesis_engine_tests(appearance atelier celestial identity strands)
 genesis_engine_tests(modeling sculpt topology)
 genesis_engine_tests(references atlas fitting headfit intelligence)
