@@ -24,102 +24,238 @@ class StageView final : public View {
     }
     void keyPressEvent(QKeyEvent *e) override { e->ignore(); }
 };
+// The selected track is a line of light that rises with the pace of each clip. Its slopes are
+// the blends. The other tracks stay as a thin strip, so several characters fit.
 class Lanes final : public QWidget {
-    static constexpr int left = 158, ruler = 30, row = 38;
+    static constexpr int left = 158, ruler = 30, compact = 30, tall = 168, tag = 20;
     enum class Grip { None, Time, Clip, Blend };
     const Sequence &seq;
     Grip grip = Grip::None;
     int pressed = 0, origin = 0;
     bool moved = false;
+    float moment = 0;
+    QPixmap still; // Everything except the playhead, which is all that changes during playback.
     float unit() const { return float(width() - left - 20) / std::max(seq.frames - 1, 1); }
-    int x(float f) const { return left + qRound(unit() * f); }
+    float x(float f) const { return left + unit() * f; }
     int frameAt(float pixel) const { return qRound((pixel - left) / unit()); }
     static QColor color(const QString &id) {
-        return id == "Walk" ? QColor("#3f7f68") : id == "Run" ? QColor("#a8742f") : id == "Idle" ? QColor("#3b5f8f") : QColor("#4b515c");
+        if (id == "Static")
+            return QColor("#7d8694");
+        if (id == "Idle")
+            return QColor("#5b93e6");
+        if (id == "Walk")
+            return QColor("#4fc08d");
+        if (id == "Run")
+            return QColor("#f0a63c");
+        int hue = 0;
+        for (const QChar c : id)
+            hue = (hue * 31 + c.unicode()) % 360;
+        return QColor::fromHsv(hue, 150, 225);
     }
-    // A clip is drawn until the next one has replaced it.
-    QRect block(const StageTrack &t, int lane, int i) const {
-        const auto &c = t.clips.at(i);
-        const int end = i + 1 < t.clips.size() ? t.clips.at(i + 1).start + t.clips.at(i + 1).blend : seq.frames - 1;
-        const int from = x(c.start), to = x(std::min(end, seq.frames - 1));
-        return {from, ruler + lane * row + 4, std::max(to - from, 3), row - 15};
+    static QColor mix(QColor a, QColor b, float t) {
+        return QColor::fromRgbF(std::lerp(a.redF(), b.redF(), t), std::lerp(a.greenF(), b.greenF(), t),
+                                std::lerp(a.blueF(), b.blueF(), t));
+    }
+    int laneHeight(int lane) const {
+        return lane == selected ? std::max(tall, height() - ruler - int(seq.tracks.size() - 1) * compact) : compact;
+    }
+    int laneAt(float y) const {
+        for (int i = 0; i < seq.tracks.size(); ++i)
+            if (y >= laneTop(i) && y < laneTop(i) + laneHeight(i))
+                return i;
+        return -1;
+    }
+    static float level(const StageTrack &t, int clip) { return std::min(std::sqrt(t.pace(clip) / 5), 1.f); }
+    float curve(int lane, float frame) const {
+        const auto &t = seq.tracks.at(lane);
+        if (lane != selected)
+            return laneTop(lane) + compact / 2.f;
+        const int i = t.clipAt(frame);
+        const float w = t.weightAt(frame), high = w < 1 ? std::lerp(level(t, i - 1), level(t, i), w) : level(t, i);
+        const float low = laneTop(lane) + laneHeight(lane) - 34, top = laneTop(lane) + 3 * (tag + 4) + 22;
+        return std::lerp(low, top, high);
+    }
+    QColor tint(const StageTrack &t, float frame) const {
+        const int i = t.clipAt(frame);
+        const float w = t.weightAt(frame);
+        return w < 1 ? mix(color(t.clips.at(i - 1).id), color(t.clips.at(i).id), w) : color(t.clips.at(i).id);
+    }
+    QString caption(const StageClip &c) const { return c.speed == 1 ? c.id : QString("%1  ×%2").arg(c.id).arg(c.speed); }
+    // Names sit above the points where clips start, on the first row that has room.
+    QList<QRectF> tags() const {
+        QList<QRectF> result;
+        if (selected < 0)
+            return result;
+        for (const auto &c : seq.tracks.at(selected).clips) {
+            const float wide = fontMetrics().horizontalAdvance(caption(c)) + 32;
+            const float from = std::clamp(x(c.start) - wide / 2, left + 2.f, std::max(left + 2.f, width() - wide - 4));
+            QRectF box;
+            for (int row = 2; row >= 0; --row) {
+                box = {from, laneTop(selected) + 6. + row * (tag + 4), wide, tag};
+                if (std::ranges::none_of(result, [&](const QRectF &r) { return r.adjusted(-4, 0, 4, 0).intersects(box); }))
+                    break;
+            }
+            result << box;
+        }
+        return result;
     }
     Grip find(QPointF at, int &lane, int &index) const {
-        lane = at.y() < ruler ? -1 : int(at.y() - ruler) / row;
+        lane = laneAt(at.y());
         index = 0;
-        if (lane < 0 || lane >= seq.tracks.size()) {
-            lane = -1;
+        if (lane < 0)
             return Grip::Time;
-        }
         const auto &t = seq.tracks.at(lane);
-        index = t.clipAt(frameAt(at.x()));
+        index = t.clipAt(std::max(frameAt(at.x()), 0));
         if (at.x() < left)
             return Grip::None;
+        if (lane != selected)
+            return Grip::Time;
+        const auto boxes = tags();
+        for (int i = boxes.size() - 1; i >= 0; --i)
+            if (boxes.at(i).contains(at) && t.clips.at(i).start < seq.frames) {
+                index = i;
+                return Grip::Clip;
+            }
         for (int i = t.clips.size() - 1; i > 0; --i) {
-            const auto box = block(t, lane, i);
-            const int edge = x(t.clips.at(i).start + t.clips.at(i).blend);
-            if (at.y() <= box.bottom() && std::abs(at.x() - edge) < 5) {
+            const int end = t.clips.at(i).start + t.clips.at(i).blend;
+            if (QLineF(at, {x(end), curve(lane, end)}).length() < 8) {
                 index = i;
                 return Grip::Blend;
             }
         }
-        return block(t, lane, index).contains(at.toPoint()) ? Grip::Clip : Grip::Time;
+        const float f = (at.x() - left) / unit();
+        return f >= t.clips.first().start && std::abs(at.y() - curve(lane, f)) < 10 ? Grip::Clip : Grip::Time;
     }
-    void paintEvent(QPaintEvent *) override {
-        QPainter p(this);
-        p.fillRect(rect(), QColor("#141518"));
+    void paintTrack(QPainter &p, int lane) const {
+        const auto &t = seq.tracks.at(lane);
+        const bool open = lane == selected;
+        const int y = laneTop(lane), high = laneHeight(lane);
+        p.fillRect(0, y, left - 9, high - 1, open ? QColor("#1d2b3d") : QColor("#1b1d21"));
+        if (open)
+            p.fillRect(0, y, 3, high - 1, QColor("#3b94ff"));
+        p.setPen(t.visible ? QColor("#f1f3f6") : QColor("#777d87"));
+        p.drawText(QRect(13, y, left - 32, open ? 34 : compact), Qt::AlignVCenter,
+                   fontMetrics().elidedText(t.name, Qt::ElideRight, left - 32));
+        const int start = t.clips.first().start, last = seq.frames - 1;
+        if (start <= last) {
+            QPainterPath path(QPointF(x(start), curve(lane, start)));
+            for (float at = x(start) + 2; at < x(last); at += 2)
+                path.lineTo(at, curve(lane, (at - left) / unit()));
+            path.lineTo(x(last), curve(lane, last));
+            QLinearGradient light(x(0), 0, x(last) + 1, 0);
+            const auto stop = [&](float f) {
+                if (f <= last)
+                    light.setColorAt(std::clamp(f / std::max(last, 1), 0.f, 1.f), t.visible ? tint(t, f) : QColor("#4a4e55"));
+            };
+            for (const auto &c : t.clips)
+                for (float u : {0.f, .25f, .5f, .75f, 1.f})
+                    stop(c.start + u * c.blend);
+            p.setBrush(Qt::NoBrush);
+            const auto stroke = [&](float wide, float opacity) {
+                p.setOpacity(opacity);
+                p.setPen(QPen(QBrush(light), wide, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                p.drawPath(path);
+            };
+            if (open && t.visible)
+                for (auto [wide, opacity] : {std::pair{26.f, .05f}, {17.f, .08f}, {10.f, .16f}, {6.f, .3f}})
+                    stroke(wide, opacity);
+            stroke(open ? 3 : 4, open ? 1 : .75f);
+            p.setOpacity(1);
+        }
+        if (open)
+            paintPoints(p, t, lane);
+        p.setBrush(QColor("#ffd181"));
+        p.setPen(Qt::NoPen);
+        for (auto key : t.keys.keys())
+            if (key < seq.frames) {
+                const float a = x(key), b = y + high - (open ? 10 : 6), r = open ? 4 : 3;
+                p.drawPolygon(QPolygonF{{a, b - r}, {a + r, b}, {a, b + r}, {a - r, b}});
+            }
+    }
+    void paintPoints(QPainter &p, const StageTrack &t, int lane) const {
+        const auto boxes = tags();
+        for (int i = 0; i < t.clips.size(); ++i) {
+            const auto &c = t.clips.at(i);
+            if (c.start >= seq.frames)
+                break;
+            const auto tone = t.visible ? color(c.id) : QColor("#777d87");
+            const QPointF point(x(c.start), curve(lane, c.start));
+            p.setPen(QPen(mix(tone, QColor("#141518"), .45f), 1));
+            p.drawLine(QPointF(point.x(), boxes.at(i).bottom()), point);
+            p.setPen(Qt::NoPen);
+            p.setBrush(mix(tone, Qt::white, .6f));
+            p.drawEllipse(point, 4, 4);
+            const float end = c.start + c.blend;
+            if (i && end < seq.frames) {
+                // Drag this ring to change how long the blend takes.
+                p.setPen(QPen(mix(tone, Qt::white, .35f), 2));
+                p.setBrush(QColor("#141518"));
+                p.drawEllipse(QPointF(x(end), curve(lane, end)), 4.5, 4.5);
+            }
+        }
+        for (int i = 0; i < t.clips.size(); ++i) {
+            const auto &c = t.clips.at(i);
+            if (c.start >= seq.frames)
+                break;
+            const auto tone = t.visible ? color(c.id) : QColor("#777d87");
+            const auto &box = boxes.at(i);
+            const bool current = i == selectedClip;
+            p.setPen(QPen(tone, 1));
+            p.setBrush(current ? mix(tone, Qt::white, .8f) : mix(tone, QColor("#141518"), .78f));
+            p.drawRoundedRect(box, tag / 2., tag / 2.);
+            const QPointF mark(box.left() + 13, box.center().y());
+            p.setPen(Qt::NoPen);
+            p.setBrush(current ? mix(tone, Qt::black, .35f) : tone);
+            p.drawPolygon(QPolygonF{mark + QPointF(0, -4), mark + QPointF(4, 0), mark + QPointF(0, 4), mark + QPointF(-4, 0)});
+            p.setPen(current ? QColor("#15171b") : QColor("#eef1f5"));
+            p.drawText(box.adjusted(22, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft, caption(c));
+        }
+    }
+    void paintStill() {
+        still = QPixmap(size() * devicePixelRatioF());
+        still.setDevicePixelRatio(devicePixelRatioF());
+        QPainter p(&still);
+        p.setFont(font());
+        p.fillRect(rect(), QColor("#111214"));
         p.setRenderHint(QPainter::Antialiasing);
         p.setPen(QColor("#9ca6b5"));
-        p.drawText(12, 20, "TRACKS");
+        p.drawText(13, 20, "TRACKS");
         int step = 1;
-        while (step * unit() < 55)
+        while (step * unit() < 70)
             step *= 2;
         for (int i = 0; i < seq.frames; i += step) {
-            p.setPen(QColor("#32353a"));
-            p.drawLine(x(i), ruler, x(i), height());
-            p.setPen(QColor("#aab2bf"));
-            p.drawText(x(i) - 5, 20, QString::number(i));
+            p.setPen(QColor("#1f2125"));
+            p.drawLine(QPointF(x(i), ruler), QPointF(x(i), height()));
+            p.setPen(QColor("#8b93a0"));
+            p.drawText(QRectF(x(i) - 30, 0, 60, ruler), Qt::AlignCenter, QString::number(i));
         }
+        for (int i = 0; i < seq.tracks.size(); ++i)
+            paintTrack(p, i);
+    }
+    void paintEvent(QPaintEvent *) override {
+        if (!live || still.size() != size() * devicePixelRatioF())
+            paintStill();
+        QPainter p(this);
+        p.drawPixmap(0, 0, still);
+        p.setRenderHint(QPainter::Antialiasing);
+        const float at = x(moment);
+        p.setPen(QPen(QColor(255, 255, 255, 70), 1));
+        p.drawLine(QPointF(at, 24), QPointF(at, height()));
         for (int i = 0; i < seq.tracks.size(); ++i) {
-            const auto &t = seq.tracks.at(i);
-            const int y = ruler + i * row;
-            p.fillRect(0, y, left - 9, row - 1, i == selected ? QColor("#204772") : QColor("#232529"));
-            p.setPen(t.visible ? Qt::white : Qt::gray);
-            p.drawText(11, y + 23, fontMetrics().elidedText(t.name, Qt::ElideRight, left - 30));
-            for (int k = 0; k < t.clips.size(); ++k) {
-                const auto &c = t.clips.at(k);
-                if (c.start >= seq.frames)
-                    break;
-                const auto box = block(t, i, k);
-                const auto fill = t.visible ? color(c.id) : QColor("#33363b");
-                const int entry = std::min(x(c.start + c.blend), box.right());
-                // The slope shows how this clip takes over from the previous one.
-                QPainterPath shape(QPointF(box.left(), box.bottom() + 1));
-                shape.cubicTo((box.left() + entry) / 2., box.bottom() + 1, (box.left() + entry) / 2., box.top(), entry, box.top());
-                shape.lineTo(box.right(), box.top());
-                shape.lineTo(box.right(), box.bottom() + 1);
-                shape.closeSubpath();
-                const bool current = i == selected && k == selectedClip;
-                p.setPen(QPen(current ? QColor("#ffd181") : fill.lighter(140), current ? 2 : 1));
-                p.setBrush(fill);
-                p.drawPath(shape);
-                const int until = k + 1 < t.clips.size() ? x(t.clips.at(k + 1).start) : box.right();
-                const QRect label(entry + 7, box.top(), until - entry - 10, box.height());
-                const auto text = c.speed == 1 ? c.id : QString("%1  ×%2").arg(c.id).arg(c.speed);
-                p.setPen(Qt::white);
-                if (label.width() > 12)
-                    p.drawText(label, Qt::AlignVCenter | Qt::AlignLeft, fontMetrics().elidedText(text, Qt::ElideRight, label.width()));
+            if (moment < seq.tracks.at(i).clips.first().start)
+                continue;
+            const QPointF point(at, curve(i, moment));
+            if (i == selected) {
+                p.setBrush(Qt::NoBrush);
+                p.setPen(QPen(QColor(255, 255, 255, 60), 1));
+                p.drawEllipse(point, 17, 17);
+                p.setPen(QPen(QColor(255, 255, 255, 150), 1.5));
+                p.drawEllipse(point, 11, 11);
             }
-            p.setBrush(QColor("#ffd181"));
             p.setPen(Qt::NoPen);
-            for (auto key : t.keys.keys())
-                if (key < seq.frames) {
-                    const int a = x(key), b = y + row - 6;
-                    p.drawPolygon(QPolygon{{a, b - 4}, {a + 4, b}, {a, b + 4}, {a - 4, b}});
-                }
+            p.setBrush(Qt::white);
+            p.drawEllipse(point, i == selected ? 6 : 3.5, i == selected ? 6 : 3.5);
         }
-        p.setPen(QPen(QColor("#59acff"), 2));
-        p.drawLine(x(frame), 24, x(frame), height());
     }
     void mousePressEvent(QMouseEvent *e) override {
         if (e->button() != Qt::LeftButton)
@@ -157,13 +293,14 @@ class Lanes final : public QWidget {
     }
     void mouseReleaseEvent(QMouseEvent *e) override {
         // A click without dragging moves the playhead, also over a clip.
-        if (e->button() == Qt::LeftButton && !moved && (grip == Grip::Clip || grip == Grip::Blend))
+        if (e->button() == Qt::LeftButton && !moved && grip == Grip::Clip)
             seek(pressed);
         grip = Grip::None;
     }
 
   public:
     int selected = -1, selectedClip = 0, frame = 0;
+    bool live = false; // Playing: only the playhead moves.
     std::function<void(int)> seek;
     std::function<void(int, int)> pick, place;
     explicit Lanes(const Sequence &s) : seq(s) {
@@ -171,9 +308,17 @@ class Lanes final : public QWidget {
         setMinimumWidth(410);
         setMouseTracking(true);
     }
-    int laneTop(int lane) const { return ruler + lane * row; }
+    int laneTop(int lane) const {
+        return ruler + lane * compact + (selected >= 0 && lane > selected ? laneHeight(selected) - compact : 0);
+    }
+    void moveTo(float at) {
+        const auto strip = [this](float f) { return QRect(int(x(f)) - 20, 0, 41, height()); };
+        update(strip(moment));
+        moment = at;
+        update(strip(moment));
+    }
     void fit() {
-        setMinimumHeight(laneTop(seq.tracks.size()));
+        setMinimumHeight(ruler + std::max<int>(seq.tracks.size() - 1, 0) * compact + (seq.tracks.empty() ? 0 : tall));
         update();
     }
 };
@@ -187,7 +332,8 @@ class AnimationStudio final : public QWidget {
     StageView *view = new StageView;
     Lanes *lanes = new Lanes(seq);
     QScrollArea *scroll = new QScrollArea;
-    QGroupBox *panel = new QGroupBox("Track properties");
+    QWidget *panel = new QWidget;
+    QLabel *name = new QLabel;
     QComboBox *clip = new QComboBox;
     QDoubleSpinBox *speed = new QDoubleSpinBox;
     QSpinBox *start = new QSpinBox, *blend = new QSpinBox, *frame = new QSpinBox, *length = new QSpinBox;
@@ -244,6 +390,7 @@ class AnimationStudio final : public QWidget {
         if (!timer.isActive())
             return;
         timer.stop();
+        lanes->live = false;
         play->setText("Play");
         redraw(); // Settle on the whole frame that edits and keys refer to.
     }
@@ -283,11 +430,13 @@ class AnimationStudio final : public QWidget {
             view->refreshPose();
         else
             view->refresh();
-        // The timeline and the fields only show whole frames.
+        lanes->moveTo(moment);
+        // The fields only show whole frames.
         if (timer.isActive() && shown == lanes->frame)
             return;
         shown = lanes->frame;
-        lanes->update();
+        if (!timer.isActive())
+            lanes->update();
         QScopedValueRollback guard(syncing, true);
         frame->setValue(lanes->frame);
         time->setText(QString("%1 s   /   %2 s").arg(lanes->frame / 30., 0, 'f', 2).arg(seq.frames / 30., 0, 'f', 2));
@@ -311,15 +460,15 @@ class AnimationStudio final : public QWidget {
         lanes->fit();
         panel->setEnabled(index >= 0);
         clip->clear();
-        panel->setTitle("Track properties");
+        name->setText("No track selected");
         if (index >= 0) {
             auto &t = track();
-            panel->setTitle(fontMetrics().elidedText(t.name, Qt::ElideRight, 240));
+            name->setText(fontMetrics().elidedText(t.name, Qt::ElideRight, 260));
             clip->addItems(t.motions());
             visible->setChecked(t.visible);
             advance->setChecked(t.advance);
             showClip();
-            scroll->ensureVisible(0, lanes->laneTop(index) + 19, 0, 20);
+            scroll->ensureVisible(0, lanes->laneTop(index) + 80, 0, 80);
         }
         redraw(fit);
     }
@@ -482,7 +631,17 @@ class AnimationStudio final : public QWidget {
         button(tools, "Frame all", [this] { redraw(true); })->setShortcut(QKeySequence("F"));
         button(tools, "+  Add assets…", [this] { add(); })->setProperty("primary", true);
         auto *center = new QHBoxLayout;
-        main->addLayout(center, 1);
+        center->setContentsMargins(0, 0, 0, 0);
+        auto *upper = new QWidget, *lower = new QWidget;
+        upper->setLayout(center);
+        auto *split = new QSplitter(Qt::Vertical);
+        split->setObjectName("stageSplit");
+        split->setChildrenCollapsible(false);
+        split->addWidget(upper);
+        split->addWidget(lower);
+        split->setStretchFactor(0, 1);
+        split->setSizes({560, 280});
+        main->addWidget(split, 1);
         view->setProperty("cameraCaption", "Orbit   ·   Perspective");
         view->setVulkanInstance(instance);
         const auto devices = view->availablePhysicalDevices();
@@ -505,12 +664,24 @@ class AnimationStudio final : public QWidget {
         inspector->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         inspector->setWidget(panel);
         center->addWidget(inspector);
-        panel->setMinimumHeight(540);
+
         clip->setObjectName("stageMotion");
         clip->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         auto *props = new QVBoxLayout(panel);
+        props->setContentsMargins(4, 0, 8, 0);
+        name->setObjectName("stageName");
+        auto bold = name->font();
+        bold.setBold(true);
+        name->setFont(bold);
+        props->addWidget(name);
+        const auto section = [props](const QString &title) {
+            auto *box = new QGroupBox(title);
+            props->addWidget(box);
+            return new QVBoxLayout(box);
+        };
+        auto *clipBox = section("Clip"), *movement = section("Movement"), *transform = section("Transform");
         auto *form = new QFormLayout;
-        props->addLayout(form);
+        clipBox->addLayout(form);
         form->addRow("Motion", clip);
         start->setRange(0, Sequence::limit - 1);
         form->addRow("Start frame", start);
@@ -526,7 +697,8 @@ class AnimationStudio final : public QWidget {
         speed->setKeyboardTracking(false);
         form->addRow("Speed", speed);
         auto *edit = new QHBoxLayout;
-        props->addLayout(edit);
+        clipBox->addWidget(loop);
+        clipBox->addLayout(edit);
         button(edit, "Add clip", [this] { addClip(); })->setObjectName("stageAddClip");
         removeClip = button(edit, "Remove clip", [this] {
             pause();
@@ -537,15 +709,14 @@ class AnimationStudio final : public QWidget {
             redraw();
         });
         removeClip->setObjectName("stageRemoveClip");
-        auto *flags = new QHBoxLayout;
-        flags->addWidget(visible);
-        flags->addWidget(loop);
-        props->addLayout(flags);
         advance->setObjectName("stageAdvance");
         advance->setToolTip("Walks and runs cover ground. Turn it off to stay in place.");
-        props->addWidget(advance);
+        auto *flags = new QHBoxLayout;
+        movement->addLayout(flags);
+        flags->addWidget(advance);
+        flags->addWidget(visible);
         auto *grid = new QGridLayout;
-        props->addLayout(grid);
+        transform->addLayout(grid);
         const QStringList labels{"Move", "Rotate", "Scale"};
         for (int j = 0; j < 3; ++j)
             grid->addWidget(new QLabel(QString("XYZ").mid(j, 1)), 0, j + 1);
@@ -572,9 +743,9 @@ class AnimationStudio final : public QWidget {
                 });
             }
         }
-        props->addWidget(hint);
+        transform->addWidget(hint);
         auto *keys = new QHBoxLayout;
-        props->addLayout(keys);
+        transform->addLayout(keys);
         button(keys, "Add key", [this] {
             pause();
             track().keys[lanes->frame] = track().at(lanes->frame);
@@ -636,13 +807,16 @@ class AnimationStudio final : public QWidget {
         connect(visible, &QCheckBox::clicked, this, update);
         connect(advance, &QCheckBox::clicked, this, update);
         auto *row = new QHBoxLayout;
-        main->addLayout(row);
+        auto *bottom = new QVBoxLayout(lower);
+        bottom->setContentsMargins(0, 0, 0, 0);
+        bottom->addLayout(row);
         button(row, "First", [this] { seek(0); });
         play = button(row, "Play", [this] {
             if (timer.isActive())
                 return pause();
             first = lanes->frame;
             clock.start();
+            lanes->live = true;
             timer.start();
             play->setText("Pause");
         });
@@ -678,8 +852,9 @@ class AnimationStudio final : public QWidget {
         });
         scroll->setWidgetResizable(true);
         scroll->setWidget(lanes);
-        scroll->setFixedHeight(176);
-        main->addWidget(scroll);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setMinimumHeight(120);
+        bottom->addWidget(scroll, 1);
         lanes->seek = [this](int f) { seek(f); };
         lanes->pick = [this](int track, int index) {
             if (track != lanes->selected)
@@ -689,7 +864,7 @@ class AnimationStudio final : public QWidget {
             showClip();
         };
         lanes->place = [this](int from, int frames) { placeClip(from, frames); };
-        auto *guide = new QLabel("Drag a clip to move it, or the end of its slope to change the blend.    ·    Middle "
+        auto *guide = new QLabel("Drag a name to move its clip, or the ring at the end of a slope to change the blend.    ·    Middle "
                                  "drag to orbit    ·    Wheel to zoom    ·    Space to play");
         guide->setObjectName("sub");
         guide->setWordWrap(true);

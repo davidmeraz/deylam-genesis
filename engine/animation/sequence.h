@@ -29,6 +29,7 @@ struct StageTrack {
     void remove(int index);
     void place(int index, int start, int blend); // Keeps the order and the space of its neighbours.
     int clipAt(float frame) const;
+    float pace(int index) const; // Metres per second of a clip. Zero when it stays in place.
     float weightAt(float frame) const; // Share of that clip over the previous one.
     static StageTrack fromFile(const QString &path);
     QList<V> jointsAt(float frame) const;

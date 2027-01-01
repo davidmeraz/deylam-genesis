@@ -6,8 +6,11 @@ Nothing here may contain BFRES code or game data; that work stays in `local/bfre
 - S1: "crear un mejor linea del tiempo con animaciones comibinas": several clips per track, overlapping clips blend, each clip has its own speed, walk and run keep their feet in step. Old scenes keep opening.
 - S2: "crear un grafo para ver visual como estan conectdas": the character in the centre, a coloured branch per family, a point per animation and a line per transition. Own design, not a copy of the reference picture.
 
+- S3: "hacermos la linea de aniimacion con un efecto igual a mi herramienta analyzer". Accepted: a line of light whose height is the pace of each clip, slopes as blends, a point and a name per clip, compact tracks when not selected, the panel split in Clip, Movement and Transform, and a timeline that can be resized.
+
 ## Tasks
 - T1 (S1, inline): several clips per track in the engine, file format and timeline. Done, 32 of 32 tests pass.
+- T3 (S3, inline): line of light timeline and grouped panel. Done, 32 of 32 tests pass.
 - T2 (S2, inline): graph view over the same clips and transitions. Pending.
 
 ## Log

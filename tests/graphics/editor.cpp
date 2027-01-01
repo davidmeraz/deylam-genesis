@@ -1386,15 +1386,34 @@ int main(int argc, char **argv) {
                     mouse(QEvent::MouseMove, to, y, Qt::LeftButton);
                     mouse(QEvent::MouseButtonRelease, to, y, Qt::NoButton);
                 };
-                constexpr int runnerLane = 30 + 38 + 12;
-                drag(60, 60, runnerLane);
-                require(frame->value() == 60 && motion->currentText() == "Walk" && !removal->isEnabled() && !blend->isEnabled(),
+                // The cursor tells what is under it, so the test does not depend on the drawing.
+                const auto grab = [&](float at, Qt::CursorShape shape) {
+                    for (int y = lanes->height() - 1; y > 0; --y) {
+                        mouse(QEvent::MouseMove, at, y, Qt::NoButton);
+                        if (lanes->cursor().shape() == shape)
+                            return y;
+                    }
+                    throw std::runtime_error("Nothing to drag on the timeline");
+                };
+                const int closed = lanes->height() - 15;
+                drag(60, 60, closed); // Opens the track of the runner.
+                const int walking = grab(60, Qt::OpenHandCursor);
+                drag(70, 70, walking);
+                require(frame->value() == 70 && motion->currentText() == "Walk" && !removal->isEnabled() && !blend->isEnabled(),
                         "A click on a clip must select it and move the playhead");
+                frame->setValue(60);
                 add->click();
                 require(motion->currentText() == "Run" && blend->value() == 12 && removal->isEnabled(), "The run was not added");
-                drag(100, 120, runnerLane);
-                drag(92, 110, runnerLane);
+                const int running = grab(100, Qt::OpenHandCursor);
+                require(running < walking - 10, "A run must stand above a walk");
+                drag(100, 120, running);
+                drag(92, 110, grab(92, Qt::SizeHorCursor));
                 require(blend->value() == 30, "The blend was not dragged");
+                auto *split = window->findChild<QSplitter *>("stageSplit");
+                const int before = lanes->height();
+                split->setSizes({split->height() - 420, 420});
+                QApplication::processEvents();
+                require(lanes->height() > before, "The timeline must grow");
                 window->findChild<QPushButton *>("stageSave")->click();
                 window->close();
             });

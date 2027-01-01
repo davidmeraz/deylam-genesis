@@ -172,6 +172,10 @@ StageTrack StageTrack::fromFile(const QString &path) {
 bool StageTrack::travels() const {
     return std::ranges::any_of(clips, [this](const StageClip &c) { return takes[c.id]->stride > 0; });
 }
+float StageTrack::pace(int index) const {
+    const auto &t = take(index);
+    return t.stride > 0 ? t.stride / t.poses.size() * motionFps * clips.at(index).speed : 0;
+}
 int StageTrack::clipAt(float frame) const {
     int i = clips.size() - 1;
     while (i > 0 && clips.at(i).start > frame)

@@ -158,9 +158,11 @@ int main() try {
     quick.clips[0].speed = 2;
     CHECK((quick.advanceAt(30) - walk.advanceAt(60)).length() < .001f && quick.jointsAt(0) == walk.jointsAt(0));
     CHECK(pace(quick, 10) > pace(walk, 10));
+    CHECK(qAbs(quick.pace(0) - 2 * walk.pace(0)) < .0001f && qAbs(walk.pace(0) - slow * motionFps) < walk.pace(0) * .05f);
     // Standing still into a run starts moving gradually.
     auto launch = StageTrack::fromFile(fileWithHair);
     launch.insert("Run", 20, 10);
+    CHECK(launch.pace(0) == 0 && launch.pace(1) > 0);
     CHECK(launch.advanceAt(20).isNull() && pace(launch, 21) < pace(launch, 40) * .6f);
     Scene halfway;
     launch.draw(halfway, 25, 0);
