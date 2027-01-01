@@ -181,16 +181,18 @@ QListWidget[shelf="true"] {background:transparent;border:none;padding:0;}
 QListWidget[shelf="true"]::item {height:244px;}
 QScrollArea[hubPage="true"],QScrollArea[hubPage="true"] > QWidget > QWidget {background:transparent;}
 QWidget#hubHome {background:@hubWindow@;}
-#hubHome * {font-style:normal;color:@hubText@;}
+/* Match Deylam Engine typography throughout the Hub, including embedded pages. */
+QDialog#hub,#hub * {font-family:"Noto Sans";font-size:14px;font-weight:400;font-style:normal;}
+#hubHome * {color:@hubText@;}
 QFrame#hubSurface {background:@hubSurface@;border:1px solid @hubEdge@;border-radius:12px;}
-QLabel#hubBrand {font-size:18px;font-weight:bold;}
-QLabel#hubCaption {color:@hubMuted@;font-size:11px;}
-QLabel#hubCount {background:transparent;color:@hubMuted@;padding:3px 5px;}
+QLabel#hubBrand {font-size:15px;font-weight:600;}
+QLabel#hubCaption {color:@hubMuted@;font-size:13px;}
+QLabel#hubCount {font-size:13px;background:transparent;color:@hubMuted@;padding:3px 5px;}
 QLabel#hubMessage {color:@warning@;}
 #hubHome QPushButton,#hubHome QComboBox,#hubHome QLineEdit {background:@hubButton@;border:1px solid @hubBorder@;border-radius:8px;selection-background-color:@hubBlue@;selection-color:white;}
 #hubHome QPushButton:hover,#hubHome QComboBox:hover,#hubHome QLineEdit:hover {background:@hubHover@;border-color:@hubOutline@;}
 #hubHome QPushButton:focus,#hubHome QComboBox:focus,#hubHome QLineEdit:focus {border-color:@hubBlue@;}
-#hubHome QPushButton[hubTab="true"] {background:transparent;border-color:transparent;padding:8px 11px;font-size:14px;font-weight:bold;color:@hubMuted@;}
+#hubHome QPushButton[hubTab="true"] {background:transparent;border-color:transparent;padding:8px 11px;color:@hubMuted@;}
 #hubHome QPushButton[hubTab="true"]:hover {background:@hubHover@;color:@hubText@;}
 #hubHome QPushButton[hubTab="true"]:checked,#hubHome QPushButton[hubTab="true"]:focus {background:@hubButton@;color:@hubTitle@;border-color:@hubBlue@;}
 QLineEdit#hubSearch,QComboBox#hubSort {padding:8px 12px;}
@@ -205,20 +207,20 @@ QPushButton#hubBrowse,QPushButton#hubImport,QPushButton[hubMake="true"] {padding
 QFrame#hubCard {background:@hubCard@;border:1px solid @hubBorder@;border-radius:10px;}
 QFrame#hubCard:hover {border-color:@hubOutline@;}
 QFrame#hubCard[current="true"] {border-color:@hubBlue@;}
-#hubHome QPushButton#hubEmpty {background:transparent;border:1px dashed @hubBorder@;border-radius:10px;color:@hubMuted@;font-size:15px;}
+#hubHome QPushButton#hubEmpty {background:transparent;border:1px dashed @hubBorder@;border-radius:10px;color:@hubMuted@;}
 #hubHome QPushButton#hubEmpty:hover,#hubHome QPushButton#hubEmpty:focus {background:@hubCard@;border-color:@hubBlue@;color:@hubText@;}
-QLabel#hubName {font-size:17px;font-weight:bold;color:@hubTitle@;}
-#hubHome QPushButton#hubEnter {background:@hubBlue@;border-color:@hubBlue@;color:@hubAction@;padding:7px 15px;}
+QLabel#hubName {font-size:16px;font-weight:600;color:@hubTitle@;}
+#hubHome QPushButton#hubEnter {background:@hubBlue@;border-color:@hubBlue@;color:@hubAction@;font-weight:600;padding:7px 15px;}
 #hubHome QPushButton#hubEnter:hover {background:#5aa5f5;border-color:#5aa5f5;color:#0b0b0b;}
 #hubHome QPushButton#hubEnter:focus {border-color:@hubTitle@;}
 #hubHome QPushButton:disabled,#hubHome QPushButton#hubEnter:disabled,#hubHome QComboBox:disabled {background:@hubCard@;border-color:@hubEdge@;color:@hubMuted@;}
 QComboBox#hubScenes {padding-left:10px;}
 QComboBox#hubScenes::drop-down {border:none;background:transparent;width:24px;}
-QLabel#hubTag {background:@hubWindow@;color:@hubText@;font-size:11px;font-weight:bold;padding:6px 11px;border-radius:7px;}
+QLabel#hubTag {background:@hubWindow@;color:@hubText@;font-size:13px;padding:6px 11px;border-radius:7px;}
 QToolButton#hubMore {background:@hubWindow@;color:@hubText@;border:1px solid @hubBorder@;border-radius:9px;padding:6px 10px;}
 QToolButton#hubMore:hover {background:@hubHover@;}
 QToolButton#hubMore::menu-indicator {image:none;}
-QLabel#hubTitle {font-size:18px;font-weight:bold;}
+QLabel#hubTitle {font-size:18px;font-weight:600;}
 QListWidget#examples::item {height:80px;padding:3px;}
 QListWidget#drawings::item {height:74px;padding:3px;}
 QListWidget#versions::item {height:80px;padding:3px;}
