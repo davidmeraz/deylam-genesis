@@ -115,6 +115,13 @@ class AnimationStudio final : public QWidget {
     }
     void redraw(bool fit = false) {
         seq.draw(view->scene, lanes->frame);
+        view->stageRigs.clear();
+        if (view->showBones)
+            for (const auto &actor : std::as_const(seq.tracks)) {
+                auto joints = actor.jointsAt(lanes->frame);
+                if (!joints.empty())
+                    view->stageRigs << std::move(joints);
+            }
         if (fit)
             view->scene.frame();
         view->refresh();
@@ -281,6 +288,23 @@ class AnimationStudio final : public QWidget {
         button(tools, "Save", [this] { saveAs(false); })->setShortcut(QKeySequence::Save);
         button(tools, "Save as…", [this] { saveAs(true); });
         tools->addStretch();
+        view->studioLighting = true;
+        view->scene.grid = view->scene.axes = false;
+        auto *rig = new QCheckBox("Show rig");
+        rig->setObjectName("stageRig");
+        tools->addWidget(rig);
+        connect(rig, &QCheckBox::toggled, this, [this](bool enabled) {
+            view->showBones = enabled;
+            redraw();
+        });
+        auto *floor = new QCheckBox("Studio floor");
+        floor->setChecked(true);
+        floor->setObjectName("stageFloor");
+        tools->addWidget(floor);
+        connect(floor, &QCheckBox::toggled, this, [this](bool enabled) {
+            view->scene.grid = !enabled;
+            view->refresh();
+        });
         button(tools, "Frame all", [this] { redraw(true); })->setShortcut(QKeySequence("F"));
         button(tools, "+  Add assets…", [this] { add(); })->setProperty("primary", true);
         auto *center = new QHBoxLayout;

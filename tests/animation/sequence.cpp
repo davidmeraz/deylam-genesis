@@ -46,6 +46,44 @@ int main() try {
     CHECK(stage.meshes.size() == count * 2 + 1);
     CHECK(stage.meshes.at(count + 1).transform.position.x() == 3);
     CHECK(stage.meshes.at(count + 1).points != stage.meshes.first().points);
+    CHECK(b.jointsAt(5).isEmpty());
+    Scene styled;
+    execute(styled, {{"command", "strands.create"}, {"profile", "male"}, {"style", "vivo"}});
+    execute(styled, {{"command", "motion.create"}, {"clip", "idle"}});
+    styled.clips["Plain"] = styled.motion;
+    styled.clips["Plain"].secondaryDynamics = false;
+    const auto fileWithHair = dir.filePath("Hair.dgp");
+    save(styled, fileWithHair, {});
+    auto runner = StageTrack::fromFile(fileWithHair);
+    runner.start = 4;
+    runner.keys[0].position = V(2, 0, -1);
+    CHECK(runner.jointsAt(3).empty());
+    runner.select("Clip · Plain");
+    Scene plain;
+    runner.draw(plain, 14, 0);
+    const auto head = runner.jointsAt(14).at(Head);
+    int locks = 0;
+    for (const auto &m : std::as_const(plain.meshes))
+        if (m.name.contains("/Hair.")) {
+            ++locks;
+            for (auto point : m.points)
+                CHECK((m.transform.matrix().map(point) - head).length() < .6f);
+        }
+    CHECK(locks > 1);
+    runner.select("Run");
+    execute(styled, {{"command", "motion.create"}, {"clip", "run"}});
+    const auto rig = skeleton(styled);
+    const auto samples = sampleClip(rig, styled.motion);
+    for (int f : {0, 5, 12}) {
+        const auto joints = runner.jointsAt(f + runner.start);
+        CHECK(joints.size() == JointCount);
+        for (int j : {Head, HandL, FootR})
+            CHECK((joints[j] - runner.keys[0].matrix().map(samples[f].skin[j].map(rig[j]))).length() < .0001f);
+    }
+    runner.select("Static");
+    CHECK(runner.jointsAt(4) == runner.jointsAt(50));
+    runner.visible = false;
+    CHECK(runner.jointsAt(4).empty());
     CHECK(QFile::remove(prop));
     bool failed = false;
     try {

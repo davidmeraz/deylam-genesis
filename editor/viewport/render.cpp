@@ -1,3 +1,4 @@
+#include <QPainterPath>
 #include <optional>
 #include "anatomy/volume.h"
 #include "references/cutout.h"
@@ -692,6 +693,78 @@ struct Renderer : QVulkanWindowRenderer {
             }
         }
     }
+    void paintStageRig(QPainter &p, const Pane &pane, const QList<V> &joints) const {
+        p.save();
+        QList<QPointF> screen;
+        QPainterPath bones;
+        for (int j = 0; j < joints.size(); ++j) {
+            const auto q = pane.vp * QVector4D(joints[j], 1);
+            const auto ndc = q.toVector3DAffine();
+            screen << QPointF(pane.rect.center().x() + ndc.x() * pane.rect.width() * .5,
+                              pane.rect.center().y() - ndc.y() * pane.rect.height() * .5);
+            const int parent = parentJoint[j];
+            if (parent >= 0 && q.w() > 0 && qAbs(ndc.z()) <= 1 && parent < j &&
+                (pane.vp * QVector4D(joints[parent], 1)).w() > 0) {
+                bones.moveTo(screen[parent]);
+                bones.lineTo(screen[j]);
+            }
+        }
+        p.setPen(QPen(QColor(9, 19, 35, 205), 4, Qt::SolidLine, Qt::RoundCap));
+        p.drawPath(bones);
+        p.setPen(QPen(QColor("#63e5fc"), 1.8, Qt::SolidLine, Qt::RoundCap));
+        p.drawPath(bones);
+        p.setPen(QPen(QColor("#12324b"), 1.3));
+        p.setBrush(QColor("#e1fbff"));
+        for (int j = 0; j < HairTip; ++j) {
+            const auto q = pane.vp * QVector4D(joints[j], 1);
+            if (q.w() > qAbs(q.z()))
+                p.drawEllipse(screen[j], 3, 3);
+        }
+        p.restore();
+    }
+
+    // The receiver belongs only to the viewport. Project posed vertices onto
+    // a small density map, soften it, then shade a matte floor at world Y=0.
+    void studioFloor() {
+        constexpr int n = 193, mid = n / 2;
+        float radius = 4.f;
+        for (const auto &v : std::as_const(vertices))
+            radius = std::max(radius, 1.6f * std::max(qAbs(v.p.x()), qAbs(v.p.z())));
+        const float step = radius / mid;
+        QVector<float> density(n * n), temp(n * n);
+        for (const auto &v : std::as_const(vertices)) {
+            const float h = std::max(0.f, v.p.y());
+            const int x = mid + qRound((v.p.x() + .36f * h) / step);
+            const int z = mid + qRound((v.p.z() - .23f * h) / step);
+            if (x >= 0 && x < n && z >= 0 && z < n) {
+                auto &d = density[z * n + x];
+                d = std::max(d, .32f / (1 + h) + .68f / (1 + 12 * h));
+            }
+        }
+        for (int stride : {1, n, 1, n}) {
+            for (int z = 2; z < n - 2; ++z)
+                for (int x = 2; x < n - 2; ++x) {
+                    const int i = z * n + x;
+                    temp[i] = (density[i - 2 * stride] + density[i + 2 * stride] +
+                               4 * (density[i - stride] + density[i + stride]) + 6 * density[i]) / 16;
+                }
+            density.swap(temp);
+        }
+        const uint32_t base = vertices.size();
+        for (int z = 0; z < n; ++z)
+            for (int x = 0; x < n; ++x) {
+                const int i = z * n + x;
+                const V pos((x - mid) * step, -.003f, (z - mid) * step);
+                const float pool = std::max(0.f, 1.f - pos.lengthSquared() / (radius * radius));
+                V color = V(.145f, .17f, .22f) + pool * pool * V(.29f, .31f, .34f);
+                color *= 1.f - std::min(.62f, 1.26f * density[i]);
+                vertices.append(Vertex{pos, {0, 1, 0}, color, -1.f - pool});
+                if (x && z) {
+                    const uint32_t k = base + i;
+                    indices << k - n - 1 << k - 1 << k << k - n - 1 << k << k - n;
+                }
+            }
+    }
     void build() {
         const Scene &s = w->display();
         QList<Vertex> lines, points;
@@ -968,6 +1041,8 @@ struct Renderer : QVulkanWindowRenderer {
                 }
             }
         }
+        if (w->studioLighting && !s.grid)
+            studioFloor();
         auraCount = aura.size();
         essenceCount = essence.size();
         elixirCount = elixir.size();
@@ -1246,6 +1321,8 @@ struct Renderer : QVulkanWindowRenderer {
                        pane.label + (w->armTest   ? "   ·   Prueba de brazos"
                                      : w->legTest ? "   ·   Prueba de piernas"
                                                   : ""));
+            for (const auto &joints : std::as_const(w->stageRigs))
+                paintStageRig(p, pane, joints);
             w->paintTopology(p, pane);
             if (w->strandsMode)
                 w->paintGuide(p, pane);
@@ -1396,8 +1473,10 @@ struct Renderer : QVulkanWindowRenderer {
             const auto background = push.background;
             if (!celestial())
                 push.background = (lightTheme ? 2u : 1u) << 24;
+            if (w->studioLighting)
+                push.background = 3u << 24;
             draw(dst, {}, 7, 0, 3);
-            push.background = background;
+            push.background = w->studioLighting ? 3u << 24 : background;
             int first = 0;
             for (int i = 0; i < 3; i++) {
                 // A ground grid seen edge-on collapses to a line through the mesh.

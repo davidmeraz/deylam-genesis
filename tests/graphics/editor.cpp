@@ -1327,6 +1327,12 @@ int main(int argc, char **argv) {
             require(window && window->isVisible() && !launcherWindow.isVisible(), "Studio window was not shown");
             require(window->windowType() == Qt::Window && !window->isModal() && !window->windowHandle()->transientParent(),
                     "Studio must be an independent window");
+            auto *rig = window->findChild<QCheckBox *>("stageRig");
+            auto *floor = window->findChild<QCheckBox *>("stageFloor");
+            require(rig && !rig->isChecked() && floor && floor->isChecked(), "Missing stage view options");
+            rig->click();
+            floor->click();
+            floor->click();
             auto *play = window->findChild<QPushButton *>("stagePlay");
             if (play)
                 play->click();

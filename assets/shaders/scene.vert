@@ -116,6 +116,23 @@ void main() {
             gl_Position.z+=(pc.vp[3][3]==1. ? .000002 : .000025)*gl_Position.w;
         }
     } else if (pc.mode==0) {
+        if ((pc.background >> 24) == 3u) {
+            strand = fiber;
+            if (fiber < 0.) {
+                viewNormal = gl_Position.xyw;
+                tint = color;
+                return;
+            }
+            mat3 rows = transpose(mat3(pc.vp));
+            vec3 right = normalize(rows[0]), up = -normalize(rows[1]);
+            vec3 n = normal * mat3(right, up, cross(right, up));
+            float key = max(0., dot(n, normalize(vec3(-.62,.82,.72))));
+            float fill = max(0., dot(n, normalize(vec3(.9,.25,.66))));
+            float rim = max(0., dot(n, normalize(vec3(.64,.52,-.56))));
+            tint = color * (vec3(.51,.53,.59) + key*vec3(.61,.56,.49) + fill*vec3(.21,.23,.27))
+                 + rim*rim*vec3(.19,.23,.32);
+            return;
+        }
         float light=0.64+0.38*max(0,dot(normal,normalize(vec3(-.55,.8,.65))))
                         +0.17*max(0,dot(normal,normalize(vec3(1,.2,-.75))));
         tint=color*light;

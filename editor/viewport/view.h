@@ -35,6 +35,8 @@ class View : public QVulkanWindow {
 
   public:
     Scene scene, base;
+    bool studioLighting = false;
+    QList<QList<V>> stageRigs;
     int revision = 1, geom = 1, frames = 0;
     bool anatomyMode = false, measurements = true;
     bool bodyMode = false, expressionMode = false, bodyPose = false, bodyOverlay = false;

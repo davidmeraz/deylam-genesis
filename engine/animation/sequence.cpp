@@ -30,19 +30,39 @@ QStringList StageTrack::clips() const {
 }
 void StageTrack::select(const QString &id) {
     require(clips().contains(id), "Missing clip: " + id);
-    if (id == "Static") {
-        poses.clear();
-    } else {
-        Scene trial = source;
-        if (id.startsWith("Clip · "))
-            trial.motion = source.clips.value(id.mid(7));
-        else if (id != "Current") {
-            trial.motion = {};
-            trial.motion.clip = id.toLower();
+    Scene trial = source;
+    if (id.startsWith("Clip · "))
+        trial.motion = source.clips.value(id.mid(7));
+    else if (id != "Current" && id != "Static")
+        execute(trial, {{"command", "motion.create"}, {"clip", id.toLower()}});
+
+    // Clip settings determine the palette layout, including hair chains,
+    // cloth and corrective joints. Replace poses and bindings together.
+    QList<Pose> samples;
+    QList<QList<Skin>> bindings;
+    QList<V> pivots;
+    if (motionReady(trial)) {
+        const Rig rig = skeleton(trial);
+        for (int i = 0; i < JointCount; ++i)
+            pivots << rig[i];
+        if (id != "Static") {
+            require(duration(trial.motion) > 0, "Empty animation");
+            samples = sampleClip(rig, trial.motion);
+            std::optional<WardrobeBinding> clothes;
+            if (!trial.anatomy.outfit.isEmpty())
+                clothes.emplace(trial, trial.meshes.constFirst(), &rig);
+            for (const auto &m : std::as_const(trial.meshes)) {
+                if (!m.visible || m.points.isEmpty())
+                    continue;
+                bindings << (clothes ? clothes->skin(rig, m) : bindSkin(rig, m));
+                require(bindings.last().size() == m.points.size(), "Incomplete skin binding");
+            }
+            require(bindings.size() == geometry.size(), "Mismatched animation geometry");
         }
-        require(duration(trial.motion) > 0, "Empty animation");
-        poses = sampleClip(skeleton(trial), trial.motion);
     }
+    poses = std::move(samples);
+    skins = std::move(bindings);
+    rest = std::move(pivots);
     clip = id;
 }
 StageTrack StageTrack::fromFile(const QString &path) {
@@ -57,23 +77,15 @@ StageTrack StageTrack::fromFile(const QString &path) {
                 "Unsupported asset type");
         execute(s, {{"command", "scene.import"}, {"path", path}});
     }
-    std::optional<Rig> rig;
     std::optional<WardrobeBinding> clothes;
-    if (motionReady(s)) {
-        rig.emplace(skeleton(s));
-        if (!s.anatomy.outfit.isEmpty())
-            clothes.emplace(s, s.meshes.first(), &*rig);
-    }
+    if (motionReady(s) && !s.anatomy.outfit.isEmpty())
+        clothes.emplace(s, s.meshes.constFirst());
     for (const auto &m : std::as_const(s.meshes)) {
         if (!m.visible || m.points.isEmpty())
             continue;
         Mesh mesh = m;
         mesh.parent.clear();
         mesh.color = surface(s, m).color;
-        if (rig) {
-            t.skins << (clothes ? clothes->skin(*rig, m) : bindSkin(*rig, m));
-            require(t.skins.last().size() == m.points.size(), "Incomplete skin binding");
-        }
         if (clothes && &m == &s.meshes.first()) {
             mesh.faces.clear();
             for (int i = 0; i < m.faces.size(); ++i)
@@ -90,15 +102,29 @@ StageTrack StageTrack::fromFile(const QString &path) {
         t.geometry << mesh;
     }
     require(!t.geometry.empty(), "No visible meshes in " + path);
-    t.select(rig && duration(s.motion) ? "Current" : "Static");
+    t.select(motionReady(s) && duration(s.motion) ? "Current" : "Static");
     return t;
+}
+const Pose *StageTrack::poseAt(int frame) const {
+    const int local = frame - start;
+    if (local < 0 || poses.empty())
+        return nullptr;
+    return &poses.at(loop ? local % poses.size() : std::min<int>(local, poses.size() - 1));
+}
+QList<V> StageTrack::jointsAt(int frame) const {
+    if (!visible || frame < start || rest.empty())
+        return {};
+    const auto world = at(frame).matrix();
+    const auto *pose = poseAt(frame);
+    QList<V> result;
+    for (int j = 0; j < rest.size(); ++j)
+        result << world.map(pose ? pose->skin[j].map(rest[j]) : rest[j]);
+    return result;
 }
 void StageTrack::draw(Scene &out, int frame, int index) const {
     if (!visible || frame < start)
         return;
-    const int local = frame - start;
-    const Pose *pose =
-        poses.empty() ? nullptr : &poses.at(loop ? local % poses.size() : std::min<int>(local, poses.size() - 1));
+    const Pose *pose = poseAt(frame);
     const auto transform = at(frame);
     for (int i = 0; i < geometry.size(); ++i) {
         const auto &base = geometry.at(i);
@@ -114,9 +140,16 @@ void StageTrack::draw(Scene &out, int frame, int index) const {
                 const auto &skin = binding.at(j);
                 points[j] = SkinPoint{base.points.at(j), skin}.position(*pose);
                 if (normals) {
+                    const V normal = base.normals.at(j) + skin.normalDelta * pose->shapeWeights[int(skin.shape.w())];
                     V n;
-                    for (int k = 0; k < 4; ++k)
-                        n += pose->skin[skin.joints[k]].mapVector(base.normals.at(j)) * skin.weights[k];
+                    if (skin.weights[0] == 255)
+                        n = pose->skin[skin.joints[0]].mapVector(normal);
+                    else if (pose->dualMix)
+                        n = pose->transform(skin).mapVector(normal);
+                    else
+                        for (int k = 0; k < 4; ++k)
+                            if (skin.weights[k])
+                                n += pose->skin[skin.joints[k]].mapVector(normal) * skin.weights[k];
                     normals[j] = n.normalized();
                 }
             }

@@ -247,6 +247,11 @@ vec4 polished(vec3 n) {
     return vec4(mix(tint,metal,material.y)+tint*material.z,1.);
 }
 
+vec3 studioBackdrop(vec2 uv) {
+    float halo = 1. - smoothstep(.0, 1.32, length(uv + vec2(.12,.32)));
+    return vec3(.145,.17,.22) + vec3(.14,.16,.20)*halo;
+}
+
 void main() {
     if (pc.mode==3)
         outColor=unpackUnorm4x8(pixels[int(gl_FragCoord.y)*pc.width+int(gl_FragCoord.x)]);
@@ -299,6 +304,10 @@ void main() {
     } else if(pc.mode==7) {
         // Soft, low-contrast light behind the working area, away from the edges.
         uint theme = pc.background >> 24;
+        if (theme == 3u) {
+            outColor = vec4(studioBackdrop(tint.xy), 1.);
+            return;
+        }
         if (theme != 0u) {
             vec2 uv = tint.xy;
             float glow = 1. - smoothstep(.0, 1.45, length(uv + vec2(.09,.22)));
@@ -313,6 +322,10 @@ void main() {
         vec3 bg=unpackUnorm4x8(pc.background).rgb;
         float halo=1.-smoothstep(.0,1.36,length(tint.xy+vec2(0,.16)));
         outColor=vec4(mix(bg*(.77-.11*tint.y),vec3(1),.37*halo),1);
+    } else if (pc.mode == 0 && (pc.background >> 24) == 3u && strand < 0.) {
+        // Dissolve the edge of the floor into the same light as the cyclorama.
+        vec3 bg = studioBackdrop(viewNormal.xy / viewNormal.z);
+        outColor = vec4(mix(bg, tint, smoothstep(.0, .44, -strand - 1.)), 1.);
     } else
         outColor=vec4(tint,1);
 }

@@ -12,9 +12,12 @@ struct StageTrack {
     QStringList clips() const;
     void select(const QString &id);
     static StageTrack fromFile(const QString &path);
+    QList<V> jointsAt(int frame) const;
     void draw(Scene &output, int frame, int index) const;
 
   private:
+    const Pose *poseAt(int frame) const;
+    QList<V> rest;
     Scene source;
     QList<Mesh> geometry;
     QList<QList<Skin>> skins;
