@@ -1344,7 +1344,7 @@ int main(int argc, char **argv) {
             auto *play = window->findChild<QPushButton *>("stagePlay");
             if (play)
                 play->click();
-            QTimer::singleShot(400, window, [&, window, play] {
+            QTimer::singleShot(400, window, [&, window, play, rig] {
                 auto *frame = window->findChild<QSpinBox *>("stageFrame");
                 playing = frame && frame->value() > 0;
                 play->click();
@@ -1375,9 +1375,9 @@ int main(int argc, char **argv) {
                 auto *add = window->findChild<QPushButton *>("stageAddClip");
                 auto *removal = window->findChild<QPushButton *>("stageRemoveClip");
                 require(lanes && motion && blend && add && removal, "Missing clip controls");
-                const float unit = float(lanes->width() - 178) / (sequence.frames - 1);
+                const float unit = float(lanes->width() - 132) / (sequence.frames - 1);
                 const auto mouse = [&](QEvent::Type type, float at, int y, Qt::MouseButtons held) {
-                    const QPointF point(158 + unit * at, y);
+                    const QPointF point(112 + unit * at, y);
                     QMouseEvent event(type, point, lanes->mapToGlobal(point), Qt::LeftButton, held, Qt::NoModifier);
                     QApplication::sendEvent(lanes, &event);
                 };
@@ -1414,6 +1414,18 @@ int main(int argc, char **argv) {
                 split->setSizes({split->height() - 420, 420});
                 QApplication::processEvents();
                 require(lanes->height() > before, "The timeline must grow");
+                // A narrow window moves the options to a menu instead of cutting them off.
+                auto *options = window->findChild<QToolButton *>("stageOptions");
+                const auto fit = [&](int width) {
+                    QResizeEvent event(window->size(), window->size());
+                    window->resize(width, 700);
+                    QApplication::sendEvent(window, &event);
+                    return options->isVisibleTo(window) && !rig->isVisibleTo(window);
+                };
+                require(options && fit(960) && options->menu()->actions().size() == 3 && !fit(1400), "The toolbar must adapt");
+                const bool bones = rig->isChecked();
+                options->menu()->actions().first()->trigger();
+                require(rig->isChecked() != bones, "The menu must change the option");
                 window->findChild<QPushButton *>("stageSave")->click();
                 window->close();
             });
