@@ -1,5 +1,35 @@
-#include "studio.h"
+#include "project/formats.h"
+#include "studio/studio.h"
+#include "studio/filepreview.h"
 using namespace deylam;
+// Prefer the enclosing character project. Never guess between multiple characters.
+static QString pieceProject(const QString &piece, bool batch) {
+    QDir dir = QFileInfo(piece).absoluteDir();
+    const bool rig = QFileInfo(piece).suffix().compare("dgr", Qt::CaseInsensitive) == 0;
+    do {
+        // A rig belongs on the undecorated body. Other pieces still use the project.
+        if (rig && dir.dirName().compare("Rigs", Qt::CaseInsensitive) == 0) {
+            const QDir base(dir.absoluteFilePath("../Base"));
+            const auto bodies = base.entryList({"*.dgc"}, QDir::Files);
+            if (bodies.size() == 1)
+                return base.absoluteFilePath(bodies.first());
+            if (bodies.size() > 1)
+                break;
+        }
+        const auto files = dir.entryList({"*.dgp", "*.dgc"}, QDir::Files);
+        const auto primary = dir.dirName() + ".dgp";
+        if (files.contains(primary))
+            return dir.filePath(primary);
+        if (files.size() == 1)
+            return dir.filePath(files.first());
+        if (!files.isEmpty())
+            break;
+    } while (dir.cdUp());
+    require(!batch, "No se encontró un personaje único para la pieza");
+    return QFileDialog::getOpenFileName(nullptr, "Elige un personaje para probar la pieza",
+                                        QFileInfo(piece).absolutePath(), "Genesis (*.dgp *.dgc *.dgen)");
+}
+
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setFont(interfaceFont());
@@ -15,9 +45,10 @@ int main(int argc, char **argv) {
     parser.addOption({"live-mcp", "Vista en vivo para una sesión MCP", "carpeta"});
     parser.addOption({"replay", "Reproducir una secuencia de diseño", "archivo"});
     parser.addOption({"script", "Secuencia JSON", "archivo"});
+    parser.addOption({"preview", "Vista previa de un documento o pieza antes de editar"});
     parser.addOption({"benchmark", "Medir durante 5 segundos"});
     parser.addOption({"quit", "Cerrar al completar"});
-    parser.addPositionalArgument("archivo", "Proyecto o modelo", "[archivo]");
+    parser.addPositionalArgument("archivo", "Proyecto, pieza o modelo", "[archivo]");
     parser.process(app);
     QVulkanInstance instance;
     instance.setApiVersion({1, 2, 0});
@@ -33,9 +64,20 @@ int main(int argc, char **argv) {
             return liveSession(instance, parser.value("live-mcp"), parser.value("replay"));
         }
         bool batch = parser.isSet("quit") || parser.isSet("benchmark");
+        const auto input = parser.positionalArguments().value(0);
+        const bool piece = pieceSuffixes.contains(QFileInfo(input).suffix().toLower());
+        const bool preview = parser.isSet("preview");
+        if (preview)
+            require(!batch && !parser.isSet("script") && (piece || isDocument(input)),
+                    "La vista previa necesita un documento o pieza de Genesis");
+        const QString project = piece ? pieceProject(input, batch) : QString{};
+        if (piece && project.isEmpty())
+            return 0;
+        if (preview && !previewFile(instance, input, project))
+            return 0;
         Studio w(instance, batch);
         std::unique_ptr<EditorServer> endpoint;
-        if (!batch && !parser.isSet("script")) {
+        if (!batch && !piece && !parser.isSet("script")) {
             const auto root = projectsDirectory();
             const QDir projects(root);
             endpoint = std::make_unique<EditorServer>(root);
@@ -68,16 +110,20 @@ int main(int argc, char **argv) {
             app.setQuitOnLastWindowClosed(true);
             return app.exec();
         }
+        // An unnamed copy keeps Save from overwriting the source character.
+        if (piece)
+            w.openDocument(load(project), {});
         w.show();
         if (parser.isSet("benchmark")) {
             w.viewportContainer->setFixedSize(1920, 1080);
             w.adjustSize();
         }
         A jobs;
-        if (!parser.positionalArguments().empty()) {
-            auto path = parser.positionalArguments().first();
-            jobs.append(J{{"command", path.endsWith(".dgen") ? "project.open" : "scene.import"},
-                          {"path", path}});
+        if (!input.isEmpty()) {
+            const auto command = piece ? "piece.apply" : isDocument(input) ? "project.open" : "scene.import";
+            jobs.append(J{{"command", command}, {"path", input}});
+            if (QFileInfo(input).suffix().compare("dgr", Qt::CaseInsensitive) == 0)
+                jobs.append(J{{"command", "workspace.set"}, {"name", "rig"}});
         }
         if (parser.isSet("script")) {
             QFile f(parser.value("script"));
@@ -146,6 +192,8 @@ int main(int argc, char **argv) {
         startup.start(50);
         return app.exec();
     } catch (std::exception &e) {
+        if (parser.isSet("preview"))
+            QMessageBox::warning(nullptr, "Deylam Genesis", QString::fromUtf8(e.what()));
         qCritical("%s", e.what());
         return 1;
     }

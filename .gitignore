@@ -1,3 +1,4 @@
+/Compiler/build/
 /build/
 /out/
 .cache/
@@ -8,6 +9,18 @@ CMakeUserPresets.json
 *.swp
 *.log
 *.dgen
+*.dgp
+*.dgs
+*.dgc
+*.dgo
+*.dgx
+*.dgm
+*.dga
+*.dgr
+*.dgt
+*.dgh
+*.dgw
+*.dgpiece
 *.fbx
 *.glb
 *.obj

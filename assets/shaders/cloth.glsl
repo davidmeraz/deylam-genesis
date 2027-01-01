@@ -262,7 +262,7 @@ vec2 braid(int kind) {
     vec3 p=body.xyz;
     float pixel=max(1e-3,.7*length(vec2(length(dFdx(p)),length(dFdy(p)))));
     if (kind==PANELS) {
-        // The same seams as in engine/train.cpp.
+        // The same seams as in engine/wardrobe/train.cpp.
         vec2 at=panelAt(), q=vec2(at.y,patternDown(kind));
         if (at.x<.5) {
             vec2 line=seam(q,vec2(.56,.05),vec2(.50,.48),pixel);

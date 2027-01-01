@@ -1,5 +1,0 @@
-{"version":5,"configurePresets":[
-{"name":"debug","generator":"Ninja","binaryDir":"${sourceDir}/build/debug","cacheVariables":{"CMAKE_BUILD_TYPE":"Debug"}},
-{"name":"release","inherits":"debug","binaryDir":"${sourceDir}/build/release","cacheVariables":{"CMAKE_BUILD_TYPE":"Release"}},
-{"name":"sanitize","inherits":"debug","binaryDir":"${sourceDir}/build/sanitize","cacheVariables":{"CMAKE_BUILD_TYPE":"RelWithDebInfo","GENESIS_SANITIZE":"ON"}}],
-"buildPresets":[{"name":"debug","configurePreset":"debug","jobs":4},{"name":"release","configurePreset":"release","jobs":4},{"name":"sanitize","configurePreset":"sanitize","jobs":4}]}

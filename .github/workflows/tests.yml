@@ -31,8 +31,8 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-${{ matrix.preset }}-${{ github.sha }}
           restore-keys: ccache-${{ matrix.preset }}-
-      - run: cmake --preset ${{ matrix.preset }} -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-      - run: cmake --build --preset ${{ matrix.preset }}
+      - run: cd Compiler && cmake --preset ${{ matrix.preset }} -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - run: cd Compiler && cmake --build --preset ${{ matrix.preset }}
       # Shared machines give no reliable times.
       # The container has no trash until the data folder exists, and the removal of projects is tested with it.
-      - run: mkdir -p ~/.local/share && TMPDIR=~ ctest --test-dir build/${{ matrix.preset }} -j 4 --output-on-failure --timeout 1500 -E '^performance$'
+      - run: mkdir -p ~/.local/share && TMPDIR=~ ctest --test-dir Compiler/build/${{ matrix.preset }} -j 4 --output-on-failure --timeout 1500 -E '^performance$'

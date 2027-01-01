@@ -1,19 +1,20 @@
-#include "newcharacter.h"
-#include "pieces.h"
-#include "reach.h"
-#include "atlas.h"
-#include "intelligence.h"
-#include "motion.h"
-#include "celestial.h"
-#include "atelier.h"
-#include "strands.h"
-#include "identity.h"
+#include "project/newcharacter.h"
+#include "project/pieces.h"
+#include "anatomy/reach.h"
+#include "references/atlas.h"
+#include "references/intelligence.h"
+#include "animation/motion.h"
+#include "appearance/celestial.h"
+#include "wardrobe/atelier.h"
+#include "appearance/strands.h"
+#include "appearance/identity.h"
 #include "scene.h"
-#include "anatomy.h"
-#include "topology.h"
-#include "sculpt.h"
-#include "potion.h"
-#include "staff.h"
+#include "anatomy/anatomy.h"
+#include "modeling/topology.h"
+#include "modeling/sculpt.h"
+#include "modeling/potion.h"
+#include "modeling/staff.h"
+#include <QFileInfo>
 #include <QQuaternion>
 #include <algorithm>
 #include <map>
@@ -282,6 +283,37 @@ static void placeBeside(const Scene &s, Mesh &piece) {
         piece.transform.position += V(right - lo + std::max(.005f, (hi - lo) * .12f), 0, 0);
 }
 
+// Import a copy. Remap links after append has resolved all name collisions.
+static void appendObjects(Scene &dest, const QString &file, bool compound) {
+    require(dest.anatomy.profile.isEmpty(), "Importa la pieza en el espacio de Objetos");
+    const auto source = load(file);
+    const auto first = dest.meshes.size();
+    if (!first && dest.celestial.empty())
+        dest.celestial = source.celestial;
+    QString group;
+    if (compound) {
+        const auto base = QFileInfo(file).completeBaseName();
+        group = base;
+        for (int n = 2; std::ranges::any_of(dest.meshes, [&](const Mesh &m) { return m.parent == group; }); ++n)
+            group = base + "." + QString::number(n);
+    }
+    QMap<QString, QString> renamed;
+    for (const auto &mesh : source.meshes) {
+        dest.append(mesh);
+        auto &added = dest.active();
+        if (compound)
+            added.parent = group;
+        renamed.insert(mesh.name, added.name);
+        dest.materials[added.name] = source.materials.contains(mesh.name)
+            ? source.materials.value(mesh.name).toObject() : surface(source, mesh).settings();
+    }
+    for (auto i = first; i < dest.meshes.size(); ++i) {
+        auto &mesh = dest.meshes[i];
+        if (!mesh.source.isEmpty())
+            mesh.source = renamed.value(mesh.source);
+    }
+}
+
 J execute(Scene &s, J j) {
     QString cmd = j["command"].toString();
     if (cmd.startsWith("arms.") || cmd.startsWith("legs."))
@@ -309,11 +341,27 @@ J execute(Scene &s, J j) {
     if (cmd == "scene.stats")
         return s.stats();
     if (cmd == "scene.import") {
+        require(j.contains("path") != j.contains("paths"), "Indica path o paths");
+        const auto paths = j.contains("paths") ? j.value("paths").toArray() : A{j.value("path")};
+        require(!paths.empty(), "Selecciona archivos para importar");
+        Scene next = s;
         bool rig = false;
-        auto models = loadModel(j["path"].toString(), rig);
-        for (auto &m : models)
-            s.append(m);
-        s.frame();
+        for (const auto &item : paths) {
+            const auto file = item.toString();
+            require(!file.isEmpty(), "Ruta de importación vacía");
+            const auto suffix = QFileInfo(file).suffix().toLower();
+            if (suffix == "dgo" || suffix == "dgx") {
+                appendObjects(next, file, suffix == "dgx");
+            } else {
+                bool hasRig = false;
+                const auto models = loadModel(file, hasRig);
+                for (const auto &mesh : models)
+                    next.append(mesh);
+                rig |= hasRig;
+            }
+        }
+        next.frame();
+        s = std::move(next);
         auto result = s.stats();
         if (rig)
             result["warning"] = "Importación estática. Se omiten huesos, animación y morphs.";
@@ -359,6 +407,38 @@ J execute(Scene &s, J j) {
         for (auto &m : s.meshes)
             r.append(m.update());
         return {{"results", r}};
+    }
+    if (cmd == "object.transform") {
+        require(s.anatomy.profile.isEmpty(), "Transforma el conjunto en Objetos");
+        QSet<QString> names;
+        for (const auto &name : j.value("objects").toArray()) {
+            require(!name.toString().isEmpty(), "Nombre de objeto inválido");
+            names.insert(name.toString());
+        }
+        require(!names.empty(), "Selecciona los objetos de la pieza");
+        const V move = j.contains("offset") ? vec(j.value("offset")) : V{};
+        const V turn = j.contains("rotation") ? vec(j.value("rotation")) : V{};
+        const V scale = j.contains("scale") ? vec(j.value("scale")) : V(1, 1, 1);
+        require(scale.x() > 0 && scale.y() > 0 && scale.z() > 0, "Escala inválida");
+        // Use a common pivot in world space without merging or rewriting the meshes.
+        Scene group;
+        for (const auto &mesh : std::as_const(s.meshes))
+            if (names.contains(mesh.name))
+                group.meshes.append(mesh);
+        require(group.meshes.size() == names.size(), "Objeto desconocido");
+        group.frame();
+        const auto center = group.cam.target;
+        const auto rotation = QQuaternion::fromEulerAngles(turn);
+        for (auto &mesh : s.meshes) {
+            if (!names.contains(mesh.name))
+                continue;
+            auto &t = mesh.transform;
+            t.position = center + move + rotation.rotatedVector((t.position - center) * scale);
+            if (!turn.isNull())
+                t.rotation = (rotation * QQuaternion::fromEulerAngles(t.rotation)).toEulerAngles();
+            t.scale *= scale;
+        }
+        return {{"objects", int(names.size())}};
     }
     if (cmd == "object.duplicate" || cmd == "object.delete")
         require(s.anatomy.profile.isEmpty(), "Esta operación solo está disponible en Objetos");

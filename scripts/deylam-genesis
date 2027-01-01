@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-binary="$root/build/release/deylam-genesis"
+binary="$root/Compiler/build/release/deylam-genesis"
 if [ ! -x "$binary" ]; then
-  (cd "$root" && cmake --preset release && cmake --build --preset release)
+  (cd "$root/Compiler" && cmake --preset release && cmake --build --preset release)
 fi
 # A local driver can bridge an NVIDIA package upgrade until the next boot.
 # Never load it with a different kernel module or override a matching system driver.

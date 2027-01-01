@@ -1,5 +1,5 @@
 #pragma once
-#include "intelligence.h"
+#include "references/intelligence.h"
 #include <functional>
 
 namespace deylam {

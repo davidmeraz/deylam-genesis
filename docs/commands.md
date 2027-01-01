@@ -3,13 +3,24 @@
 La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un archivo con un array de esos objetos. Las rutas relativas se resuelven desde el directorio de ejecución. Con `--quit` se escribe un resultado JSON por operación, con ok y datos o error, y se cierra al terminar. Un fallo de comando detiene el lote con código 1. Se necesita sesión gráfica incluso en modo de lote. Las operaciones de archivo pueden sobrescribir el destino. Revisa los scripts antes de ejecutarlos.
 
 ```sh
-./scripts/deylam-genesis --script examples/demo.json --quit
+./scripts/deylam-genesis --script tests/support/expressions.json --quit
 ```
+
+El doble clic desde Analyzer usa `--preview` para mostrar un documento o una pieza en el visor 3D de Genesis. Arrastra para girar, usa la rueda para acercarte y pulsa **Abrir como proyecto** para editar. Cerrar la vista previa descarta la vista sin guardar cambios. La terminal permite elegir entre la vista previa y la edición directa.
+
+```sh
+./scripts/deylam-genesis --preview "/ruta/al/personaje/personaje.dgp"
+./scripts/deylam-genesis --preview "/ruta/al/personaje/Rigs/Original.dgr"
+```
+
+Al abrir un esqueleto `.dgr` desde `Rigs/`, Genesis usa el único personaje `.dgc` de la carpeta hermana `Base/`, si existe. La vista previa muestra los huesos sobre el cuerpo. **Abrir como proyecto** activa el espacio de rig en una copia sin guardar. Si hay varias bases, Genesis pide elegir una.
+
+Genesis aplica la pieza en una ventana independiente sobre una copia sin guardar. Busca en las carpetas superiores un `.dgp` con el nombre de la carpeta o un único archivo `.dgp` o `.dgc`. Si hay dudas, pide elegir un personaje. En modo de lote devuelve un error en ese caso. Para conservar la combinación, guarda un documento nuevo.
 
 | Operación | Parámetros |
 |---|---|
 | scene.stats | Devuelve nombres, polígonos y vértices |
-| scene.import | path de una malla estática |
+| scene.import | `path` de un modelo estático, objeto .dgo o pieza .dgx. Usa `paths` con varias rutas para importarlas en una sola operación. |
 | scene.select | object por nombre y vertices opcional con índices desde cero |
 | scene.export | path con extensión .obj o .glb |
 | mesh.create | type entre cube, plane, cylinder, sphere y sculpt_sphere. Admite name, size en metros y beside |
@@ -18,6 +29,7 @@ La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un 
 | mesh.transform | Igual que move_vertices con rotation en grados y scale XYZ opcionales alrededor del centro de selección |
 | mesh.validate | Devuelve aislados, degenerados, aristas con más de dos caras y bordes abiertos por pieza |
 | object.set | object y una o más propiedades entre position, rotation, scale y visible |
+| object.transform | `objects` con los nombres de las mallas. `offset`, `rotation` en grados y `scale` positiva son vectores XYZ opcionales. Aplica cambios relativos alrededor del centro del grupo. |
 | object.duplicate | Copia la pieza activa o la indicada en object a la derecha de la escena y selecciona la copia |
 | object.delete | Elimina la pieza activa, la indicada en object o una lista de nombres en objects, junto con sus materiales. Si falla una pieza, se conserva el conjunto. |
 | camera.set | view entre front, side (perfil izquierdo), sideRight (perfil derecho), back, top y orbit |
@@ -26,7 +38,7 @@ La consola acepta un objeto JSON por línea. El parámetro `--script` acepta un 
 | view.capture | path PNG del visor |
 | history.undo y history.redo | Retroceder o avanzar un paso |
 | project.new | Reiniciar la escena |
-| project.open y project.save | path de proyecto .dgen. Máximo de 256 MiB por archivo interno y 512 MiB en total, medidos sin comprimir. Si se supera un límite al guardar, se conserva el archivo anterior. |
+| project.open y project.save | path de un [documento Genesis](#formatos-de-archivo). Máximo de 256 MiB por archivo interno y 512 MiB en total, medidos sin comprimir. Si se supera un límite al guardar, se conserva el archivo anterior. |
 
 ```json
 {"command":"mesh.move_vertices","object":"Body","vertices":[120,121,122],"offset":[0.01,0,0],"symmetry":true}
@@ -48,7 +60,7 @@ En modo interactivo los cambios pendientes se consultan antes de reemplazar el p
 - `symmetry` refleja la zona en X local. Si se omite, se utiliza la simetría de la escena.
 - `grab` requiere además `offset` como desplazamiento XYZ local.
 
-Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","enabled":true}`. El modo y los ajustes del pincel son temporales. El ejemplo `examples/sculpt.json` crea una esfera con tres impresiones y deja el panel abierto.
+Para activar el panel en una sesión interactiva usa `{"command":"sculpt.mode","enabled":true}`. El modo y los ajustes del pincel son temporales.
 
 ## Topología
 
@@ -95,7 +107,7 @@ En **Objetos → Báculo** elige un elemento para crear un báculo de 1,83 m. Ca
 ```json
 [
   {"command":"staff.create","element":"light"},
-  {"command":"project.save","path":"Alba.dgen"},
+  {"command":"project.save","path":"Alba.dgp"},
   {"command":"scene.export","path":"Alba.glb"}
 ]
 ```
@@ -124,12 +136,12 @@ Puedes cambiar la altura del líquido con `fill` (entero de 25 a 90) y el tinte 
   {"command":"potion.create"},
   {"command":"potion.create","preset":"sapphire","fill":55},
   {"command":"potion.create","preset":"lunar","color":"#19dfdc"},
-  {"command":"project.save","path":"Pociones.dgen"},
+  {"command":"project.save","path":"Pociones.dgp"},
   {"command":"scene.export","path":"Pociones.glb"}
 ]
 ```
 
-Con Celestial activo, el visor dibuja el borde del líquido (`aura`), la esencia (`essence`) y el cristal (`glass`). Los proyectos anteriores conservan las piezas decorativas que ya tenían. El GLB conserva las piezas y usa materiales con transparencia y emisión. Los reflejos, la mezcla aditiva y el degradado se calculan en Genesis. Para seguir editando la poción, abre el archivo `.dgen`.
+Con Celestial activo, el visor dibuja el borde del líquido (`aura`), la esencia (`essence`) y el cristal (`glass`). Los proyectos anteriores conservan las piezas decorativas que ya tenían. El GLB conserva las piezas y usa materiales con transparencia y emisión. Los reflejos, la mezcla aditiva y el degradado se calculan en Genesis. Para seguir editando la poción, abre el archivo `.dgp`.
 
 ## Espacios y cuerpo
 
@@ -242,7 +254,7 @@ En consola, `{"command":"anatomy.footCheck","side":"left","pose":"ankleFlex"}` i
 
 ### Taller de manos
 
-Con un cuerpo nativo vinculado, abre `{"command":"workspace.set","name":"hands"}`. Al abrir un proyecto, el editor busca `referencia/Manos.png` en la carpeta del documento. La lámina debe tener fondo uniforme y cuatro dibujos verticales separados por márgenes. El orden horizontal es dorso, palma, perfil del pulgar y perfil del meñique. En dorso y palma se espera el pulgar a la izquierda del dibujo. La guía se refleja según el lado. La alineación inicial usa la punta del dedo medio en reposo. La imagen y sus ajustes manuales son ayudas de sesión externas al archivo `.dgen`.
+Con un cuerpo nativo vinculado, abre `{"command":"workspace.set","name":"hands"}`. Al abrir un proyecto, el editor busca `referencia/Manos.png` en la carpeta del documento. La lámina debe tener fondo uniforme y cuatro dibujos verticales separados por márgenes. El orden horizontal es dorso, palma, perfil del pulgar y perfil del meñique. En dorso y palma se espera el pulgar a la izquierda del dibujo. La guía se refleja según el lado. La alineación inicial usa la punta del dedo medio en reposo. La imagen y sus ajustes manuales son ayudas de sesión externas al archivo `.dgp`.
 
 En MCP conectado, llama a `genesis_view` con `{"workspace":"hands","handSide":"right","handView":"dorsal","handOverlay":true}`. Usa `left` o `right` y elige `dorsal`, `palm`, `thumb` o `little`. Las pruebas temporales de `armTest` admiten `normal`, `spread`, `grip`, `wristFlex`, `wristExtend`, `opposition` y `pinch`. La cámara es local a la mano y el clip conserva sus claves.
 
@@ -449,7 +461,7 @@ Se priorizan las vistas `body_*` y luego las de la lámina `head_*`. Si faltan a
 
 ## Identidad
 
-El ejemplo [identity.json](../examples/identity.json) parte de una escena vacía. En una base nativa existente usa `identity.create` sin perfil. La escena debe conservar su vínculo original con Anatomy.
+En una base nativa existente usa `identity.create` sin perfil. La escena debe conservar su vínculo original con Anatomy.
 
 ```json
 [
@@ -543,9 +555,9 @@ El control **Rostro → Rasgos angulares** ajusta los trazos sobre la piel. La a
 {"command":"identity.set","values":{"useSculptedHead":true,"angular":100,"anime":100,"spacing":108,"tilt":62,"width":98,"opening":78,"upperLid":-52,"lowerLid":-15,"lash":84,"iris":84,"gazeY":-17,"inkColor":"#352222","irisColor":"#abad79","skinColor":"#f2c6ac","smile":-26,"mouth":94}}
 ```
 
-Para probar los controles en un rostro existente usa `{"command":"identity.set","values":{"jawAngle":-20,"cheeks":15,"chinWidth":-42,"chinLength":40,"chinDepth":7,"upperLid":-25,"lowerLid":-22,"lash":115}}`. Los proyectos anteriores reciben valores neutros para los nuevos controles. [expressions.json](../examples/expressions.json) permite probar el ciclo de expresiones con `--replay`.
+Para probar los controles en un rostro existente usa `{"command":"identity.set","values":{"jawAngle":-20,"cheeks":15,"chinWidth":-42,"chinLength":40,"chinDepth":7,"upperLid":-25,"lowerLid":-22,"lash":115}}`. Los proyectos anteriores reciben valores neutros para los nuevos controles. [expressions.json](../tests/support/expressions.json) permite probar el ciclo de expresiones con `--replay`.
 
-Para seguir editando usa project.save con un destino .dgen. scene.export guarda únicamente la geometría y los colores actuales. La opción activeOnly omite las otras capas del rostro.
+Para seguir editando usa project.save con un destino .dgp. scene.export guarda únicamente la geometría y los colores actuales. La opción activeOnly omite las otras capas del rostro.
 
 ## Cabello
 
@@ -555,7 +567,7 @@ En **Cabello → Referencia 2 × 2**, abre la lámina y elige la altura de la pr
 {"command":"strands.references","path":"Cabello.png","splitY":45}
 ```
 
-El ejemplo [strands.json](../examples/strands.json) crea un personaje completo. Al trabajar sobre una base nativa editable, omite `profile` para conservar el cuerpo y el rostro actuales.
+Al trabajar sobre una base nativa editable, omite `profile` para conservar el cuerpo y el rostro actuales.
 
 ```json
 [
@@ -736,11 +748,11 @@ Los contactos aproximan las piernas y el calzado con cápsulas. Comprueba manual
 
 Los controles numéricos aceptan enteros. Las distancias de corte se refieren a la base de 180 cm y se escalan con la estatura. La holgura usa milímetros de referencia y el largo usa centímetros.
 
-`{"command":"scene.export","path":"vestuario.glb","wardrobeOnly":true}` exporta todas las piezas del conjunto activo, incluidas las ocultas en el árbol. No se puede combinar con `activeOnly`. Guarda los parámetros editables mediante project.save en un archivo .dgen.
+`{"command":"scene.export","path":"vestuario.glb","wardrobeOnly":true}` exporta todas las piezas del conjunto activo, incluidas las ocultas en el árbol. No se puede combinar con `activeOnly`. Guarda los parámetros editables mediante project.save en un archivo .dgp.
 
 ## Celestial
 
-[celestial.json](../examples/celestial.json) crea un personaje y ajusta su retrato. Este lote aplica luz y cambia una pieza de un proyecto de Atelier abierto.
+Este lote aplica luz y cambia una pieza de un proyecto de Atelier abierto.
 
 ```json
 [
@@ -781,7 +793,7 @@ Los controles numéricos aceptan enteros. Las distancias de corte se refieren a 
 
 **Material por pieza** admite role (cloth, skin, hair, metal, gem, leather, eye, ink y, para objetos estáticos, glass, elixir, essence, aura, cabochon o polished), color (#RRGGBB), shine y emission (enteros de 0 a 100) y outline (booleano). Un cambio parcial conserva las propiedades que ya se editaron. El resto sigue el tipo de acabado y el color de la malla. El proyecto conserva los ajustes por nombre, incluso si una prenda se oculta o se regenera. Si otra pieza reutiliza ese nombre, heredará sus ajustes.
 
-En un proyecto anterior utiliza celestial.apply o activa enabled mediante celestial.set para visualizar los cambios. Al desactivar enabled se recuperan también los colores originales en la exportación. GLB incluye el nombre de pieza y acabado, color, metalicidad, rugosidad y emisión aproximadas. OBJ utiliza el color difuso. Las bandas, el contorno y la iluminación del visor se conservan en el .dgen y se ven en las capturas PNG.
+En un proyecto anterior utiliza celestial.apply o activa enabled mediante celestial.set para visualizar los cambios. Al desactivar enabled se recuperan también los colores originales en la exportación. GLB incluye el nombre de pieza y acabado, color, metalicidad, rugosidad y emisión aproximadas. OBJ utiliza el color difuso. Las bandas, el contorno y la iluminación del visor se conservan en el .dgp y se ven en las capturas PNG.
 
 ### Líneas anatómicas
 
@@ -807,7 +819,7 @@ Los puntos se expresan en coordenadas locales relativas al origen anatómico, a 
 
 ## Motion
 
-[Ejemplo ejecutable](../examples/motion.json) para una escena vacía. El siguiente lote parte de un personaje nativo con el vínculo de Anatomía activo.
+El siguiente lote parte de un personaje nativo con el vínculo de Anatomía activo.
 
 ```json
 [
@@ -937,7 +949,7 @@ El proyecto contiene las pistas adaptadas y el desplazamiento relativo al primer
 {"command":"motion.blend","clip":"wave","scope":"arms","mode":"window","amount":85,"start":6,"end":46}
 {"command":"motion.blend","amount":70,"offset":3,"sync":true}
 {"command":"motion.unblend"}
-{"command":"motion.blend","path":"/datos/otra-toma.dgen","scope":"full","mode":"transition","start":12,"end":40}
+{"command":"motion.blend","path":"/datos/otra-toma.dgp","scope":"full","mode":"transition","start":12,"end":40}
 ```
 
 `motion.blend` necesita un clip activo. Selecciona una segunda toma con `clip` (los mismos nombres que en `motion.create`) o con `path` para leer otro proyecto local. El editor guarda una copia de la animación de origen y usa las proporciones del personaje activo. Solo se admite una capa adicional. Si omites ambos campos, se editan los parámetros de la mezcla actual. `motion.unblend` recupera el clip base. La curva azul del indicador de tiempo muestra la influencia.
@@ -1099,7 +1111,7 @@ La tabla del mapa cuenta los triángulos que pierden o ganan más del 30 % de su
 
 En la consola, `{"command":"motion.strain","frame":12}` devuelve `frame`, `threshold` y `regions` sin cambiar la pose ni el historial. Cada región (`shoulders`, `elbows`, `knees`, `ankles`, `toes`, `hips`) devuelve los recuentos `samples`, `compressed`, `stretched` y `collapsed`. Este último cuenta los triángulos comprimidos que conservan menos del 30 % del área original. Si omites `frame`, se usa el cuadro actual. La tabla del visor también evalúa las poses intermedias durante la reproducción.
 
-[Ejemplo de pinza y oposición](../examples/hand-gestures.json) para una escena vacía. Con un clip activo puedes enviar por consola o en `genesis_edit` una operación como `{"command":"motion.handPose","side":"right","pose":"pinch","strength":90,"frame":18}`. Reemplaza solo las claves de los dedos elegidos en ese fotograma. El control de intensidad interpola desde la rotación neutra. La pinza estima la flexión del índice a partir del alcance del pulgar. Revisa el contacto después de esculpir o cambiar proporciones.
+Con un clip activo puedes enviar por consola o en `genesis_edit` una operación como `{"command":"motion.handPose","side":"right","pose":"pinch","strength":90,"frame":18}`. Reemplaza solo las claves de los dedos elegidos en ese fotograma. El control de intensidad interpola desde la rotación neutra. La pinza estima la flexión del índice a partir del alcance del pulgar. Revisa el contacto después de esculpir o cambiar proporciones.
 
 Los pivotes `Thumb.1`, `Thumb.2` y `Thumb.3` con sufijo de lado representan CMC, MCP e IP. El GLB animado añade un nodo terminal `.Tip` bajo la última falange de cada dedo de las manos y los pies. Estos extremos siguen al hueso padre y quedan fuera de los 83 huesos animables.
 
@@ -1143,18 +1155,18 @@ Las claves se suman como rotaciones locales a la acción del clip. Cada articula
 
 El rig incorpora `Clavicle.L` y `Clavicle.R` entre el pecho y los brazos. Al elevar el brazo más de 4° por encima de la horizontal, la clavícula absorbe el 40 % del exceso hasta 24°. El brazo compensa el giro automático para conservar su dirección. Las claves manuales de la clavícula se suman al movimiento. Los clips antiguos se leen por nombre. Para los dedos de la mano usa `Thumb`, `Index`, `Middle`, `Ring` o `Little`, el segmento de 1 a 3 desde la palma y el lado `L` o `R`, separados por puntos. Por ejemplo, en un clip activo, `{"command":"motion.key","frame":0,"bone":"Index.2.L","rotation":[12,0,0]}` crea una clave del índice izquierdo. Si un importador externo depende de índices fijos, actualiza la asignación por nombre.
 
-El archivo .dgen guarda en motion.json el clip, la duración, la interpolación, el fotograma, las claves y los ajustes físicos. Las demás animaciones guardadas están en clips.json, que es opcional. Las versiones anteriores del programa abren el proyecto con la animación activa, pero al guardarlo descartan las otras. Los pesos y las transformaciones se recalculan con las proporciones actuales. Si se pierde el vínculo nativo, se conserva el clip y se desactiva su evaluación. Para recuperar el vínculo deshaz la edición o abre una copia previa. La exportación animada muestrea las rotaciones y la traslación de la pelvis, con una muestra final que repite la primera. scene.export mantiene su comportamiento estático.
+El archivo .dgp guarda en motion.json el clip, la duración, la interpolación, el fotograma, las claves y los ajustes físicos. Las demás animaciones guardadas están en clips.json, que es opcional. Las versiones anteriores del programa abren el proyecto con la animación activa, pero al guardarlo descartan las otras. Los pesos y las transformaciones se recalculan con las proporciones actuales. Si se pierde el vínculo nativo, se conserva el clip y se desactiva su evaluación. Para recuperar el vínculo deshaz la edición o abre una copia previa. La exportación animada muestrea las rotaciones y la traslación de la pelvis, con una muestra final que repite la primera. scene.export mantiene su comportamiento estático.
 
 ## Intelligence
 
-El [ejemplo del elfo](../examples/intelligence.json) usa tres archivos locales que se mantienen fuera de Git. Sustituye las rutas por tus vistas. Las imágenes se procesan en memoria y se guardan en la sección de referencias del .dgen.
+El siguiente ejemplo usa tres archivos locales que se mantienen fuera de Git. Sustituye las rutas por tus vistas. Las imágenes se procesan en memoria y se guardan en la sección de referencias del .dgp.
 
 ```json
 [
     {"command":"intelligence.load","front":"vistas/frente.png","side":"vistas/perfil.png","back":"vistas/espalda.png"},
     {"command":"intelligence.analyze","profile":"female"},
     {"command":"intelligence.fit","profile":"female","strength":75,"height":168,"pose":true},
-    {"command":"project.save","path":"base.dgen"}
+    {"command":"project.save","path":"base.dgp"}
 ]
 ```
 
@@ -1291,7 +1303,7 @@ Las fotos se dibujan en segundo plano y se guardan en la caché del usuario hast
 
 **Nuevo personaje** (`Ctrl+Shift+N`) sigue cuatro pasos. Los tres primeros son páginas de **Inicio**, sin abrir el editor:
 
-1. **Base:** elige el cuerpo de un proyecto, uno de fábrica u otro `.dgen`, y escribe el nombre. Se copian su cuerpo, su esqueleto y sus animaciones. Su rostro y sus láminas quedan en el proyecto original: una base se muestra y se usa sin rostro, y cada personaje crea el suyo. El personaje se guarda en `Genesis Projects/<nombre>/<nombre>.dgen`. Una carpeta existente no se sobrescribe.
+1. **Base:** elige el cuerpo de un proyecto, uno de fábrica u otro documento Genesis, y escribe el nombre. Se copian su cuerpo, su esqueleto y sus animaciones. Su rostro y sus láminas quedan en el proyecto original: una base se muestra y se usa sin rostro, y cada personaje crea el suyo. El personaje se guarda en `Genesis Projects/<nombre>/<nombre>.dgp`. Una carpeta existente no se sobrescribe.
 2. **Referencias:** describe al personaje, aprueba un ejemplo y dibuja sus vistas en la [mesa de referencias](#mesa-de-referencias). **Seguir sin dibujos** pasa al armado, y **Seguir con estos dibujos** usa los que ya existen.
 3. **Armado:** elige rostro, cabello, ropa, colores y animación entre los estilos incluidos y la biblioteca. El personaje empieza sin rostro: elige uno de la biblioteca o **Rostro inicial**, o créalo después en **Cabeza → Rostro** con **Crear rostro**. Pulsa **Piel**, **Tela** u otro color y haz clic en el dibujo para tomarlo.
 4. **Modelado:** trabaja en el editor con los dibujos detrás del modelo.
@@ -1305,29 +1317,73 @@ Los dibujos son guías visuales. Genesis no los convierte en geometría: la form
 En la consola, con un proyecto vacío:
 
 ```json
-{"command":"character.create","base":"male","face":"/ruta/Rostro.dgpiece","hair":"style:vivo","outfit":"style:hooded","clips":["/ruta/Correr.dgpiece"],"palette":{"skinColor":"#d9a883","hair":"#442211","outfit":{"fabric":"#223344"}}}
+{"command":"character.create","base":"male","face":"/ruta/Rostro.dgpiece","hair":"style:vivo","outfit":"style:hooded","clips":["/ruta/Correr.dga"],"palette":{"skinColor":"#d9a883","hair":"#442211","outfit":{"fabric":"#223344"}}}
 ```
 
-`base` admite `male`, `female` o un `.dgen`. Cada parte admite la ruta de una pieza, `style:<nombre>` y `none`. En `face`, `style:base` es el rostro inicial. Una parte omitida queda como en la base; si la base no tiene rostro, se crea el inicial.
+`base` admite `male`, `female` o un documento Genesis. Cada parte admite la ruta de una pieza, `style:<nombre>` y `none`. En `face`, `style:base` es el rostro inicial. Una parte omitida queda como en la base; si la base no tiene rostro, se crea el inicial.
+
+## Formatos de archivo
+
+Usa **Archivo → Guardar como…** para elegir el formato. **Guardar** conserva la ruta de un documento abierto, incluidos los antiguos. Para convertir una copia, elige un nombre nuevo y la extensión de destino. Cambiar el nombre en el explorador no convierte el contenido.
+
+| Extensión | Uso |
+|---|---|
+| `.dgp` | Proyecto editable de Genesis. Es el formato predeterminado de los nuevos proyectos y guarda la escena actual con sus recursos integrados. Las escenas hermanas y la mesa externa se mantienen en su carpeta. |
+| `.dgs` | Escena editable con una o varias mallas, o una escena vacía. |
+| `.dgc` | Personaje con cuerpo vinculado y sus elementos editables. |
+| `.dgo` | Un objeto de una sola malla sin personaje. |
+| `.dgx` | Pieza compuesta de dos o más mallas editables sin personaje. Incluye la geometría y los materiales. |
+| `.dgen` | Documento clásico que se puede seguir leyendo y escribiendo. |
+
+Los documentos comparten el contenedor ZIP de formato 1. Las cinco extensiones nuevas indican el tipo en `manifest.json`. Si varios documentos coinciden con el nombre de la carpeta, Inicio elige primero el proyecto, después el personaje, la escena, la pieza compuesta, el objeto y finalmente el documento clásico.
+
+```json
+[
+  {"command":"mesh.create","type":"cube"},
+  {"command":"project.save","path":"Cube.dgo"},
+  {"command":"project.save","path":"Studio.dgs"},
+  {"command":"project.save","path":"Studio.dgp"}
+]
+```
+
+### Piezas compuestas
+
+En un documento vacío de **Objetos**, selecciona varios archivos con **Archivo → Importar** y elige **Archivo → Guardar como… → Pieza compuesta (*.dgx)**. Abrir el documento permite editar las mallas por separado. Importarlo en otro documento de objetos añade una copia del conjunto con sus posiciones y materiales. El archivo no mantiene vínculos con los originales. Si algún archivo falla, se cancela toda la importación.
+
+```json
+[
+  {"command":"scene.import","paths":["Hood.dgo","Hood Lining.dgo","Hood Trim.dgo"]},
+  {"command":"project.save","path":"Hood.dgx"}
+]
+```
+
+En el visor de Objetos, pulsa **Ctrl+A** para seleccionar las mallas visibles. Usa **G** para mover, **R** para rotar y **S** para escalar la selección. Haz clic en una malla para volver a editarla por separado.
+
+Para reutilizarla en otra escena de objetos, ejecuta `{"command":"scene.import","path":"Hood.dgx"}`. Un conjunto de vestuario `.dgw` conserva sus propios ajustes y no se actualiza al editar una pieza compuesta.
 
 ## Biblioteca de piezas
 
-Una pieza es un archivo `.dgpiece` con una parte de un personaje y su miniatura. El editor las guarda en `Biblioteca`, dentro de la carpeta de proyectos, y las muestra en **Herramientas · Biblioteca de piezas** (`Ctrl+Shift+B`). La miniatura es la vista del visor en el momento de guardar.
+Una pieza guarda un recurso reutilizable y puede incluir una miniatura. La biblioteca elige la [extensión](#formatos-de-archivo) según el recurso. El editor las guarda en `Biblioteca`, dentro de la carpeta de proyectos, y las muestra en **Herramientas · Biblioteca de piezas** (`Ctrl+Shift+B`). La miniatura es la vista del visor en el momento de guardar.
 
 ```json
-{"command":"piece.save","kind":"outfit","name":"Manto oscuro","path":"/ruta/Manto oscuro.dgpiece"}
-{"command":"piece.apply","path":"/ruta/Manto oscuro.dgpiece"}
+{"command":"piece.save","kind":"outfit","name":"Manto oscuro","path":"/ruta/Manto oscuro.dgw"}
+{"command":"piece.apply","path":"/ruta/Manto oscuro.dgw"}
 ```
 
 | kind | Contenido | Al aplicar |
 | --- | --- | --- |
-| face | Rasgos, ojos y color de iris y tinta | Crea el rostro si falta. Conserva la piel y la cabeza esculpida del cuerpo que la recibe |
-| hair | Peinado, guías, color y materiales | Reemplaza el peinado y vuelve a fijar las raíces ancladas |
-| outfit | Conjunto, ajustes, tintes y materiales | Corta de nuevo la ropa sobre el cuerpo |
-| colors | Piel, iris, tinta, cabello y tintes de la ropa | Cambia solo las partes que existen |
-| clip | Animación activa con sus ajustes | La añade a las animaciones guardadas. Con un clip en pantalla no lo reemplaza. Un nombre repetido recibe un número |
+| face · `.dgpiece` | Rasgos, ojos y color de iris y tinta | Crea el rostro si falta. Conserva la piel y la cabeza esculpida del cuerpo que la recibe |
+| material · `.dgm` | Color y acabado de la malla activa | Sustituye el material de la malla seleccionada |
+| rig · `.dgr` | Ajustes del esqueleto y pivotes | Conserva el clip activo |
+| texture · `.dgt` | Imagen PNG de la referencia frontal | Actualiza la referencia frontal. No aplica un mapa UV |
+| hair · `.dgh` | Peinado, guías, color y materiales | Reemplaza el peinado y vuelve a fijar las raíces ancladas |
+| outfit · `.dgw` | Conjunto, ajustes, tintes y materiales | Corta de nuevo la ropa sobre el cuerpo |
+| colors · `.dgpiece` | Piel, iris, tinta, cabello y tintes de la ropa | Cambia solo las partes que existen |
+| clip · `.dga` | Animación activa con sus ajustes | La añade a las animaciones guardadas. Con un clip en pantalla no lo reemplaza. Un nombre repetido recibe un número |
 
-La pieza necesita un cuerpo nativo sin cambios manuales en la malla. Si no se puede aplicar, el personaje no cambia. `piece.save` reemplaza el archivo de la ruta indicada. La escultura del cuerpo y los cambios de proporciones no forman parte de ninguna pieza.
+Usa **Archivo → Aplicar pieza desde archivo…** para cargar una pieza fuera de la biblioteca. Las piezas antiguas `.dgpiece` siguen siendo válidas. También puedes usar un `.dga` como segunda toma de `motion.blend`.
+
+Salvo los materiales y las texturas, las piezas necesitan un cuerpo nativo sin cambios manuales en la malla. Si no se puede aplicar, el personaje no cambia. `piece.save` reemplaza el archivo de la ruta indicada. La escultura del cuerpo y los cambios de proporciones no forman parte de ninguna pieza.
 
 ## Servidor MCP local
 
@@ -1339,9 +1395,8 @@ La pieza necesita un cuerpo nativo sin cambios manuales en la malla. Si no se pu
 El primer comando inicia una sesión de Codex CLI con el servidor registrado solo en esa ejecución. El segundo consulta la configuración efectiva. Para otros clientes configura el transporte stdio con la ruta absoluta de scripts/deylam-genesis-mcp. Opcionalmente proporciona los argumentos --root y la ruta de una carpeta existente. Sin carpeta se usa la [carpeta de proyectos](#carpeta-de-proyectos). Al indicar `--root` se usa una sesión independiente sin interfaz. También se puede compilar solo el servidor y usar el binario directamente.
 
 ```sh
-cmake --preset release
-cmake --build --preset release --target deylam-genesis-mcp
-./build/release/deylam-genesis-mcp --root
+(cd Compiler && cmake --preset release && cmake --build --preset release --target deylam-genesis-mcp)
+./Compiler/build/release/deylam-genesis-mcp --root
 ```
 
 En el escritorio, el lanzador se conecta al documento activo. Una sesión sin interfaz mantiene su propia escena y debe guardarse antes de cerrar el cliente. Las rutas de herramientas son relativas a la carpeta de trabajo. No se permite salir de ella, escribir sobre archivos existentes ni abrir enlaces simbólicos finales. Usa proyectos de confianza y guarda cambios en nombres nuevos.
@@ -1361,9 +1416,9 @@ En el escritorio, el lanzador se conecta al documento activo. Una sesión sin in
 | genesis_polish | Parámetros de `anatomy.polish` con `preview:true` predeterminado. `review:true` añade las comparaciones visuales en el editor con Cuerpo activo |
 | genesis_turntable | Solo con editor. Devuelve ocho PNG y restaura la cámara y el modo de vistas |
 | genesis_edit | commands con 1 a 16 operaciones, incluida anatomy.sculpt. Si una falla, el lote se descarta. Consulta tools/list para ver las operaciones admitidas |
-| genesis_piece | operation save o apply y path de un .dgpiece. save requiere kind y name y no sobrescribe |
-| genesis_open | path de un .dgen. Reemplaza la escena de esta sesión |
-| genesis_save | path de un nuevo .dgen sin miniatura |
+| genesis_piece | operation save o apply y path de pieza. save requiere kind y name y no sobrescribe |
+| genesis_open | path de un documento Genesis. Reemplaza la escena de esta sesión |
+| genesis_save | path de un documento Genesis nuevo sin miniatura |
 | genesis_export | path de un nuevo GLB. Usa animated true para incluir el clip de Motion, con allClips true para todas las animaciones guardadas, o bodyOnly true para la base estática |
 | genesis_view | Solo con editor. workspace elige el espacio. reliefMap activa el mapa de relieve. bodyPose alterna la pose del clip en Cuerpo. armTest permite probar brazos, muñecas y dedos. legTest permite probar piernas, tobillos y dedos del pie. region puede ser current, full, portrait, shoulders, neckBase, pelvis, legs, handLeft, handRight, footLeft, footRight o face. view admite front, side, back, top y orbit. hideHair activa o desactiva la ocultación temporal del cabello |
 | genesis_compare | Devuelve el informe y un PNG por vista medida, en el orden front, side, back, top, sideRight, bottom, quarterFront y quarterBack. Admite outfit, motion, tpose, head y body. Con editor, show activa el panel en la misma ventana |
@@ -1373,7 +1428,7 @@ El servidor intercambia JSON-RPC 2.0 mediante [stdio](https://modelcontextprotoc
 
 ## Vista en vivo y repetición
 
-En el escritorio, abre `./scripts/deylam-genesis` una vez. El indicador **MCP disponible** señala que el editor acepta conexiones del usuario local. Al volver a ejecutar el lanzador normal se solicita activar la misma ventana. Si indicas un archivo al volver a ejecutarlo, debe ser un proyecto .dgen dentro de la [carpeta de proyectos](#carpeta-de-proyectos) y el editor debe estar sin cambios pendientes.
+En el escritorio, abre `./scripts/deylam-genesis` una vez. El indicador **MCP disponible** señala que el editor acepta conexiones del usuario local. Al volver a ejecutar el lanzador normal se solicita activar la misma ventana. Si indicas un archivo al volver a ejecutarlo, debe ser un [documento Genesis](#formatos-de-archivo) dentro de la [carpeta de proyectos](#carpeta-de-proyectos) y el editor debe estar sin cambios pendientes.
 
 El cliente stdio se conecta al editor en cada llamada. Si el editor está cerrado, abre la aplicación y repite la llamada. Cerrar el cliente deja abierta la escena. Para comprobar qué documento se va a modificar, consulta `genesis_inspect` antes de editar. Todas las conexiones al mismo directorio de proyectos comparten el estado del visor. Si una llamada se rechaza durante un arrastre o mientras hay un diálogo abierto, repítela al terminar.
 
@@ -1382,10 +1437,10 @@ El cliente stdio se conecta al editor en cada llamada. Si el editor está cerrad
 3. Solicita `genesis_capture` para revisar los cambios desde la cámara actual. La captura incluye el área 3D del editor, sin el resto del escritorio.
 4. Usa **Ctrl+Z** para deshacer o **Ctrl+S** para guardar en el editor. `genesis_save` escribe una copia nueva y deja activo el documento actual. `genesis_open` rechaza reemplazarlo si tiene cambios pendientes.
 
-Para probar el visor sin iniciar un cliente MCP, reproduce los 13 pasos del elfo desde la raíz del repositorio. El archivo es una lista JSON de 1 a 16 operaciones admitidas por `genesis_edit`. La repetición parte de una escena vacía y no guarda un proyecto.
+Para probar el visor sin iniciar un cliente MCP, reproduce la secuencia de expresiones desde la raíz del repositorio. El archivo es una lista JSON de 1 a 16 operaciones admitidas por `genesis_edit`. La repetición parte de una escena vacía y no guarda un proyecto.
 
 ```sh
-./scripts/deylam-genesis --replay examples/live.json
+./scripts/deylam-genesis --replay tests/support/expressions.json
 ```
 
 Para activar la interfaz desde un cliente stdio que filtra el entorno, permite que el servidor herede las variables del escritorio. En Codex, incluye esta línea en la sección `[mcp_servers.deylam-genesis]` y reinicia la sesión.
@@ -1597,3 +1652,19 @@ Usa una carpeta con la estructura descrita arriba. Revisa las alturas propuestas
   {"command":"atlas.validate","suite":true}
 ]
 ```
+
+## Pruebas por área
+
+Desde la raíz del repositorio, compila el preset que vayas a probar. El lanzador usa los ejecutables ya compilados. La opción `-L` selecciona un grupo y `-R` filtra por nombre de prueba. Añade `-N` para ver la selección sin ejecutarla.
+
+```sh
+(cd Compiler && cmake --preset debug && cmake --build --preset debug)
+./scripts/run-tests debug --print-labels
+./scripts/run-tests debug -N -L animation
+./scripts/run-tests debug -L animation
+./scripts/run-tests debug -L graphics
+./scripts/run-tests debug -R '^motion$'
+./scripts/run-tests debug
+```
+
+Para probar la versión optimizada, sustituye `debug` por `release` en la compilación y en el lanzador. Consulta el [mapa de pruebas](structure.md#pruebas-por-área) para elegir una etiqueta.

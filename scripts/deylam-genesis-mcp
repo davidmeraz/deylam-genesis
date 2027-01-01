@@ -8,8 +8,8 @@ if [ "$#" = 0 ]; then
         set -- --root
     fi
 fi
-binary="$root/build/release/deylam-genesis-mcp"
+binary="$root/Compiler/build/release/deylam-genesis-mcp"
 if [ ! -x "$binary" ]; then
-    (cd "$root" && cmake --preset release && cmake --build --preset release --target deylam-genesis-mcp) >&2
+    (cd "$root/Compiler" && cmake --preset release && cmake --build --preset release --target deylam-genesis-mcp) >&2
 fi
 exec "$binary" "$@"

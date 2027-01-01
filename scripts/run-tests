@@ -20,4 +20,4 @@ if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && command -v hyprctl >/dev/null; t
         echo "Hidden workspace unavailable ($answer). The windows will be visible." >&2
     fi
 fi
-ctest --test-dir "$root/build/$preset" -j 8 --output-on-failure "$@"
+ctest --test-dir "$root/Compiler/build/$preset" -j 8 --output-on-failure "$@"

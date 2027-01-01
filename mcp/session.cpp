@@ -1,16 +1,17 @@
-#include "strands.h"
+#include "project/formats.h"
+#include "appearance/strands.h"
 #include "session.h"
 #include <QStandardPaths>
-#include "polish.h"
-#include "volume.h"
+#include "anatomy/polish.h"
+#include "anatomy/volume.h"
 #include <QPainter>
-#include "anatomy.h"
-#include "intelligence.h"
-#include "motion.h"
-#include "handvolume.h"
-#include "feet.h"
-#include "torso.h"
-#include "reach.h"
+#include "anatomy/anatomy.h"
+#include "references/intelligence.h"
+#include "animation/motion.h"
+#include "anatomy/handvolume.h"
+#include "anatomy/feet.h"
+#include "anatomy/torso.h"
+#include "anatomy/reach.h"
 #include <QBuffer>
 #include <QDir>
 #include <QJsonDocument>
@@ -187,18 +188,18 @@ A tools(bool attached) {
                {"properties", J{{"command", J{{"type", "string"}, {"enum", A::fromStringList(edits)}}}}},
                {"required", A{"command"}}}}}}},
         {"commands"});
-    add("genesis_open", "Reemplaza la escena de esta sesión por un proyecto .dgen local.",
+    add("genesis_open", "Reemplaza la escena de esta sesión por un documento local .dgp, .dgs, .dgc, .dgx, .dgo o .dgen.",
         {{"path", str}}, {"path"});
-    add("genesis_save", "Guarda un proyecto .dgen nuevo sin sobrescribir archivos.", {{"path", str}},
+    add("genesis_save", "Guarda un documento .dgp, .dgs, .dgc, .dgx, .dgo o .dgen nuevo sin sobrescribir archivos.", {{"path", str}},
         {"path"});
     add("genesis_export", "Escribe un GLB nuevo. Usa animated para incluir el clip Motion, y además allClips para todas las animaciones guardadas.",
         {{"path", str}, {"bodyOnly", J{{"type", "boolean"}}}, {"animated", J{{"type", "boolean"}}}, {"allClips", J{{"type", "boolean"}}}},
         {"path"});
     add("genesis_piece",
-        "Guarda una parte del personaje (rostro, cabello, ropa, colores o animación) en un .dgpiece nuevo, o aplica una guardada al personaje abierto.",
+        "Guarda o aplica una pieza: hair .dgh, outfit .dgw, clip .dga, rig .dgr, material .dgm, texture .dgt, face y colors .dgpiece.",
         {{"operation", J{{"type", "string"}, {"enum", A{"save", "apply"}}}},
          {"path", str},
-         {"kind", J{{"type", "string"}, {"enum", A{"face", "hair", "outfit", "colors", "clip"}}}},
+         {"kind", J{{"type", "string"}, {"enum", A{"face", "hair", "outfit", "colors", "clip", "rig", "material", "texture"}}}},
          {"name", str}},
         {"operation", "path"});
     if (attached) {
@@ -428,7 +429,7 @@ class Session {
         }
         auto file = args["path"].toString();
         if (name == "genesis_open") {
-            scene = load(path(file, {"dgen"}));
+            scene = load(path(file, documentSuffixes));
             return scene.stats();
         }
         if (name == "genesis_piece") {
@@ -437,14 +438,14 @@ class Session {
             auto result = execute(scene, {{"command", saving ? "piece.save" : "piece.apply"},
                                           {"kind", args["kind"]},
                                           {"name", args["name"]},
-                                          {"path", path(file, {"dgpiece"}, saving)}});
+                                          {"path", path(file, pieceSuffixes, saving)}});
             if (!saving && publish)
                 publish(scene, name);
             result["path"] = file;
             return result;
         }
         if (name == "genesis_save")
-            save(scene, path(file, {"dgen"}, true), {});
+            save(scene, path(file, documentSuffixes, true), {});
         else if (name == "genesis_export") {
             auto dest = path(file, {"glb"}, true);
             if (args["bodyOnly"].toBool()) {
@@ -640,7 +641,7 @@ class Session {
                     (refined || name == "genesis_edit" || name == "genesis_view" ||
                      name == "genesis_open" || name == "genesis_views" || name == "genesis_fit")) {
                     if (name == "genesis_open")
-                        args["path"] = path(args["path"].toString(), {"dgen"});
+                        args["path"] = path(args["path"].toString(), documentSuffixes);
                     editor.commit(scene, name, args);
                 }
                 if (name == "genesis_view" && editor.status) {
